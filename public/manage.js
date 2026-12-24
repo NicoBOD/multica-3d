@@ -7,6 +7,7 @@ import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { LOCALE, TZ as ZONE } from "./locale.js";
 import { statusLabel, statusOptions } from "./statuses.js";
+import { guard } from "./readonly.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -23,12 +24,13 @@ const LIVE = new Set(["queued", "dispatched", "running", "waiting_local_director
 const RUN_LABEL = { completed: `${icon("circle-check")} Terminée`, failed: `${icon("circle-x")} Échouée`, cancelled: `${icon("circle-stop")} Annulée`, running: `${icon("hourglass")} En cours`, dispatched: `${icon("hourglass")} Démarrage`, queued: `${icon("clock")} En file` };
 const ACTION = { created: "a créé", status_changed: "a changé le statut", assignee_changed: "a changé le responsable", priority_changed: "a changé la priorité", title_changed: "a changé le titre", description_changed: "a modifié la description" };
 
-export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () => {} }) {
+export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChanged = () => {} }) {
   let ref = null; // id ou identificador da issue aberta
   let run = null; // execução avulsa aberta (sem issue)
   let detail = null;
   let tab = "comments";
   const openSteps = new Map(); // runId → passos
+  guard(el, getAuth);
 
   const agents = () => (getData()?.agents ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
@@ -37,7 +39,8 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
     return a?.name ?? "agent";
   };
 
-  async function open(issueRef) {
+  async function open(issueRef, wanted) {
+    if (wanted) tab = wanted;
     ref = issueRef;
     run = null;
     detail = null;

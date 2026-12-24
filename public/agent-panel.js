@@ -3,6 +3,7 @@ import { face } from "./faces.js";
 import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { renderChats, renderConfig, renderConversation, renderLook } from "./agent-extra.js";
 import { LOCALE, TZ } from "./locale.js";
+import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { statusLabel, statusOptions } from "./statuses.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
@@ -60,6 +61,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   const head = el.querySelector(".head");
   const body = el.querySelector(".body");
   el.querySelector(".close").onclick = () => onClose();
+  guard(el, () => auth);
   head.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (!b) return;
@@ -83,12 +85,12 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
       <div class="meta">${a.today?.runs ? `<b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ${a.today.ok} terminée${a.today.ok > 1 ? "s" : ""}${a.today.failed ? ` · ${a.today.failed} en échec` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · ${a.review} en revue` : ""}</div>
       ${isMuslim() ? `<div class="wear" role="group" aria-label="Barbe ou hijab">${[["barbe", "Barbe"], ["hijab", "Hijab"]].map(([k, l]) => `<button type="button" data-act="wear" data-wear="${k}" aria-pressed="${wearOf(a) === k}">${l}</button>`).join("")}</div>` : ""}
-      ${auth.auth ? `<div class="head-actions">
+      ${canSee(auth) ? `<div class="head-actions">
         <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">${icon("messages-square")} Discuter avec un autre agent</button>
         <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">${icon("users-round")} Appeler en réunion</button></div>` : ""}
       ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
-        .map((b) => `<div class="item pend"><div><b>${esc(b.identifier)}</b> ${esc(b.title)}</div>${auth.auth && b.id ? `<div class="run-actions">
+        .map((b) => `<div class="item pend"><div><b>${esc(b.identifier)}</b> ${esc(b.title)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
             <button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("circle-check")} Terminer</button>
             <button type="button" data-act="issue-status" data-status="todo" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("undo-2")} Remettre en file</button>
             <button type="button" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
@@ -128,11 +130,11 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     clearInterval(poller);
     cleanup();
     cleanup = () => {};
-    if (!auth.enabled) {
+    if (!auth.enabled && !auth.read) {
       body.innerHTML = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur (aucun mot de passe administrateur défini).</p>`;
       return;
     }
-    if (!auth.auth) {
+    if (!canSee(auth)) {
       body.innerHTML = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>`;
       return;
     }
@@ -371,6 +373,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   });
 
   async function login() {
+    if (!auth.enabled) return flash(`${READ_ONLY}.`, false); // pas de mot de passe sur ce serveur : rien à saisir
     const dlg = document.createElement("dialog");
     dlg.className = "login";
     dlg.innerHTML = `<form method="dialog">

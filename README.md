@@ -14,8 +14,10 @@
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
+- **Les menus « Multica »** : tickets, projets, agents, documents et tout le reste, sans quitter le bureau. Voir plus bas.
 - **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle.
 - **Trois décors** : toit-terrasse, front de mer, ou sans décor pour les machines modestes.
+- **Des chats** : un dans chaque bâtiment, d’autres dans la rue, sur la promenade et devant les mosquées. Ils flânent, font leur toilette et dorment.
 - **Un mode muslim**, à activer dans les réglages : voir plus bas.
 
 | Façade | Réunion | Historique |
@@ -31,20 +33,59 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 - **Au clavier** : flèches ou ZQSD.
 - **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, Échap pour en sortir.
 
+## Les menus « Multica »
+
+L’onglet **Multica** (touche 4) range en 18 rubriques ce que Multica permet de voir et de faire :
+
+- **Travail** : tickets, projets, vues enregistrées, boîte de réception.
+- **Équipe** : agents, équipes, compétences, machines.
+- **Automatismes** : tâches planifiées, actions rapides, flux de travail.
+- **Contenu** : documents, dépôts.
+- **Réglages** : statuts, étiquettes, propriétés, espace de travail.
+
+![Les menus Multica, avec un projet ouvert](docs/menus-multica.jpg)
+
+Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
+
+Quelques commandes restent au terminal : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers. La dernière rubrique en donne la liste, avec la raison.
+
 ## Le mode muslim
 
 Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent aussitôt, sans rien modifier dans Multica.
 
 - **Les agents** portent une barbe et un qamis, ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche.
-- **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles qui ont déjà travaillé dans la journée y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
+- **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
 - **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit. Un berger garde son troupeau de moutons à côté du bureau.
 - **L’interface** passe au beige et au vert.
+
+### Les heures de prière
+
+Une pastille en haut de la scène annonce la prochaine prière et la date hégirienne. Un clic ouvre les cinq heures du jour et les réglages.
+
+- **À chaque prière**, les agents disponibles passent par la fontaine d’ablutions du patio, puis rejoignent la salle. Ceux qui travaillent continuent leur tâche.
+- **Le vendredi**, ils vont à la grande mosquée : sermon de l’imam sur le minbar, puis prière avec les fidèles du quartier.
+- **Pendant le Ramadan**, des lanternes éclairent le patio et une table d’iftar se remplit au coucher du soleil. Les deux Aïds ont leurs décorations et leur prière du matin.
+- **Quand un agent commence une tâche**, il dit « Bismillah » ; quand il la réussit, « Alhamdoulillah ».
+- **« Voir tout de suite »** rejoue une prière, un vendredi, une rupture du jeûne ou un matin d’Aïd à n’importe quelle heure.
+- **L’appel à la prière** est coupé par défaut. Une fois activé, il joue une courte phrase de flûte, ou l’enregistrement que vous choisissez sur votre ordinateur.
+
+Les heures sont calculées dans le navigateur, sans aucun service externe. Elles peuvent différer d’une ou deux minutes de celles de votre mosquée, et la date hégirienne dépend de l’annonce de votre pays : un réglage permet de la décaler d’un ou deux jours.
+
+La ville se choisit dans une liste. Si la vôtre n’y est pas, ajoutez-la au démarrage :
+
+```bash
+PRAYER_CITY="Brest" PRAYER_LAT=48.39 PRAYER_LON=-4.49 PRAYER_TZ=Europe/Paris PRAYER_METHOD=france npm start
+```
 
 | Salle de prière | La médina, le soir | Le troupeau |
 | --- | --- | --- |
 | ![Agents en prière sur leurs tapis](docs/mode-muslim.jpg) | ![Médina de nuit](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
 
-Ce choix est gardé par le navigateur : chaque personne qui ouvre le bureau peut avoir le sien.
+| Ablutions | Prière du vendredi | Iftar |
+| --- | --- | --- |
+| ![Agents à la fontaine d’ablutions](docs/mode-muslim-ablutions.jpg) | ![Sermon à la grande mosquée](docs/mode-muslim-vendredi.jpg) | ![Table d’iftar dans le patio](docs/mode-muslim-iftar.jpg) |
+
+Ces choix sont gardés par le navigateur : chaque personne qui ouvre le bureau peut avoir le sien.
 
 ## Essayer sans Multica
 
@@ -67,7 +108,9 @@ Ouvrez ensuite <http://127.0.0.1:3050>. Sous Windows (PowerShell), la dernière 
 MULTICA_WORKSPACE_ID=<identifiant-de-votre-espace> npm start
 ```
 
-**Il est en lecture seule par défaut.** Sans mot de passe administrateur, le serveur refuse toute action : vous regardez, rien ne change dans Multica. L’historique et les réunions demandent aussi une connexion.
+**Il est en lecture seule par défaut.** Sans mot de passe administrateur, le serveur refuse toute action : vous regardez, rien ne change dans Multica. Les menus « Multica », l’historique et les réunions demandent aussi une connexion.
+
+**Pour tout lire sans mot de passe sur votre propre ordinateur**, ajoutez `OPEN_READ=1`. Les menus et l’historique s’ouvrent alors en lecture seule. Ce réglage est ignoré si le serveur est joignable depuis une autre machine (`HOST`), ou dès qu’un mot de passe est défini.
 
 ### Activer les actions
 
@@ -101,9 +144,13 @@ Tout le site demande alors une connexion.
 | `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
 | `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` | Délai entre deux lectures complètes / deux lectures de l’état |
 | `ADMIN_PASSWORD_HASH` | aucun | Empreinte du mot de passe ; active la connexion et les actions |
+| `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement |
 | `SESSION_SECRET` | aléatoire à chaque démarrage | Clé des sessions ; à fixer pour rester connecté après un redémarrage |
 | `SESSION_HOURS` | `168` | Durée d’une session |
 | `COOKIE_SECURE` | automatique | `1` impose des cookies réservés à HTTPS |
+| `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture |
+| `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville, si elle n’est pas dans la liste |
+| `PRAYER_METHOD` | `lmi` | Méthode de calcul : `maroc`, `france`, `lmi` (Ligue islamique mondiale), `mecque` ou `egypte` |
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` | `data/*.json` | Échecs archivés, tenues et réunions, gardés sur la machine |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |
@@ -120,8 +167,9 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - three.js fourni avec le projet : la page n’appelle plus aucun site externe.
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
 - Masquage des numéros de téléphone au format français.
-- Personnages articulés aux gestes plus naturels, et mode muslim.
+- Personnages articulés aux gestes plus naturels, chats, et mode muslim avec ses heures de prière.
 - Bureau sur deux rangées autour d’un patio, visite à pied et barre des lieux.
+- Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Décor regroupé : environ cinq fois moins d’objets à dessiner à chaque image.
 - Arrêt automatique facultatif quand plus personne ne regarde.
@@ -130,6 +178,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 
 - `server.mjs` lit l’espace de travail avec la CLI `multica`, masque les adresses e-mail et les numéros de téléphone, puis envoie les changements au navigateur.
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
+- `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `public/` contient l’interface, en JavaScript simple avec three.js.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 

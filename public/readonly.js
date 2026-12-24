@@ -1,0 +1,32 @@
+// Lecture seule (OPEN_READ) : les panneaux montrent tout, leurs actions restent visibles mais éteintes.
+
+export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (voir le README)";
+/** Peut voir les détails : connecté, ou lecture ouverte sur cet ordinateur. */
+export const canSee = (auth) => Boolean(auth?.auth || auth?.read);
+
+// Ce qui sert à lire ou à naviguer reste actif.
+const READING = [
+  ".close", "summary", "[data-sched]", "[data-tab]", "[data-f]", "[data-unified]", "[data-agent]", ".chat-turn > button", "input[type=search]", ".h-search", ".meet-search",
+  ...["login", "steps", "reload", "agent", "wear"].map((k) => `[data-act="${k}"]`),
+  ...["close", "steps", "agent", "run-reload", "reload"].map((k) => `[data-m="${k}"]`),
+  ...["login", "more", "reload", "unfind", "unselect"].map((k) => `[data-h="${k}"]`),
+  ...["close", "list", "new", "suggest"].map((k) => `[data-x="${k}"]`),
+].join(",");
+
+/** Éteint les actions d'un panneau tant que `getAuth()` n'autorise que la lecture. */
+export function guard(root, getAuth, { note = true } = {}) {
+  const apply = () => {
+    const auth = getAuth();
+    const locked = Boolean(auth?.read && !auth.auth);
+    if (locked && note) root.dataset.locked = READ_ONLY;
+    else delete root.dataset.locked;
+    if (!locked) return;
+    for (const el of root.querySelectorAll("button, input, select, textarea")) {
+      if (el.disabled || el.matches(READING)) continue;
+      el.disabled = true;
+      el.title = READ_ONLY;
+    }
+  };
+  new MutationObserver(apply).observe(root, { childList: true, subtree: true });
+  apply();
+}

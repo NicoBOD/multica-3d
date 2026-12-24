@@ -1,7 +1,7 @@
 // Personnages humains : corps articulé (taille, coudes, genoux, nuque) animé par poses.js.
 import * as THREE from "three";
 import { OUTFITS, outfitTexture, sleeveColor } from "./looks.js";
-import { RIG, actPose, ease, heartPose, mixPose, newPose, walkPose, wavePose } from "./poses.js";
+import { BAREFOOT, RIG, actPose, ease, heartPose, mixPose, newPose, walkPose, wavePose } from "./poses.js";
 import { dressMuslim } from "./muslim.js";
 import { skin } from "./batch.js";
 
@@ -172,20 +172,22 @@ const show = (o, on) => o.scale.setScalar(on ? 1 : 0.001);
 
 /**
  * Anime le personnage. kind = geste ("walk", "desk", "pray"…). Chaque changement de geste
- * est fondu en douceur ; greet = { turn, heart } pendant un salut.
+ * est fondu en douceur ; greet = { turn, heart } pendant un salut ; clock = horloge propre au
+ * geste (prière en commun) et rakaas = longueur de la prière.
  */
-export function animate(av, kind, t, seed, { talking = false, greet = null } = {}) {
+export function animate(av, kind, t, seed, { talking = false, greet = null, clock = t, rakaas } = {}) {
   if (kind !== av.kind) {
     Object.assign(av.from, av.cur);
     av.since = t;
-    av.blend = av.kind === null ? 0 : kind === "walk" ? 0.25 : kind === "pray" || av.kind === "pray" ? 1 : 0.5;
+    av.blend = av.kind === null ? 0 : kind === "walk" ? 0.25 : BAREFOOT.has(kind) || BAREFOOT.has(av.kind) ? 1 : 0.5;
     av.kind = kind;
     // Sans chaussures sur le tapis de prière.
-    for (const l of av.legs) show(l.shoe, kind !== "pray"), show(l.sock, kind === "pray");
+    const bare = BAREFOOT.has(kind) || kind === "wash";
+    for (const l of av.legs) show(l.shoe, !bare), show(l.sock, bare);
   }
   const g = av.goal;
   if (kind === "walk") walkPose(g, t, seed, av.robe);
-  else actPose(g, kind, t, seed, talking);
+  else actPose(g, kind, clock, seed, rakaas ?? talking);
   const wave = ease(greet ? 1 : 0);
   av.wave = (av.wave ?? 0) + (wave - (av.wave ?? 0)) * 0.18;
   if (av.wave > 0.01) {

@@ -13,6 +13,19 @@ export function readTimezone(value) {
 }
 export const TIMEZONE = readTimezone(process.env.TIMEZONE);
 
+/**
+ * Ville des heures de prière (mode muslim) : PRAYER_CITY seul pour une ville de la liste, ou avec
+ * PRAYER_LAT, PRAYER_LON, PRAYER_TZ et PRAYER_METHOD pour n'importe quelle autre.
+ */
+export function readPrayer(env) {
+  const name = String(env.PRAYER_CITY ?? "").trim().slice(0, 40);
+  if (!name) return null;
+  const lat = Number.parseFloat(env.PRAYER_LAT), lon = Number.parseFloat(env.PRAYER_LON);
+  if (!(Math.abs(lat) <= 66 && Math.abs(lon) <= 180)) return { name };
+  return { name, lat, lon, tz: readTimezone(env.PRAYER_TZ || env.TIMEZONE), ...(/^[a-z]{2,12}$/.test(env.PRAYER_METHOD ?? "") ? { method: env.PRAYER_METHOD } : {}) };
+}
+export const PRAYER = readPrayer(process.env);
+
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 /** Noms acceptés dans la barre d'adresse (ALLOWED_HOSTS, séparés par des virgules). Vide = tous. */
 export function readHosts(value) {
@@ -32,3 +45,15 @@ export function readIdleMinutes(value) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 export const IDLE_EXIT_MINUTES = readIdleMinutes(process.env.IDLE_EXIT_MINUTES);
+
+/**
+ * OPEN_READ=1 : montre aussi les détails (tickets, documents, historique…) sans mot de passe, en lecture seule.
+ * N'agit que si le serveur n'écoute que sur cet ordinateur et qu'aucun mot de passe n'est défini.
+ */
+export function readOpenRead(value, host, passwordHash) {
+  if (!["1", "true", "oui"].includes(String(value ?? "").trim().toLowerCase())) return false;
+  if (passwordHash) return false; // la connexion décide
+  if (/^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i.test(String(host ?? ""))) return true;
+  console.error("OPEN_READ ignoré : le serveur est joignable depuis d'autres ordinateurs (HOST).");
+  return false;
+}

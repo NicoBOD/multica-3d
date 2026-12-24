@@ -4,6 +4,7 @@ import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { cronText, occurrences } from "./cron.js";
 import { LOCALE, TZ } from "./locale.js";
+import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
 
 const esc = (s) =>
@@ -109,6 +110,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
   let detail = null;
   let editing = false;
   let triggers = null;
+  guard(el, getAuth);
 
   const agentOptions = (sel) =>
     (getData()?.agents ?? [])
@@ -205,8 +207,8 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     const auth = getAuth();
     const trig = s.triggers.map((t) => (t.cron ? `<code>${esc(t.cron)}</code> ${esc(t.tz ?? "")}` : esc(t.kind))).join("<br>");
     let body;
-    if (!auth.enabled) body = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur.</p>`;
-    else if (!auth.auth) body = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>`;
+    if (!auth.enabled && !auth.read) body = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur.</p>`;
+    else if (!canSee(auth)) body = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>`;
     else if (!detail) body = `<p class="muted">Chargement…</p>`;
     else if (detail.error) body = `<p class="error">${esc(detail.error)}</p>`;
     else if (editing) body = renderEdit(s);
@@ -380,7 +382,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
       id = next;
       if (!id) return void (el.hidden = true);
       render();
-      if (id !== "new" && getAuth().auth && !detail) load();
+      if (id !== "new" && canSee(getAuth()) && !detail) load();
     },
     create() {
       this.show("new");
@@ -392,7 +394,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
       detail = null;
       if (id && id !== "new") {
         render();
-        if (getAuth().auth) load();
+        if (canSee(getAuth())) load();
       }
     },
     get id() {

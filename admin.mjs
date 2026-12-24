@@ -19,7 +19,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
 
   // ---------- agentes ----------
 
-  async function details(id) {
+  async function details(id, masked = false) {
     const [a, runtimes, skills] = await Promise.all([
       multica(["agent", "get", id]),
       multica(["runtime", "list"]),
@@ -32,7 +32,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         id: a.id,
         name: a.name,
         description: a.description ?? "",
-        instructions: a.instructions ?? "", // texto cru: só o administrador logado vê, para poder editar
+        instructions: masked ? clean(a.instructions ?? "") : (a.instructions ?? ""), // texto cru: só o administrador logado vê, para poder editar
         model: a.model ?? "",
         thinkingLevel: a.thinking_level ?? "",
         maxConcurrent: a.max_concurrent_tasks,
@@ -187,13 +187,13 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
   }
 
   /** Retorna true se tratou a rota (o chamador já validou login e CSRF). */
-  return async function handle(req, res, path) {
+  return async function handle(req, res, path, { masked = false } = {}) {
     let m;
     const POST = req.method === "POST";
 
     if ((m = /^\/api\/agents\/([^/]+)\/details$/.exec(path)) && !POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
-      return ok(res, await details(m[1])), true;
+      return ok(res, await details(m[1], masked)), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/update$/.exec(path)) && POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;

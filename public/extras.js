@@ -93,7 +93,7 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 
 // ---------- busca rápida (Ctrl+K) ----------
 
-export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, actions }) {
+export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, actions, getMore }) {
   const dlg = document.createElement("dialog");
   dlg.className = "palette";
   dlg.innerHTML = `<input type="search" placeholder="Chercher un agent, une tâche planifiée, un bâtiment ou une action…" /><ul></ul><div class="muted small hint">Flèches pour choisir, Entrée pour ouvrir, Échap pour fermer</div>`;
@@ -109,6 +109,7 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     return [
       ...actions.map((a) => ({ type: "Action", icon: a.icon, label: a.label, run: a.run })),
       ...getBuildings().map((b) => ({ type: "Bâtiment", icon: "building-2", label: b.name, run: () => onBuilding(b.key) })),
+      ...(getMore?.() ?? []),
       ...d.agents.map((a) => ({ type: "Agent", face: face(a), label: a.name, sub: `${a.machine} · ${a.provider}${a.work?.[0]?.issue ? ` · ${a.work[0].issue.identifier}` : ""}`, run: () => onAgent(a.id) })),
       ...d.schedules.map((s) => ({ type: "Planifiée", icon: "alarm-clock", label: s.title, sub: s.status === "active" ? "active" : "en pause", run: () => onSchedule(s.id) })),
     ];
@@ -162,7 +163,13 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
 
 export function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v") };
+  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m") };
+}
+
+let place = ""; // rubrique ouverte dans la vue « Multica » : tickets/<id>/<onglet>
+export function setPlace(next) {
+  place = next;
+  writeHash({ view: "multica" });
 }
 
 export function writeHash(state) {
@@ -171,6 +178,7 @@ export function writeHash(state) {
   if (state.sched) h.set("s", state.sched);
   if (state.building) h.set("p", state.building);
   if (state.view && state.view !== "3d") h.set("v", state.view);
+  if (state.view === "multica" && place) h.set("m", place);
   const next = h.toString() ? `#${h}` : " ";
   if (location.hash !== next.trim()) history.replaceState(null, "", next === " " ? location.pathname + location.search : next);
 }

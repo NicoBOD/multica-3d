@@ -4,6 +4,7 @@
 import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
+import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
 
 const esc = (s) =>
@@ -46,6 +47,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   const dlg = document.createElement("dialog");
   dlg.className = "meet-dlg";
   document.body.appendChild(dlg);
+  guard(dlg, getAuth);
   let picked = []; // ids, na ordem (o primeiro coordena)
   let mode = "new";
   let filterText = "";
@@ -55,7 +57,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   const names = (ids) => Object.fromEntries(ids.map((id) => [id, byId(id)?.name ?? "agent"]));
 
   function open(opts = {}) {
-    if (!getAuth().auth) return login();
+    if (!canSee(getAuth())) return login();
     mode = opts.list ? "list" : "new";
     picked = [...new Set(opts.agents ?? [])];
     filterText = "";

@@ -2,17 +2,18 @@
 // Règles suivies ici : tout le monde prie dans la même direction (le mihrab), les rangs de
 // femmes sont derrière ceux des hommes, aucun texte sacré au sol ni sur les tapis.
 import * as THREE from "three";
+import { createJumua } from "./jumua.js";
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
-const at = (o, x, y, z) => (o.position.set(x, y, z), o);
-const mesh = (geo, m, cast = true) => {
+export const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
+export const at = (o, x, y, z) => (o.position.set(x, y, z), o);
+export const mesh = (geo, m, cast = true) => {
   const o = new THREE.Mesh(geo, m);
   o.castShadow = cast;
   o.receiveShadow = true;
   return o;
 };
-const box = (w, h, d, m, cast = true) => mesh(new THREE.BoxGeometry(w, h, d), m, cast);
-const lazy = (make) => {
+export const box = (w, h, d, m, cast = true) => mesh(new THREE.BoxGeometry(w, h, d), m, cast);
+export const lazy = (make) => {
   let v = null;
   return () => (v ??= make());
 };
@@ -30,8 +31,8 @@ function canvasTex(w, h, draw, repeat) {
   }
   return t;
 }
-const GOLD = lazy(() => mat(0xd9a93f, { roughness: 0.32, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.35 }));
-const CREAM = 0xf3ead7;
+export const GOLD = lazy(() => mat(0xd9a93f, { roughness: 0.32, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.35 }));
+export const CREAM = 0xf3ead7;
 
 // ---------------- Réglages ----------------
 
@@ -270,7 +271,7 @@ export function lanternPost(tint = 0) {
   return g;
 }
 
-const zelligeBandMat = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (x, w, h) => zellige(x, w, h, 32, PALETTES.zellige), [2, 1]), roughness: 0.45 }));
+export const zelligeBandMat = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (x, w, h) => zellige(x, w, h, 32, PALETTES.zellige), [2, 1]), roughness: 0.45 }));
 /** Portique en arc brisé, posé devant une porte. */
 export function gate(w = 2.2, h = 2.9) {
   const s = new THREE.Shape();
@@ -385,7 +386,7 @@ const wallMats = new Map(); // largeur → fresque
 const mihrabTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.45 }));
 const nicheTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, (x, a, b) => zellige(x, a, b, 32, { ground: "#103d33", stars: ["#1f5540", "#14523f"], line: "#d9b35a", core: "#d9b35a" })), side: THREE.BackSide, roughness: 0.4, emissive: 0x2a1c08, emissiveIntensity: 1 }));
 /** Mur du mihrab : fresque dessinée, niche en relief, minbar, lanternes. */
-function qiblaWall(w) {
+export function qiblaWall(w, { minbar: steps = true } = {}) {
   const g = new THREE.Group();
   const H = 4.4, PX = 128;
   const paint = (glow) => (x, cw, ch) => {
@@ -475,7 +476,7 @@ function qiblaWall(w) {
   for (let i = 0; i < 4; i++) minbar.add(at(box(0.8, 0.28 * (4 - i), 0.42, wood), 0, 0.14 * (4 - i), 0.2 + i * 0.42));
   for (const dx of [-0.42, 0.42]) minbar.add(at(box(0.06, 1.5, 0.5, wood), dx, 1.7, 0.2));
   minbar.add(at(mesh(new THREE.ConeGeometry(0.55, 0.6, 8), mat(0x2c6249, { roughness: 0.4 })), 0, 2.75, 0.2), at(crescent(0.11), 0, 3.16, 0.2));
-  g.add(minbar);
+  if (steps) g.add(minbar);
   return g;
 }
 
@@ -767,6 +768,10 @@ export function createMedina({ spots, lights, masked }) {
   moon.rotation.z = -0.9;
   root.add(moon);
 
+  const jumua = createJumua();
+  jumua.root.userData.live = true;
+  grand.add(jumua.root);
+
   const rects = [{ x0: -166, x1: -58, z0: -170, z1: -64 }, ...small.map(({ x, z }) => ({ x0: x - 14, x1: x + 18, z0: z - 13, z1: z + 13 }))];
   const inRects = (x, z, pad) => rects.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
   /** Position dans le repère de la grande mosquée (elle est tournée). */
@@ -780,6 +785,10 @@ export function createMedina({ spots, lights, masked }) {
     root,
     rects,
     inRects,
+    /** Prière du vendredi et de l'Aïd, dans la cour de la grande mosquée. */
+    jumua,
+    /** Mosquées où vivent des chats : { x, z }. */
+    mosques: small,
     /** La cour et le parvis se visitent, pas les murs. */
     canWalk(x, z) {
       if (small.some((m) => Math.abs(x - m.x) < 12 && Math.abs(z - m.z) < 11)) return false;

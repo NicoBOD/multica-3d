@@ -19,8 +19,9 @@ import { createManage } from "./manage.mjs";
 import { createDemoCli, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
-import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, TIMEZONE, hostAllowed } from "./config.mjs";
+import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
+import { readOpenRead } from "./config.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
@@ -42,7 +43,7 @@ const PUBLIC_DIR = fileURLToPath(new URL("./public/", import.meta.url));
 const BRAND_NAME = process.env.BRAND_NAME ?? "";
 const BRAND_LOGO = process.env.BRAND_LOGO ?? "";
 function brand(body, file) {
-  if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', JSON.stringify(TIMEZONE)), "utf8");
+  if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', () => JSON.stringify(TIMEZONE)).replace("PRAYER = null", () => `PRAYER = ${JSON.stringify(PRAYER)}`), "utf8");
   if (!BRAND_NAME && !BRAND_LOGO) return body;
   if (!/\.(html|js)$/.test(file)) return body;
   let s = body.toString("utf8");
@@ -558,7 +559,7 @@ function onScheduleStart(scheduleId) {
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [] });
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS });
 await looks.load();
 await acks.load();
 

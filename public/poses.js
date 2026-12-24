@@ -88,15 +88,31 @@ export const PRAYER_STEPS = [
   ["assise", 1, 2.5],
   ...RISE,
 ];
-export const PRAYER_LENGTH = PRAYER_STEPS.reduce((s, [, move, hold]) => s + move + hold, 0);
+const lengthOf = (steps) => steps.reduce((s, [, move, hold]) => s + move + hold, 0);
+export const PRAYER_LENGTH = lengthOf(PRAYER_STEPS);
+
+/** Une prière entière de n rakaas (2, 3 ou 4), du takbir au salut, suivie de l'invocation. */
+const SALAT = new Map();
+export function salat(n = 2) {
+  if (!SALAT.has(n)) {
+    const steps = PRAYER_STEPS.slice(0, 2);
+    for (let r = 1; r <= n; r++) {
+      steps.push(...rakaa(r === 1 ? 6 : 5));
+      if (r < n) steps.push(...(r === 2 ? [["tachahoud", 0.9, 4]] : []), ...RISE);
+    }
+    steps.push(...PRAYER_STEPS.slice(PRAYER_STEPS.findIndex(([name]) => name === "tachahoud"), -1));
+    SALAT.set(n, { steps, length: lengthOf(steps) });
+  }
+  return SALAT.get(n);
+}
 
 /** Position de la prière à l'instant t (en boucle). Renvoie le nom de l'étape en cours. */
-export function prayerPose(out, t) {
-  let left = ((t % PRAYER_LENGTH) + PRAYER_LENGTH) % PRAYER_LENGTH;
-  for (let i = 0; i < PRAYER_STEPS.length; i++) {
-    const [name, move, hold] = PRAYER_STEPS[i];
+export function prayerPose(out, t, steps = PRAYER_STEPS, length = PRAYER_LENGTH) {
+  let left = ((t % length) + length) % length;
+  for (let i = 0; i < steps.length; i++) {
+    const [name, move, hold] = steps[i];
     if (left < move + hold) {
-      const prev = PRAYER_STEPS[(i || PRAYER_STEPS.length) - 1][0];
+      const prev = steps[(i || steps.length) - 1][0];
       mixPose(out, PRAYER[prev], PRAYER[name], ease(left / move));
       if (name === "doua") sway(out, t, ease(left / move));
       out.finger = name === "tachahoud" && left > move ? 1 : 0;
@@ -249,11 +265,85 @@ const ACTS = {
   pray(out, t, s) {
     prayerPose(out, t - s);
   },
+  /** Prière de n rakaas, une seule fois ; t = secondes depuis le début, s = petit retard sur l'imam. */
+  salat(out, t, s, n = 2) {
+    const { steps, length } = salat(n);
+    if (t - s < 0) return void set(out, PRAYER.assise);
+    if (t - s < length) return void prayerPose(out, t - s, steps, length);
+    ACTS.dhikr(out, t - length, s * 40);
+    const k = ease((t - s - length) / 3); // passe en douceur de la prière au dhikr
+    if (k < 1) mixPose(out, PRAYER.assise, out, k);
+  },
+  /** Entre deux prières : assis sur son tapis, il compte sur ses doigts, puis lève les mains en invocation. */
+  dhikr(out, t, s) {
+    set(out, PRAYER.assise);
+    const breath = Math.sin(t * 1.1 + s);
+    out.lean += breath * 0.012;
+    out.rx -= 0.05;
+    out.ry += 0.05 + Math.max(0, Math.sin(t * 3.2 + s)) * 0.035;
+    out.nod = 0.3 + breath * 0.02;
+    const k = moment(t + s * 7, 38, 14, 1.4);
+    if (k <= 0) return;
+    const hands = { ...PRAYER.doua };
+    sway(hands, t + s, 1);
+    mixPose(out, out, hands, k);
+  },
+  /** Assis par terre, à l'écoute du sermon. */
+  listen(out, t, s) {
+    set(out, PRAYER.assise);
+    out.nod = 0.02 + Math.max(0, Math.sin(t * 0.7 + s * 3)) * 0.1;
+    out.turn = Math.sin(t * 0.21 + s * 5) * 0.12;
+    out.lean = 0.06 + Math.sin(t * 0.9 + s) * 0.012;
+  },
+  /** Sur le minbar : parle à l'assemblée, une main sur le bâton. */
+  sermon(out, t) {
+    set(out, { nod: 0.1 + Math.sin(t * 2.1) * 0.04, turn: Math.sin(t * 0.37) * 0.45, twist: Math.sin(t * 0.37) * 0.12 });
+    out.lx = -0.4;
+    out.ly = 0.46;
+    out.lz = -0.3;
+    const talk = moment(t, 7, 5);
+    out.rx = lerp(0.34, 0.36 + Math.sin(t * 1.7) * 0.1, talk);
+    out.ry = lerp(0.24, 0.66 + Math.sin(t * 2.6) * 0.12, talk);
+    out.rz = lerp(-0.2, -0.42, talk);
+  },
+  /** Ablutions, assis devant le robinet : mains, visage, bras, tête puis pieds. */
+  wash(out, t, s) {
+    set(out, { y: -0.27, hl: 1.35, kl: 1.5, hr: 1.35, kr: 1.5, splay: 0.22, lean: 0.3, nod: 0.28 });
+    const u = (((t + s) % 20) + 20) % 20, rub = Math.sin(t * 9) * 0.045;
+    const step = (from, to) => ease((u - from) / 0.7) * ease((to - u) / 0.7);
+    // Les mains sous l'eau, par défaut.
+    Object.assign(out, { lx: -0.05 + rub, ly: 0.3, lz: -0.56, rx: 0.05 + rub, ry: 0.33, rz: -0.56 });
+    const to = (k, v) => {
+      for (const key in v) out[key] = lerp(out[key], v[key], k);
+    };
+    to(step(4, 8), { lx: -0.09, ly: 0.92 + rub, lz: -0.4, rx: 0.09, ry: 0.92 + rub, rz: -0.4, nod: 0.05, lean: 0.2 });
+    to(step(8, 10.6), { lx: -0.16, ly: 0.34, lz: -0.5, rx: -0.12 - rub, ry: 0.38, rz: -0.4 });
+    to(step(10.6, 13.2), { rx: 0.16, ry: 0.34, rz: -0.5, lx: 0.12 + rub, ly: 0.38, lz: -0.4 });
+    to(step(13.2, 15.6), { lx: -0.14, ly: 1.12, lz: -0.14 + rub * 3, rx: 0.14, ry: 1.12, rz: -0.14 + rub * 3, nod: 0.12, lean: 0.12 });
+    to(step(15.6, 20), { lean: 0.78, nod: 0.2, lx: -0.1 + rub, ly: 0.02, lz: -0.52, rx: 0.14 + rub, ry: 0.02, rz: -0.52 });
+  },
+  /** À table pour l'iftar, assis sur un coussin : une datte, une gorgée, un mot au voisin. */
+  eat(out, t, s) {
+    set(out, { y: -0.4, hl: 1.42, kl: 2.3, hr: 1.42, kr: 2.3, splay: 0.42, foot: 0.5, lean: 0.14, nod: 0.16 });
+    Object.assign(out, { lx: -0.2, ly: 0.2, lz: -0.4, rx: 0.22, ry: 0.2, rz: -0.42 });
+    const bite = moment(t + s * 5, 7.5, 2.8, 0.8), sip = moment(t + s * 9 + 3, 17, 3.2, 0.8), talk = moment(t + s * 3 + 5, 12, 3);
+    out.rx = lerp(out.rx, 0.05, bite);
+    out.ry = lerp(out.ry, 0.86, bite);
+    out.rz = lerp(out.rz, -0.4, bite);
+    out.lx = lerp(out.lx, -0.05, sip);
+    out.ly = lerp(out.ly, 0.86, sip);
+    out.lz = lerp(out.lz, -0.42, sip);
+    out.nod = lerp(out.nod, -0.12, sip);
+    out.turn = Math.sin(t * 0.3 + s * 4) * 0.5 * (1 - bite) * (1 - sip);
+    out.nod += Math.sin(t * 3.6) * 0.05 * talk;
+  },
 };
+/** Gestes faits sans chaussures, sur un tapis ou un coussin. */
+export const BAREFOOT = new Set(["pray", "salat", "dhikr", "listen", "eat"]);
 
-/** Écrit dans `out` le geste `kind` à l'instant t. s = décalage propre au personnage. */
-export function actPose(out, kind, t, s, talking = false) {
-  (ACTS[kind] ?? ACTS.idle)(out, t, s, talking);
+/** Écrit dans `out` le geste `kind` à l'instant t. s = décalage propre au personnage ; extra = « parle » ou nombre de rakaas. */
+export function actPose(out, kind, t, s, extra = undefined) {
+  (ACTS[kind] ?? ACTS.idle)(out, t, s, extra);
   return out;
 }
 

@@ -1,0 +1,51 @@
+/* Pastille et panneau des heures de prière (mode muslim). Couleurs : voir styles.css. */
+#prayer { position: absolute; top: 14px; left: 50%; z-index: 12; transform: translateX(-50%); display: flex; gap: 6px; max-width: calc(100% - 28px); }
+#prayer[hidden], #prayer.off { display: none; }
+.pr-pill, .pr-see { min-height: 38px; border-color: transparent; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--sm); white-space: nowrap; }
+.pr-pill { padding: 0 14px; gap: 9px; }
+.pr-pill .i { color: var(--accent); }
+.pr-pill b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pr-pill span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pr-pill .pr-hijri { padding-left: 9px; border-left: 1px solid var(--line-2); }
+.pr-pill:hover { background: var(--panel-2); }
+.pr-pill.now, .pr-see { background: var(--accent); color: var(--on-accent); }
+.pr-pill.now :is(.i, span) { color: inherit; }
+.pr-pill.now:hover, .pr-see:hover { background: var(--accent-hover); }
+.pr-see[hidden] { display: none; }
+
+.pr-panel { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); width: 360px; max-width: calc(100vw - 28px); max-height: calc(100vh - 230px); overflow-y: auto; padding: 18px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); }
+.pr-panel[hidden] { display: none; }
+.pr-panel header { display: flex; justify-content: space-between; gap: 12px; }
+.pr-panel h2 { font-size: var(--xl); line-height: 1.25; }
+.pr-panel header p { margin: 4px 0 0; color: var(--muted); font-size: var(--sm); }
+.pr-panel h3 { margin: 18px 0 8px; font-size: var(--sm); font-weight: 600; }
+.pr-times { margin: 14px 0 10px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.pr-times li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; min-height: 38px; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: var(--md); }
+.pr-times .i { color: var(--muted); }
+.pr-times time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pr-times .past { color: var(--muted); }
+.pr-times .past time { font-weight: 400; }
+.pr-times .next { background: var(--soft); }
+.pr-times .current { background: var(--accent); color: var(--on-accent); }
+.pr-times .current .i { color: inherit; }
+.pr-note { margin: 0; color: var(--muted); font-size: var(--xs); line-height: 1.45; }
+.pr-shows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pr-shows button { justify-content: flex-start; min-height: 42px; padding: 0 10px; font-size: var(--sm); text-align: left; }
+.pr-shows button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pr-panel .wide { width: 100%; margin-top: 6px; }
+.pr-panel .set-row { margin-top: 10px; }
+.pr-panel .set-row select { width: 178px; }
+.pr-sound { display: flex; gap: 6px; margin-top: 8px; }
+.pr-sound[hidden] { display: none; }
+.pr-sound button { min-height: 34px; font-size: var(--xs); }
+
+/* une fiche ouverte à droite laisse la place à la pastille */
+#stage:has(.drawer:not([hidden])) #prayer { left: calc((100% - 458px) / 2); }
+#stage:has(.issue-detail:not([hidden])) #prayer { left: calc((100% - 400px) / 2); }
+@media (max-width: 1180px) {
+  #stage:has(.drawer:not([hidden]), .issue-detail:not([hidden])) #prayer { display: none; }
+}
+@media (max-width: 720px) {
+  .pr-pill .pr-hijri { display: none; }
+  .pr-panel { position: fixed; top: auto; bottom: 10px; max-height: 70vh; }
+}

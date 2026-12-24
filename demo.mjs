@@ -3,6 +3,8 @@
 // reunião. Permite ver o escritório sem ter um workspace Multica.
 // Só leitura: qualquer comando de escrita responde com erro.
 
+import { createDemoCatalog } from "./demo-catalog.mjs";
+
 const NOW = () => Date.now();
 const iso = (ms) => new Date(ms).toISOString();
 const uid = (n, prefix = "d") => `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -119,16 +121,17 @@ export function createDemoCli() {
       };
     });
 
+  const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
+
   return async function multica(args) {
     const [a, b, c] = args;
+    const answer = catalog(args);
+    if (answer !== undefined) return answer;
     const working = workingAt(NOW());
     if (a === "agent" && b === "list") {
       return agents.map((ag) => ({ ...ag, status: working.has(ag.id) ? "working" : "idle" }));
     }
     if (a === "runtime" && b === "list") return MACHINES;
-    if (a === "squad") return [];
-    // Un statut personnalisé, comme on peut en créer dans Multica.
-    if (a === "issue-status" && b === "list") return [{ key: "relecture", name: "Relecture", category: "in_progress", archived_at: null }];
     if (a === "agent" && b === "tasks") {
       const list = runsOf(c);
       if (working.has(c)) {
@@ -153,7 +156,7 @@ export function createDemoCli() {
       return { issues: args.includes("--status") ? issues.filter((i) => i.status === status) : issues, has_more: false };
     }
     if (a === "issue" && b === "get") return issues.find((i) => i.id === c || i.identifier === c) ?? { ...issues[1], id: c, identifier: "DEMO-200", status: "in_progress" };
-    if (a === "issue" && b === "comment") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(start - 600_000) }];
+    if (a === "issue" && b === "comment" && c === "list") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(start - 600_000) }];
     if (a === "issue" && b === "runs") return runsOf(agents[0].id, 2);
     if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Camille", created_at: iso(start - 3_600_000) }];
     if (a === "issue" && b === "usage") return { task_count: 2, total_input_tokens: 12000, total_output_tokens: 900, total_cache_read_tokens: 40000 };
@@ -175,7 +178,7 @@ export function createDemoCli() {
     }
     if (a === "autopilot" && b === "trigger-list") {
       const i = autopilots.findIndex((p) => p.id === c);
-      return { triggers: [{ kind: "schedule", enabled: true, cron_expression: dailyCron(nextRun(i)), timezone: "Europe/Paris", next_run_at: nextRun(i) }] };
+      return { triggers: [{ id: "00000000-0000-4000-8000-00000000d001", kind: "schedule", enabled: true, cron_expression: dailyCron(nextRun(i)), timezone: "Europe/Paris", next_run_at: nextRun(i) }] };
     }
     if (a === "autopilot" && b === "runs") {
       const i = autopilots.findIndex((p) => p.id === c);

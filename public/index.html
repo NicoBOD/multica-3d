@@ -7,10 +7,12 @@
     <title>Bureau des agents · Multica 3D</title>
     <link rel="icon" href="/brand/logo.svg" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/prayer.css" />
     <script>
       // Couleurs du mode choisi avant le premier affichage.
       if (localStorage.getItem("painel-muslim") === "oui") document.documentElement.dataset.world = "islam";
     </script>
+    <link rel="stylesheet" href="/explore.css" />
     <script type="importmap">
       {
         "imports": {
@@ -32,6 +34,7 @@
         <button type="button" data-view="2d" aria-pressed="false"><i data-icon="list"></i><span>Liste</span></button>
         <button type="button" data-view="agenda" aria-pressed="false"><i data-icon="calendar-days"></i><span>Agenda</span></button>
         <button type="button" data-view="history" aria-pressed="false" title="Exécutions récentes, tâches planifiées passées et tickets par ordre d’activité"><i data-icon="history"></i><span>Historique</span></button>
+        <button type="button" data-view="multica" aria-pressed="false" title="Tout ce que contient Multica : tickets, projets, documents, réglages"><i data-icon="layout-grid"></i><span>Multica</span></button>
       </nav>
       <div class="spacer"></div>
       <button id="palette-btn" type="button" title="Recherche rapide (Ctrl+K)"><i data-icon="search"></i><span class="lbl">Rechercher</span><kbd>Ctrl K</kbd></button>
@@ -70,7 +73,9 @@
         <div id="scene"></div>
         <div id="grid2d" hidden></div>
         <div id="agenda" hidden></div>
+        <div id="multica" hidden></div>
         <div id="history" hidden></div>
+        <div id="prayer" hidden></div>
         <nav id="places" aria-label="Lieux"></nav>
         <div id="nav-pad" role="group" aria-label="Se déplacer dans le bureau">
           <button type="button" id="walk-btn" aria-pressed="false" title="Se promener à hauteur d’yeux (V)"><i data-icon="footprints"></i><span>Visiter à pied</span></button>

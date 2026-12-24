@@ -609,7 +609,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
           o.material.needsUpdate = true;
           cityMats.push([o.material, 0.5]);
         });
-      current = applyTime(fixedHour ?? rioHour());
+      current = applyTime(fixedHour ?? liveHour());
     }
     // Árvores do parque e coqueiros da orla.
     const TREES = ["tree_oak", "tree_detailed", "tree_default", "tree_fat"];
@@ -738,10 +738,11 @@ export function createRio(scene, { hemi, sun, ambient }) {
     placeTrees();
     placeCity();
     for (const set of kitSets) placeSet(set), showSet(set);
-    current = applyTime(fixedHour ?? rioHour());
+    current = applyTime(fixedHour ?? liveHour());
   }
 
   let fixedHour = null;
+  let liveHour = rioHour; // heure « en direct » : celle du fuseau, ou celle du soleil (mode muslim)
   const fog = new THREE.Fog(0xd3ebff, 500, 2400);
   scene.fog = fog;
 
@@ -798,14 +799,27 @@ export function createRio(scene, { hemi, sun, ambient }) {
     /** null = hora real do Rio; número = hora fixa (prévia). */
     setHour(h) {
       fixedHour = h;
-      current = applyTime(h ?? rioHour());
+      current = applyTime(h ?? liveHour());
+    },
+    /** Remplace l'horloge « en direct » (fonction), ou null pour l'heure du fuseau. */
+    setClock(fn) {
+      liveHour = fn ?? rioHour;
+      if (fixedHour == null) current = applyTime(liveHour());
+    },
+    /** Cour de la grande mosquée (mode muslim), sinon null. */
+    get jumua() {
+      return islam ? medina.jumua : null;
+    },
+    /** Petites mosquées de quartier (mode muslim). */
+    get mosques() {
+      return islam ? medina.mosques : [];
     },
     get hour() {
-      return fixedHour ?? rioHour();
+      return fixedHour ?? liveHour();
     },
     /** Reaplica a hora (ex.: depois de criar materiais novos que acendem à noite). */
     refresh() {
-      current = applyTime(fixedHour ?? rioHour());
+      current = applyTime(fixedHour ?? liveHour());
     },
     get palette() {
       return current;
@@ -836,7 +850,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
       // Hora real: recalcula a cada ~20 s.
       if (fixedHour == null && t - lastHourCheck > 20) {
         lastHourCheck = t;
-        current = applyTime(rioHour());
+        current = applyTime(liveHour());
       }
       const pos = seaGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {

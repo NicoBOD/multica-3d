@@ -1,0 +1,186 @@
+// Heures de prière, date hégirienne et temps forts de l'année, calculés ici sans appeler aucun site.
+// Module pur (sans page ni three.js) : utilisé par l'interface et par les tests.
+import { tzOffset } from "./locale.js";
+
+const DAY = 86_400_000, MIN = 60_000;
+const rad = Math.PI / 180;
+const sin = (d) => Math.sin(d * rad), cos = (d) => Math.cos(d * rad), tan = (d) => Math.tan(d * rad);
+const acos = (x) => Math.acos(x) / rad, asin = (x) => Math.asin(x) / rad;
+const fix = (a, n) => ((a % n) + n) % n;
+
+/** Angles du soleil sous l'horizon (Fajr, Icha) selon l'autorité du pays ; dhuhr et maghrib = minutes ajoutées. */
+export const METHODS = {
+  maroc: { label: "Maroc (ministère des Habous)", fajr: 19, isha: 17, dhuhr: 5, maghrib: 5 },
+  france: { label: "France (Musulmans de France)", fajr: 12, isha: 12, dhuhr: 5, maghrib: 4 },
+  lmi: { label: "Ligue islamique mondiale", fajr: 18, isha: 17, dhuhr: 1, maghrib: 1 },
+  mecque: { label: "Oumm al-Qoura (La Mecque)", fajr: 18.5, ishaMinutes: 90, dhuhr: 0, maghrib: 0 },
+  egypte: { label: "Autorité générale égyptienne", fajr: 19.5, isha: 17.5, dhuhr: 0, maghrib: 0 },
+};
+
+// nom, latitude, longitude, fuseau, méthode
+const LIST = [
+  ["Agadir", 30.42, -9.6, "Africa/Casablanca", "maroc"], ["Al Hoceïma", 35.25, -3.93, "Africa/Casablanca", "maroc"],
+  ["Casablanca", 33.57, -7.59, "Africa/Casablanca", "maroc"], ["El Jadida", 33.25, -8.5, "Africa/Casablanca", "maroc"],
+  ["Essaouira", 31.51, -9.77, "Africa/Casablanca", "maroc"], ["Fès", 34.03, -5.0, "Africa/Casablanca", "maroc"],
+  ["Kénitra", 34.26, -6.58, "Africa/Casablanca", "maroc"], ["Laâyoune", 27.15, -13.2, "Africa/El_Aaiun", "maroc"],
+  ["Marrakech", 31.63, -8.0, "Africa/Casablanca", "maroc"], ["Meknès", 33.89, -5.55, "Africa/Casablanca", "maroc"],
+  ["Oujda", 34.68, -1.91, "Africa/Casablanca", "maroc"],
+  ["Rabat", 34.02, -6.84, "Africa/Casablanca", "maroc"], ["Tanger", 35.77, -5.8, "Africa/Casablanca", "maroc"],
+  ["Tétouan", 35.57, -5.37, "Africa/Casablanca", "maroc"],
+  ["Bordeaux", 44.84, -0.58, "Europe/Paris", "france"], ["Lille", 50.63, 3.06, "Europe/Paris", "france"],
+  ["Lyon", 45.76, 4.84, "Europe/Paris", "france"], ["Marseille", 43.3, 5.37, "Europe/Paris", "france"],
+  ["Nantes", 47.22, -1.55, "Europe/Paris", "france"], ["Paris", 48.86, 2.35, "Europe/Paris", "france"],
+  ["Strasbourg", 48.58, 7.75, "Europe/Paris", "france"], ["Toulouse", 43.6, 1.44, "Europe/Paris", "france"],
+  ["Alger", 36.75, 3.06, "Africa/Algiers", "lmi"], ["Bruxelles", 50.85, 4.35, "Europe/Brussels", "lmi"],
+  ["Dakar", 14.69, -17.45, "Africa/Dakar", "lmi"], ["Genève", 46.2, 6.14, "Europe/Zurich", "lmi"],
+  ["Istanbul", 41.01, 28.98, "Europe/Istanbul", "lmi"], ["La Mecque", 21.42, 39.83, "Asia/Riyadh", "mecque"],
+  ["Le Caire", 30.04, 31.24, "Africa/Cairo", "egypte"], ["Londres", 51.51, -0.13, "Europe/London", "lmi"],
+  ["Médine", 24.47, 39.61, "Asia/Riyadh", "mecque"], ["Montréal", 45.5, -73.57, "America/Toronto", "lmi"],
+  ["Tunis", 36.81, 10.18, "Africa/Tunis", "lmi"],
+];
+export const PLACES = LIST.map(([name, lat, lon, tz, method]) => ({ name, lat, lon, tz, method }));
+const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+/** Ajoute (en tête) une ville hors de la liste, venue des réglages du serveur. */
+export function addPlace(p) {
+  if (p?.name && Number.isFinite(p.lat) && Number.isFinite(p.lon) && !placeNamed(p.name)) PLACES.unshift({ method: "lmi", ...p });
+}
+/** Ville par son nom (sans tenir compte des accents), ou null. */
+export const placeNamed = (name) => PLACES.find((p) => plain(p.name) === plain(name)) ?? null;
+/** Ville proposée d'office : celle du réglage, sinon la capitale du fuseau de l'interface. */
+export const defaultPlace = (name, tz) => placeNamed(name) ?? (/^Africa\/(Casablanca|El_Aaiun)$/.test(tz) ? placeNamed("Rabat") : PLACES.find((p) => p.tz === tz && p.name === "Paris") ?? PLACES.find((p) => p.tz === tz) ?? placeNamed("La Mecque"));
+
+export const PRAYERS = [
+  { id: "fajr", label: "Fajr", rakaa: 2 }, { id: "dhuhr", label: "Dohr", rakaa: 4 }, { id: "asr", label: "Asr", rakaa: 4 },
+  { id: "maghrib", label: "Maghrib", rakaa: 3 }, { id: "isha", label: "Icha", rakaa: 4 },
+];
+
+/** Position du soleil : déclinaison (degrés) et équation du temps (heures). */
+function sunAt(t) {
+  const d = t / DAY + 2440587.5 - 2451545;
+  const g = fix(357.529 + 0.98560028 * d, 360), q = fix(280.459 + 0.98564736 * d, 360);
+  const L = fix(q + 1.915 * sin(g) + 0.02 * sin(2 * g), 360), e = 23.439 - 0.00000036 * d;
+  const ra = fix(Math.atan2(cos(e) * sin(L), cos(L)) / rad / 15, 24);
+  let eq = q / 15 - ra;
+  if (eq > 12) eq -= 24;
+  if (eq < -12) eq += 24;
+  return { decl: asin(sin(e) * sin(L)), eq };
+}
+
+/** Jour civil { y, m, d, dow } dans le fuseau tz à l'instant t (dow : 0 = dimanche). */
+export function civil(t, tz) {
+  const x = new Date(t + tzOffset(tz, t));
+  return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate(), dow: x.getUTCDay() };
+}
+/** Heure locale à l'instant t, en heures décimales. */
+export const localHour = (t, tz) => fix((t + tzOffset(tz, t)) / 3_600_000, 24);
+
+/** Les heures du jour, en millisecondes UTC : fajr, sunrise, dhuhr, asr, maghrib, isha (null si le soleil n'y descend pas). */
+export function prayerTimes({ y, m, d }, place) {
+  const { lat, lon } = place, meth = METHODS[place.method] ?? METHODS.lmi;
+  const midnight = Date.UTC(y, m - 1, d);
+  const noonAt = (t) => midnight + (12 - lon / 15 - sunAt(t).eq) * 3_600_000;
+  const noon = noonAt(noonAt(midnight + DAY / 2));
+  /** Instant où le soleil est à `alt` degrés de hauteur, avant (-1) ou après (+1) midi. */
+  const when = (alt, side) => {
+    let t = noon + side * 6 * 3_600_000;
+    for (let i = 0; i < 4; i++) {
+      const { decl } = sunAt(t), h = (sin(typeof alt === "function" ? alt(decl) : alt) - sin(lat) * sin(decl)) / (cos(lat) * cos(decl));
+      if (Math.abs(h) > 1) return null;
+      t = noonAt(t) + (side * acos(h) * 3_600_000) / 15;
+    }
+    return t;
+  };
+  const sunset = when(-0.833, 1);
+  const shadow = (decl) => Math.atan(1 / (1 + tan(Math.abs(lat - decl)))) / rad; // ombre = longueur de l'objet
+  const maghrib = sunset && sunset + meth.maghrib * MIN;
+  const sunrise = when(-0.833, -1), third = sunset && sunrise ? (DAY - (sunset - sunrise)) / 3 : null;
+  // Été des pays du nord : si la nuit n'est jamais complète, on prend le tiers de la nuit.
+  const isha = meth.ishaMinutes ? maghrib + meth.ishaMinutes * MIN : when(-meth.isha, 1) ?? (sunset && sunset + third);
+  const fajr = when(-meth.fajr, -1) ?? (sunrise && sunrise - third);
+  const round = (t) => t && Math.round(t / MIN) * MIN, up = (t) => t && Math.ceil(t / MIN) * MIN; // jamais avant l'heure
+  return { fajr: round(fajr), sunrise: round(sunrise), dhuhr: up(noon + meth.dhuhr * MIN), asr: up(when(shadow, 1)), maghrib: up(maghrib), isha: up(isha), sunset: round(sunset) };
+}
+
+// ---------------- Calendrier hégirien ----------------
+
+export const HIJRI_MONTHS = ["mouharram", "safar", "rabia al-awwal", "rabia ath-thani", "joumada al-oula", "joumada ath-thania", "rajab", "chaabane", "ramadan", "chawwal", "dhou al-qi’da", "dhou al-hijja"];
+const hijriFormat = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { timeZone: "UTC", day: "numeric", month: "numeric", year: "numeric" });
+/**
+ * Date hégirienne { y, m, d } d'un jour civil. Le calendrier de base est celui d'Oumm al-Qoura ; `shift` le
+ * décale d'un jour ou deux, car chaque pays annonce ses mois d'après l'observation du croissant.
+ */
+export function hijri({ y, m, d }, shift = 0) {
+  const p = Object.fromEntries(hijriFormat.formatToParts(Date.UTC(y, m - 1, d + shift, 12)).map((x) => [x.type, parseInt(x.value, 10)]));
+  return { y: p.year, m: p.month, d: p.day };
+}
+export const hijriText = (h) => `${h.d === 1 ? "1er" : h.d} ${HIJRI_MONTHS[h.m - 1]} ${h.y}`;
+/** Le Maroc commence en général ses mois un jour après Oumm al-Qoura. */
+export const defaultShift = (place) => (place.method === "maroc" ? -1 : 0);
+
+/** Temps fort du jour : "ramadan", "fitr", "adha" ou null. */
+export function seasonOf(h) {
+  if (h.m === 9) return "ramadan";
+  if (h.m === 10 && h.d <= 3) return "fitr";
+  if (h.m === 12 && h.d >= 10 && h.d <= 13) return "adha";
+  return null;
+}
+
+// ---------------- Déroulement ----------------
+
+/** Durées, en minutes à partir de l'appel. */
+export const PACE = { wudu: 6, prayer: 12, iftar: 4, repas: 30, khutba: 14, tarawih: 25 };
+
+/**
+ * Où en est-on ? { prayer, phase, since, until, rakaa, friday, season } ou phase null entre deux prières.
+ * phase : "wudu" (appel et ablutions), "iftar", "khutba", "prayer", "repas", "tarawih".
+ */
+export function moment(t, place, { shift = defaultShift(place), season: forced = null } = {}) {
+  const day = civil(t, place.tz), times = prayerTimes(day, place), h = hijri(day, shift);
+  const season = forced ?? seasonOf(h);
+  const list = PRAYERS.map((p) => ({ ...p, at: times[p.id] }));
+  if (season === "fitr" || season === "adha") {
+    if (forced || h.d === 1 || (h.m === 12 && h.d === 10)) list.splice(1, 0, { id: "aid", label: "Prière de l’Aïd", rakaa: 2, at: times.sunrise + 30 * MIN });
+  }
+  const friday = day.dow === 5;
+  for (const p of list) if (p.id === "dhuhr" && friday) Object.assign(p, { label: "Prière du vendredi", rakaa: 2, friday: true });
+  const out = { day, times, hijri: h, season, friday, list, prayer: null, phase: null, since: 0, until: 0 };
+  for (const p of list) {
+    if (!p.at) continue;
+    let s = p.at;
+    for (const [phase, len] of phasesOf(p, season)) {
+      const e = s + len * MIN;
+      if (t >= s && t < e) return Object.assign(out, { prayer: p, phase, since: s, until: e, next: nextOf(t, list, place) });
+      s = e;
+    }
+  }
+  return Object.assign(out, { next: nextOf(t, list, place) });
+}
+/** Étapes d'une prière : [phase, minutes]. */
+export function phasesOf(p, season) {
+  if (p.friday) return [["wudu", PACE.wudu], ["khutba", PACE.khutba], ["prayer", PACE.prayer]];
+  if (p.id === "aid") return [["wudu", PACE.wudu], ["prayer", PACE.prayer], ["khutba", PACE.khutba]]; // à l'Aïd, le sermon suit la prière
+  const steps = [["wudu", PACE.wudu], ["prayer", PACE.prayer]];
+  if (season === "ramadan" && p.id === "maghrib") return [["iftar", PACE.iftar], ...steps, ["repas", PACE.repas]];
+  if (season === "ramadan" && p.id === "isha") steps.push(["tarawih", PACE.tarawih]);
+  return steps;
+}
+function nextOf(t, list, place) {
+  const n = list.find((p) => p.at && p.at > t);
+  if (n) return n;
+  const day = civil(t + DAY, place.tz);
+  return { ...PRAYERS[0], at: prayerTimes(day, place).fajr, tomorrow: true };
+}
+
+/** Heure de la scène : le lever, le midi et le coucher réels tombent sur ceux du décor (6 h 24, 12 h, 17 h 54). */
+export function sceneHour(t, place) {
+  const day = civil(t, place.tz), { sunrise, dhuhr, sunset } = prayerTimes(day, place);
+  const h = localHour(t, place.tz);
+  if (!sunrise || !sunset) return h;
+  const at = (x) => localHour(x, place.tz);
+  const pts = [[0, 0], [at(sunrise), 6.4], [at(dhuhr), 12], [at(sunset), 17.9], [24, 24]];
+  for (let i = 1; i < pts.length; i++) if (h <= pts[i][0]) {
+    const [a, A] = pts[i - 1], [b, B] = pts[i];
+    return A + ((h - a) / (b - a || 1)) * (B - A);
+  }
+  return h;
+}

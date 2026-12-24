@@ -11,6 +11,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdmin } from "./admin.mjs";
+import { READ_ONLY, createCatalog } from "./catalog.mjs";
+import { hostAllowed, readHosts } from "./config.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
 
 const SESSION_HOURS = Number(process.env.SESSION_HOURS ?? 168); // 7 dias
@@ -38,7 +40,7 @@ function redactSecrets(text) {
     .replace(/\b[A-Za-z0-9+/]{40,}={0,2}/g, "[secret]");
 }
 
-export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false }) {
+export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null }) {
   const passwordHash = process.env.ADMIN_PASSWORD_HASH;
   const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
   const failures = new Map(); // ip → { count, until }
@@ -159,6 +161,15 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
   }
 
   const ID = /^[0-9a-f-]{8,40}$/i;
+  const catalog = createCatalog({ multica, clean, footer: FOOTER, onChange });
+  /**
+   * Lecture sans mot de passe (OPEN_READ) : seulement depuis cet ordinateur. Refusée si la requête
+   * est relayée par un proxy, vient d'un autre site ou d'un nom de domaine inconnu.
+   */
+  const openReader = (req) =>
+    openRead && !passwordHash && !req.headers["x-forwarded-for"] && !req.headers.forwarded
+    && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
+    && hostAllowed(req.headers.host, allowedHosts ?? readHosts("localhost"));
   const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart, acks, looks });
 
   /** Retorna true se tratou a requisição. */
@@ -172,7 +183,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
     if (!path.startsWith("/api/") || path === "/api/office") return false;
     try {
       // Demonstração: tudo aberto para ver; a CLI simulada recusa qualquer escrita.
-      if (path === "/api/me") return send(res, 200, demo ? { enabled: true, auth: true, demo: true } : { enabled: Boolean(passwordHash), auth: sessionOk(req) }), true;
+      if (path === "/api/me") return send(res, 200, demo ? { enabled: true, auth: true, demo: true } : { enabled: Boolean(passwordHash), auth: sessionOk(req), read: openReader(req) }), true;
 
       if (path === "/api/login" && req.method === "POST") {
         if (!passwordHash) return send(res, 403, { error: "Connexion non configurée sur le serveur." }), true;
@@ -195,7 +206,11 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         return send(res, 200, { auth: false }, { "set-cookie": cookie(req, "", 0) }), true;
       }
 
-      if (!demo && (!passwordHash || !sessionOk(req))) return send(res, 401, { error: "Connecte-toi." }), true;
+      const session = demo || (Boolean(passwordHash) && sessionOk(req));
+      const reader = !session && req.method === "GET" && openReader(req);
+      const access = { canRead: session || openReader(req), canAct: session, reason: passwordHash ? "Connecte-toi pour agir" : READ_ONLY };
+      // Les menus de la vue « Multica » ne contiennent aucune donnée : ils s'affichent toujours.
+      if (!session && !reader && !(req.method === "GET" && path === "/api/catalog")) return send(res, 401, { error: openReader(req) ? `${READ_ONLY}.` : "Connecte-toi." }), true;
       if (req.method !== "GET" && req.headers["x-painel"] !== "1") return send(res, 403, { error: "Requête refusée." }), true;
 
       let m;
@@ -265,7 +280,8 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile }))) return true;
       if (history && (await history.handle(req, res, path, url, { send }))) return true;
       if (manage && (await manage.handle(req, res, path, url, { readJson, send }))) return true;
-      if (await admin(req, res, path)) return true;
+      if (await catalog.handle(req, res, path, url, { readJson, send, withTempFile, access })) return true;
+      if (await admin(req, res, path, { masked: reader })) return true;
       return send(res, 404, { error: "route inconnue" }), true;
     } catch (e) {
       console.error(`[${new Date().toISOString()}] ${req.method} ${path}: ${e.message}`);

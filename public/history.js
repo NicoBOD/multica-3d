@@ -6,6 +6,7 @@
 import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
+import { canSee, guard } from "./readonly.js";
 import { LOCALE, TZ as ZONE } from "./locale.js";
 import { isOpenStatus, statusClass, statusLabel, statusOptions } from "./statuses.js";
 
@@ -51,6 +52,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   let issuePages = 3; // páginas de 100 issues (as mais recentes primeiro)
   const loaded = {}; // tab → { at, items }
   let loading = false;
+  guard(el, getAuth);
 
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
   const who = (id) => {
@@ -59,7 +61,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   };
 
   async function load(fresh = false) {
-    if (!getAuth().auth) {
+    if (!canSee(getAuth())) {
       el.innerHTML = `<div class="h-empty"><p>L’historique montre les exécutions et les tickets de Multica : connecte-toi pour le voir.</p><button type="button" class="primary" data-h="login">${icon("lock")} Se connecter</button></div>`;
       return;
     }

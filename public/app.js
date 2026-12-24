@@ -11,8 +11,11 @@ import { createFeed, createPalette, readHash, writeHash } from "./extras.js";
 import { createMeetings } from "./meetings.js";
 import { createHistory } from "./history.js";
 import { createIssueDrawer } from "./manage.js";
+import { createExplore } from "./explore.js";
+import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
 import { LOCALE, TZ } from "./locale.js";
+import { createPrayerPanel } from "./prayer-panel.js";
 import { setStatuses } from "./statuses.js";
 
 const STATES = {
@@ -67,8 +70,10 @@ const office = createOffice($("#scene"), {
   onConf: () => meetings.open({ list: (data?.meetings ?? []).length > 0 }),
   onSpot: (info) => openSpotMenu(info),
   onPlace: () => syncPlaces(),
+  onRite: (s) => prayer?.onRite(s),
 });
 let unified = false;
+let prayer = null; // heures de prière (mode muslim), créé plus bas
 
 // ---------- relógio do Rio e hora da cena ----------
 function tickClock() {
@@ -169,15 +174,19 @@ function applyOfficeFilter() {
 }
 
 // ---------- visões ----------
-function setView(v) {
+function setView(v, place) {
   view = v;
+  document.body.dataset.view = v;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
   $("#scene").hidden = v !== "3d";
   office.setPaused(v !== "3d");
   $("#places").hidden = $("#nav-pad").hidden = v !== "3d";
+  $("#prayer").classList.toggle("off", v !== "3d");
   $("#grid2d").hidden = v !== "2d";
   $("#agenda").hidden = v !== "agenda";
   $("#history").hidden = v !== "history";
+  $("#multica").hidden = v !== "multica";
+  if (v === "multica") explore.show(place);
   if (v === "history") historyView.load();
   if (v === "agenda" && side !== "schedules") setSide("schedules");
   syncPlaces();
@@ -295,6 +304,7 @@ const panel = createAgentPanel($("#detail"), {
     b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} ${auth.auth ? "Déconnexion" : "Connexion"}`;
     sched?.authChanged();
     if (view === "history") historyView?.load();
+    explore.authChanged();
   },
   onChanged: (_id, info) => {
     if (info?.archived) select(null);
@@ -355,6 +365,7 @@ document.addEventListener(
 // Painel de gestão de issue/execução (abre por cima de qualquer visão).
 const issueDrawer = createIssueDrawer($("#issue-detail"), {
   getData: () => data,
+  getAuth: () => panel.auth,
   toast,
   onAgent: (id) => {
     issueDrawer.close();
@@ -394,6 +405,22 @@ function createSchedule() {
   panel.show(null);
   sched.create();
 }
+
+// ---------- menus « Multica » ----------
+const explore = createExplore($("#multica"), {
+  getData: () => data,
+  getAuth: () => panel.auth,
+  login: () => panel.login(),
+  toast,
+  onAgent: (id) => select(id),
+  onSchedule: (id) => selectSchedule(id),
+  onIssue: (id, tab) => issueDrawer.open(id, tab),
+  onRun: (r) => issueDrawer.openRun(r),
+  onNewSchedule: () => createSchedule(),
+  onChanged: () => refreshNow(),
+});
+guard($("#agenda"), () => panel.auth);
+guard($("#filters"), () => panel.auth, { note: false });
 panel.init();
 
 $("#auth").addEventListener("click", async () => {
@@ -605,6 +632,7 @@ function syncMuslim() {
   $("#muslim-wear-row").hidden = $("#muslim-room").hidden = !on;
   // Les robots ne savent pas prier : ce mode montre toujours des humains.
   if (selectedId) panel.refresh();
+  prayer?.setVisible(on);
   $("#avatar-style").disabled = on;
   $("#avatar-style").title = on ? "Le mode muslim montre toujours des humains" : "";
 }
@@ -627,6 +655,13 @@ $("#muslim-wear").addEventListener("change", (e) => {
   renderSide();
 });
 $("#muslim-room").addEventListener("click", showPrayerRoom);
+prayer = createPrayerPanel($("#prayer"), { office, toast, onShow: () => setView("3d") });
+/** Ouvre le mode muslim si besoin, puis joue une scène ou montre les heures. */
+function showRite(id) {
+  if (!isMuslim()) switchMuslim(true);
+  if (id) prayer.show(id);
+  else prayer.open();
+}
 syncMuslim();
 
 // ---------- feed ao vivo ----------
@@ -667,11 +702,17 @@ const palette = createPalette({
     if (view === "3d") office.focusSchedule(id);
   },
   onBuilding: (k) => setCampusValue(k),
+  getMore: () => explore.commands((place) => (setView("multica"), explore.show(place))),
   actions: [
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
     { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
     { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
+    { icon: "clock", label: "Heures de prière et date hégirienne", run: () => showRite() },
+    { icon: "mosque", label: "Voir une prière tout de suite", run: () => showRite("priere") },
+    { icon: "users", label: "Voir la prière du vendredi", run: () => showRite("vendredi") },
+    { icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },
+    { icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
     { icon: "moon-star", label: "Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
@@ -718,12 +759,13 @@ document.addEventListener("keydown", (e) => {
   if (k === "1") return setView("3d");
   if (k === "2") return setView("2d");
   if (k === "3") return setView("agenda");
+  if (k === "4") return setView("multica");
   if (["m", "b"].includes(k)) {
     setView("3d");
     return office.setMode({ m: "facade", b: "interior" }[k]);
   }
   if (k === "f") return feed.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, M façade, B bureau, V visite à pied, F fil");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, M façade, B bureau, V visite à pied, F fil");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
@@ -733,7 +775,7 @@ function applyHashOnce() {
   hashApplied = true;
   const h = readHash();
   if (h.building) setCampusValue(h.building);
-  if (h.view && ["2d", "agenda", "history"].includes(h.view)) setView(h.view);
+  if (h.view && ["2d", "agenda", "history", "multica"].includes(h.view)) setView(h.view, h.place);
   if (h.agent && data.agents.some((a) => a.id === h.agent)) {
     office.setMode("interior");
     setTimeout(() => select(h.agent, true), 600);
@@ -801,7 +843,7 @@ spotMenu.addEventListener("click", (e) => {
   setSide("agents");
   select(id, true);
   if (b.dataset.sm !== "activity") {
-    if (!panel.auth.auth) return panel.login();
+    if (!canSee(panel.auth)) return panel.login();
     panel.showTab(id, b.dataset.sm);
   }
 });
