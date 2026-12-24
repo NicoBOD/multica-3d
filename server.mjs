@@ -19,7 +19,7 @@ import { createManage } from "./manage.mjs";
 import { createDemoCli, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
-import { TIMEZONE } from "./config.mjs";
+import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
@@ -429,6 +429,23 @@ setInterval(() => {
   for (const res of clients) res.write(": ping\n\n");
 }, 25_000).unref();
 
+// ---------- à la demande ----------
+// Avec IDLE_EXIT_MINUTES, le serveur s'éteint quand plus aucun onglet n'est ouvert. Il prévient
+// les pages encore ouvertes : sans cela, elles se reconnecteraient et le rallumeraient aussitôt.
+let lastVisit = Date.now();
+if (IDLE_EXIT_MINUTES) {
+  const stop = (why) => {
+    console.log(`Bureau arrêté : ${why}.`);
+    for (const res of clients) res.write("event: stopped\ndata: {}\n\n");
+    setTimeout(() => process.exit(0), 150);
+  };
+  for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));
+  setInterval(() => {
+    if (clients.size) lastVisit = Date.now();
+    else if (Date.now() - lastVisit > IDLE_EXIT_MINUTES * 60_000) stop(`aucun onglet ouvert depuis ${IDLE_EXIT_MINUTES} min`);
+  }, Math.min(15_000, IDLE_EXIT_MINUTES * 30_000)).unref();
+}
+
 // Acionado pelo painel: mostra o agente trabalhando na hora (até 90 s sem confirmação).
 const starting = new Map(); // agentId → { at, until, label }
 function applyStarting(agents) {
@@ -557,6 +574,11 @@ const TYPES = {
 };
 
 createServer(async (req, res) => {
+  if (!hostAllowed(req.headers.host, ALLOWED_HOSTS)) {
+    res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+    return res.end("Adresse non autorisée (voir ALLOWED_HOSTS).");
+  }
+  lastVisit = Date.now();
   const url = new URL(req.url, "http://x");
   // Nada deste site deve aparecer em buscadores.
   res.setHeader("X-Robots-Tag", ROBOTS);

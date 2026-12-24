@@ -9,6 +9,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TZ } from "./locale.js";
+import { createMedina, drawFloor } from "./muslim.js";
+import { bake } from "./batch.js";
 
 const lerp = THREE.MathUtils.lerp;
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -206,7 +208,10 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const hidden = new THREE.Vector3(0, -50, 0);
   const zero = new THREE.Vector3(0.0001, 0.0001, 0.0001);
   let masks = [];
-  const masked = (x, z, pad = 4) => masks.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
+  let medina = null; // ville islamique (mode muslim), construite à la première activation
+  let islam = false;
+  const nearOffice = (x, z, pad = 4) => masks.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
+  const masked = (x, z, pad = 4) => nearOffice(x, z, pad) || Boolean(islam && medina?.inRects(x, z, pad));
   function placeTrees() {
     treeSpots.forEach(([x, z, k], i) => {
       const off = masked(x, z);
@@ -241,7 +246,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     },
     [60, 2],
   );
-  strip(620, 9, 55.5, new THREE.MeshStandardMaterial({ map: waves, roughness: 0.9 }), 0.05);
+  const promenade = strip(620, 9, 55.5, new THREE.MeshStandardMaterial({ map: waves, roughness: 0.9 }), 0.05);
   const sand = new THREE.Mesh(new THREE.BoxGeometry(620, 2, 26), mat(0xe8d3a2));
   sand.position.set(0, -1.1, 72);
   sand.rotation.x = 0.05;
@@ -505,6 +510,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     city.instanceMatrix.needsUpdate = true;
   }
   placeCity();
+  let cityReady = false; // modèles chargés : les blocs simples ne servent plus
   city.castShadow = false;
   city.receiveShadow = true;
   root.add(city);
@@ -517,7 +523,8 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const tmpM = new THREE.Matrix4();
   const tmpQ = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  function makeSet(scene, items) {
+  /** world = "rio" ou "islam" : visible seulement dans ce monde ; absent = toujours visible. */
+  function makeSet(scene, items, world) {
     scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(scene);
     const base = new THREE.Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
@@ -530,10 +537,14 @@ export function createRio(scene, { hemi, sun, ambient }) {
       meshes.push({ im, local: base.clone().multiply(o.matrixWorld) });
       root.add(im);
     });
-    const set = { meshes, items };
+    const set = { meshes, items, world };
     kitSets.push(set);
     placeSet(set);
+    showSet(set);
     return set;
+  }
+  function showSet(set) {
+    for (const m of set.meshes) m.im.visible = !set.world || (set.world === "islam") === islam;
   }
   function placeSet(set) {
     set.items.forEach((it, i) => {
@@ -563,7 +574,8 @@ export function createRio(scene, { hemi, sun, ambient }) {
         if (!groups.has(n)) groups.set(n, []);
         groups.get(n).push({ x: p.x, z: p.z, s: 8.5 + rnd2() * 2.5, r: Math.floor(rnd2() * 4) * (Math.PI / 2), pad: 10 });
       }
-      for (const [n, items] of groups) makeSet(scenes[names.indexOf(n)], items);
+      for (const [n, items] of groups) makeSet(scenes[names.indexOf(n)], items, "rio");
+      cityReady = true;
       city.visible = false;
       // À noite as janelas (claras no colormap) acendem.
       for (const sc of scenes)
@@ -584,7 +596,8 @@ export function createRio(scene, { hemi, sun, ambient }) {
     if (tScenes.some(Boolean)) {
       const byType = TREES.map(() => []);
       treeSpots.forEach(([x, z, k], i) => byType[i % TREES.length].push({ x, z, s: 6 + k * 3, r: (i * 1.7) % 6.28, pad: 4 }));
-      TREES.forEach((n, i) => tScenes[i] && makeSet(tScenes[i], byType[i]));
+      // Mode muslim : on garde un arbre sur quatre, les autres deviennent des palmiers.
+      TREES.forEach((n, i) => tScenes[i] && makeSet(tScenes[i], byType[i], n === "tree_default" ? undefined : "rio"));
       crowns.visible = trunks.visible = false;
     }
     const bush = await loadKit("/models/nature/plant_bushLarge.glb");
@@ -597,6 +610,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     if (palmK) {
       makeSet(palmK, palmSpots.map((p, i) => ({ x: p.x, z: p.z, s: 6.5 + (i % 3), r: i * 0.9, pad: 0 })));
       for (const p of palmMeshes) p.visible = false;
+      makeSet(palmK, treeSpots.filter((_, i) => i % 4 !== 2).map(([x, z, k], i) => ({ x, z, s: 4.5 + k * 2.6, r: i * 1.3, pad: 4 })), "islam");
     }
   })();
 
@@ -612,7 +626,8 @@ export function createRio(scene, { hemi, sun, ambient }) {
   // Bondinho: Praia Vermelha → Urca → Pão de Açúcar.
   const stations = [new THREE.Vector3(-10, 4, -176), new THREE.Vector3(30, 48, -320), new THREE.Vector3(92, 110, -380)];
   const cableMat = new THREE.LineBasicMaterial({ color: 0x222222 });
-  root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(stations), cableMat));
+  const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(stations), cableMat);
+  root.add(cable);
   const cabinMat = mat(0xd84315, { emissive: 0xff7043, emissiveIntensity: 0 });
   cityMats.push([cabinMat, 1.2]);
   const cabins = [0, 1].map((leg) => {
@@ -682,6 +697,36 @@ export function createRio(scene, { hemi, sun, ambient }) {
     clouds.push(c);
   }
 
+  // ---------- Monde islamique (mode muslim) ----------
+  const promenadeRio = promenade.material;
+  let promenadeIslam = null;
+  function setWorld(name) {
+    islam = name === "islam";
+    if (islam && !medina) {
+      medina = createMedina({ spots, lights: cityMats, masked: nearOffice });
+      bake(medina.root);
+      root.add(medina.root);
+      const tiles = canvasTexture(256, 256, (x) => drawFloor("zellige", x), [100, 1.5]);
+      promenadeIslam = new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.7 });
+    }
+    if (medina) medina.root.visible = islam;
+    if (islam) medina.place();
+    christ.visible = cable.visible = !islam;
+    for (const c of cabins) c.visible = !islam;
+    corcovado.scale.set(islam ? 1.35 : 1, islam ? 0.76 : 1, islam ? 1.35 : 1); // sommet plus large sous la mosquée
+    city.visible = !islam && !cityReady;
+    promenade.material = islam ? promenadeIslam : promenadeRio;
+    land.material.color.setHex(islam ? 0xb5ad74 : 0x86b85f);
+    // Promeneurs : une tête sur deux porte un voile de couleur.
+    const c = new THREE.Color();
+    for (let i = 0; i < WALKERS; i++) walkerHead.setColorAt(i, c.setHex(islam && i % 2 ? SHIRT[(i * 5) % SHIRT.length] : SKIN[(i * 3) % SKIN.length]));
+    walkerHead.instanceColor.needsUpdate = true;
+    placeTrees();
+    placeCity();
+    for (const set of kitSets) placeSet(set), showSet(set);
+    current = applyTime(fixedHour ?? rioHour());
+  }
+
   let fixedHour = null;
   const fog = new THREE.Fog(0xd3ebff, 500, 2400);
   scene.fog = fog;
@@ -709,8 +754,14 @@ export function createRio(scene, { hemi, sun, ambient }) {
     seaMat.color.set(0x1a86d0).lerp(new THREE.Color(0x0b2038), p.city * 0.85);
     cloudMat.color.copy(p.hor).lerp(new THREE.Color(0xffffff), 0.55 - p.city * 0.3);
     for (const [m, max] of cityMats) m.emissiveIntensity = p.city * max;
+    medina?.setNight(p.city);
     return p;
   }
+
+  // Le décor fixe devient quelques blocs. Ce qui bouge ou change selon le monde reste à part.
+  for (const o of [sky, sea, land, foam, promenade, corcovado, christ, ball, ship, ...palmMeshes, ...cabins, ...clouds, ...gulls, ...players, ...bikes, ...cars, ...boats]) (o.g ?? o).userData.live = true;
+  for (const o of [ship, christ, ...clouds, ...cars.map((c) => c.g), ...bikes.map((b) => b.g), ...players.map((p) => p.g)]) bake(o);
+  bake(root);
 
   let lastHourCheck = -1;
   let current = applyTime(rioHour());
@@ -724,8 +775,11 @@ export function createRio(scene, { hemi, sun, ambient }) {
       masks = rects;
       placeTrees();
       placeCity();
+      if (islam) medina.place();
       for (const set of kitSets) placeSet(set);
     },
+    /** "rio" (par défaut) ou "islam" (mode muslim). */
+    setWorld,
     /** null = hora real do Rio; número = hora fixa (prévia). */
     setHour(h) {
       fixedHour = h;

@@ -15,7 +15,9 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { createRio } from "./rio.js";
 import { LOCALE, TZ } from "./locale.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
-import { OUTFITS, outfitTexture, sleeveColor } from "./looks.js";
+import { animate, buildPerson, hueOf } from "./avatar.js";
+import { HIDDEN_LAYER, bake, release } from "./batch.js";
+import { MUSLIM_FLOORS, assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, drawFloor, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray, towerFacade, wearOf } from "./muslim.js";
 import { kit, kitHeight, loading as modelsLoading, makeRobot } from "./models.js";
 
 // Logo oficial para os letreiros (carrega junto com os modelos).
@@ -65,11 +67,6 @@ function label(html, className, x, y, z) {
   o.position.set(x, y, z);
   o.userData.isLabel = true;
   return o;
-}
-function hueOf(text) {
-  let h = 0;
-  for (const c of text) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  return (h % 360) / 360;
 }
 function taskLabel(agent) {
   const w = agent.work?.[0];
@@ -123,7 +120,9 @@ function loungePlan(kind, n) {
   return { kind, sets, cols: lc, w: lc * SET + 2, d: Math.ceil(sets / lc) * SET + 4.5 };
 }
 
-function plan(data, compact = false, dormN = 0, confN = 1) {
+const restingOf = (agents) => agents.filter((a) => a.state === "idle" && workedToday(a));
+/** prayer = salle de prière (mode muslim), sinon null. */
+function plan(data, compact = false, dormN = 0, confN = 1, prayer = null) {
   const total = data.agents.length;
   const blocked = data.agents.filter((a) => a.state === "blocked").length;
   const offline = data.agents.filter((a) => a.state === "offline").length;
@@ -136,7 +135,7 @@ function plan(data, compact = false, dormN = 0, confN = 1) {
   // A copa comporta todos os agentes, então não muda de tamanho quando
   // alguém para de trabalhar.
   const lounge = loungePlan("lounge", data.agents.filter((a) => a.state === "idle" && !workedToday(a)).length);
-  const rest = loungePlan("rest", data.agents.filter((a) => a.state === "idle" && workedToday(a)).length);
+  const rest = prayer ? { ...prayer } : loungePlan("rest", restingOf(data.agents).length);
   const meetCap = compact ? Math.max(4, Math.ceil(blocked / 4) * 4) : Math.max(8, Math.ceil(blocked / 8) * 8);
   const meeting = { kind: "meeting", cap: meetCap, w: Math.max(10, (meetCap / 2) * 1.5 + 4), d: 9 };
   const sCols = compact ? 3 : 6;
@@ -251,7 +250,9 @@ function floorTex(kind, rx, rz) {
   const x = c.getContext("2d");
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  if (kind === "wood") {
+  if (drawFloor(kind, x)) {
+    // motif islamique (mode muslim)
+  } else if (kind === "wood") {
     for (let i = 0; i < 8; i++) {
       const tone = 150 + rnd() * 40;
       x.fillStyle = `rgb(${tone + 40},${tone - 10},${tone - 60})`;
@@ -331,7 +332,7 @@ function floorTex(kind, rx, rz) {
   texCache.set(key, t);
   return t;
 }
-const floorMat = (kind, w, d, scale = 4) => new THREE.MeshStandardMaterial({ map: floorTex(kind, Math.max(1, Math.round(w / scale)), Math.max(1, Math.round(d / scale))), roughness: kind === "tile" || kind === "marble" ? 0.4 : kind === "stone" ? 0.7 : 0.85 });
+const floorMat = (kind, w, d, scale = 4) => new THREE.MeshStandardMaterial({ map: floorTex(kind, Math.max(1, Math.round(w / scale)), Math.max(1, Math.round(d / scale))), roughness: kind === "tile" || kind === "marble" || kind.startsWith("zellige") ? 0.4 : kind === "stone" ? 0.7 : 0.85 });
 
 /**
  * Temas do cenário. "premium" (padrão) segue a referência: deque de teca na copa,
@@ -344,6 +345,8 @@ export const THEMES = {
   minimal: { label: "⚪ Minimaliste (léger)", deck: "tile", work: "slate", workOff: "slate", copa: "wood", reception: "marble", conf: "wood", pend: "red", off: "navy", dorm: "navy", lush: false, city: false },
 };
 let THEME = THEMES.premium;
+/** Tema escolhido; no modo muslim, os pisos viram zellige. */
+const themeOf = (name) => (isMuslim() ? { ...THEMES[name], ...MUSLIM_FLOORS } : THEMES[name]);
 
 const LEAF = [0x2f8f3a, 0x3ea34a, 0x4cb35a, 0x2b7a34, 0x5fbf62];
 /** Vaso com folhagem cheia (várias esferas em tons de verde). */
@@ -438,78 +441,16 @@ function signTexture(lines) {
 
 // ---------------- Avatares ----------------
 
-// Camisa rubro-negra (listras horizontais vermelho e preto) para todos os bonecos.
-let rubroNegra = null;
-function camisaFla() {
-  if (rubroNegra) return rubroNegra;
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 128;
-  const x = c.getContext("2d");
-  const faixas = 8;
-  for (let i = 0; i < faixas; i++) {
-    x.fillStyle = i % 2 ? "#111111" : "#c8102e";
-    x.fillRect(0, (i * 128) / faixas, 64, 128 / faixas);
-  }
-  rubroNegra = new THREE.CanvasTexture(c);
-  rubroNegra.colorSpace = THREE.SRGBColorSpace;
-  rubroNegra.wrapS = rubroNegra.wrapT = THREE.RepeatWrapping;
-  return rubroNegra;
-}
-
+const HIT_BOX = new THREE.BoxGeometry(0.95, 1.2, 1.9);
 function buildAvatar(agent) {
-  const h = hueOf(agent.name);
-  const color = new THREE.Color().setHSL(h, 0.55, 0.55);
-  // Visual escolhido no painel (look) ou padrão: camisa lisa na cor do agente.
-  const look = agent.look ?? {};
-  const outfit = OUTFITS[look.outfit] ? look.outfit : "liso";
-  const bodyMat = mat(0xffffff, { roughness: 0.75, map: outfitTexture(outfit, color) });
-  const sleeveMat = mat(sleeveColor(outfit, color), { roughness: 0.75 });
-  const SKIN = [0xf1c9a5, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
-  const HAIR = [0x2b1b0e, 0x4a2c17, 0x0f0f0f, 0x8b5a2b, 0xb98b5b, 0x6e6e6e];
-  const PANTS = [0x2f3b52, 0x3e2f24, 0x1f2933, 0x4b5563, 0x24324a];
-  const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
-  const skinMat = mat(look.skin ?? pick(SKIN, 0.13), { roughness: 0.6 });
-  const legMat = mat(OUTFITS[outfit].pants ?? pick(PANTS, 0.37));
-  const hairMat = mat(look.hair ?? pick(HAIR, 0.71), { roughness: 0.9 });
-  const shoeMat = mat(0x1a1a1a, { roughness: 0.5 });
+  const muslim = isMuslim() ? { wear: wearOf(agent) } : null;
+  const av = buildPerson(agent, muslim);
   const g = new THREE.Group();
-  const person = new THREE.Group();
-  g.add(person);
-  const limb = (w, h, m, px, py) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(px, py, 0);
-    pivot.add(at(box(w, h, w, m), 0, -h / 2, 0));
-    person.add(pivot);
-    return pivot;
-  };
-  const legL = limb(0.18, 0.72, legMat, -0.14, 0.75);
-  const legR = limb(0.18, 0.72, legMat, 0.14, 0.75);
-  for (const leg of [legL, legR]) leg.add(at(box(0.2, 0.1, 0.34, shoeMat), 0, -0.74, -0.07));
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.5, 4, 12), bodyMat);
-  body.castShadow = true;
-  person.add(at(body, 0, 1.12, 0));
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 18), skinMat);
-  head.scale.setScalar(1.35); // proporção "chibi", como na referência
-  head.castShadow = true;
-  person.add(at(head, 0, 1.86, 0));
-  // Cabelo (meia esfera), olhos e pescoço.
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.285, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
-  hair.rotation.x = 0.25;
-  head.add(hair);
-  const eyeMat = mat(0x111111, { roughness: 0.3 });
-  for (const ex of [-0.09, 0.09]) head.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), eyeMat), ex, 0.03, -0.24));
-  person.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.12, 10), skinMat), 0, 1.53, 0));
-  const armL = limb(0.13, 0.58, sleeveMat, -0.4, 1.42);
-  const armR = limb(0.13, 0.58, sleeveMat, 0.4, 1.42);
-  for (const arm of [armL, armR]) arm.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), skinMat), 0, -0.62, 0));
-
   const tagEl = document.createElement("div");
   tagEl.className = "tag";
   const tag = new CSS2DObject(tagEl);
   tag.userData.isLabel = true;
   g.add(tag);
-
   g.userData.agentId = agent.id;
   const ringMat = new THREE.MeshBasicMaterial({ color: 0x8d9bb5, transparent: true, opacity: 0.55, depthWrite: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 32), ringMat);
@@ -517,20 +458,21 @@ function buildAvatar(agent) {
   ring.position.y = 0.06;
   g.add(ring);
   g.userData.ring = ring;
-  // Padrão: pessoas. Robôs só se escolhidos no seletor "Avatar".
-  const robot = localStorage.getItem("painel-avatar") === "robo" ? makeRobot(outfit === "flamengo" ? new THREE.Color(0xc8102e) : color) : null;
+  // Padrão: pessoas. Robôs só se escolhidos no seletor "Avatar" (o modo muslim usa sempre pessoas).
+  const hue = new THREE.Color().setHSL(hueOf(agent.name), 0.55, 0.55);
+  const robot = !muslim && localStorage.getItem("painel-avatar") === "robo" ? makeRobot(agent.look?.outfit === "flamengo" ? new THREE.Color(0xc8102e) : hue) : null;
   if (robot) {
-    person.visible = false;
     g.add(robot.scene);
     robot.play("Idle", 0);
-  }
-  return {
-    g, person, legL, legR, armL, armR, head, body, tag, tagEl, bodyMat, color: robot ? color : new THREE.Color(0xffffff), robot,
-    pos: new THREE.Vector3(), path: [], spot: null, placed: false,
-  };
+  } else g.add(av.person, av.skin);
+  // Zone cliquable invisible sur tout le tapis : prosterné, le corps n'est plus sous l'étiquette.
+  const hit = new THREE.Mesh(HIT_BOX, ringMat);
+  hit.position.set(0, 0.6, -0.3);
+  hit.layers.disableAll();
+  g.add(hit);
+  return Object.assign(av, { g, hit, tag, tagEl, robot, pos: new THREE.Vector3(), path: [], spot: null, placed: false });
 }
 
-/** Pose parada no lugar: sentado na mesa, no sofá, dormindo ou em pé. */
 /**
  * Balão de quem trabalha. Uma coisa só: nome + PC + issue. Mais de uma ao mesmo
  * tempo: "×3" junto do nome, "💬2 · 📋1" e a lista do que é cada uma.
@@ -541,7 +483,7 @@ function workBubble(a) {
   const one = active[0];
   const multi = sum.n > 1 || sum.queued;
   const list = multi
-    ? `<span class="wl">${active.slice(0, 3).map((w) => `<i ${workAttrs(w, a.id, esc)}>${workIcon(w)} ${esc(workTitle(w))}</i>`).join("")}${active.length > 3 ? `<i>+${active.length - 3} mais</i>` : ""}</span>`
+    ? `<span class="wl">${active.slice(0, 3).map((w) => `<i ${workAttrs(w, a.id, esc)}>${workIcon(w)} ${esc(workTitle(w))}</i>`).join("")}${active.length > 3 ? `<i>+${active.length - 3} autres</i>` : ""}</span>`
     : one
       ? `<span class="wl one"><i ${workAttrs(one, a.id, esc)}>${one.issue ? `${esc(one.issue.project ? `${one.issue.project} · ` : "")}${esc(one.issue.title)}` : esc(workTitle(one))}</i>${one.now ? `<i class="now">✍️ ${esc(one.now)}</i>` : ""}</span>`
       : "";
@@ -556,56 +498,6 @@ function todayBadge(a) {
   const parts = [`⚡${t.runs}${t.failed ? ` (${t.failed}❌)` : ""}`];
   if (a.review) parts.push(`👀${a.review}`);
   return `<span class="td">${parts.join(" · ")}</span>`;
-}
-
-function pose(av, kind, t, seed) {
-  const sit = kind === "desk" || kind === "sofa" || kind === "sleep" || kind === "meet";
-  av.legL.rotation.x = av.legR.rotation.x = sit ? Math.PI / 2 : 0;
-  av.person.position.y = sit ? (kind === "sleep" ? -0.3 : -0.12) : 0;
-  av.person.rotation.x = kind === "sleep" ? 0.35 : kind === "sofa" ? -0.12 : 0;
-  av.head.rotation.x = 0;
-  if (kind === "meet") {
-    // Braços na mesa; quem está com a palavra gesticula e mexe a cabeça.
-    if (av.talking) {
-      av.armL.rotation.x = 1.0 + Math.sin(t * 5 + seed) * 0.35;
-      av.armR.rotation.x = 1.3 + Math.sin(t * 6.5 + seed) * 0.5;
-      av.head.rotation.x = Math.sin(t * 4) * 0.08;
-    } else av.armL.rotation.x = av.armR.rotation.x = 0.95;
-  } else if (kind === "desk") {
-    const k = Math.sin(t * 16 + seed) * 0.12;
-    av.armL.rotation.x = 1.15 + k;
-    av.armR.rotation.x = 1.15 - k;
-    av.person.position.y += Math.abs(Math.sin(t * 2 + seed)) * 0.02;
-  } else if (kind === "meeting") {
-    av.armL.rotation.x = av.armR.rotation.x = 0.5;
-    av.armL.rotation.z = -0.5;
-    av.armR.rotation.z = 0.5;
-    av.person.rotation.x = 0.08;
-  } else if (kind === "chat") {
-    av.armL.rotation.x = 0.15 + Math.sin(t * 1.5 + seed) * 0.15;
-    av.armR.rotation.x = Math.sin(t * 3 + seed) > 0.7 ? 1.2 : 0.1; // gesticula às vezes
-    av.person.rotation.z = Math.sin(t * 0.8 + seed) * 0.03;
-  } else {
-    av.armL.rotation.x = av.armR.rotation.x = kind === "sleep" ? 0.9 : 0.2;
-  }
-  if (kind !== "meeting") av.armL.rotation.z = av.armR.rotation.z = 0;
-  av.head.rotation.y = 0;
-  if (av.greetUntil && t < av.greetUntil) {
-    av.armR.rotation.x = 2.7;
-    av.armR.rotation.z = 0.35 * Math.sin(t * 12);
-    av.head.rotation.y = av.greetTurn ?? 0;
-  }
-}
-
-function walkPose(av, t, seed) {
-  const k = Math.sin(t * 9 + seed) * 0.6;
-  av.legL.rotation.x = k;
-  av.legR.rotation.x = -k;
-  av.armL.rotation.x = -k * 0.7;
-  av.armR.rotation.x = k * 0.7;
-  av.armL.rotation.z = av.armR.rotation.z = 0;
-  av.person.position.y = Math.abs(Math.cos(t * 9 + seed)) * 0.06;
-  av.person.rotation.set(0, 0, 0);
 }
 
 // ---------------- Cena ----------------
@@ -672,9 +564,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   }
   let shadowSpan = 60;
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
-  THEME = THEMES[themeName];
+  THEME = themeOf(themeName);
   host.dataset.theme = themeName;
   rio.root.visible = THEME.city;
+  if (isMuslim()) rio.setWorld("islam");
   if (!THEME.city) scene.background = new THREE.Color(0x16202f);
 
   let site = null; // andar do escritório do primeiro prédio (compatibilidade)
@@ -686,6 +579,17 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let boards = [];
   let confBoards = []; // telões das salas de reunião // painéis de tarefas agendadas (recepção e área de trabalho)
   let schedules = [];
+  let fountains = []; // fontaines animées (mode muslim)
+  const matOf = new Map(); // agent → tapis de prière (stable entre deux lectures)
+  const prayerRooms = new Map(); // bâtiment → plan de sa salle de prière
+  let prayerCenter = null;
+  /** Vue rapprochée de la salle de prière, de trois quarts. */
+  function focusPrayer(c = prayerCenter) {
+    if (!c) return;
+    mode = "interior";
+    applyMode();
+    fly(c.clone(), c.clone().add(new THREE.Vector3(8.5, 7.5, 10.5)));
+  }
   let dormBeds = []; // camas do dormitório: { bed, blanket, head, clock, el, idx }
   let lastDorm = 0;
   let dormCenter = null;
@@ -695,6 +599,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     applyMode();
     fly(dormCenter.clone(), dormCenter.clone().add(new THREE.Vector3(2, 9, 10)));
   }
+  let filterSig = null; // filtre en cours, sous forme de texte
   let filterIds = null; // Set de ids visíveis (filtros da barra lateral) ou null = todos
   let unified = false; // true = todos os visíveis num open-space só
   let vis = null; // { agents, machines } que a planta usa
@@ -714,6 +619,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function buildAll(groups) {
     for (const s of sites) {
       s.group.traverse((o) => o.userData.isLabel && o.element.remove());
+      release(s.group);
+      release(s.tower);
       scene.remove(s.group, s.tower);
     }
     sites = [];
@@ -721,10 +628,12 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     walls.exterior = [];
     walls.roof = [];
     boards = [];
+    fountains = [];
+    prayerCenter = null;
     confBoards = [];
     const dormN = Math.min(DORM_MAX, (data?.schedules ?? []).filter((s) => s.status === "active").length);
     dormBeds = [];
-    const plans = groups.map((g, i) => ({ g, p: plan(g.vis, g.compact, i === 0 ? dormN : 0, meetingsOf(g.vis).length) }));
+    const plans = groups.map((g, i) => ({ g, p: plan(g.vis, g.compact, i === 0 ? dormN : 0, meetingsOf(g.vis).length, isMuslim() ? prayerRooms.get(g.key) : null) }));
     // Fileiras: até ~300 de largura; a de trás fica mais para o fundo.
     const GAP = 24, MAXW = groups.length > 1 ? 300 : 1e9;
     const rows = [];
@@ -759,6 +668,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       buildSite(it.p, { ox: it.ox, oz: it.oz, name: it.g.name, count: it.g.vis.agents.length, main: i === 0 });
       for (const el of counters.slice(before)) el.dataset.site = it.g.key;
       site.userData.siteKey = it.g.key;
+      // Tout le décor fixe devient quelques blocs ; murs et toit à part, car on les masque.
+      for (const part of [...walls.exterior, ...walls.roof]) {
+        if (part.userData.live) continue;
+        part.visible = true;
+        bake(part);
+        part.userData.live = true;
+      }
+      bake(site);
+      bake(tower);
       sites.push({ key: it.g.key, name: it.g.name ?? "Siège", p: it.p, ox: it.ox, oz: it.oz, group: site, tower });
     });
     layout = sites[0]?.p ?? plan({ agents: [], machines: [] });
@@ -809,8 +727,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const side = rio.windowTextures(Math.round(p.D / 3.2), 7, 0.55, 23);
     const facadeMat = (t) =>
       new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 });
-    const fm = facadeMat(front), sm = facadeMat(side);
-    rio.cityMats.push([fm, 1.1], [sm, 1.1]);
+    const fm = isMuslim() ? towerFacade(p.W, 3, rio.cityMats) : facadeMat(front), sm = isMuslim() ? towerFacade(p.D, 3, rio.cityMats) : facadeMat(side);
+    if (!isMuslim()) rio.cityMats.push([fm, 1.1], [sm, 1.1]);
     const shaftH = ELEV - 5;
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(p.W, shaftH, p.D), [sm, sm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
     shaft.position.set(p.W / 2, 5 + shaftH / 2, p.D / 2);
@@ -834,6 +752,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       }
       for (let x = 2; x < p.W - 1; x += 6) add(at(plant(1.3), x, 0.1, p.D - 0.45));
       for (const [x, z] of [[1.3, 1.3], [p.W - 1.3, 1.3], [1.3, p.D - 1.3], [p.W - 1.3, p.D - 1.3]]) add(at(plant(2.6), x, 0.1, z));
+    }
+    if (isMuslim()) {
+      // Terrasse : lanternes sur pied, et un minaret à chaque angle arrière de la tour.
+      for (let x = 7, i = 0; x < p.W - 3; x += 9, i++) add(at(lanternPost(i), x, 0.1, p.D - 0.5));
+      for (const x of [-4.6, p.W + 4.6]) tower.add(at(minaret(ELEV + 24, 4.4, rio.cityMats), x, 0, 1.5));
     }
     // Floreiras ao longo do vidro, como num terraço.
     for (let x = 3; x < p.W - 2; x += 9) add(at(plant(2), x, 0.1, 1.1));
@@ -884,8 +807,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     pc.fillText("H", 128, 138);
     const padMap = new THREE.CanvasTexture(padTex);
     padMap.colorSpace = THREE.SRGBColorSpace;
-    roof.add(at(new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.2, 32), new THREE.MeshStandardMaterial({ map: padMap })), p.W * 0.25, WALL_H + 0.6, p.D * 0.4));
-    for (let i = 0; i < Math.max(2, Math.floor(p.W / 18)); i++) roof.add(at(box(2.2, 1.2, 1.6, mat(0xc7ccd1)), p.W * 0.55 + i * 8, WALL_H + 1, 5));
+    if (isMuslim()) {
+      // La coupole remplace l'héliport.
+      const r = Math.min(7.5, p.D * 0.34);
+      for (const [x, k] of [[0.5, 1], [0.2, 0.55], [0.8, 0.55]]) {
+        roof.add(at(new THREE.Mesh(new THREE.CylinderGeometry(r * k, r * k, 1.6, 32), mat(0xf3ead7)), p.W * x, WALL_H + 1.2, p.D * 0.42), at(dome(r * k, domeTiles()), p.W * x, WALL_H + 1.9, p.D * 0.42));
+      }
+    } else roof.add(at(new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.2, 32), new THREE.MeshStandardMaterial({ map: padMap })), p.W * 0.25, WALL_H + 0.6, p.D * 0.4));
+    for (let i = 0; !isMuslim() && i < Math.max(2, Math.floor(p.W / 18)); i++) roof.add(at(box(2.2, 1.2, 1.6, mat(0xc7ccd1)), p.W * 0.55 + i * 8, WALL_H + 1, 5));
     add(roof);
     walls.roof.push(roof);
 
@@ -907,6 +836,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const half = (r.w - 2.2) / 2;
       g.add(at(box(half, 2.4, 0.08, gm, { cast: false }), half / 2, 1.3, r.d));
       g.add(at(box(half, 2.4, 0.08, gm, { cast: false }), r.w - half / 2, 1.3, r.d));
+      if (isMuslim()) g.add(at(doorArch(), r.w / 2, 0.1, r.d));
       g.add(label(`💻 Au travail · <span data-zone="working">0</span>`, "room-label work", r.w / 2, 0.3, r.d + 0.3));
       // Telão das tarefas agendadas na parede do fundo, de frente para as bancadas.
       if (main) {
@@ -958,9 +888,22 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     // Copa: cantos de conversa alternando sofás e mesas altas.
     // Copa (quem ainda não trabalhou hoje) e Descanso (quem já voltou de alguma tarefa hoje).
     for (const [L, title, cls, colors] of [
-      [p.lounge, `☕ Salle de pause · pas encore au travail aujourd’hui (<span data-zone="fresh">0</span>)`, "", [0x3f6e8c, 0x8c5a3f]],
-      [p.rest, `🛋️ Repos · ont déjà travaillé aujourd’hui (<span data-zone="rest">0</span>)<span data-zone="review" data-prefix=" · 👀 " data-suffix=" en revue"></span>`, "rest", [0x6d5a8c, 0x4f7a6a]],
+      [p.lounge, `${isMuslim() ? "🍵 Salon de thé" : "☕ Salle de pause"} · pas encore au travail aujourd’hui (<span data-zone="fresh">0</span>)`, "", [0x3f6e8c, 0x8c5a3f]],
+      [p.rest, `${isMuslim() ? "🕌 Repos et prière" : "🛋️ Repos"} · ont déjà travaillé aujourd’hui (<span data-zone="rest">0</span>)<span data-zone="review" data-prefix=" · 👀 " data-suffix=" en revue"></span>`, "rest", [0x6d5a8c, 0x4f7a6a]],
     ]) {
+      if (L.prayer) {
+        const pg = add(new THREE.Group());
+        pg.position.set(L.x, 0, L.z);
+        pg.add(at(box(L.w, 0.06, L.d, floorMat("moquette", L.w, L.d, 2), { cast: false }), L.w / 2, 0.13, L.d / 2));
+        L.spots = buildPrayerRoom(L, pg);
+        const pl = label(title, `zone-label ${cls}`, L.w / 2, 0.3, L.d + 0.3);
+        const center = new THREE.Vector3(ox - p.W / 2 + L.x + L.w / 2, ELEV + 0.6, oz - p.D / 2 + L.z + L.d / 2);
+        pl.element.title = "Zoomer sur la salle de prière";
+        pl.element.addEventListener("click", () => focusPrayer(center));
+        if (main) prayerCenter = center;
+        pg.add(pl);
+        continue;
+      }
       const lg = add(new THREE.Group());
       lg.position.set(L.x, 0, L.z);
       lg.add(at(box(L.w, 0.06, L.d, floorMat(THEME.copa, L.w, L.d, 3), { cast: false }), L.w / 2, 0.13, L.d / 2));
@@ -991,8 +934,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const sofaSet = s % 2 === 0;
         if (sofaSet) {
           lg.add(at(box(1.4, 0.4, 0.8, mat(0x5d4037)), cx, 0.3, cz));
+          if (isMuslim()) lg.add(at(teaTray(), cx, 0.52, cz));
           for (const side of [-1, 1]) {
-            const so = sofa(side < 0 ? colors[0] : colors[1]);
+            const so = sofa(isMuslim() ? (side < 0 ? 0x7c1f2b : 0x14523f) : side < 0 ? colors[0] : colors[1]);
             so.position.set(cx, 0.1, cz + side * 1.35);
             so.rotation.y = side < 0 ? Math.PI : 0;
             lg.add(so);
@@ -1005,6 +949,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
           const kt = kit("tableRound", 1.3);
           if (kt) lg.add(at(kt, cx, 0.1, cz), at(kit("rugRound", 3.2) ?? new THREE.Group(), cx, 0.12, cz));
           else lg.add(at(table, cx, 1.15, cz), at(box(0.1, 1.1, 0.1, mat(0x37474f)), cx, 0.6, cz));
+          if (isMuslim()) lg.add(at(teaTray(), cx, 0.12 + (kt ? kitHeight("tableRound", 1.3) : 1.08), cz));
           for (const [ox, oz] of [[0, -1.05], [1.05, 0], [0, 1.05], [-1.05, 0]]) {
             L.spots.push({ x: L.x + cx + ox, z: L.z + cz + oz, rot: Math.atan2(ox, oz), kind: "chat" });
           }
@@ -1026,6 +971,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
     rg.add(at(plant(1.4), 1, 0.1, 1), at(plant(1.4), R.w - 1, 0.1, 1));
     rg.add(at(sofa(0x9e9e9e), 2.2, 0.1, R.d - 2.2));
+    if (isMuslim() && R.w > 9) {
+      const f = at(fountain(), R.w - 3, 0.12, R.d - 2.9);
+      fountains.push(f);
+      rg.add(f);
+    }
     rg.add(label("🛎️ Accueil", "zone-label", R.w / 2, 0.3, R.d + 0.3));
 
     // Sala de pendências (bloqueados) em volta da mesa.
@@ -1043,6 +993,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         cg.add(at(box(half, 2.4, 0.08, gm, { cast: false }), half / 2, 1.3, C.d));
         cg.add(at(box(half, 2.4, 0.08, gm, { cast: false }), C.w - half / 2, 1.3, C.d));
       }
+      if (isMuslim()) cg.add(at(doorArch(), C.w / 2, 0.1, C.d));
       const tcx = C.w / 2, tcz = C.d / 2 + 0.4;
       const top = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.08, 48), mat(0x8d6748, { roughness: 0.35 }));
       top.scale.set(3.7, 1, 1.25);
@@ -1127,6 +1078,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const bx = 1.25 + (i % Dm.cols) * BED_DX + BED_DX / 2, bz = 1.4 + Math.floor(i / Dm.cols) * BED_DZ;
         const bed = new THREE.Group();
         bed.position.set(bx, 0.1, bz);
+        bed.userData.live = true; // couleurs, respiration et réveil changent
         const kb = kit("bedSingle", 1.5);
         if (kb) bed.add(kb);
         else {
@@ -1529,7 +1481,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const st of seats) if (st.owner) out.set(st.owner, { pos: st.pos.clone(), rot: st.rot, kind: "desk", cz, lane, lobby, seat: st, entry: st.entry });
       const idle = by("idle");
       idle.filter((a) => !workedToday(a)).forEach((a, i) => s.p.lounge.spots[i] && out.set(a.id, toWorld(s.p.lounge.spots[i])));
-      idle.filter(workedToday).forEach((a, i) => s.p.rest.spots[i] && out.set(a.id, toWorld(s.p.rest.spots[i])));
+      const rested = idle.filter(workedToday);
+      if (s.p.rest.prayer) {
+        if (!matOf.has(s.key)) matOf.set(s.key, new Map());
+        for (const [id, sp] of assignPrayer(rested, s.p.rest.spots, matOf.get(s.key))) {
+          const entry = sp.path.map(([x, z]) => new THREE.Vector3(x0 + x, ELEV + 0.1, z0 + z));
+          out.set(id, { ...toWorld(sp), entry });
+        }
+      } else rested.forEach((a, i) => s.p.rest.spots[i] && out.set(a.id, toWorld(s.p.rest.spots[i])));
       by("blocked").forEach((a, i) => s.p.meeting.spots[i] && out.set(a.id, toWorld(s.p.meeting.spots[i])));
       by("offline").forEach((a, i) => s.p.sleep.spots[i] && out.set(a.id, toWorld(s.p.sleep.spots[i])));
     }
@@ -1561,7 +1520,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       Math.ceil(vis.agents.filter((a) => a.state === "blocked").length / 8),
       Math.ceil(vis.agents.filter((a) => a.state === "offline").length / 6),
       Math.ceil(vis.agents.filter((a) => a.state === "idle" && !workedToday(a)).length / 8),
-      Math.ceil(vis.agents.filter((a) => a.state === "idle" && workedToday(a)).length / 8),
+      isMuslim()
+        ? groups.map((g) => {
+            const r = prayerPlan(restingOf(g.vis.agents), prayerRooms.get(g.key));
+            prayerRooms.set(g.key, r);
+            return [r.per, r.rows, r.menRows];
+          })
+        : Math.ceil(vis.agents.filter((a) => a.state === "idle" && workedToday(a)).length / 8),
       Math.min(DORM_MAX, (data.schedules ?? []).filter((s) => s.status === "active").length),
       groups.map((g) => Math.min(CONF_MAX, Math.max(1, meetingsOf(g.vis).length))),
     ]);
@@ -1576,13 +1541,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       }
       if (first) setMode(mode, false);
       else if (reframe) setMode(mode === "facade" ? "interior" : mode);
-      reframe = false;
     }
+    reframe = false;
     // Avatares: cria os novos, remove os que saíram.
     const ids = new Set(data.agents.map((a) => a.id));
     for (const [id, av] of avatars) {
       if (!ids.has(id)) {
         av.tagEl.remove();
+        av.skin.userData.free();
         scene.remove(av.g);
         avatars.delete(id);
       }
@@ -1590,9 +1556,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const spots = assignSpots();
     for (const a of data.agents) {
       let av = avatars.get(a.id);
-      const lookSig = JSON.stringify(a.look ?? null);
+      const lookSig = JSON.stringify([a.look ?? null, isMuslim() && wearOf(a)]);
       if (av && av.lookSig !== lookSig) {
         av.tagEl.remove();
+        av.skin.userData.free();
         scene.remove(av.g);
         const keep = { pos: av.pos.clone(), spot: av.spot, placed: av.placed, lastState: av.lastState };
         av = buildAvatar(a);
@@ -1641,7 +1608,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         av.pos.copy(spot.pos);
       }
       const offline = a.state === "offline";
-      av.bodyMat.color.copy(offline ? new THREE.Color(0x777b85) : av.color);
+      if (av.offline !== offline) {
+        av.offline = offline;
+        av.skin.userData.tint(offline ? 0x8b909b : 0xffffff); // grisé quand sa machine est éteinte
+      }
       // Quem trabalha mostra nome e PC; a tarefa fica na lista e no detalhe.
       const html =
         (a.state === "working"
@@ -1898,6 +1868,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   setInterval(drawBoard, 30_000);
 
   const raycaster = new THREE.Raycaster();
+  raycaster.layers.enable(HIDDEN_LAYER);
   // Clique = soltar o mouse quase no mesmo lugar (arrastar gira a câmera, não clica).
   let downAt = null;
   renderer.domElement.addEventListener("pointerdown", (e) => (downAt = { x: e.clientX, y: e.clientY }));
@@ -1947,6 +1918,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   ];
   const firstName = (n) => String(n ?? "").split(/[\s—–-]+/)[0];
   const hello = () => {
+    if (isMuslim()) return "Salam aleykoum";
     const h = Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hour12: false }));
     return h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
   };
@@ -1975,7 +1947,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     if (!seated.length) return;
     const hi = hello();
     say(av, seated.length > 1 ? `👋 ${hi}, tout le monde !` : `👋 ${hi}, ${firstName(seated[0].agent?.name)}!`, null, t);
-    seated.forEach((n, i) => say(n, i ? "👋" : `👋 ${hi}, ${firstName(av.agent?.name)}!`, av.pos, t));
+    const back = isMuslim() ? "Wa aleykoum salam" : hi;
+    seated.forEach((n, i) => say(n, i ? "👋" : `👋 ${back}, ${firstName(av.agent?.name)}!`, av.pos, t));
   }
 
   /** Sentou: cumprimenta os vizinhos de lado (e o da frente), que respondem. */
@@ -1986,8 +1959,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       av.agent?.id,
     );
     if (!near.length) return;
-    say(av, `👋 Salut, ${firstName(near[0].agent?.name)}!`, near[0].pos, t);
-    near.forEach((n, i) => say(n, i ? "👋" : `👋 Bonjour, ${firstName(av.agent?.name)}!`, av.pos, t));
+    say(av, `👋 ${isMuslim() ? "Salam" : "Salut"}, ${firstName(near[0].agent?.name)}!`, near[0].pos, t);
+    near.forEach((n, i) => say(n, i ? "👋" : `👋 ${isMuslim() ? "Wa aleykoum salam" : "Bonjour"}, ${firstName(av.agent?.name)}!`, av.pos, t));
   }
 
   /**
@@ -1997,6 +1970,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function route(from, to, start) {
     const V = (x, z) => new THREE.Vector3(x, ELEV + 0.1, z);
     const copy = (v) => Object.assign(v.clone(), { door: v.door });
+    // D'un tapis à un autre : on passe derrière les rangs, sans ressortir de la salle.
+    if (from?.kind === "pray" && to.kind === "pray" && from.lane === to.lane) {
+      const [, aisleA, backA] = from.entry, [, aisleB, backB] = to.entry;
+      return [backA, ...(from.row === to.row ? [] : [aisleA, aisleB]), backB, to.pos].map((v) => v.clone());
+    }
     const exit = from?.entry && from.lane === to.lane ? [...from.entry].reverse() : [];
     const entry = to.entry ?? [];
     const sx = (exit[exit.length - 1] ?? start).x;
@@ -2023,6 +2001,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (it.e.classList.contains("occl") !== hide) it.e.classList.toggle("occl", hide);
       if (!hide) placed.push(r);
     }
+  }
+
+  const greeting = (av, t) => (av.greetUntil && t < av.greetUntil ? { turn: av.greetTurn ?? 0, heart: isMuslim() } : null);
+  /** Tourne vers l'angle voulu par le chemin le plus court. */
+  function turnTo(g, angle, dt) {
+    const d = Math.atan2(Math.sin(angle - g.rotation.y), Math.cos(angle - g.rotation.y));
+    g.rotation.y += d * (1 - Math.exp(-dt * 9));
   }
 
   const clock = new THREE.Clock();
@@ -2066,6 +2051,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         p.fig.rotation.y += dt * 0.5;
       }
     }
+    for (const f of fountains) f.userData.tick(t);
     if (sun.userData.dir) sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir, shadowSpan * 2.5);
     let seed = 0;
     for (const av of avatars.values()) {
@@ -2087,7 +2073,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const next = av.path[0];
         const dir = next.clone().sub(av.pos);
         const dist = dir.length();
-        const step = WALK_SPEED * dt;
+        // Départ et arrivée en douceur, et corps qui tourne au lieu de pivoter d'un coup.
+        const left = av.path.length > 1 ? 9 : dist;
+        av.speed = Math.min((av.speed ?? 0) + dt * 14, WALK_SPEED, 1.6 + left * 3.2);
+        const step = av.speed * dt;
         if (dist <= step) {
           av.pos.copy(next);
           av.path.shift();
@@ -2095,25 +2084,25 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
           if (!av.path.length && av.spot.seat) greet(av, t);
         } else {
           av.pos.addScaledVector(dir.normalize(), step);
-          av.g.rotation.y = Math.atan2(-dir.x, -dir.z);
+          turnTo(av.g, Math.atan2(-dir.x, -dir.z), dt);
         }
         if (av.robot) av.robot.play("Walking");
-        else {
-          walkPose(av, t, seed);
-          if (av.greetUntil) {
-            av.armR.rotation.x = 2.7;
-            av.armR.rotation.z = 0.35 * Math.sin(t * 12);
-          }
-        }
+        else animate(av, "walk", t, seed, { greet: greeting(av, t) });
       } else {
-        av.g.rotation.y = av.spot.rot;
+        av.speed = 0;
+        turnTo(av.g, av.spot.rot, dt);
         const talking = av.spot.kind === "meet" && av.spot.talkN > 1 && Math.floor(t / 3) % av.spot.talkN === av.spot.talkIdx;
         if (talking !== Boolean(av.talking)) {
           av.talking = talking;
           av.tagEl.classList.toggle("talk", talking);
         }
         if (av.robot) av.robot.play(av.greetUntil ? "Wave" : (ROBOT_CLIP[av.spot.kind] ?? "Idle"));
-        else pose(av, av.spot.kind, t, seed);
+        else if (av.spot.kind === "pray") animate(av, "pray", t, av.spot.lag); // tous ensemble, juste après l'imam
+        else {
+          // Mode muslim : au salon de thé, chacun fait de temps en temps une invocation.
+          const dua = av.spot.kind === "chat" && isMuslim() && (t + seed * 9) % 34 < 9;
+          animate(av, dua ? "dua" : av.spot.kind, t, seed, { talking, greet: greeting(av, t) });
+        }
       }
       if (av.robot) {
         // Sentado: o robô "senta" no chão; sobe até o assento da cadeira/sofá.
@@ -2129,6 +2118,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         }
       }
       av.g.position.copy(av.pos);
+      av.hit.layers[!av.path.length && av.spot?.kind === "pray" ? "enable" : "disable"](HIDDEN_LAYER);
       // Anel de status: verde pulsando (trabalhando), vermelho (bloqueado), cinza (ocioso/offline).
       const ring = av.g.userData.ring;
       if (ring && av.agent) {
@@ -2137,7 +2127,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const k = st === "working" ? 1 + 0.15 * Math.sin(t * 4 + seed) : st === "blocked" ? 1 + 0.1 * Math.sin(t * 8 + seed) : 1;
         ring.scale.set(k, k, k);
         ring.material.opacity = st === "offline" ? 0.25 : st === "working" ? 0.75 : 0.45;
-        ring.visible = !(av.path.length === 0 && av.spot?.kind === "desk"); // na mesa, a cadeira já marca
+        ring.visible = !(av.path.length === 0 && (av.spot?.kind === "desk" || av.spot?.kind === "pray")); // na mesa, a cadeira já marca
       }
       const sitting = !av.path.length && ["desk", "sofa", "sleep", "meet"].includes(av.spot.kind);
       av.tag.position.set(0, av.robot ? (sitting ? 2.5 : 2.4) : sitting ? 2.3 : 2.6, 0);
@@ -2186,8 +2176,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     /** Troca o tema do cenário (premium, classico, minimal) e remonta o andar. */
     setTheme(name) {
-      THEME = THEMES[name] ?? THEMES.premium;
       themeName = THEMES[name] ? name : "premium";
+      THEME = themeOf(themeName);
       localStorage.setItem("painel-tema", themeName);
       rio.root.visible = THEME.city;
       scene.background = THEME.city ? null : new THREE.Color(0x16202f);
@@ -2198,6 +2188,21 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     get theme() {
       return themeName;
     },
+    /** Mode muslim : tenues, salle de prière et monde islamique. */
+    setMuslim(on) {
+      setMuslim(on);
+      THEME = themeOf(themeName);
+      rio.setWorld(on ? "islam" : "rio");
+      matOf.clear();
+      prayerRooms.clear();
+      update.key = null;
+      if (data) update(data);
+    },
+    /** À appeler quand la tenue d'un agent ou la répartition change. */
+    refreshWear() {
+      if (data) update(data);
+    },
+    focusPrayer: () => focusPrayer(),
     /** Pausa o desenho enquanto a cena não está visível (economiza CPU/GPU). */
     setPaused(on) {
       paused = Boolean(on);
@@ -2213,9 +2218,12 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     /** ids = Set de agentes visíveis (ou null); single = escritório único. */
     setFilter(ids, single) {
+      // La caméra ne se recadre que si le filtre a vraiment changé (appelé à chaque lecture).
+      const sig = `${Boolean(single)}:${ids ? [...ids].sort().join() : "*"}`;
+      if (sig !== filterSig) reframe = filterSig !== null;
+      filterSig = sig;
       filterIds = ids;
       unified = Boolean(single);
-      reframe = true;
       if (data) update(data);
     },
     focusSchedule(id) {

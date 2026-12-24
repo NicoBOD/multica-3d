@@ -1,3 +1,4 @@
+import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { renderChats, renderConfig, renderConversation, renderLook } from "./agent-extra.js";
 import { LOCALE, TZ } from "./locale.js";
 import { statusLabel, statusOptions } from "./statuses.js";
@@ -44,7 +45,7 @@ export async function api(path, body) {
   return json;
 }
 
-export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChanged = () => {}, onMeet = () => {} }) {
+export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {} }) {
   let cleanup = () => {};
   let agentId = null;
   let tab = "activity";
@@ -61,6 +62,11 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     const b = e.target.closest("[data-act]");
     if (!b) return;
     if (handleFailAction(b)) return;
+    if (b.dataset.act === "wear") {
+      setWear(agentId, b.dataset.wear);
+      renderHead();
+      return onWear();
+    }
     if (b.dataset.act === "meet" || b.dataset.act === "talk") return onMeet(agentId, b.dataset.act === "talk");
     if (b.dataset.act === "rerun" && confirm(`Lancer ${b.dataset.label} de nouveau avec cet agent ?`)) {
       actRaw(() => api(`/api/issues/${b.dataset.issue}/rerun`, {}), `${b.dataset.label} remis en file.`);
@@ -74,6 +80,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       <h2><span>${esc(a.emoji)}</span>${esc(a.name)}</h2>
       <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · 💻 ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · 👥 ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
       <div class="meta">${a.today?.runs ? `⚡ <b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ✅ ${a.today.ok}${a.today.failed ? ` · ❌ ${a.today.failed}` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · 👀 ${a.review} en revue` : ""}</div>
+      ${isMuslim() ? `<div class="wear" role="group" aria-label="Barbe ou hijab">${[["barbe", "🧔 Barbe"], ["hijab", "🧕 Hijab"]].map(([k, l]) => `<button type="button" data-act="wear" data-wear="${k}" aria-pressed="${wearOf(a) === k}">${l}</button>`).join("")}</div>` : ""}
       ${auth.auth ? `<div class="head-actions">
         <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">🗣️ Discuter avec un autre agent</button>
         <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">🤝 Appeler en réunion</button></div>` : ""}

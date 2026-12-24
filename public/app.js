@@ -1,5 +1,6 @@
 // Escritório de Agentes — cabeçalho, barra lateral (agentes e agendadas),
 // visões (escritório 3D, lista, agenda) e painéis de detalhe.
+import { isMuslim, setWearMode, wearMode } from "./muslim.js";
 import { createAgentPanel } from "./agent-panel.js";
 import { createOffice } from "./office3d.js";
 import { createScheduleDrawer, renderAgenda, renderScheduleList } from "./schedules.js";
@@ -257,6 +258,7 @@ const panel = createAgentPanel($("#detail"), {
     refreshNow();
   },
   onMeet: (id, pair) => meetings.open({ agents: [id], pair }),
+  onWear: () => office.refreshWear(),
 });
 
 // Reuniões de agentes (e conversa entre dois agentes).
@@ -444,6 +446,7 @@ function refreshNow() {
 }
 async function refresh() {
   clearTimeout(refreshTimer);
+  if (stopped) return;
   let wait = 20;
   try {
     const res = await fetch("/api/office", { cache: "no-store" });
@@ -460,6 +463,7 @@ async function refresh() {
 }
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
 let live = false;
+let stopped = false; // le serveur s'est éteint (mode à la demande) : la page ne le rallume pas toute seule
 function connectLive() {
   if (!window.EventSource) return;
   const es = new EventSource("/api/events");
@@ -470,6 +474,13 @@ function connectLive() {
       if (!json.error) apply(json);
     } catch {}
   };
+  es.addEventListener("stopped", () => {
+    stopped = true;
+    es.close();
+    clearTimeout(refreshTimer);
+    $("#error").hidden = false;
+    $("#error").textContent = "Le bureau est arrêté. Recharge la page pour le rallumer.";
+  });
   es.onerror = () => {
     live = false;
     // Sessão expirada: para de tentar (a próxima consulta mostra o login).
@@ -548,6 +559,36 @@ $("#avatar-style").addEventListener("change", (e) => {
   location.reload(); // recria os avatares no estilo escolhido
 });
 
+// ---------- mode muslim ----------
+function syncMuslim() {
+  const on = isMuslim();
+  $("#muslim").value = on ? "oui" : "non";
+  $("#muslim-wear").value = wearMode();
+  $("#muslim-wear-row").hidden = $("#muslim-room").hidden = !on;
+  // Les robots ne savent pas prier : ce mode montre toujours des humains.
+  if (selectedId) panel.refresh();
+  $("#avatar-style").disabled = on;
+  $("#avatar-style").title = on ? "Le mode muslim montre toujours des humains" : "";
+}
+function switchMuslim(on) {
+  office.setMuslim(on);
+  syncMuslim();
+  toast(on ? "🕌 Mode muslim activé. Salam aleykoum !" : "Mode muslim désactivé.");
+}
+function showPrayerRoom() {
+  if (!isMuslim()) switchMuslim(true);
+  setView("3d");
+  office.focusPrayer();
+  syncModeButton();
+}
+$("#muslim").addEventListener("change", (e) => switchMuslim(e.target.value === "oui"));
+$("#muslim-wear").addEventListener("change", (e) => {
+  setWearMode(e.target.value);
+  office.refreshWear();
+});
+$("#muslim-room").addEventListener("click", showPrayerRoom);
+syncMuslim();
+
 // ---------- feed ao vivo ----------
 const feed = createFeed($("#feed"), {
   onAgent: (id) => {
@@ -589,6 +630,8 @@ const palette = createPalette({
   actions: [
     { label: "🏙️ Voir le front de mer (façade)", run: () => (setView("3d"), office.setMode("facade"), syncModeButton()) },
     { label: "🏢 Entrer dans le bureau", run: () => (setView("3d"), office.setMode("interior"), syncModeButton()) },
+    { label: "🕌 Voir la salle de prière (mode muslim)", run: showPrayerRoom },
+    { label: "🕌 Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
     { label: "😴 Dortoir des tâches planifiées (3D)", run: () => (setView("3d"), office.focusDorm(), syncModeButton()) },
     { label: "📅 Ouvrir l’agenda", run: () => setView("agenda") },
     { label: "☰ Ouvrir la liste", run: () => setView("2d") },

@@ -17,11 +17,27 @@
 - **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle.
 - **Trois décors** : toit-terrasse premium, front de mer classique, ou minimaliste pour les machines modestes.
 
+- **Un mode muslim**, à activer dans les réglages (⚙️) : voir plus bas.
+
 | Façade | Réunion | Historique |
 | --- | --- | --- |
 | ![Façade au coucher du soleil](docs/facade.jpg) | ![Salle de réunion](docs/reunion.jpg) | ![Historique des exécutions](docs/historique.jpg) |
 
 Toutes ces images viennent du mode démonstration : les agents et les tâches sont fictifs.
+
+## Le mode muslim 🕌
+
+Dans ⚙️, passez « Mode muslim » sur « Activé ». Le bureau et la ville changent aussitôt, sans rien modifier dans Multica.
+
+- **Les agents** portent une barbe et un qamis, ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche.
+- **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles qui ont déjà travaillé dans la journée y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
+- **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit.
+
+| Salle de prière | La médina, le soir |
+| --- | --- |
+| ![Agents en prière sur leurs tapis](docs/mode-muslim.jpg) | ![Médina de nuit](docs/mode-muslim-nuit.jpg) |
+
+Ce choix est gardé par le navigateur : chaque personne qui ouvre le bureau peut avoir le sien.
 
 ## Essayer sans Multica
 
@@ -71,6 +87,8 @@ Tout le site demande alors une connexion.
 | Variable | Par défaut | Rôle |
 | --- | --- | --- |
 | `PORT` / `HOST` | `3050` / `127.0.0.1` | Adresse d’écoute |
+| `ALLOWED_HOSTS` | tous | Seuls noms acceptés dans l’adresse, en plus de `localhost`, séparés par des virgules (ex. `multica.3d`) |
+| `IDLE_EXIT_MINUTES` | jamais | Éteint le serveur après ce nombre de minutes sans onglet ouvert, pour un usage à la demande |
 | `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
 | `MULTICA_BIN` | `multica` | Chemin de la CLI |
 | `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
@@ -95,6 +113,9 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - three.js fourni avec le projet : la page n’appelle plus aucun site externe.
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
 - Masquage des numéros de téléphone au format français.
+- Personnages articulés aux gestes plus naturels, et mode muslim.
+- Décor regroupé : environ cinq fois moins d’objets à dessiner à chaque image.
+- Arrêt automatique facultatif quand plus personne ne regarde.
 
 ## Comment ça marche
 
@@ -107,7 +128,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 npm test   # la CLI est simulée, aucun compte nécessaire
 ```
 
-Les commentaires du code sont restés en portugais, pour pouvoir reprendre facilement les nouveautés du projet d’origine.
+Les commentaires du code d’origine sont restés en portugais, pour pouvoir reprendre facilement les nouveautés du projet d’origine.
 
 ## Crédits et licence
 
