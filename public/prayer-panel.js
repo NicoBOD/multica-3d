@@ -24,7 +24,7 @@ function nextRamadan(now, place, shift) {
   return null;
 }
 
-export function createPrayerPanel(el, { office, toast, onShow }) {
+export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {} }) {
   const rites = office.rites, sound = createCall();
   let open = false, own = false, sig = "";
   el.innerHTML = `<button type="button" class="pr-pill" aria-expanded="false" aria-controls="prayer-panel"></button>
@@ -127,6 +127,7 @@ export function createPrayerPanel(el, { office, toast, onShow }) {
     } else if (set) settings[set] = set === "shift" ? Number(e.target.value) : e.target.value;
     office.refreshRites();
     sync();
+    if (set === "place") onPlace(); // la météo réelle suit la ville choisie
   });
   addEventListener("keydown", (e) => e.key === "Escape" && open && !document.querySelector("dialog[open]") && toggle(false));
   sound.has().then((yes) => ((own = yes), sync()));

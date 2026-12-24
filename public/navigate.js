@@ -16,7 +16,7 @@ const up = new THREE.Vector3(0, 1, 0);
 
 /**
  * floorAt(x, z) = hauteur du sol visé (étage ou rue) ; stand(x, z, y) = { x, y, z } où l'on peut
- * marcher depuis la hauteur y ; limits = { x0, x1, z0, z1 } du monde ; onMove() = l'utilisateur bouge.
+ * marcher depuis la hauteur y ; limits = { x0, x1, z0, z1 } du monde ; onMove(action) = l'utilisateur bouge.
  */
 export function createNavigation({ dom, camera, controls, floorAt, stand, limits, onMove, onWalk }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -36,12 +36,12 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
   const wanted = new Set();
   let fast = false;
 
-  const moved = () => {
+  const moved = (action) => {
     free = true;
     flight = null;
-    onMove();
+    onMove(action);
   };
-  controls.addEventListener("start", moved);
+  controls.addEventListener("start", () => moved());
 
   function fly(target, cam) {
     const look = walking ? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6)) : controls.target.clone();
@@ -186,7 +186,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
   /** Bouton maintenu ou relâché. */
   function hold(action, on) {
     if (on) {
-      if (!walking) moved();
+      if (!walking) moved(action);
       wanted.add(action);
     } else wanted.delete(action);
   }

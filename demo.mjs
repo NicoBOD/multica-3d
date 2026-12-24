@@ -53,13 +53,31 @@ const TASKS = [
 
 /** Reuniões abertas no começo da demonstração (uma de 4 agentes e uma conversa a dois). */
 export function demoMeetings() {
-  const at = new Date().toISOString();
+  const ago = (min) => new Date(Date.now() - min * 60_000).toISOString(); // avant les premiers messages de TALK
   const a = (i) => uid(100 + i, "a");
   return [
-    { id: uid(900, "f"), identifier: "DEMO-200", title: "Lancement de la campagne d’été", agents: [a(0), a(1), a(16), a(25)], coordinator: a(0), createdAt: at, status: "in_progress" },
-    { id: uid(901, "f"), identifier: "DEMO-201", title: "SEO × Rédacteur actus", agents: [a(12), a(2)], coordinator: a(12), createdAt: at, status: "in_progress" },
+    { id: uid(900, "f"), identifier: "DEMO-200", title: "Lancement de la campagne d’été", agents: [a(0), a(1), a(16), a(25)], coordinator: a(0), createdAt: ago(36), status: "in_progress" },
+    { id: uid(901, "f"), identifier: "DEMO-201", title: "SEO × Rédacteur actus", agents: [a(12), a(2)], coordinator: a(12), createdAt: ago(23), status: "in_progress" },
   ];
 }
+
+/** Ce que les participants se sont dit : [qui, il y a combien de minutes, texte]. */
+const TALK = {
+  [uid(900, "f")]: [
+    [0, 34, "Bonjour à tous. On doit choisir le message principal de la campagne d’été et la date de lancement. Qui commence ?"],
+    [1, 31, "Les annonces de l’an dernier ont mieux marché avec des prix clairs : 3,1 % de clics, contre 1,8 % pour les annonces d’ambiance."],
+    [16, 27, "J’ai deux visuels prêts : une plage au lever du soleil, et une famille à vélo. Le second laisse plus de place pour un prix."],
+    [25, 22, "Pour la lettre d’information, il me faut le visuel choisi avant mercredi midi."],
+    [1, 17, "Je propose la famille à vélo, avec le prix en bas à droite. Je peux tester les deux titres dès lundi."],
+    [0, 9, "Décision : la famille à vélo, avec le prix. Lancement le 3 juin. Designer envoie le visuel mercredi matin, Lettre d’information l’intègre le jour même, Analyste publicité lance le test lundi."],
+  ],
+  [uid(901, "f")]: [
+    [12, 21, "Trois articles visent la même recherche, « séjour en bord de mer ». Google hésite entre les trois."],
+    [2, 15, "Je peux fusionner les deux plus courts dans le guide complet et rediriger les anciennes adresses."],
+    [12, 6, "Parfait. Garde le titre du guide complet : c’est lui qui reçoit déjà le plus de visites."],
+  ],
+};
+const MODELS = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "modele-rapide"];
 
 export function createDemoCli() {
   const start = NOW();
@@ -84,7 +102,7 @@ export function createDemoCli() {
     identifier: `DEMO-${101 + i}`,
     title,
     description: `Ticket de démonstration : ${title}.`,
-    status: ["done", "in_progress", "in_review", "todo", "done", "blocked", "done", "relecture", "done", "todo", "done", "done"][i],
+    status: ["done", "in_progress", "in_review", "todo", "done", "blocked", "done", "relecture", "done", "decision", "done", "done"][i],
     priority: ["none", "high", "medium", "low"][i % 4],
     assignee_type: "agent",
     assignee_id: agents[(i * 3) % agents.length].id,
@@ -103,28 +121,52 @@ export function createDemoCli() {
   // "18:30" à Paris → "30 18 * * *"
   const dailyCron = (at) => new Date(at).toLocaleTimeString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).split(":").reverse().map(Number).join(" ") + " * * *";
   const nextRun = (i) => iso(start + (i + 1) * 47 * 60_000);
-  const runsOf = (agentId, n = 4) =>
+  const runId = (agentId, four) => `e${agentId.slice(1, 24)}${four}${agentId.slice(-8)}`;
+  /** Minuit à Paris, le jour où l'on est. */
+  const midnight = () => {
+    const [h, m, s] = new Date(NOW()).toLocaleTimeString("en-GB", { timeZone: "Europe/Paris" }).split(":").map(Number);
+    return NOW() - ((h * 60 + m) * 60 + s) * 1000;
+  };
+  /** Les 4 dernières exécutions, puis celles de la veille, réparties de 7 h à 21 h. */
+  const runsOf = (agentId, n = 10) =>
     Array.from({ length: n }, (_, k) => {
-      const t = NOW() - (k + 1) * 2_700_000 - (parseInt(agentId.slice(-3), 10) % 7) * 600_000;
+      const nth = parseInt(agentId.slice(-3), 10) % 100, day = k > 3;
+      const t = day ? midnight() - 86_400_000 + (7 * 60 + (((9 - k) * 137 + nth * 53) % 840)) * 60_000 : NOW() - (k + 1) * 2_700_000 - (parseInt(agentId.slice(-3), 10) % 7) * 600_000;
       const issue = issues[(parseInt(agentId.slice(-3), 10) + k) % issues.length];
       return {
-        id: `${agentId.slice(0, 20)}${String(k).padStart(4, "0")}${agentId.slice(-12, -4)}`.replace(/^a/, "e"),
+        id: runId(agentId, String(k).padStart(4, "0")),
         agent_id: agentId,
         kind: k === 2 ? "chat" : "direct",
         status: k === 1 && agentId.endsWith("5") ? "failed" : "completed",
         error: k === 1 && agentId.endsWith("5") ? "Démo : l’outil n’a pas répondu à temps." : null,
         created_at: iso(t),
         dispatched_at: iso(t + 2_000),
-        completed_at: iso(t + 240_000 + k * 60_000),
+        started_at: iso(t + 2_000),
+        completed_at: iso(t + (day ? 12 + ((nth * 7 + k * 11) % 45) : 4 + k) * 60_000),
         issue_id: k === 2 ? null : issue.id,
         attribution: { initiator: { name: "Camille" } },
       };
     });
 
+  /** Exécutions d'un ticket, avec leur consommation : aujourd'hui et les jours d'avant. */
+  const usageRuns = (id) => {
+    const i = Math.max(0, issues.findIndex((x) => x.id === id));
+    return agents.filter((_, k) => (k + i) % 4 === 0).flatMap((ag, k) => [0, 1, 3 + k, 9].map((days, n) => {
+      const t = NOW() - days * 86_400_000 - (n * 37 + k * 11 + i) * 60_000, size = 1 + ((i * 7 + k * 5 + n * 3) % 9);
+      return {
+        id: uid(5000 + i * 100 + k * 10 + n, "9"), agent_id: ag.id, issue_id: id, kind: "direct", status: "completed", created_at: iso(t - 240_000), started_at: iso(t - 230_000), completed_at: iso(t),
+        usage: k === 6 && n === 1 ? [] : [{ model: MODELS[(k + i) % 4], provider: "demo", input_tokens: size * 2100, output_tokens: size * 1900, cache_read_tokens: size * 96_000, cache_write_tokens: size * 9000 }],
+      };
+    }));
+  };
+
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
 
   return async function multica(args) {
     const [a, b, c] = args;
+    if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
+      return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
+    }
     const answer = catalog(args);
     if (answer !== undefined) return answer;
     const working = workingAt(NOW());
@@ -136,28 +178,26 @@ export function createDemoCli() {
       const list = runsOf(c);
       if (working.has(c)) {
         const issue = issues[parseInt(c.slice(-3), 10) % issues.length];
-        list.unshift({ id: `${c.slice(0, 30)}aaaa`, agent_id: c, kind: "direct", status: "running", created_at: iso(NOW() - 90_000), dispatched_at: iso(NOW() - 88_000), issue_id: issue.id });
+        list.unshift({ id: runId(c, "aaaa"), agent_id: c, kind: "direct", status: "running", created_at: iso(NOW() - 90_000), dispatched_at: iso(NOW() - 88_000), issue_id: issue.id });
         // Alguns agentes atendem vários chats e tarefas ao mesmo tempo (e um fica na fila).
         if (parseInt(c.slice(-3), 10) % 3 === 0) {
           list.unshift(
-            { id: `${c.slice(0, 30)}bbbb`, agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 60_000), attribution: { initiator: { name: "Alice" } } },
-            { id: `${c.slice(0, 30)}cccc`, agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 30_000), attribution: { initiator: { name: "Hugo" } } },
-            { id: `${c.slice(0, 30)}dddd`, agent_id: c, kind: "direct", status: "queued", created_at: iso(NOW() - 10_000), issue_id: issues[(parseInt(c.slice(-3), 10) + 3) % issues.length].id },
+            { id: runId(c, "bbbb"), agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 60_000), attribution: { initiator: { name: "Alice" } } },
+            { id: runId(c, "cccc"), agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 30_000), attribution: { initiator: { name: "Hugo" } } },
+            { id: runId(c, "dddd"), agent_id: c, kind: "direct", status: "queued", created_at: iso(NOW() - 10_000), issue_id: issues[(parseInt(c.slice(-3), 10) + 3) % issues.length].id },
           );
         }
       }
       return list;
     }
     if (a === "issue" && b === "list") {
-      const status = args[args.indexOf("--status") + 1];
-      if (args.includes("--status") && status === "blocked") {
-        return { issues: [...blockedIds].map((id, k) => ({ id: uid(400 + k, "c"), identifier: `DEMO-9${k}`, title: k ? "En attente d’un accès" : "Clé API manquante", assignee_type: "agent", assignee_id: id })) };
-      }
-      return { issues: args.includes("--status") ? issues.filter((i) => i.status === status) : issues, has_more: false };
+      const wanted = args.includes("--status") ? args[args.indexOf("--status") + 1].split(",") : null;
+      const stuck = !wanted?.includes("blocked") ? [] : [...blockedIds].map((id, k) => ({ id: uid(400 + k, "c"), identifier: `DEMO-9${k}`, title: k ? "En attente d’un accès" : "Clé API manquante", status: "blocked", assignee_type: "agent", assignee_id: id, updated_at: iso(start - (k + 1) * 1_500_000) }));
+      return { issues: wanted ? [...stuck, ...issues.filter((i) => i.status !== "blocked" && wanted.includes(i.status))] : issues, has_more: false };
     }
     if (a === "issue" && b === "get") return issues.find((i) => i.id === c || i.identifier === c) ?? { ...issues[1], id: c, identifier: "DEMO-200", status: "in_progress" };
     if (a === "issue" && b === "comment" && c === "list") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(start - 600_000) }];
-    if (a === "issue" && b === "runs") return runsOf(agents[0].id, 2);
+    if (a === "issue" && b === "runs") return usageRuns(c);
     if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Camille", created_at: iso(start - 3_600_000) }];
     if (a === "issue" && b === "usage") return { task_count: 2, total_input_tokens: 12000, total_output_tokens: 900, total_cache_read_tokens: 40000 };
     if (a === "issue" && b === "search") return { issues: issues.filter((i) => i.title.toLowerCase().includes(String(c).toLowerCase())) };

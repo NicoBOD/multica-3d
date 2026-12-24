@@ -24,11 +24,12 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
     else if (li?.dataset.s) onSchedule(li.dataset.s);
   });
 
+  let quiet = false; // après une journée revue : on note, sans tout annoncer d'un coup
   function push(ev, notify) {
     events.unshift({ ...ev, at: new Date() });
     events.length = Math.min(events.length, 60);
     unread++;
-    if (notify) toast(ev.text, ev.kind !== "bad");
+    if (notify && !quiet) toast(ev.text, ev.kind !== "bad");
   }
 
   function render() {
@@ -38,7 +39,8 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
   }
 
   return {
-    onData(data) {
+    onData(data, silent = false) {
+      quiet = silent;
       const cur = {
         agents: new Map(data.agents.map((a) => [a.id, a])),
         sched: new Map(data.schedules.map((s) => [s.id, s])),
@@ -163,7 +165,7 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
 
 export function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m") };
+  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m"), todo: h.has("t") };
 }
 
 let place = ""; // rubrique ouverte dans la vue « Multica » : tickets/<id>/<onglet>

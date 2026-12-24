@@ -13,6 +13,7 @@
       if (localStorage.getItem("painel-muslim") === "oui") document.documentElement.dataset.world = "islam";
     </script>
     <link rel="stylesheet" href="/explore.css" />
+    <link rel="stylesheet" href="/activity.css" />
     <script type="importmap">
       {
         "imports": {
@@ -38,6 +39,7 @@
       </nav>
       <div class="spacer"></div>
       <button id="palette-btn" type="button" title="Recherche rapide (Ctrl+K)"><i data-icon="search"></i><span class="lbl">Rechercher</span><kbd>Ctrl K</kbd></button>
+      <button id="todo-btn" type="button" title="Ce qui attend ta réponse (T)"><i data-icon="hand"></i><span class="lbl">À toi de jouer</span><span id="todo-count" class="count-badge urgent" hidden></span></button>
       <button id="meet-btn" type="button" title="Réunir plusieurs agents sur une même tâche"><i data-icon="users-round"></i><span class="lbl">Réunion</span><span id="meet-count" class="count-badge" hidden></span></button>
       <button id="feed-btn" type="button" title="Ce qui vient de changer"><i data-icon="activity"></i><span class="lbl">En direct</span><span id="feed-count" class="count-badge" hidden></span></button>
       <details class="settings">
@@ -47,7 +49,12 @@
           <label class="set-row" id="muslim-wear-row" hidden><span>Barbe ou hijab</span><select id="muslim-wear"><option value="mixte">Mixte</option><option value="barbe">Barbe pour tous</option><option value="hijab">Hijab pour tous</option></select></label>
           <button type="button" id="muslim-room" class="wide" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
           <hr />
+          <label class="set-row switch-row" id="notify-row"><span>Notifications<small id="notify-note"></small></span><input type="checkbox" id="notify" class="switch" role="switch" /></label>
+          <label class="set-row"><span>Agents qui viennent te voir</span><select id="visits" title="Quand un agent a fini, ou quand il attend ta réponse"></select></label>
+          <label class="set-row switch-row"><span>Bavardages<small>Saluts en se croisant, discussions autour du thé</small></span><input type="checkbox" id="chatter" class="switch" role="switch" /></label>
           <label class="set-row"><span>Heure de la scène</span><select id="clock-mode"><option value="live">En direct</option><option value="6.4">Lever du soleil</option><option value="12">Midi</option><option value="17.9">Coucher du soleil</option><option value="21">Nuit</option></select></label>
+          <label class="set-row"><span>Météo<small id="weather-note" aria-live="polite"></small></span><select id="weather"></select></label>
+          <p class="set-help" id="weather-help" hidden></p>
           <label class="set-row"><span>Bâtiment</span><select id="campus" title="Le siège avec tout le monde, un bâtiment par machine ou par runtime, ou un seul"><option value="sede">Siège · tous</option></select></label>
           <label class="set-row"><span>Décor</span><select id="theme"><option value="premium">Toit-terrasse</option><option value="classico">Front de mer</option><option value="minimal">Sans décor (léger)</option></select></label>
           <label class="set-row"><span>Personnages</span><select id="avatar-style"><option value="pessoa">Humains</option><option value="robo">Robots</option></select></label>
@@ -76,6 +83,9 @@
         <div id="multica" hidden></div>
         <div id="history" hidden></div>
         <div id="prayer" hidden></div>
+        <section id="replay" class="deck" aria-label="Journée revue en accéléré" hidden></section>
+        <section id="film" class="deck" aria-label="Réunion filmée" hidden></section>
+        <div id="follow-bar" role="status" hidden></div>
         <nav id="places" aria-label="Lieux"></nav>
         <div id="nav-pad" role="group" aria-label="Se déplacer dans le bureau">
           <button type="button" id="walk-btn" aria-pressed="false" title="Se promener à hauteur d’yeux (V)"><i data-icon="footprints"></i><span>Visiter à pied</span></button>
@@ -110,6 +120,7 @@
           <button type="button" class="primary">J’ai compris</button>
         </div>
         <div id="feed" class="feed" hidden></div>
+        <div id="todo" class="drawer" hidden></div>
         <div id="detail" class="drawer" hidden></div>
         <div id="sched-detail" class="drawer" hidden></div>
         <aside id="issue-detail" class="issue-detail" hidden></aside>

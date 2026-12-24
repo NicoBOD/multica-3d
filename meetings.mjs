@@ -11,7 +11,31 @@ const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 const MAX_AGENTS = 10;
 const OPEN = new Set(["backlog", "todo", "in_progress", "in_review", "blocked"]);
 
-export function createMeetings({ multica, file, onStart = () => {}, onChange = () => {}, initial = [] }) {
+const dateFr = (iso, tz) => new Date(iso).toLocaleString("fr-FR", { timeZone: tz, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+/** Retire ce que le panneau ajoute aux messages : pied de page et liens de mention. */
+export const plain = (text) => String(text ?? "").replace(/\n+---\n_(Envoyé|Enviado)[^\n]*_\s*$/, "").replace(/\[(@[^\]]+)\]\(mention:\/\/[^)]*\)/g, "$1").trim();
+
+/**
+ * Compte rendu en Markdown, sans rien inventer : qui était là, les échanges dans l'ordre, et la
+ * conclusion si le coordinateur en a écrit une (son dernier message, après celui d'un autre).
+ */
+export function minutes({ meeting, messages, nameOf, tz = "Europe/Paris" }) {
+  const people = meeting.agents.map((id) => nameOf(id) ?? "Agent parti");
+  const last = messages.findLastIndex((m) => m.agentId === meeting.coordinator);
+  const closing = last > 0 && messages.slice(0, last).some((m) => m.agentId && m.agentId !== meeting.coordinator) ? messages[last] : null;
+  const lead = nameOf(meeting.coordinator) ?? "le coordinateur";
+  return [
+    `# Compte rendu : ${meeting.title}`, "",
+    `- **Ticket :** ${meeting.identifier}`, `- **Début :** ${dateFr(meeting.createdAt, tz)}`,
+    ...(messages.length ? [`- **Dernier message :** ${dateFr(messages.at(-1).at, tz)}`] : []),
+    `- **Participants :** ${people.join(", ")} (coordination : ${lead})`, "",
+    "## Conclusion", "", closing ? closing.text : `Pas encore de conclusion écrite par ${lead}.`, "",
+    "## Échanges", "",
+    ...(messages.length ? messages.flatMap((m) => [`### ${m.name}, ${dateFr(m.at, tz)}`, "", m.text.replace(/^#/gm, "####"), ""]) : ["Aucun message pour l’instant.", ""]),
+  ].join("\n");
+}
+
+export function createMeetings({ multica, file, onStart = () => {}, onChange = () => {}, initial = [], nameOf = () => null, tz = "Europe/Paris" }) {
   let list = []; // { id, identifier, title, agents: [ids], coordinator, createdAt, status }
 
   async function load() {
@@ -121,13 +145,34 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
     await onChange();
   }
 
+  /** Le fil de la réunion, dans l'ordre : ce que chacun a écrit. */
+  async function thread(id, clean) {
+    const m = list.find((x) => x.id === id);
+    if (!m) throw Object.assign(new Error("Réunion introuvable."), { status: 404 });
+    const res = await multica(["issue", "comment", "list", id]);
+    const messages = (Array.isArray(res) ? res : (res.comments ?? []))
+      .filter((c) => (c.type ?? "comment") === "comment" && c.content)
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+      .slice(-200)
+      .map((c) => ({
+        id: c.id, at: c.created_at, agentId: c.author_type === "agent" ? c.author_id : null,
+        name: c.author_type === "agent" ? nameOf(c.author_id) ?? "Agent" : "Toi ou ton équipe", text: plain(clean(c.content)).slice(0, 6000),
+      }));
+    return { meeting: { id: m.id, identifier: m.identifier, title: m.title, agents: m.agents, coordinator: m.coordinator, createdAt: m.createdAt, status: m.status }, messages };
+  }
+
   /** Rotas /api/meetings*. Retorna true se tratou. */
-  async function handle(req, res, path, { readJson, send, withTempFile }) {
+  async function handle(req, res, path, { readJson, send, withTempFile, clean = (t) => String(t ?? "") }) {
     let mm;
     if (path === "/api/meetings" && req.method === "GET") return send(res, 200, { meetings: active() }), true;
     if (path === "/api/meetings" && req.method === "POST") {
       const m = await create(await readJson(req), withTempFile);
       return send(res, 200, { meeting: m }), true;
+    }
+    if ((mm = /^\/api\/meetings\/([^/]+)\/(thread|minutes)$/.exec(path)) && req.method === "GET") {
+      if (!ID.test(mm[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+      const t = await thread(mm[1], clean);
+      return send(res, 200, mm[2] === "thread" ? t : { file: `compte-rendu-${t.meeting.identifier}.md`, text: minutes({ ...t, nameOf, tz }) }), true;
     }
     if ((mm = /^\/api\/meetings\/([^/]+)\/(message|end)$/.exec(path)) && req.method === "POST") {
       if (!ID.test(mm[1])) return send(res, 400, { error: "identifiant invalide" }), true;

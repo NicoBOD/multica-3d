@@ -32,7 +32,7 @@ function checkPassword(password, stored) {
 }
 
 /** Segredos que costumam aparecer em saídas de ferramentas. */
-function redactSecrets(text) {
+export function redactSecrets(text) {
   return String(text ?? "")
     .replace(/(bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, "$1[secret]")
     .replace(/\b(sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|AKIA)[-_A-Za-z0-9]{10,}/g, "[secret]")
@@ -40,7 +40,7 @@ function redactSecrets(text) {
     .replace(/\b[A-Za-z0-9+/]{40,}={0,2}/g, "[secret]");
 }
 
-export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null }) {
+export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, more = [] }) {
   const passwordHash = process.env.ADMIN_PASSWORD_HASH;
   const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
   const failures = new Map(); // ip → { count, until }
@@ -277,8 +277,9 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         await multica(["issue", "status", m[1], status]);
         return send(res, 200, { ok: true }), true;
       }
-      if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile }))) return true;
+      if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile, clean }))) return true;
       if (history && (await history.handle(req, res, path, url, { send }))) return true;
+      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean })) return true;
       if (manage && (await manage.handle(req, res, path, url, { readJson, send }))) return true;
       if (await catalog.handle(req, res, path, url, { readJson, send, withTempFile, access })) return true;
       if (await admin(req, res, path, { masked: reader })) return true;

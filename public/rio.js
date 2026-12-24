@@ -693,7 +693,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
   // Nuvens que andam devagar.
   const cloudMat = mat(0xffffff, { roughness: 1, transparent: true, opacity: 0.92 });
   const clouds = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 28; i++) {
     const c = new THREE.Group();
     for (let k = 0; k < 5; k++) {
       const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(10 + (k % 3) * 4, 1), cloudMat);
@@ -701,7 +701,9 @@ export function createRio(scene, { hemi, sun, ambient }) {
       puff.scale.y = 0.6;
       c.add(puff);
     }
-    c.position.set(-900 + i * 140, 170 + (i % 4) * 25, -500 + ((i * 97) % 700));
+    // Les 14 derniers ne sortent que par temps couvert.
+    c.position.set(-900 + (i % 14) * 140 + (i > 13 ? 70 : 0), 170 + (i % 4) * 25, (i > 13 ? -420 : -500) + ((i * 97) % 700));
+    if (i > 13) c.scale.setScalar(1.5);
     root.add(c);
     clouds.push(c);
   }
@@ -746,8 +748,17 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const fog = new THREE.Fog(0xd3ebff, 500, 2400);
   scene.fog = fog;
 
+  // Temps qu'il fait : l'état affiché glisse vers celui demandé.
+  const air = { sun: 1, grey: 0, clouds: 0.5, haze: 0, rain: 0 };
+  let airTo = { ...air };
+  const GREY = new THREE.Color();
   function applyTime(hour) {
     const p = palette(hour);
+    // Ciel couvert : on tire vers un gris aussi clair que l'horizon, plus sombre la nuit et sous la pluie.
+    const lum = Math.min(0.78, (p.hor.r + p.hor.g + p.hor.b) / 3) * (1 - air.rain * 0.22);
+    GREY.setRGB(lum * 0.94, lum * 0.98, lum * 1.03);
+    p.top.lerp(GREY, air.grey);
+    p.hor.lerp(GREY, air.grey);
     skyMat.uniforms.top.value.copy(p.top);
     skyMat.uniforms.hor.value.copy(p.hor);
     fog.color.copy(p.hor).lerp(p.top, 0.25);
@@ -758,16 +769,19 @@ export function createRio(scene, { hemi, sun, ambient }) {
     const dir = new THREE.Vector3(Math.cos(az), Math.max(0.15, el), -0.35).normalize();
     const night = p.sun < 0.05;
     skyMat.uniforms.sunDir.value.copy(night ? new THREE.Vector3(-0.4, 0.6, -0.6) : dir);
-    skyMat.uniforms.sunGlow.value = night ? 0.15 : 1;
+    skyMat.uniforms.sunGlow.value = (night ? 0.15 : 1) * Math.max(0, air.sun * 1.4 - 0.4);
+    fog.near = 500 - 440 * air.haze;
+    fog.far = 2400 - 1750 * air.haze;
     sun.userData.dir = night ? new THREE.Vector3(-0.4, 0.8, 0.5).normalize() : dir;
-    sun.intensity = night ? 0.35 : p.sun;
+    sun.intensity = (night ? 0.35 : p.sun) * air.sun;
     sun.color.set(night ? 0x9fb4ff : el < 0.35 ? 0xffb27a : 0xfff4e0);
-    hemi.intensity = p.hemi;
+    hemi.intensity = p.hemi * (1 + air.grey * 0.22); // moins d'ombres, mais on y voit
     hemi.color.copy(p.top).lerp(new THREE.Color(0xffffff), 0.6);
     ambient.intensity = 0.15 + p.city * 0.45; // luzes do escritório à noite
-    starMat.opacity = p.city * 0.9;
-    seaMat.color.set(0x1a86d0).lerp(new THREE.Color(0x0b2038), p.city * 0.85);
-    cloudMat.color.copy(p.hor).lerp(new THREE.Color(0xffffff), 0.55 - p.city * 0.3);
+    starMat.opacity = p.city * 0.9 * (1 - air.grey);
+    clouds.forEach((c, i) => (c.visible = i < 14 || air.clouds > 0.6));
+    seaMat.color.set(0x1a86d0).lerp(new THREE.Color(0x0b2038), p.city * 0.85).lerp(GREY.clone().multiplyScalar(0.72), air.grey * 0.7);
+    cloudMat.color.copy(p.hor).lerp(new THREE.Color(0xffffff), (0.55 - p.city * 0.3) * (1 - air.grey * 0.75));
     for (const [m, max] of cityMats) m.emissiveIntensity = p.city * max;
     medina?.setNight(p.city);
     return p;
@@ -800,6 +814,14 @@ export function createRio(scene, { hemi, sun, ambient }) {
     setHour(h) {
       fixedHour = h;
       current = applyTime(h ?? liveHour());
+    },
+    /** Temps qu'il fait (voir SKIES dans weather.js) ; now = sans transition. */
+    setWeather(next, now = false) {
+      airTo = { ...airTo, ...next };
+      if (now) Object.assign(air, airTo), (current = applyTime(fixedHour ?? liveHour()));
+    },
+    get air() {
+      return air;
     },
     /** Remplace l'horloge « en direct » (fonction), ou null pour l'heure du fuseau. */
     setClock(fn) {
@@ -836,7 +858,12 @@ export function createRio(scene, { hemi, sun, ambient }) {
     get pasture() {
       return islam && flock ? flock.root.position : null;
     },
-    tick(t) {
+    tick(t, dt = 0.016) {
+      const gap = Object.keys(air).reduce((m, k) => Math.max(m, Math.abs(airTo[k] - air[k])), 0);
+      if (gap > 0) {
+        for (const k in air) air[k] = gap < 0.004 ? airTo[k] : air[k] + (airTo[k] - air[k]) * Math.min(1, dt * 0.9);
+        current = applyTime(fixedHour ?? liveHour());
+      }
       tickLife(t);
       if (islam) flock.tick(t);
       foamMat.opacity = 0.35 + 0.3 * Math.sin(t * 0.9);

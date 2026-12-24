@@ -15,7 +15,11 @@
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
 - **Les menus « Multica »** : tickets, projets, agents, documents et tout le reste, sans quitter le bureau. Voir plus bas.
-- **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle.
+- **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle. Voir plus bas pour les regarder et en tirer un compte rendu.
+- **« À toi de jouer »** : une seule liste de ce qui attend votre réponse. Voir plus bas.
+- **Le tableau mural** : objectifs, blocages et tickets en cours, affichés dans l’espace de travail. Un clic l’ouvre en grand.
+- **La vie du bureau** : les agents se saluent en se croisant et bavardent autour du thé. Ce qu’ils disent du travail vient des vraies données.
+- **La météo** : soleil, nuages, brume ou pluie, au choix dans les réglages.
 - **Trois décors** : toit-terrasse, front de mer, ou sans décor pour les machines modestes.
 - **Des chats** : un dans chaque bâtiment, d’autres dans la rue, sur la promenade et devant les mosquées. Ils flânent, font leur toilette et dorment.
 - **Un mode muslim**, à activer dans les réglages : voir plus bas.
@@ -25,6 +29,25 @@
 | ![Façade au coucher du soleil](docs/facade.jpg) | ![Salle de réunion](docs/reunion.jpg) | ![Historique des exécutions](docs/historique.jpg) |
 
 Toutes ces images viennent du mode démonstration : les agents et les tâches sont fictifs.
+
+## Savoir quand un agent a besoin de vous
+
+- **« À toi de jouer »** (touche T) réunit les questions des agents, les tickets à décider, bloqués ou à relire, et les tâches en échec. Vous pouvez répondre sur place, ou remettre à plus tard.
+- **Les agents viennent vous voir** : quand l’un d’eux a fini ou attend une réponse, il marche jusqu’à la terrasse et vous dit pourquoi. Un clic ouvre le ticket. Un réglage limite ces visites aux demandes, ou les coupe.
+- **Les notifications du PC** vous préviennent même si la page est derrière une autre fenêtre. Sur Linux, ajoutez `DESKTOP_NOTIFY=1` : le serveur les envoie avec `notify-send`, tant qu’il est allumé. Ailleurs, le navigateur s’en charge quand la page est ouverte sur `localhost` ou en HTTPS.
+
+![La liste « À toi de jouer », à côté du bureau](docs/a-toi-de-jouer.jpg)
+
+## Suivre, revoir, compter
+
+- **Suivre un agent** : depuis sa fiche, la caméra l’accompagne partout, ou montre ce qu’il voit.
+- **Revoir une journée** (touche R) : le bureau rejoue les exécutions du jour choisi en accéléré, heures creuses sautées. Une frise montre les moments les plus chargés.
+- **Regarder une réunion** : la caméra va sur la personne qui parle, avec son message en sous-titre. Le compte rendu se lit, se copie ou se télécharge.
+- **La consommation** : jetons du jour et du mois, par agent et par modèle, avec une estimation au tarif public. Ce n’est pas une facture : avec un abonnement, vous ne payez pas ce montant.
+
+| Une journée en accéléré | Une réunion filmée | Le tableau mural |
+| --- | --- | --- |
+| ![Le bureau pendant la lecture d’une journée](docs/journee.jpg) | ![La caméra sur l’agent qui parle](docs/reunion-filmee.jpg) | ![Objectifs, réponses attendues et tickets en cours](docs/tableau.jpg) |
 
 ## Se déplacer
 
@@ -71,7 +94,7 @@ Une pastille en haut de la scène annonce la prochaine prière et la date hégir
 - **« Voir tout de suite »** rejoue une prière, un vendredi, une rupture du jeûne ou un matin d’Aïd à n’importe quelle heure.
 - **L’appel à la prière** est coupé par défaut. Une fois activé, il joue une courte phrase de flûte, ou l’enregistrement que vous choisissez sur votre ordinateur.
 
-Les heures sont calculées dans le navigateur, sans aucun service externe. Elles peuvent différer d’une ou deux minutes de celles de votre mosquée, et la date hégirienne dépend de l’annonce de votre pays : un réglage permet de la décaler d’un ou deux jours.
+Les heures de prière sont calculées dans le navigateur, sans aucun service externe. Elles peuvent différer d’une ou deux minutes de celles de votre mosquée, et la date hégirienne dépend de l’annonce de votre pays : un réglage permet de la décaler d’un ou deux jours.
 
 La ville se choisit dans une liste. Si la vôtre n’y est pas, ajoutez-la au démarrage :
 
@@ -157,9 +180,15 @@ Tout le site demande alors une connexion.
 | `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture |
 | `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville, si elle n’est pas dans la liste |
 | `PRAYER_METHOD` | `lmi` | Méthode de calcul : `maroc`, `france`, `lmi` (Ligue islamique mondiale), `mecque` ou `egypte` |
+| `DESKTOP_NOTIFY` | aucun | `1` = notifications du PC avec `notify-send` (Linux) |
+| `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
+| `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
+| `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
-| `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` | `data/*.json` | Échecs archivés, tenues et réunions, gardés sur la machine |
+| `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |
+
+**La météo réelle est le seul appel vers un site externe**, et elle est coupée par défaut. Si quelqu’un la choisit dans les réglages, le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
 
 Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Légère » dans les réglages ⚙️.
 
@@ -178,6 +207,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Décor regroupé : environ cinq fois moins d’objets à dessiner à chaque image.
+- Liste « À toi de jouer », notifications, visites des agents, journée revue, réunions filmées, consommation, tableau mural et météo.
 - Arrêt automatique facultatif quand plus personne ne regarde.
 
 ## Comment ça marche
@@ -185,6 +215,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `server.mjs` lit l’espace de travail avec la CLI `multica`, masque les adresses e-mail et les numéros de téléphone, puis envoie les changements au navigateur.
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
+- `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `public/` contient l’interface, en JavaScript simple avec three.js.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 

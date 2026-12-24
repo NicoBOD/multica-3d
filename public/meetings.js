@@ -6,6 +6,7 @@ import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
+import { markdown } from "./markdown.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -43,7 +44,7 @@ export function suggestAgents(agents, text, limit = 4) {
     .map((x) => x.a);
 }
 
-export function createMeetings({ getData, getAuth, login, toast, onChanged, onAgent }) {
+export function createMeetings({ getData, getAuth, login, toast, onChanged, onAgent, onWatch }) {
   const dlg = document.createElement("dialog");
   dlg.className = "meet-dlg";
   document.body.appendChild(dlg);
@@ -51,6 +52,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   let picked = []; // ids, na ordem (o primeiro coordena)
   let mode = "new";
   let filterText = "";
+  let minutes = null; // compte rendu affiché : { id, file, text }
 
   const agents = () => (getData()?.agents ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const byId = (id) => getData()?.agents.find((a) => a.id === id);
@@ -64,6 +66,29 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     dlg.innerHTML = "";
     render(opts);
     if (!dlg.open) dlg.showModal();
+  }
+
+  /** Le compte rendu d'une réunion : à lire, copier ou télécharger. */
+  async function openMinutes(id) {
+    if (!canSee(getAuth())) return login();
+    mode = "minutes";
+    minutes = null;
+    renderMinutes();
+    if (!dlg.open) dlg.showModal();
+    try {
+      minutes = { id, ...(await api(`/api/meetings/${id}/minutes`)) };
+    } catch (e) {
+      minutes = { id, error: e.message };
+    }
+    if (mode === "minutes") renderMinutes();
+  }
+  function renderMinutes() {
+    dlg.innerHTML = `<div class="meet-form"><header><h2>Compte rendu</h2>
+        <button type="button" class="ghost" data-x="list">${icon("clipboard-list")} Réunions ouvertes (${(getData()?.meetings ?? []).length})</button>
+        <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
+      ${!minutes ? `<p class="muted">Lecture des messages…</p>` : minutes.error ? `<p class="error">${esc(minutes.error)}</p>` : `<div class="mn-text">${markdown(minutes.text.replace(/^# (Compte rendu : )?/, "## "))}</div>
+        <footer class="mn-foot"><button type="button" class="primary" data-x="download">${icon("download")} Télécharger</button><button type="button" data-x="copy">${icon("copy")} Copier</button>
+          <button type="button" data-ask="${minutes.id}" title="Envoie un message dans le ticket de la réunion">${icon("send")} Demander une synthèse au coordinateur</button></footer>`}</div>`;
   }
 
   function render(opts = {}) {
@@ -130,6 +155,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
               const a = byId(id);
               return `<button type="button" class="chip-ag ${id === m.coordinator ? "lead" : ""} ${a?.state ?? ""}" data-agent="${id}">${id === m.coordinator ? `${icon("star")} ` : ""}${esc(a?.name ?? "?")}</button>`;
             }).join("")}</div>
+            <div class="meet-see"><button type="button" data-watch="${m.id}">${icon("video")} Regarder la réunion</button><button type="button" data-minutes="${m.id}">${icon("file-text")} Compte rendu</button></div>
             <div class="meet-msg"><input placeholder="Message à tous les participants…" data-msg="${m.id}" />
               <button type="button" data-send="${m.id}">${icon("send")} Envoyer</button>
               <button type="button" class="primary" data-end="${m.id}">${icon("circle-check")} Clore</button></div>
@@ -166,6 +192,34 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (d.x === "close") return dlg.close();
     if (d.x === "list") return (mode = "list"), renderList();
     if (d.x === "new") return (mode = "new"), render({});
+    if (d.x === "copy") {
+      return void navigator.clipboard?.writeText(minutes.text).then(() => toast("Compte rendu copié."), () => toast("Copie refusée par le navigateur : utilise « Télécharger ».", false))
+        ?? toast("Copie indisponible à cette adresse : utilise « Télécharger ».", false);
+    }
+    if (d.x === "download") {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([minutes.text], { type: "text/markdown;charset=utf-8" }));
+      a.download = minutes.file;
+      a.click();
+      return void setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    if (d.watch) return dlg.close(), onWatch(d.watch);
+    if (d.minutes) return openMinutes(d.minutes);
+    if (d.ask) {
+      const m = (getData()?.meetings ?? []).find((x) => x.id === d.ask);
+      if (!m) return toast("Cette réunion est close.", false);
+      if (!confirm("Demander une synthèse ? Un message est envoyé à tous les participants, et chacun peut se remettre au travail.")) return;
+      t.disabled = true;
+      try {
+        await api(`/api/meetings/${d.ask}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents) });
+        toast("Synthèse demandée. Elle arrivera dans le ticket de la réunion.");
+        onChanged();
+      } catch (err) {
+        toast(`Échec : ${err.message}`, false);
+        t.disabled = false;
+      }
+      return;
+    }
     if (d.x === "suggest") {
       const text = `${dlg.querySelector("[name=title]").value} ${dlg.querySelector("[name=prompt]").value}`;
       const sug = suggestAgents(agents().filter((a) => !picked.includes(a.id)), text, Math.max(0, Math.min(4, 10 - picked.length)));
@@ -214,6 +268,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
 
   return {
     open,
+    minutes: openMinutes,
     /** Mantém a lista aberta em dia com os dados novos. */
     refresh() {
       const typing = dlg.contains(document.activeElement) && document.activeElement.tagName === "INPUT";

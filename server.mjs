@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createActions, hashPassword } from "./actions.mjs";
+import { createActions, hashPassword, redactSecrets } from "./actions.mjs";
 import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
 import { createManage } from "./manage.mjs";
@@ -22,6 +22,11 @@ import { summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { readOpenRead } from "./config.mjs";
+import { createTodo, readWaiting } from "./todo.mjs";
+import { createNotifier, notifyIcon } from "./notify.mjs";
+import { createUsage } from "./usage.mjs";
+import { loadPrices } from "./prices.mjs";
+import { createWeather } from "./weather.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
@@ -147,13 +152,19 @@ async function issueById(id) {
   return issue;
 }
 
-let projectCache = { at: 0, names: new Map() };
+let projectCache = { at: 0, names: new Map(), goals: [] };
 /** id do projeto → nome (cache de 10 min). */
 async function projectNames() {
   if (Date.now() - projectCache.at < 10 * 60_000) return projectCache.names;
   const res = await multica(["project", "list"]);
   const list = Array.isArray(res) ? res : (res.projects ?? []);
-  projectCache = { at: Date.now(), names: new Map(list.map((p) => [p.id, redact(p.title ?? p.name ?? "")])) };
+  projectCache = {
+    at: Date.now(), names: new Map(list.map((p) => [p.id, redact(p.title ?? p.name ?? "")])),
+    // Les objectifs du tableau mural : les projets en cours, et où ils en sont.
+    goals: list.filter((p) => p.status === "in_progress" && !p.archived_at)
+      .map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
+      .filter((p) => p.total).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8).map(({ at, ...p }) => p),
+  };
   return projectCache.names;
 }
 
@@ -301,6 +312,7 @@ async function buildSnapshot() {
     inReviewIssues().catch(() => ({ issues: [] })),
     // Noms des statuts, y compris personnalisés (sans effet si la CLI ne connaît pas la commande).
     statuses.refresh().catch(() => {}),
+    projectNames().catch(() => {}),
   ]);
   const inReview = new Map();
   for (const i of reviewRaw.issues ?? []) if (i.assignee_type === "agent") inReview.set(i.assignee_id, (inReview.get(i.assignee_id) ?? 0) + 1);
@@ -361,10 +373,44 @@ async function buildSnapshot() {
     agents: out,
     schedules,
     statuses: statuses.list(),
+    goals: projectCache.goals,
   };
 }
 
 const statuses = createStatuses({ multica });
+const dataFile = (name, env) => process.env[env] ?? fileURLToPath(new URL(`./data/${name}`, import.meta.url));
+const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
+const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE });
+let forceTodo = false;
+const notifier = createNotifier({
+  enabled: process.env.DESKTOP_NOTIFY === "1", file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
+  url: process.env.PUBLIC_URL ?? `http://localhost:${PORT}`,
+});
+await notifier.load();
+const usage = createUsage({ multica, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60 });
+await usage.load();
+usage.start(() => snapshot?.agents.map((a) => a.id) ?? []);
+/** Une journée à revoir : ses exécutions, avec le nom des tickets. */
+const day = {
+  async handle(_req, res, path, url, { send }) {
+    if (path !== "/api/day") return false;
+    const date = url.searchParams.get("date") ?? today.dayOf(Date.now());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: "Date invalide." }), true;
+    const out = today.dayRuns(date);
+    const ids = [...new Set(out.runs.map((r) => r.issue).filter(Boolean))].slice(0, 400), names = {};
+    // Les tickets du jour en quelques pages, plutôt qu'un appel par ticket.
+    for (let page = 0; page < 6 && ids.some((id) => !issueCache.has(id)); page++) {
+      const res = await multica(["issue", "list", "--include-closed", "--updated-since", `${date}T00:00:00Z`, "--updated-until", new Date(Date.now() + 60_000).toISOString().replace(/\.\d+Z$/, "Z"), "--limit", "100", "--offset", String(page * 100), "--fields", "id,identifier,title,status"]).catch(() => ({}));
+      for (const i of res.issues ?? []) if (!issueCache.has(i.id)) issueCache.set(i.id, { at: Date.now(), issue: { id: i.id, identifier: i.identifier, title: redact(i.title), status: i.status } });
+      if (!res.has_more) break;
+    }
+    for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map(async (id) => {
+      const it = await issueById(id).catch(() => null);
+      if (it) names[id] = { identifier: it.identifier, title: it.title };
+    }));
+    return send(res, 200, { ...out, tz: TIMEZONE, issues: names }), true;
+  },
+};
 let snapshot = null;
 let lastError = null;
 let pollTimer = null;
@@ -393,6 +439,12 @@ async function poll() {
         setTimeout(() => history.warm(), 5000);
       }
       broadcast();
+      // Ce qui attend une réponse : lu à part, pour ne jamais retarder l'affichage des agents.
+      todo.refresh({ schedules: next.schedules, isAcked: (id) => acks.has(id), force: forceTodo }).then((fresh) => {
+        notifier.tell(fresh, nameOf);
+        broadcast();
+      }).catch((e) => console.error(`à toi de jouer : ${e.message}`));
+      forceTodo = false;
     } catch (e) {
       lastError = e.message;
       console.error(`[${new Date().toISOString()}] échec de lecture de Multica : ${e.message}`);
@@ -413,7 +465,7 @@ const changedAt = new Map(); // agentId → quando a leitura rápida viu o statu
 const clients = new Set();
 function officeBody() {
   return snapshot
-    ? { ...snapshot, meetings: meetings.active(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id) })) }
+    ? { ...snapshot, meetings: meetings.active(), todo: todo.summary(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id) })) }
     : { error: lastError ?? "chargement" };
 }
 let lastSent = "";
@@ -545,6 +597,7 @@ function refreshNow() {
   triggerCache.clear();
   lastRunCache.clear();
   squadCache.at = 0;
+  forceTodo = true;
   boostUntil = Date.now() + 30_000;
   return poll();
 }
@@ -556,10 +609,10 @@ function onScheduleStart(scheduleId) {
   const s = snapshot?.schedules.find((x) => x.id === scheduleId);
   if (s?.agentId) markStarting(s.agentId, `⏰ ${s.title}`);
 }
-const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [] });
+const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE });
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [todo, notifier, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
