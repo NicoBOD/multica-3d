@@ -66,7 +66,7 @@ export function setWear(agentId, wear) {
 
 // ---------------- Tenues ----------------
 
-const QAMIS = [0xf4f1ea, 0xe9dfc8, 0xc9ced6, 0xb7cfe0, 0xb9c8b0, 0xd8c3a0, 0x55606e, 0x33445f];
+const QAMIS = [0xf4f1ea, 0xe9dfc8, 0xd2cbbb, 0xc9d3b8, 0xb9c8b0, 0xd8c3a0, 0x6b6a58, 0x3f5a48];
 const BEARDS = [0x15110e, 0x2b1b0e, 0x3d2817, 0x0f0f0f, 0x77736d];
 const G = {
   beard: lazy(() => new THREE.SphereGeometry(0.287, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.235)),
@@ -164,11 +164,11 @@ function zellige(x, w, h, step, { ground, stars, line, core }) {
     }
 }
 const PALETTES = {
-  zellige: { ground: "#f4ecd9", stars: ["#1d7a74", "#1f5a94"], line: "#d9b35a", core: "#f4ecd9" },
+  zellige: { ground: "#f4ecd9", stars: ["#2f6b50", "#8fa677"], line: "#d2b061", core: "#f4ecd9" },
   zelligeSable: { ground: "#e9dcc0", stars: ["#d9c39a", "#e0cda8"], line: "#c9ae79", core: "#ecdfc4" },
-  zelligeNuit: { ground: "#2b4656", stars: ["#23394a", "#28505a"], line: "#4c6f7a", core: "#2f5563" },
-  zelligeTerre: { ground: "#ead9bb", stars: ["#a9563a", "#2c7068"], line: "#d9b35a", core: "#f1e4ca" },
-  moquette: { ground: "#1f5f4b", stars: ["#1b5342", "#226852"], line: "#2f7a62", core: "#1f5f4b" },
+  zelligeNuit: { ground: "#c9b98f", stars: ["#5f7f5d", "#a9ad7c"], line: "#e3d6b2", core: "#d8c9a0" },
+  zelligeTerre: { ground: "#ead9bb", stars: ["#b0754a", "#4f7a5c"], line: "#d9b35a", core: "#f1e4ca" },
+  moquette: { ground: "#33604a", stars: ["#2d5742", "#3a6a51"], line: "#55805f", core: "#33604a" },
 };
 /** Dessine un sol islamique sur un canvas 256×256. Renvoie false si le motif est inconnu. */
 export function drawFloor(kind, x) {
@@ -176,7 +176,7 @@ export function drawFloor(kind, x) {
   zellige(x, 256, 256, 128, PALETTES[kind]);
   return true;
 }
-export const MUSLIM_FLOORS = { deck: "zelligeSable", work: "zelligeNuit", workOff: "zelligeNuit", copa: "zellige", reception: "zellige", conf: "zelligeTerre" };
+export const MUSLIM_FLOORS = { deck: "zelligeSable", work: "zelligeNuit", workOff: "zelligeNuit", copa: "zellige", reception: "zellige", conf: "zelligeTerre", pend: "zelligeTerre", off: "zelligeSable", dorm: "zelligeSable" };
 
 /** Contour d'un arc brisé (ouverture de largeur w, hauteur h), sur un Path/Shape ou un canvas. */
 function arch(p, cx, y0, w, h, up = 1) {
@@ -206,7 +206,7 @@ export function crescent(r) {
   return m;
 }
 
-const RUGS = [["#7c1f2b", "#e2b866"], ["#14523f", "#e6c375"], ["#1d3461", "#e4c88a"], ["#5a2a5e", "#e6c27a"], ["#8a4b1c", "#f0d9a0"], ["#0f5563", "#e9cf95"]];
+const RUGS = [["#7c1f2b", "#e2b866"], ["#14523f", "#e6c375"], ["#6f7a3f", "#efe0b4"], ["#2f5d3f", "#e6c27a"], ["#8a4b1c", "#f0d9a0"], ["#9a7a45", "#f3e6c2"]];
 const rugMats = new Map();
 const rugGeo = lazy(() => new THREE.BoxGeometry(1.12, 0.03, 2.2));
 /** Tapis de prière ; l'arche du motif pointe vers l'avant (z négatif). */
@@ -305,7 +305,7 @@ export function doorArch(w = 2.2, h = 2.7) {
   const g = new THREE.Group();
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: false, curveSegments: 18 });
   geo.translate(0, 0, -0.1);
-  g.add(mesh(geo, mat(0x1d7a74, { roughness: 0.45 })), at(crescent(0.17), 0, h + 0.56, 0));
+  g.add(mesh(geo, mat(0x2c6249, { roughness: 0.45 })), at(crescent(0.17), 0, h + 0.56, 0));
   for (const x of [-1, 1]) g.add(at(box(0.3, 0.22, 0.3, GOLD()), x * (w / 2 + 0.11), 0.11, 0), at(box(0.3, 0.1, 0.3, GOLD()), x * (w / 2 + 0.11), h - w * 0.72, 0));
   return g;
 }
@@ -382,8 +382,8 @@ export function prayerPlan(agents, prev = null) {
 }
 
 const wallMats = new Map(); // largeur → fresque
-const mihrabTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#1f5a94"] }), [0.8, 0.8]), roughness: 0.45 }));
-const nicheTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, (x, a, b) => zellige(x, a, b, 32, { ground: "#103d33", stars: ["#0f4c5c", "#14523f"], line: "#d9b35a", core: "#d9b35a" })), side: THREE.BackSide, roughness: 0.4, emissive: 0x2a1c08, emissiveIntensity: 1 }));
+const mihrabTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.45 }));
+const nicheTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, (x, a, b) => zellige(x, a, b, 32, { ground: "#103d33", stars: ["#1f5540", "#14523f"], line: "#d9b35a", core: "#d9b35a" })), side: THREE.BackSide, roughness: 0.4, emissive: 0x2a1c08, emissiveIntensity: 1 }));
 /** Mur du mihrab : fresque dessinée, niche en relief, minbar, lanternes. */
 function qiblaWall(w) {
   const g = new THREE.Group();
@@ -474,7 +474,7 @@ function qiblaWall(w) {
   const minbar = at(new THREE.Group(), 2.35, 0, 0.35);
   for (let i = 0; i < 4; i++) minbar.add(at(box(0.8, 0.28 * (4 - i), 0.42, wood), 0, 0.14 * (4 - i), 0.2 + i * 0.42));
   for (const dx of [-0.42, 0.42]) minbar.add(at(box(0.06, 1.5, 0.5, wood), dx, 1.7, 0.2));
-  minbar.add(at(mesh(new THREE.ConeGeometry(0.55, 0.6, 8), mat(0x1d7a74, { roughness: 0.4 })), 0, 2.75, 0.2), at(crescent(0.11), 0, 3.16, 0.2));
+  minbar.add(at(mesh(new THREE.ConeGeometry(0.55, 0.6, 8), mat(0x2c6249, { roughness: 0.4 })), 0, 2.75, 0.2), at(crescent(0.11), 0, 3.16, 0.2));
   g.add(minbar);
   return g;
 }
@@ -569,7 +569,7 @@ export function dome(r, material, { finial = true } = {}) {
   return g;
 }
 export const domeTiles = lazy(() => new THREE.MeshStandardMaterial({
-  map: canvasTex(512, 256, (x, w, h) => zellige(x, w, h, 32, { ground: "#1c8a80", stars: ["#167168", "#1f9c90"], line: "#e0bd68", core: "#e0bd68" }), [3, 1]),
+  map: canvasTex(512, 256, (x, w, h) => zellige(x, w, h, 32, { ground: "#2c7a58", stars: ["#246a4b", "#3f8d68"], line: "#e0bd68", core: "#e0bd68" }), [3, 1]),
   roughness: 0.35, metalness: 0.1, emissive: 0x0b3a36, emissiveIntensity: 0.35,
 }));
 
@@ -594,7 +594,7 @@ const minaretTex = lazy(() => wallPair(256, 1024, (glow) => (x, w, h) => {
     x.save();
     x.translate(0, 40);
     x.beginPath(), x.rect(0, 0, w, 128), x.clip();
-    zellige(x, w, 128, 42, { ...PALETTES.zellige, stars: ["#14745f", "#1c8a80"] });
+    zellige(x, w, 128, 42, { ...PALETTES.zellige, stars: ["#2c6b4c", "#2c7a58"] });
     x.restore();
   }
   for (const [y, aw, ah] of [[236, 84, 0], [780, 70, 120], [980, 80, 150]]) {
@@ -604,7 +604,7 @@ const minaretTex = lazy(() => wallPair(256, 1024, (glow) => (x, w, h) => {
     x.closePath();
     x.fillStyle = glow ? "#ffcf80" : "#4a3420";
     x.fill();
-    if (!glow) (x.strokeStyle = "#1c8a80"), (x.lineWidth = 8), x.stroke();
+    if (!glow) (x.strokeStyle = "#2c7a58"), (x.lineWidth = 8), x.stroke();
   }
 }));
 /** Ajoute une matière à la liste de celles qui s'allument la nuit (une seule fois). */
@@ -638,7 +638,7 @@ const arcadeTex = lazy(() => wallPair(512, 256, (glow) => (x, w, h) => {
   x.fillStyle = glow ? "#120c05" : "#f0e2c4";
   x.fillRect(0, 0, w, h);
   if (!glow) {
-    x.fillStyle = "#1c8a80";
+    x.fillStyle = "#2c7a58";
     x.fillRect(0, 0, w, 14);
     zelligeBand(x, 18, w, 26);
   }
@@ -679,7 +679,7 @@ function hall(w, h, d, lights) {
 /** Grande mosquée : salle de prière à coupoles, cour à arcades, fontaine et minarets. */
 export function grandMosque(lights) {
   const g = new THREE.Group();
-  const tiles = domeTiles(), green = mat(0x1a7a5e, { roughness: 0.5 });
+  const tiles = domeTiles(), green = mat(0x35694f, { roughness: 0.5 });
   g.add(at(box(92, 1.6, 84, mat(0xe6dac0)), 0, 0.8, 0));
   g.add(at(hall(64, 16, 34, lights), 0, 9.6, -20));
   g.add(at(box(66, 1.2, 36, green), 0, 18.2, -20));
@@ -703,7 +703,7 @@ export function grandMosque(lights) {
 /** Petite mosquée de quartier. */
 export function smallMosque(lights) {
   const g = new THREE.Group();
-  g.add(at(hall(20, 9, 18, lights), 0, 4.5, 0), at(box(21, 0.7, 19, mat(0x1a7a5e)), 0, 9.3, 0), at(dome(6.4, domeTiles()), 0, 9.6, 0), at(minaret(34, 4, lights), 11.5, 0, 6));
+  g.add(at(hall(20, 9, 18, lights), 0, 4.5, 0), at(box(21, 0.7, 19, mat(0x35694f)), 0, 9.3, 0), at(dome(6.4, domeTiles()), 0, 9.6, 0), at(minaret(34, 4, lights), 11.5, 0, 6));
   return g;
 }
 
@@ -718,7 +718,7 @@ const medinaTex = lazy(() => wallPair(256, 256, (glow) => (x, w, h) => {
       x.closePath();
       x.fillStyle = glow ? (lit ? "#ffc56b" : "#000") : "#6b5138";
       x.fill();
-      if (!glow) (x.strokeStyle = (i + j) % 3 ? "#c9b48c" : "#1c8a80"), (x.lineWidth = 4), x.stroke();
+      if (!glow) (x.strokeStyle = (i + j) % 3 ? "#c9b48c" : "#2c7a58"), (x.lineWidth = 4), x.stroke();
     }
 }));
 
@@ -735,7 +735,7 @@ export function createMedina({ spots, lights, masked }) {
   const houses = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), [wall, wall, roof, roof, wall, wall], spots.length);
   const attic = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), [wall, wall, roof, roof, wall, wall], spots.length);
   const cups = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xffffff, { roughness: 0.5 }), spots.length);
-  const tones = [0xf5ead2, 0xe9cfa3, 0xdcae82, 0xf8f3e6, 0xd99a78, 0xeedcb8], tops = [0x1c8a80, 0xf6f1e4, 0xd9a93f, 0x2a6fa8];
+  const tones = [0xf5ead2, 0xe9cfa3, 0xdcae82, 0xf8f3e6, 0xd99a78, 0xeedcb8], tops = [0x2c7a58, 0xf6f1e4, 0xd9a93f, 0x7d9a5a];
   const c = new THREE.Color();
   spots.forEach((_, i) => {
     houses.setColorAt(i, c.setHex(tones[(i * 7) % tones.length]));
@@ -769,12 +769,29 @@ export function createMedina({ spots, lights, masked }) {
 
   const rects = [{ x0: -166, x1: -58, z0: -170, z1: -64 }, ...small.map(({ x, z }) => ({ x0: x - 14, x1: x + 18, z0: z - 13, z1: z + 13 }))];
   const inRects = (x, z, pad) => rects.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
+  /** Position dans le repère de la grande mosquée (elle est tournée). */
+  const inGrand = (x, z) => {
+    const dx = x - grand.position.x, dz = z - grand.position.z, c = Math.cos(grand.rotation.y), k = Math.sin(grand.rotation.y);
+    return [dx * c - dz * k, dx * k + dz * c];
+  };
   const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), q = new THREE.Quaternion();
   const put = (im, i, show, x, y, z, w, h, d) => im.setMatrixAt(i, m4.compose(show ? pos.set(x, y, z) : pos.set(0, -80, 0), q, show ? scl.set(w, h, d) : scl.setScalar(1e-4)));
   return {
     root,
     rects,
     inRects,
+    /** La cour et le parvis se visitent, pas les murs. */
+    canWalk(x, z) {
+      if (small.some((m) => Math.abs(x - m.x) < 12 && Math.abs(z - m.z) < 11)) return false;
+      const [lx, lz] = inGrand(x, z);
+      if (Math.abs(lx) > 47 || Math.abs(lz) > 43) return true;
+      const court = Math.abs(lx) < 27 && lz > -2 && lz < 33.5 && Math.hypot(lx, lz - 16) > 5.8;
+      return court || (Math.abs(lx) < 3.4 && lz >= 33.5) || lz > 42.2;
+    },
+    groundAt(x, z) {
+      const [lx, lz] = inGrand(x, z);
+      return Math.abs(lx) < 46 && Math.abs(lz) < 42 ? 1.8 : 0;
+    },
     /** Replace les maisons selon les zones à laisser libres. */
     place() {
       spots.forEach((p, i) => {

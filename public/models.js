@@ -20,6 +20,18 @@ export let ready = false;
 const loader = new GLTFLoader();
 const load = (url) => new Promise((ok, fail) => loader.load(url, ok, undefined, fail));
 
+// Teintes des meubles, par nom de matière : les modèles sont livrés en corail et bleu vif.
+const TINTS = {
+  normal: { carpet: 0x59625f, carpetBlue: 0xc08a68, carpetWhite: 0xe8e2d5, plant: 0x5a8a49 },
+  muslim: { carpet: 0x3f6a52, carpetBlue: 0xcdb58a, carpetWhite: 0xf1e8d4, plant: 0x71904f },
+};
+/** À appeler avant de bâtir l'étage : teinte tous les meubles selon le mode. */
+export function tintFurniture(mode) {
+  for (const base of store.values()) base.traverse((o) => {
+    for (const m of o.isMesh ? [o.material].flat() : []) if (TINTS[mode][m.name] !== undefined) m.color.setHex(TINTS[mode][m.name]);
+  });
+}
+
 /** Deixa o modelo com a base em y=0 e o centro em x=z=0, sem escala. */
 function normalize(root) {
   const wrap = new THREE.Group();

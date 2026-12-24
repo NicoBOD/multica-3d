@@ -1,5 +1,7 @@
 // Escritório de Agentes — cabeçalho, barra lateral (agentes e agendadas),
 // visões (escritório 3D, lista, agenda) e painéis de detalhe.
+import { fillIcons, icon } from "./icons.js";
+import { face } from "./faces.js";
 import { isMuslim, setWearMode, wearMode } from "./muslim.js";
 import { createAgentPanel } from "./agent-panel.js";
 import { createOffice } from "./office3d.js";
@@ -14,10 +16,10 @@ import { LOCALE, TZ } from "./locale.js";
 import { setStatuses } from "./statuses.js";
 
 const STATES = {
-  working: { label: "Au travail" },
-  blocked: { label: "Bloqué" },
-  idle: { label: "Disponible" },
-  offline: { label: "Hors ligne" },
+  working: { label: "Au travail", group: "Au travail" },
+  blocked: { label: "Bloqué", group: "Bloqués" },
+  idle: { label: "Disponible", group: "Disponibles" },
+  offline: { label: "Hors ligne", group: "Hors ligne" },
 };
 const SCHED_FILTERS = [["all", "Toutes"], ["active", "Actives"], ["paused", "En pause"]];
 
@@ -32,6 +34,7 @@ let filter = "all";
 let schedFilter = "all";
 let query = "";
 let view = "3d";
+fillIcons();
 
 function taskLabel(agent) {
   const sum = workSummary(agent);
@@ -63,16 +66,15 @@ const office = createOffice($("#scene"), {
   onBoard: () => setView("agenda"),
   onConf: () => meetings.open({ list: (data?.meetings ?? []).length > 0 }),
   onSpot: (info) => openSpotMenu(info),
+  onPlace: () => syncPlaces(),
 });
 let unified = false;
 
 // ---------- relógio do Rio e hora da cena ----------
 function tickClock() {
   const h = office.hour;
-  const live = $("#clock-mode").value === "live";
   const now = new Date().toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-  $("#clock-time").textContent = live ? now : `Aperçu ${String(Math.floor(h)).padStart(2, "0")} h`;
-  $("#clock-icon").textContent = h >= 19.3 || h < 5.5 ? "🌙" : h < 7.5 ? "🌅" : h < 17.2 ? "☀️" : "🌇";
+  $("#clock-mode").options[0].textContent = `En direct (${now})`;
 }
 $("#clock-mode").addEventListener("change", (e) => {
   office.setHour(e.target.value === "live" ? null : Number(e.target.value));
@@ -89,16 +91,71 @@ if (urlHour != null && !Number.isNaN(Number(urlHour))) {
 setInterval(tickClock, 15_000);
 tickClock();
 
-function syncModeButton() {
-  for (const b of document.querySelectorAll("#scene-mode button")) b.setAttribute("aria-pressed", String(b.dataset.mode === office.mode));
-  $("#scene-mode").hidden = view !== "3d";
+// ---------- lieux et déplacements ----------
+/** Barre des lieux : un clic et on y est. Se met à jour quand le bureau ou le mode change. */
+function syncPlaces() {
+  if (typeof office === "undefined") return; // premier rendu, avant la fin de createOffice
+  const list = office.places(), el = $("#places");
+  const html = [false, true]
+    .map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`).join(""))
+    .filter(Boolean)
+    .join('<span class="sep"></span>');
+  if (el.dataset.html !== html) {
+    el.innerHTML = html;
+    el.dataset.html = html;
+  }
+  for (const b of el.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.place === office.place));
+  $("#nav-pad").classList.toggle("walking", office.walking);
+  const w = $("#walk-btn");
+  w.setAttribute("aria-pressed", String(office.walking));
+  w.querySelector("span").textContent = office.walking ? "Quitter la visite" : "Visiter à pied";
+  $("#nav-help").dataset.mode = office.walking ? "walk" : "orbit";
 }
-$("#scene-mode").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-mode]");
-  if (!b) return;
-  office.setMode(b.dataset.mode);
-  syncModeButton();
+function goPlace(id) {
+  setView("3d");
+  office.goTo(id);
+}
+$("#places").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-place]");
+  if (b) office.goTo(b.dataset.place);
 });
+$("#walk-btn").addEventListener("click", () => office.walk(!office.walking));
+// Boutons de déplacement : ils agissent tant qu'on les tient.
+for (const b of document.querySelectorAll("#nav-pad [data-hold]")) {
+  const set = (on) => (e) => {
+    if (on) b.setPointerCapture?.(e.pointerId);
+    office.hold(b.dataset.hold, on);
+  };
+  b.addEventListener("pointerdown", set(true));
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, set(false));
+  // Au clavier : une petite impulsion par appui.
+  b.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && !e.repeat && (e.preventDefault(), office.hold(b.dataset.hold, true)));
+  b.addEventListener("keyup", () => office.hold(b.dataset.hold, false));
+  b.addEventListener("blur", () => office.hold(b.dataset.hold, false));
+}
+$("#nav-home").addEventListener("click", () => office.goTo("tout"));
+function toggleHelp(on = $("#nav-help").hidden) {
+  $("#nav-help").hidden = !on;
+  $("#nav-help-btn").setAttribute("aria-expanded", String(on));
+  if (!on) localStorage.setItem("painel-aide-3d", "vue");
+}
+$("#nav-help-btn").addEventListener("click", () => toggleHelp());
+$("#nav-help").addEventListener("click", (e) => e.target.closest("button") && toggleHelp(false));
+if (localStorage.getItem("painel-aide-3d") !== "vue") toggleHelp(true);
+
+// La liste des agents se replie pour laisser toute la place au bureau.
+const narrow = window.matchMedia("(max-width: 820px)");
+function setSidebar(open, remember = true) {
+  document.body.classList.toggle("no-side", !open);
+  $("#side-toggle").setAttribute("aria-expanded", String(open));
+  $("#side-toggle").title = open ? "Masquer la liste des agents" : "Afficher la liste des agents";
+  if (remember) localStorage.setItem("painel-liste", open ? "1" : "0");
+}
+$("#side-toggle").addEventListener("click", () => setSidebar(document.body.classList.contains("no-side")));
+// Sur une fenêtre étroite, la liste recouvre le bureau : elle commence repliée.
+const autoSidebar = () => setSidebar(!narrow.matches && localStorage.getItem("painel-liste") !== "0", false);
+narrow.addEventListener("change", autoSidebar);
+autoSidebar();
 
 // Os filtros da barra lateral valem também para o escritório 3D.
 let filterTimer = null;
@@ -117,13 +174,13 @@ function setView(v) {
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
   $("#scene").hidden = v !== "3d";
   office.setPaused(v !== "3d");
-  $("#legend").hidden = v !== "3d";
+  $("#places").hidden = $("#nav-pad").hidden = v !== "3d";
   $("#grid2d").hidden = v !== "2d";
   $("#agenda").hidden = v !== "agenda";
   $("#history").hidden = v !== "history";
   if (v === "history") historyView.load();
   if (v === "agenda" && side !== "schedules") setSide("schedules");
-  syncModeButton();
+  syncPlaces();
   renderMain();
 }
 $("#views").addEventListener("click", (e) => {
@@ -153,40 +210,43 @@ function visible(a) {
 }
 
 function renderStats() {
-  const count = (s) => data.agents.filter((a) => a.state === s).length;
-  $("#stats").innerHTML = Object.entries(STATES)
-    .map(([k, v]) => `<button type="button" class="chip" data-chip="${k}" title="Filtrer : ${v.label}"><span class="dot ${k}"></span><b>${count(k)}</b> ${v.label.toLowerCase()}</button>`)
-    .join("") +
-    // Quantos já trabalharam hoje e o total de execuções do dia.
-    (() => {
-      const worked = data.agents.filter((a) => a.today?.runs);
-      const runs = worked.reduce((t, a) => t + a.today.runs, 0);
-      return worked.length ? `<span class="chip" title="Agents ayant déjà travaillé aujourd’hui · exécutions du jour">⚡ <b>${worked.length}</b> ont travaillé aujourd’hui · ${runs} exécutions</span>` : "";
-    })();
   $("#count-agents").textContent = data.agents.length;
   $("#count-schedules").textContent = data.schedules?.length ?? 0;
-  $("#updated").textContent = `Mis à jour à ${new Date(data.updatedAt).toLocaleTimeString(LOCALE, { timeZone: TZ })}`;
+  const worked = data.agents.filter((a) => a.today?.runs);
+  const runs = worked.reduce((t, a) => t + a.today.runs, 0);
+  $("#today").textContent = worked.length ? `Aujourd’hui : ${runs} exécution${runs > 1 ? "s" : ""} par ${worked.length} agent${worked.length > 1 ? "s" : ""}` : "Rien d’exécuté aujourd’hui";
+  $("#updated").textContent = `Mis à jour à ${new Date(data.updatedAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}`;
 }
-$("#stats").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-chip]");
-  if (!b) return;
-  setSide("agents");
-  filter = filter === b.dataset.chip ? "all" : b.dataset.chip;
-  renderSide();
-  applyOfficeFilter();
-});
 
 function renderFilters() {
-  const opts = side === "agents" ? [["all", "Tous"], ...Object.entries(STATES).map(([k, v]) => [k, v.label])] : SCHED_FILTERS;
-  const cur = side === "agents" ? filter : schedFilter;
-  const extra = side === "agents"
-    ? `<button type="button" class="toggle" data-unified aria-pressed="${unified}" title="Réunit les agents filtrés dans un seul open space">🏢 Bureau unique</button>`
-    : `<button type="button" class="primary small-btn" data-new-sched>➕ Nouvelle tâche planifiée</button>`;
+  const agents = side === "agents";
+  const cur = agents ? filter : schedFilter;
   const cnt = (k) =>
-    side === "agents"
+    agents
       ? k === "all" ? data.agents.length : data.agents.filter((a) => a.state === k).length
       : k === "all" ? data.schedules.length : data.schedules.filter((s) => s.status === k).length;
-  $("#filters").innerHTML = opts.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${cur === k}">${l} <span class="fc">${cnt(k)}</span></button>`).join("") + extra;
+  const opts = agents ? [["all", "Tous"], ...Object.entries(STATES).map(([k, v]) => [k, v.label])] : SCHED_FILTERS;
+  $("#filters").innerHTML =
+    `<div class="segmented">${opts
+      .map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${cur === k}" title="${l}" aria-label="${l} : ${cnt(k)}">${agents && k !== "all" ? `<i class="dot ${k}"></i>` : l} ${cnt(k)}</button>`)
+      .join("")}</div>` +
+    (agents
+      ? `<label class="check-line" title="Réunit les agents filtrés dans un seul open space"><input type="checkbox" data-unified ${unified ? "checked" : ""} /> Tous les agents dans un même open space</label>`
+      : `<button type="button" class="primary wide" data-new-sched>${icon("plus")} Nouvelle tâche planifiée</button>`);
+}
+
+/** Ligne d'un agent : son visage, son nom, ce qu'il fait. */
+function agentRow(a) {
+  const tasks = activeWork(a);
+  const sub = a.state === "working" && tasks.length
+    ? tasks.slice(0, 3).map((w) => `<small class="task" ${workAttrs(w, a.id, esc)}>${tasks.length > 1 ? workIcon(w) : ""}<span>${esc(workTitle(w))}</span></small>`).join("") +
+      `<small>${a.work[0]?.startedAt ? `Depuis ${elapsed(a.work[0].startedAt)}, ` : ""}${esc(a.machine)}${tasks.length > 3 ? ` · ${tasks.length - 3} de plus` : ""}</small>`
+    : `<small>${esc(taskLabel(a) || `${a.provider} · ${a.machine}`)}</small>`;
+  const t = a.today;
+  return `<li class="agent ${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
+    ${face(a, a.state)}
+    <span class="name"><b>${esc(a.name)}</b>${sub}</span>
+    ${t?.runs ? `<span class="today-chip ${t.failed ? "bad" : ""}" title="Aujourd’hui : ${t.runs} exécution${t.runs > 1 ? "s" : ""}, ${t.failed} en échec">${t.runs}</span>` : ""}</li>`;
 }
 
 function renderSide() {
@@ -196,23 +256,12 @@ function renderSide() {
     renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id });
     return;
   }
-  const groups = data.machines
-    .map((m) => ({ m, agents: data.agents.filter((a) => a.machine === m.name && visible(a)) }))
+  // Par état, ceux qui travaillent en premier : c'est ce qu'on vient voir.
+  const groups = Object.entries(STATES)
+    .map(([k, v]) => ({ k, label: v.group, agents: data.agents.filter((a) => a.state === k && visible(a)) }))
     .filter((g) => g.agents.length);
   $("#agent-list").innerHTML = groups.length
-    ? groups
-        .map(
-          ({ m, agents }) =>
-            `<li class="machine"><span class="dot ${m.online ? "working" : "offline"}"></span>💻 ${esc(m.name)}<span class="count">${agents.length}</span></li>` +
-            agents
-              .map(
-                (a) => `<li class="agent ${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
-                  <span class="avatar">${esc(a.emoji)}<i class="dot ${a.state}"></i></span>
-                  <span class="name">${esc(a.name)}<small>${a.state === "working" && a.work?.[0]?.startedAt ? `⏱ ${elapsed(a.work[0].startedAt)} · ` : ""}${esc(taskLabel(a) || `${STATES[a.state].label} · ${a.provider}`)}${a.today?.runs ? `<span class="today-chip ${a.today.failed ? "bad" : ""}" title="Exécutions aujourd’hui : ${a.today.ok} terminée(s), ${a.today.failed} en échec">⚡${a.today.runs} aujourd’hui</span>` : ""}</small></span></li>`,
-              )
-              .join(""),
-        )
-        .join("")
+    ? groups.map((g) => `<li class="group"><i class="dot ${g.k}"></i>${g.label}<span class="count">${g.agents.length}</span></li>${g.agents.map(agentRow).join("")}`).join("")
     : `<li class="empty">Aucun agent trouvé.</li>`;
 }
 
@@ -222,21 +271,15 @@ function renderMain() {
     const groups = data.machines
       .map((m) => ({ m, agents: data.agents.filter((a) => a.machine === m.name && visible(a)) }))
       .filter((g) => g.agents.length);
-    $("#grid2d").innerHTML = groups
-      .map(
-        ({ m, agents }) =>
-          `<h2><span class="dot ${m.online ? "working" : "offline"}"></span>💻 ${esc(m.name)} <small>${agents.length} agents</small></h2><div class="cards">` +
-          agents
-            .map(
-              (a) => `<div class="card ${a.state} ${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
-                <div class="card-top"><span class="emoji">${esc(a.emoji)}</span><b>${esc(a.name)}</b></div>
-                ${a.squad ? `<div class="task">👥 ${esc(a.squad)}${a.leader ? " (chef)" : ""}</div>` : ""}
-                <div class="task"><span class="dot ${a.state}"></span> ${esc(STATES[a.state].label)}${taskLabel(a) ? ` · ${esc(taskLabel(a))}` : ""}</div></div>`,
-            )
-            .join("") +
-          "</div>",
-      )
-      .join("");
+    const row = (a) => `<tr class="${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
+        <td><span class="who">${face(a)}<b>${esc(a.name)}</b></span></td>
+        <td><span class="state"><i class="dot ${a.state}"></i>${STATES[a.state].label}</span></td>
+        <td>${esc(taskLabel(a) || "—")}</td>
+        <td>${esc(a.squad ?? "—")}${a.leader ? " (chef)" : ""}</td>
+        <td class="num">${a.today?.runs ?? 0}</td></tr>`;
+    $("#grid2d").innerHTML = `<table class="list"><thead><tr><th>Agent</th><th>État</th><th>Travail en cours</th><th>Équipe</th><th class="num">Aujourd’hui</th></tr></thead>${groups
+      .map(({ m, agents }) => `<tbody><tr class="machine"><th colspan="5"><i class="dot ${m.online ? "working" : "offline"}"></i>${esc(m.name)} <small>${agents.length} agent${agents.length > 1 ? "s" : ""}${m.online ? "" : ", machine éteinte"}</small></th></tr>${agents.map(row).join("")}</tbody>`)
+      .join("")}</table>`;
   } else if (view === "agenda") {
     renderAgenda($("#agenda"), { data, selectedId: sched.id });
   }
@@ -249,7 +292,7 @@ const panel = createAgentPanel($("#detail"), {
   onAuthChange: (auth) => {
     const b = $("#auth");
     b.hidden = !auth.enabled;
-    b.textContent = auth.auth ? "🔓 Déconnexion" : "🔐 Connexion";
+    b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} ${auth.auth ? "Déconnexion" : "Connexion"}`;
     sched?.authChanged();
     if (view === "history") historyView?.load();
   },
@@ -258,7 +301,7 @@ const panel = createAgentPanel($("#detail"), {
     refreshNow();
   },
   onMeet: (id, pair) => meetings.open({ agents: [id], pair }),
-  onWear: () => office.refreshWear(),
+  onWear: () => (office.refreshWear(), renderSide()),
 });
 
 // Reuniões de agentes (e conversa entre dois agentes).
@@ -372,7 +415,6 @@ function select(id, fly = false) {
   if (view === "2d") renderMain();
   if (id && fly && view === "3d") {
     office.focus(id);
-    syncModeButton();
   }
 }
 
@@ -399,7 +441,6 @@ $("#schedule-list").addEventListener("click", (e) => {
   selectSchedule(li.dataset.sched);
   if (view === "3d") {
     office.focusSchedule(li.dataset.sched);
-    syncModeButton();
   }
 });
 $("#agenda").addEventListener("click", (e) => {
@@ -408,28 +449,24 @@ $("#agenda").addEventListener("click", (e) => {
   if (row) selectSchedule(row.dataset.sched);
 });
 $("#grid2d").addEventListener("click", (e) => {
-  const card = e.target.closest(".card");
-  if (card) select(card.dataset.id);
+  const row = e.target.closest("tr[data-id]");
+  if (row) select(row.dataset.id);
 });
 $("#filters").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.hasAttribute("data-new-sched")) return createSchedule();
-  if (b.hasAttribute("data-unified")) {
-    unified = !unified;
-    renderSide();
-    applyOfficeFilter();
-    if (view === "3d" && office.mode !== "interior") {
-      office.setMode("interior");
-      syncModeButton();
-    }
-    return;
-  }
   if (side === "agents") filter = b.dataset.f;
   else schedFilter = b.dataset.f;
   renderSide();
   applyOfficeFilter();
   if (view === "2d") renderMain();
+});
+$("#filters").addEventListener("change", (e) => {
+  if (!e.target.matches("[data-unified]")) return;
+  unified = e.target.checked;
+  applyOfficeFilter();
+  if (view === "3d" && office.mode !== "interior") office.setMode("interior");
 });
 $("#search").addEventListener("input", (e) => {
   query = e.target.value.trim().toLowerCase();
@@ -490,6 +527,8 @@ function connectLive() {
 function apply(json) {
   data = json;
   data.schedules ??= [];
+  // La lecture en cours arrive avec un pictogramme devant l'outil : l'interface n'en a pas besoin.
+  for (const g of data.agents ?? []) for (const w of g.work ?? []) if (w.now) w.now = w.now.replace(/^[^\p{L}\p{N}«"'(\[]+/u, "");
   setStatuses(data.statuses);
   $("#error").hidden = true;
   office.update(data);
@@ -501,7 +540,6 @@ function apply(json) {
   applyHashOnce();
   applyOfficeFilter();
   renderStats();
-  renderWorkingNow();
   renderSide();
   renderMain();
   panel.refresh();
@@ -511,7 +549,7 @@ function apply(json) {
   $("#meet-count").hidden = !nm;
   $("#meet-count").textContent = nm;
 }
-syncModeButton();
+syncPlaces();
 refresh();
 connectLive();
 
@@ -528,10 +566,10 @@ function renderCampusOptions() {
   const runtimes = [...new Set(data.agents.map((a) => `${a.machine} · ${a.provider}`))].sort();
   const html =
     `<option value="sede">Siège · tous (${data.agents.length})</option>` +
-    `<option value="bairro:machine">🏙️ Quartier · un bâtiment par machine</option>` +
-    `<option value="bairro:runtime">🏙️ Quartier · un bâtiment par runtime</option>` +
-    `<optgroup label="Seulement le bâtiment de la machine">${machines.map((m) => `<option value="um:machine:${esc(m)}">💻 ${esc(m)} (${count((a) => a.machine === m)})</option>`).join("")}</optgroup>` +
-    `<optgroup label="Seulement le bâtiment du runtime">${runtimes.map((r) => `<option value="um:runtime:${esc(r)}">⚙️ ${esc(r.replace(/^(.*) · (.*)$/, "$2 · $1"))} (${count((a) => `${a.machine} · ${a.provider}` === r)})</option>`).join("")}</optgroup>`;
+    `<option value="bairro:machine">Quartier · un bâtiment par machine</option>` +
+    `<option value="bairro:runtime">Quartier · un bâtiment par runtime</option>` +
+    `<optgroup label="Seulement le bâtiment de la machine">${machines.map((m) => `<option value="um:machine:${esc(m)}">${esc(m)} (${count((a) => a.machine === m)})</option>`).join("")}</optgroup>` +
+    `<optgroup label="Seulement le bâtiment du runtime">${runtimes.map((r) => `<option value="um:runtime:${esc(r)}">${esc(r.replace(/^(.*) · (.*)$/, "$2 · $1"))} (${count((a) => `${a.machine} · ${a.provider}` === r)})</option>`).join("")}</optgroup>`;
   if (sel.dataset.html !== html) {
     sel.innerHTML = html;
     sel.dataset.html = html;
@@ -545,7 +583,6 @@ function setCampusValue(v) {
   else office.setCampus({ mode: "um", groupBy, key: rest.join(":") });
   if (view !== "3d") setView("3d");
   if (office.mode === "facade" && mode === "um") office.setMode("interior");
-  syncModeButton();
   writeHash({ building: mode === "sede" ? null : v, view });
 }
 $("#campus").addEventListener("change", (e) => setCampusValue(e.target.value));
@@ -562,7 +599,8 @@ $("#avatar-style").addEventListener("change", (e) => {
 // ---------- mode muslim ----------
 function syncMuslim() {
   const on = isMuslim();
-  $("#muslim").value = on ? "oui" : "non";
+  $("#muslim").checked = on;
+  document.documentElement.dataset.world = on ? "islam" : "ville";
   $("#muslim-wear").value = wearMode();
   $("#muslim-wear-row").hidden = $("#muslim-room").hidden = !on;
   // Les robots ne savent pas prier : ce mode montre toujours des humains.
@@ -573,18 +611,20 @@ function syncMuslim() {
 function switchMuslim(on) {
   office.setMuslim(on);
   syncMuslim();
-  toast(on ? "🕌 Mode muslim activé. Salam aleykoum !" : "Mode muslim désactivé.");
+  renderSide(); // les portraits changent de tenue
+  renderMain();
+  toast(on ? "Mode muslim activé. Salam aleykoum !" : "Mode muslim désactivé.");
 }
 function showPrayerRoom() {
   if (!isMuslim()) switchMuslim(true);
   setView("3d");
-  office.focusPrayer();
-  syncModeButton();
+  office.goTo("repos");
 }
-$("#muslim").addEventListener("change", (e) => switchMuslim(e.target.value === "oui"));
+$("#muslim").addEventListener("change", (e) => switchMuslim(e.target.checked));
 $("#muslim-wear").addEventListener("change", (e) => {
   setWearMode(e.target.value);
   office.refreshWear();
+  renderSide();
 });
 $("#muslim-room").addEventListener("click", showPrayerRoom);
 syncMuslim();
@@ -628,17 +668,18 @@ const palette = createPalette({
   },
   onBuilding: (k) => setCampusValue(k),
   actions: [
-    { label: "🏙️ Voir le front de mer (façade)", run: () => (setView("3d"), office.setMode("facade"), syncModeButton()) },
-    { label: "🏢 Entrer dans le bureau", run: () => (setView("3d"), office.setMode("interior"), syncModeButton()) },
-    { label: "🕌 Voir la salle de prière (mode muslim)", run: showPrayerRoom },
-    { label: "🕌 Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
-    { label: "😴 Dortoir des tâches planifiées (3D)", run: () => (setView("3d"), office.focusDorm(), syncModeButton()) },
-    { label: "📅 Ouvrir l’agenda", run: () => setView("agenda") },
-    { label: "☰ Ouvrir la liste", run: () => setView("2d") },
-    { label: "➕ Nouvelle tâche planifiée", run: () => createSchedule() },
-    { label: "📰 Ouvrir le fil en direct", run: () => feed.open() },
-    { label: "🌙 Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
-    { label: "☀️ Heure réelle", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
+    { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
+    { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
+    { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
+    { icon: "moon-star", label: "Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
+    { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
+    { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
+    { icon: "list", label: "Ouvrir la liste", run: () => setView("2d") },
+    { icon: "plus", label: "Nouvelle tâche planifiée", run: () => createSchedule() },
+    { icon: "activity", label: "Ouvrir le fil en direct", run: () => feed.open() },
+    { icon: "moon-star", label: "Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { icon: "sun", label: "Heure réelle", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
   ],
 });
 $("#palette-btn").addEventListener("click", () => palette.open());
@@ -649,7 +690,7 @@ document.addEventListener("click", async (e) => {
   if (!panel.auth.auth) return panel.login();
   const fails = data.schedules.filter((s) => s.lastRun?.status === "failed" && !s.lastRun.acked);
   if (!fails.length) return toast("Aucun échec en attente.");
-  if (!confirm(`Arquivar ${fails.length} échec(s) en attente ? Ils quittent la liste du panneau (rien ne change dans Multica).`)) return;
+  if (!confirm(`Archiver ${fails.length} échec(s) en attente ? Ils quittent la liste du panneau (rien ne change dans Multica).`)) return;
   try {
     for (const s of fails) await api("/api/acks", { id: s.lastRun.id, ack: true });
     toast(`${fails.length} échec(s) archivé(s).`);
@@ -669,17 +710,20 @@ document.addEventListener("keydown", (e) => {
   if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase();
   if (k === "/") return e.preventDefault(), $("#search").focus();
-  if (k === "escape") return select(null), selectSchedule(null);
+  if (k === "escape") {
+    if (office.walking && !selectedId) return office.walk(false);
+    return select(null), selectSchedule(null);
+  }
+  if (k === "v" && view === "3d") return office.walk(!office.walking);
   if (k === "1") return setView("3d");
   if (k === "2") return setView("2d");
   if (k === "3") return setView("agenda");
   if (["m", "b"].includes(k)) {
     setView("3d");
-    office.setMode({ m: "facade", b: "interior" }[k]);
-    return syncModeButton();
+    return office.setMode({ m: "facade", b: "interior" }[k]);
   }
   if (k === "f") return feed.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche · / chercher · 1 3D · 2 Liste · 3 Agenda · M front de mer · B bureau · F fil · Échap fermer");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, M façade, B bureau, V visite à pied, F fil");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
@@ -692,53 +736,22 @@ function applyHashOnce() {
   if (h.view && ["2d", "agenda", "history"].includes(h.view)) setView(h.view);
   if (h.agent && data.agents.some((a) => a.id === h.agent)) {
     office.setMode("interior");
-    syncModeButton();
     setTimeout(() => select(h.agent, true), 600);
   } else if (h.sched && data.schedules.some((s) => s.id === h.sched)) {
     setTimeout(() => {
       selectSchedule(h.sched);
       if (view === "3d") office.focusSchedule(h.sched);
-      syncModeButton();
     }, 600);
   }
 }
 
 
-// ---------- painel "Trabalhando agora": todos os nomes legíveis, mesmo com muitos bots ----------
-let wnCollapsed = localStorage.getItem("painel-wn") === "0";
-function renderWorkingNow() {
-  const el = $("#working-now");
-  if (!data) return;
-  const list = data.agents.filter((a) => a.state === "working").sort((a, b) => a.machine.localeCompare(b.machine) || a.name.localeCompare(b.name));
-  el.hidden = view !== "3d" || !list.length;
-  el.innerHTML =
-    `<button type="button" class="wn-head" data-wn-toggle>▶️ Au travail <b>${list.length}</b><span>${wnCollapsed ? "▸" : "▾"}</span></button>` +
-    (wnCollapsed
-      ? ""
-      : `<ul>${list
-          .map((a) => {
-            const sum = workSummary(a);
-            const tasks = activeWork(a).map((w) => `<small class="task" ${workAttrs(w, a.id, esc)}>${sum.n > 1 ? `${workIcon(w)} ` : ""}${esc(workTitle(w))}${w.now ? `<em>✍️ ${esc(w.now)}</em>` : ""}</small>`).join("");
-            return `<li data-id="${a.id}" class="${a.id === selectedId ? "sel" : ""}"><span class="em">${esc(a.emoji)}</span><span class="tx"><b>${esc(a.name)}${sum.n > 1 ? ` <span class="mult">×${sum.n}</span>` : ""}</b><small>💻 ${esc(a.machine)} · ${esc(a.provider)}${sum.text ? ` · ${esc(sum.text)}` : ""}</small>${tasks}</span></li>`;
-          })
-          .join("")}</ul>`);
-}
-$("#working-now").addEventListener("click", (e) => {
-  if (e.target.closest("[data-wn-toggle]")) {
-    wnCollapsed = !wnCollapsed;
-    localStorage.setItem("painel-wn", wnCollapsed ? "0" : "1");
-    return renderWorkingNow();
-  }
-  const li = e.target.closest("li[data-id]");
-  if (li) select(li.dataset.id, true);
+// Passer sur un agent dans la liste le met en avant dans le bureau.
+$("#agent-list").addEventListener("mouseover", (e) => {
+  const li = e.target.closest(".agent");
+  office.highlight(li?.dataset.id ?? null);
 });
-$("#working-now").addEventListener("mouseover", (e) => {
-  const li = e.target.closest("li[data-id]");
-  if (li) office.highlight(li.dataset.id);
-});
-$("#working-now").addEventListener("mouseleave", () => office.highlight(null));
-document.querySelector("#views").addEventListener("click", () => setTimeout(renderWorkingNow, 0));
-
+$("#agent-list").addEventListener("mouseleave", () => office.highlight(null));
 
 // ---------- menu ao clicar numa mesa, cadeira ou espaço ----------
 const spotMenu = document.createElement("div");
@@ -753,25 +766,25 @@ function openSpotMenu({ agentId, x, y }) {
   const opts = data.agents
     .slice()
     .sort((a, b) => (a.state === "offline") - (b.state === "offline") || a.name.localeCompare(b.name))
-    .map((a) => `<option value="${a.id}" ${a.id === agentId ? "selected" : ""}>${esc(a.emoji)} ${esc(a.name)} · ${esc(a.machine)}${a.state === "offline" ? " (hors ligne)" : ""}</option>`)
+    .map((a) => `<option value="${a.id}" ${a.id === agentId ? "selected" : ""}>${esc(a.name)} · ${esc(a.machine)}${a.state === "offline" ? " (hors ligne)" : ""}</option>`)
     .join("");
   spotMenu.innerHTML = `
-    <button type="button" class="sm-close" aria-label="Fermer">✕</button>
+    <button type="button" class="sm-close icon-btn" aria-label="Fermer">${icon("x")}</button>
     ${owner
-      ? `<div class="sm-title">🪑 Bureau de <b>${esc(owner.emoji)} ${esc(owner.name)}</b></div>
-         <div class="sm-sub">💻 ${esc(owner.machine)} · ${esc(owner.provider)} · ${STATE_TXT[owner.state]}</div>
+      ? `<div class="sm-title">${face(owner)}<b>${esc(owner.name)}</b></div>
+         <div class="sm-sub">${esc(owner.machine)} · ${esc(owner.provider)} · ${STATE_TXT[owner.state]}</div>
          <div class="sm-actions">
-           <button type="button" class="primary" data-sm="new" data-id="${owner.id}">➕ Nouvelle tâche</button>
-           <button type="button" data-sm="chat" data-id="${owner.id}">💬 Discuter</button>
-           <button type="button" data-sm="activity" data-id="${owner.id}">📜 Activité</button>
+           <button type="button" class="primary" data-sm="new" data-id="${owner.id}">${icon("plus")} Nouvelle tâche</button>
+           <button type="button" data-sm="chat" data-id="${owner.id}">${icon("message-circle")} Discuter</button>
+           <button type="button" data-sm="activity" data-id="${owner.id}">${icon("history")} Activité</button>
          </div>
          <div class="sm-sep">ou lancer un autre agent ici</div>`
-      : `<div class="sm-title">✨ Lancer un agent</div><div class="sm-sub">Choisis qui va travailler et sur quoi.</div>`}
+      : `<div class="sm-title"><b>Lancer un agent</b></div><div class="sm-sub">Choisis qui va travailler et sur quoi.</div>`}
     <select class="sm-pick" aria-label="Agent">${opts}</select>
     <div class="sm-actions">
-      <button type="button" class="primary" data-sm="new">➕ Nouvelle tâche</button>
-      <button type="button" data-sm="chat">💬 Discuter</button>
-      <button type="button" data-sm="activity">👤 Voir l’agent</button>
+      <button type="button" class="primary" data-sm="new">${icon("plus")} Nouvelle tâche</button>
+      <button type="button" data-sm="chat">${icon("message-circle")} Discuter</button>
+      <button type="button" data-sm="activity">${icon("user")} Voir l’agent</button>
     </div>`;
   spotMenu.hidden = false;
   const r = spotMenu.getBoundingClientRect();

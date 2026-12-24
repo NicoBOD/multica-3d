@@ -1,10 +1,12 @@
 // O que um agente está fazendo agora, quando pode ser mais de uma coisa:
-// chats (💬), tarefas/issues (📋), agendadas (⏰) e o que está na fila (🕓).
+// chats, tarefas/issues, agendadas e o que está na fila.
+import { icon } from "./icons.js";
 
-const ICON = { chat: "💬", autopilot: "⏰", schedule: "⏰" };
+const KIND = { chat: ["message-circle", "chat", "chats"], autopilot: ["alarm-clock", "planifiée", "planifiées"], schedule: ["alarm-clock", "planifiée", "planifiées"] };
+const OTHER = ["clipboard-list", "ticket", "tickets"];
 
 /** Ícone de uma execução em andamento. */
-export const workIcon = (w) => (w.queued ? "🕓" : ICON[w.kind] ?? (w.kind === "starting" ? "▶️" : "📋"));
+export const workIcon = (w) => icon(w.queued ? "clock" : w.kind === "starting" ? "play" : (KIND[w.kind] ?? OTHER)[0]);
 
 /**
  * Texto curto de uma execução: "TASK-12 · título" (issue) ou, num chat, do que se
@@ -36,15 +38,18 @@ export const activeWork = (agent) => (agent.work ?? []).filter((w) => !w.queued)
 
 /**
  * Resumo para o rótulo: { n, text } — n = execuções rodando ao mesmo tempo;
- * text = "💬2 · 📋1 · 🕓1 na fila" (vazio se é só uma coisa e nada na fila).
+ * text = "2 chats · 1 ticket · 1 en file" (vazio se é só uma coisa e nada na fila).
  */
 export function workSummary(agent) {
   const work = agent.work ?? [];
   const active = work.filter((w) => !w.queued);
   const queued = work.length - active.length;
   const groups = new Map();
-  for (const w of active) groups.set(workIcon(w), (groups.get(workIcon(w)) ?? 0) + 1);
-  const parts = [...groups].map(([icon, n]) => `${icon}${n}`);
-  if (queued) parts.push(`🕓${queued} en file`);
+  for (const w of active) {
+    const names = KIND[w.kind] ?? OTHER;
+    groups.set(names[1], { names, n: (groups.get(names[1])?.n ?? 0) + 1 });
+  }
+  const parts = [...groups.values()].map(({ names, n }) => `${n} ${names[n > 1 ? 2 : 1]}`);
+  if (queued) parts.push(`${queued} en file`);
   return { n: active.length, queued, text: active.length > 1 || queued ? parts.join(" · ") : "" };
 }

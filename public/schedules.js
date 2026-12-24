@@ -1,5 +1,6 @@
 // Tarefas agendadas (autopilots do Multica): lista lateral, agenda das
 // próximas 24 h e painel de cada tarefa com histórico e ações.
+import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { cronText, occurrences } from "./cron.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -8,7 +9,7 @@ import { statusLabel } from "./statuses.js";
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const RUN_STATUS = { issue_created: "📝 ticket créé", completed: "✅ terminée", failed: "❌ échouée", running: "▶️ en cours", queued: "⏳ en file", skipped: "⏭ ignorée", cancelled: "⏹ annulée" };
+const RUN_STATUS = { issue_created: `${icon("file-text")} ticket créé`, completed: `${icon("circle-check")} terminée`, failed: `${icon("circle-x")} échouée`, running: `${icon("play")} en cours`, queued: `${icon("hourglass")} en file`, skipped: `${icon("skip-forward")} ignorée`, cancelled: `${icon("circle-stop")} annulée` };
 
 function when(iso) {
   if (!iso) return "—";
@@ -44,8 +45,8 @@ export function renderScheduleList(el, { data, query, filter, selectedId }) {
         .map((s) => {
           const a = agents.get(s.agentId);
           return `<li class="sched ${s.id === selectedId ? "selected" : ""} ${s.status}" data-sched="${s.id}">
-            <span class="when">${s.status === "paused" ? "⏸ en pause" : esc(when(s.nextRunAt))}</span>
-            <span class="name">${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}<small>${a ? `${esc(a.emoji)} ${esc(a.name)} · ` : ""}${esc(cadence(s))}</small></span></li>`;
+            <span class="when">${s.status === "paused" ? `${icon("pause")} en pause` : esc(when(s.nextRunAt))}</span>
+            <span class="name">${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}<small>${a ? `${esc(a.name)} · ` : ""}${esc(cadence(s))}</small></span></li>`;
         })
         .join("")
     : `<li class="empty">Aucune tâche trouvée.</li>`;
@@ -79,14 +80,14 @@ export function renderAgenda(el, { data, selectedId }) {
       .map((t) => `<i style="left:${((t - now) / (H * 3600_000)) * 100}%" title="${new Date(t).toLocaleString(LOCALE, { timeZone: TZ })}"></i>`)
       .join("");
     return `<div class="arow ${s.status} ${s.id === selectedId ? "selected" : ""}" data-sched="${s.id}">
-      <div class="atitle"><b>${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}</b><small>${a ? `${esc(a.emoji)} ${esc(a.name)}` : "—"} · ${esc(cadence(s))}</small></div>
+      <div class="atitle"><b>${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}</b><small>${a ? `${esc(a.name)}` : "—"} · ${esc(cadence(s))}</small></div>
       <div class="anext">${s.status === "paused" ? `<span class="badge paused">en pause</span>` : esc(when(s.nextRunAt))}</div>
       <div class="atrack">${ticks}</div>
     </div>`;
   };
   const sorted = rows.sort((a, b) => (a.s.status === b.s.status ? (a.occ[0] ?? 9e15) - (b.occ[0] ?? 9e15) : a.s.status === "active" ? -1 : 1));
   el.innerHTML = `
-    <div class="agenda-top"><h2>📅 Agenda des prochaines 24 heures</h2><div class="row">${fails ? `<button type="button" data-ack-all>📦 Archiver tous les échecs (${fails})</button>` : ""}<button type="button" class="primary" data-new-sched>➕ Nouvelle tâche planifiée</button></div></div>
+    <div class="agenda-top"><h2>Agenda des prochaines 24 heures</h2><div class="row">${fails ? `<button type="button" data-ack-all>${icon("archive")} Archiver tous les échecs (${fails})</button>` : ""}<button type="button" class="primary" data-new-sched>${icon("plus")} Nouvelle tâche planifiée</button></div></div>
     <div class="agenda-head">
       <div class="kpi"><b>${active.length}</b><span>tâches actives</span></div>
       <div class="kpi"><b>${data.schedules.length - active.length}</b><span>en pause</span></div>
@@ -113,14 +114,14 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     (getData()?.agents ?? [])
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.emoji)} ${esc(a.name)} · ${esc(a.machine)}</option>`)
+      .map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.name)} · ${esc(a.machine)}</option>`)
       .join("");
   const CRON_HELP = `<small class="muted">Cron à 5 champs, à l’heure du fuseau ${esc(TZ)}. Ex. : <code>0 9 * * 1-5</code> (du lundi au vendredi à 9 h), <code>*/30 7-23 * * *</code> (toutes les 30 min), <code>0 8 1 * *</code> (le 1er à 8 h).</small>`;
 
   function renderCreate() {
     el.hidden = false;
-    el.innerHTML = `<button class="close" type="button" aria-label="Fermer">✕</button>
-      <div class="eyebrow">⏰ Nouvelle tâche planifiée</div><h2>Créer la tâche planifiée</h2>
+    el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
+      <h2>Nouvelle tâche planifiée</h2>
       <form class="sched-form">
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
         <label>Agent responsable<select name="agentId" required>${agentOptions()}</select></label>
@@ -132,7 +133,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
         <label>Quand (cron)<input name="cron" class="mono" placeholder="0 9 * * 1-5" /></label>
         <div class="cron-preview muted small"></div>
         ${CRON_HELP}
-        <button type="submit" class="primary wide">⏰ Créer la tâche planifiée</button>
+        <button type="submit" class="primary wide">${icon("alarm-clock")} Créer la tâche planifiée</button>
       </form>`;
     el.querySelector(".close").onclick = onClose;
     const form = el.querySelector("form");
@@ -184,14 +185,14 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
           <label>Mode<select name="mode"><option value="create_issue" ${s.mode === "create_issue" ? "selected" : ""}>Créer un ticket par exécution</option><option value="run_only" ${s.mode === "run_only" ? "selected" : ""}>Exécuter seulement (sans ticket)</option></select></label>
           <label>Titre des tickets<input name="titleTemplate" value="${esc(detail?.titleTemplate ?? "")}" /></label>
         </div>
-        <div class="row"><button type="button" data-act="cancel-edit">Annuler</button><button type="submit" class="primary">💾 Enregistrer</button></div>
+        <div class="row"><button type="button" data-act="cancel-edit">Annuler</button><button type="submit" class="primary">${icon("save")} Enregistrer</button></div>
       </form>
       <div class="section-title">Horaires</div>
       ${trig}
-      <form class="trig-add"><input name="cron" class="mono" placeholder="nouveau cron, ex. : 0 9 * * 1-5" required /><button type="submit">➕ Ajouter un horaire</button></form>
+      <form class="trig-add"><input name="cron" class="mono" placeholder="nouveau cron, ex. : 0 9 * * 1-5" required /><button type="submit">${icon("plus")} Ajouter un horaire</button></form>
       ${CRON_HELP}
       <div class="section-title danger-title">Zone à risque</div>
-      <button type="button" class="danger" data-act="delete">🗑️ Supprimer la tâche planifiée</button>`;
+      <button type="button" class="danger" data-act="delete">${icon("trash-2")} Supprimer la tâche planifiée</button>`;
   }
 
   function render() {
@@ -205,38 +206,37 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     const trig = s.triggers.map((t) => (t.cron ? `<code>${esc(t.cron)}</code> ${esc(t.tz ?? "")}` : esc(t.kind))).join("<br>");
     let body;
     if (!auth.enabled) body = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur.</p>`;
-    else if (!auth.auth) body = `<button type="button" class="primary wide" data-act="login">🔐 Se connecter pour voir l’historique et les actions</button>`;
+    else if (!auth.auth) body = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>`;
     else if (!detail) body = `<p class="muted">Chargement…</p>`;
     else if (detail.error) body = `<p class="error">${esc(detail.error)}</p>`;
     else if (editing) body = renderEdit(s);
     else
       body = `
         <div class="run-actions">
-          <button type="button" class="primary" data-act="trigger">▶ Lancer maintenant</button>
-          ${s.status === "active" ? `<button type="button" data-act="pause">⏸ Mettre en pause</button>` : `<button type="button" data-act="resume">▶ Reprendre</button>`}
-          <button type="button" data-act="edit">✏️ Modifier</button>
+          <button type="button" class="primary" data-act="trigger">${icon("play")} Lancer maintenant</button>
+          ${s.status === "active" ? `<button type="button" data-act="pause">${icon("pause")} Mettre en pause</button>` : `<button type="button" data-act="resume">${icon("play")} Reprendre</button>`}
+          <button type="button" data-act="edit">${icon("pencil")} Modifier</button>
         </div>
         ${detail.description ? `<div class="section-title">Consignes</div><div class="desc-box">${esc(detail.description)}</div>` : ""}
         <div class="section-title">Historique des exécutions</div>
         ${detail.runs.length
           ? detail.runs
-              .map((r) => `<div class="run ${r.status === "failed" ? (r.acked ? "acked" : "failed") : ""}"><div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${r.status === "failed" && r.acked ? " · 📦 archivé" : ""}</span><small class="muted">${esc(when(r.at))} · ${esc({ schedule: "planifiée", manual: "manuelle", webhook: "webhook", api: "API" }[r.source] ?? r.source)}</small></div>
+              .map((r) => `<div class="run ${r.status === "failed" ? (r.acked ? "acked" : "failed") : ""}"><div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${r.status === "failed" && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${esc(when(r.at))} · ${esc({ schedule: "planifiée", manual: "manuelle", webhook: "webhook", api: "API" }[r.source] ?? r.source)}</small></div>
                 ${r.issue ? `<div class="run-what"><b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)} <span class="muted small">(${esc(statusLabel(r.issue.status))})</span></div>` : ""}
                 ${r.failure ? `<div class="error small">${esc(r.failure)}</div>` : ""}
                 ${r.status === "failed" ? `<div class="run-actions">
-                  <button type="button" data-act="trigger">🔁 Relancer</button>
-                  ${r.issue && !["done", "cancelled"].includes(r.issue.status) ? `<button type="button" class="primary" data-act="issue-done" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">✅ Terminer le ticket</button>
-                  <button type="button" class="danger" data-act="issue-cancel" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">🚫 Annuler le ticket</button>` : ""}
-                  <button type="button" data-act="ack" data-run="${r.id}" data-ack="${r.acked ? "0" : "1"}">${r.acked ? "↩️ Désarchiver l’échec" : "📦 Archiver l’échec"}</button>
+                  <button type="button" data-act="trigger">${icon("repeat-2")} Relancer</button>
+                  ${r.issue && !["done", "cancelled"].includes(r.issue.status) ? `<button type="button" class="primary" data-act="issue-done" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("circle-check")} Terminer le ticket</button>
+                  <button type="button" class="danger" data-act="issue-cancel" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("ban")} Annuler le ticket</button>` : ""}
+                  <button type="button" data-act="ack" data-run="${r.id}" data-ack="${r.acked ? "0" : "1"}">${r.acked ? `${icon("undo-2")} Désarchiver l’échec` : `${icon("archive")} Archiver l’échec`}</button>
                 </div>` : ""}</div>`)
               .join("")
           : `<p class="muted">N’a pas encore tourné.</p>`}`;
-    el.innerHTML = `<button class="close" type="button" aria-label="Fermer">✕</button>
-      <div class="eyebrow">⏰ Tâche planifiée</div>
+    el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
       <h2>${esc(s.title)}</h2>
-      <div class="meta"><span class="badge ${s.status}">${s.status === "active" ? "active" : "en pause"}</span> · ${s.mode === "create_issue" ? "crée un ticket à chaque exécution" : "exécute seulement (sans ticket)"}</div>
+      <div class="meta"><span class="badge ${s.status}">${s.status === "active" ? "active" : "en pause"}</span> Tâche planifiée · ${s.mode === "create_issue" ? "crée un ticket à chaque exécution" : "exécute seulement (sans ticket)"}</div>
       <dl class="facts">
-        <dt>Responsable</dt><dd>${a ? `<a href="#" data-act="agent">${esc(a.emoji)} ${esc(a.name)}</a> <small class="muted">💻 ${esc(a.machine)}</small>` : "—"}</dd>
+        <dt>Responsable</dt><dd>${a ? `<a href="#" data-act="agent">${esc(a.name)}</a> <small class="muted">${esc(a.machine)}</small>` : "—"}</dd>
         <dt>Fréquence</dt><dd>${esc(cadence(s))}<br><small class="muted">${trig}</small></dd>
         <dt>Prochaine</dt><dd>${s.status === "active" ? esc(when(s.nextRunAt)) : "—"}</dd>
         <dt>Dernière</dt><dd>${esc(when(s.lastRunAt))}${s.lastRun ? ` · ${RUN_STATUS[s.lastRun.status] ?? esc(s.lastRun.status)}` : ""}</dd>

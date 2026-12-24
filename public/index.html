@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-world="ville">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -7,6 +7,10 @@
     <title>Bureau des agents · Multica 3D</title>
     <link rel="icon" href="/brand/logo.svg" />
     <link rel="stylesheet" href="/styles.css" />
+    <script>
+      // Couleurs du mode choisi avant le premier affichage.
+      if (localStorage.getItem("painel-muslim") === "oui") document.documentElement.dataset.world = "islam";
+    </script>
     <script type="importmap">
       {
         "imports": {
@@ -18,84 +22,95 @@
   </head>
   <body>
     <header class="topbar">
+      <button id="side-toggle" class="icon-btn" type="button" aria-controls="side" aria-expanded="true" aria-label="Liste des agents"><i data-icon="panel-left"></i></button>
       <div class="brand">
-        <img class="logo-img" src="/brand/logo.svg" alt="Multica 3D" />
-        <div><b>Bureau des agents</b><small>Multica 3D</small></div>
+        <img src="/brand/logo.svg" alt="" width="30" height="30" />
+        <h1>Bureau des agents</h1>
       </div>
-      <div id="stats" class="chips"></div>
+      <nav id="views" class="views" aria-label="Vue">
+        <button type="button" data-view="3d" aria-pressed="true"><i data-icon="box"></i><span>Bureau 3D</span></button>
+        <button type="button" data-view="2d" aria-pressed="false"><i data-icon="list"></i><span>Liste</span></button>
+        <button type="button" data-view="agenda" aria-pressed="false"><i data-icon="calendar-days"></i><span>Agenda</span></button>
+        <button type="button" data-view="history" aria-pressed="false" title="Exécutions récentes, tâches planifiées passées et tickets par ordre d’activité"><i data-icon="history"></i><span>Historique</span></button>
+      </nav>
       <div class="spacer"></div>
-      <nav class="segmented" id="views" aria-label="Vue">
-        <button type="button" data-view="3d" aria-pressed="true">🧊 3D</button>
-        <button type="button" data-view="2d" aria-pressed="false">☰ Liste</button>
-        <button type="button" data-view="agenda" aria-pressed="false">📅 Agenda</button>
-        <button type="button" data-view="history" aria-pressed="false" title="Exécutions récentes, tâches planifiées passées et tous les tickets par ordre d’activité">📜 Historique</button>
-      </nav>
-      <label class="pick" title="Bâtiment à afficher : le siège avec tout le monde, un bâtiment par machine ou par runtime, ou un seul">
-        🏢 <select id="campus" aria-label="Bâtiment"><option value="sede">Siège · tous</option></select>
-      </label>
-      <nav class="segmented" id="scene-mode" aria-label="Scène 3D">
-        <button type="button" data-mode="facade" aria-pressed="true" title="Le bâtiment vu du front de mer">🏙️ Façade</button>
-        <button type="button" data-mode="interior" aria-pressed="false">🏢 Bureau</button>
-      </nav>
-      <button id="meet-btn" type="button" title="Réunions d’agents : réunir plusieurs agents sur une même tâche">🤝 <span class="lbl">Réunion</span> <span id="meet-count" class="count-badge" hidden></span></button>
-      <button id="palette-btn" type="button" title="Recherche rapide (Ctrl+K)">🔎 <kbd>Ctrl K</kbd></button>
-      <button id="feed-btn" type="button" title="Fil en direct">📰 <span id="feed-count" class="count-badge" hidden></span></button>
+      <button id="palette-btn" type="button" title="Recherche rapide (Ctrl+K)"><i data-icon="search"></i><span class="lbl">Rechercher</span><kbd>Ctrl K</kbd></button>
+      <button id="meet-btn" type="button" title="Réunir plusieurs agents sur une même tâche"><i data-icon="users-round"></i><span class="lbl">Réunion</span><span id="meet-count" class="count-badge" hidden></span></button>
+      <button id="feed-btn" type="button" title="Ce qui vient de changer"><i data-icon="activity"></i><span class="lbl">En direct</span><span id="feed-count" class="count-badge" hidden></span></button>
       <details class="settings">
-        <summary title="Réglages de la scène">⚙️</summary>
+        <summary title="Réglages"><i data-icon="settings"></i><span class="lbl">Réglages</span></summary>
         <div class="settings-pop">
-          <div class="set-row"><span>Heure de la scène</span><label class="clock" title="Heure qui règle le ciel, le soleil et les lumières de la scène">
-        <span id="clock-icon">☀️</span>
-        <span id="clock-time">--:--</span>
-        <select id="clock-mode" aria-label="Heure de la scène">
-          <option value="live">En direct</option>
-          <option value="6.4">Lever du soleil</option>
-          <option value="12">Midi</option>
-          <option value="17.9">Coucher du soleil</option>
-          <option value="21">Nuit</option>
-        </select>
-      </label></div>
-          <div class="set-row"><span>Décor</span><select id="theme" aria-label="Thème du décor"><option value="premium">🌴 Toit-terrasse premium</option><option value="classico">🏙️ Front de mer classique</option><option value="minimal">⚪ Minimaliste (léger)</option></select></div>
-          <div class="set-row"><span>Personnages</span><select id="avatar-style" aria-label="Personnage"><option value="pessoa">🧑 Humains</option><option value="robo">🤖 Robots</option></select></div>
-          <div class="set-row"><span>🕌 Mode muslim</span><select id="muslim" aria-label="Mode muslim"><option value="non">Désactivé</option><option value="oui">Activé</option></select></div>
-          <div class="set-row" id="muslim-wear-row" hidden><span>Barbe ou hijab</span><select id="muslim-wear" aria-label="Barbe ou hijab"><option value="mixte">Mixte</option><option value="barbe">🧔 Barbe pour tous</option><option value="hijab">🧕 Hijab pour tous</option></select></div>
-          <button type="button" id="muslim-room" class="set-link" hidden>Voir la salle de prière</button>
-          <div class="set-row"><span>Qualité</span><select id="quality" aria-label="Qualité"><option value="alta">✨ Haute</option><option value="leve">⚡ Légère</option></select></div>
+          <label class="set-row switch-row"><span>Mode muslim<small>Tenues, salle de prière et médina</small></span><input type="checkbox" id="muslim" class="switch" role="switch" /></label>
+          <label class="set-row" id="muslim-wear-row" hidden><span>Barbe ou hijab</span><select id="muslim-wear"><option value="mixte">Mixte</option><option value="barbe">Barbe pour tous</option><option value="hijab">Hijab pour tous</option></select></label>
+          <button type="button" id="muslim-room" class="wide" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
+          <hr />
+          <label class="set-row"><span>Heure de la scène</span><select id="clock-mode"><option value="live">En direct</option><option value="6.4">Lever du soleil</option><option value="12">Midi</option><option value="17.9">Coucher du soleil</option><option value="21">Nuit</option></select></label>
+          <label class="set-row"><span>Bâtiment</span><select id="campus" title="Le siège avec tout le monde, un bâtiment par machine ou par runtime, ou un seul"><option value="sede">Siège · tous</option></select></label>
+          <label class="set-row"><span>Décor</span><select id="theme"><option value="premium">Toit-terrasse</option><option value="classico">Front de mer</option><option value="minimal">Sans décor (léger)</option></select></label>
+          <label class="set-row"><span>Personnages</span><select id="avatar-style"><option value="pessoa">Humains</option><option value="robo">Robots</option></select></label>
+          <label class="set-row"><span>Qualité</span><select id="quality"><option value="alta">Haute</option><option value="leve">Légère</option></select></label>
+          <p class="credits">Modèles 3D : Kenney et Quaternius (CC0). Icônes : Lucide.</p>
         </div>
       </details>
-      <button id="auth" type="button" hidden>🔐 Connexion</button>
+      <button id="auth" type="button" hidden>Connexion</button>
     </header>
     <main>
-      <aside>
+      <aside id="side" aria-label="Agents et tâches planifiées">
         <div class="side-tabs" role="tablist">
           <button type="button" role="tab" data-side="agents" aria-selected="true">Agents <span id="count-agents"></span></button>
           <button type="button" role="tab" data-side="schedules" aria-selected="false">Planifiées <span id="count-schedules"></span></button>
         </div>
-        <input id="search" type="search" placeholder="Chercher un agent ou un ticket…" />
+        <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Chercher un agent ou un ticket…" aria-label="Chercher" /></label>
         <div id="filters" role="group" aria-label="Filtrer"></div>
         <ul id="agent-list"></ul>
         <ul id="schedule-list" hidden></ul>
-        <footer class="side-foot"><span id="updated">chargement…</span></footer>
+        <footer class="side-foot"><span id="today"></span><span id="updated">Chargement…</span></footer>
       </aside>
       <section id="stage">
         <div id="scene"></div>
         <div id="grid2d" hidden></div>
         <div id="agenda" hidden></div>
         <div id="history" hidden></div>
-        <aside id="issue-detail" class="issue-detail" hidden></aside>
-        <div id="detail" class="drawer" hidden></div>
-        <div id="sched-detail" class="drawer" hidden></div>
-        <div id="working-now" class="working-now" hidden></div>
-        <div id="legend" class="legend">
-          <span><i class="dot working"></i>Au travail · à son poste</span>
-          <span><i class="dot idle"></i>Disponible · salle de pause</span>
-          <span><i class="dot blocked"></i>Bloqué · en attente</span>
-          <span><i class="dot offline"></i>Hors ligne · éteints</span>
+        <nav id="places" aria-label="Lieux"></nav>
+        <div id="nav-pad" role="group" aria-label="Se déplacer dans le bureau">
+          <button type="button" id="walk-btn" aria-pressed="false" title="Se promener à hauteur d’yeux (V)"><i data-icon="footprints"></i><span>Visiter à pied</span></button>
+          <div class="pad">
+            <button type="button" data-hold="turnLeft" title="Tourner à gauche" aria-label="Tourner à gauche"><i data-icon="rotate-ccw"></i></button>
+            <button type="button" data-hold="up" title="Avancer" aria-label="Avancer"><i data-icon="arrow-up"></i></button>
+            <button type="button" data-hold="turnRight" title="Tourner à droite" aria-label="Tourner à droite"><i data-icon="rotate-cw"></i></button>
+            <button type="button" data-hold="sideLeft" title="Aller à gauche" aria-label="Aller à gauche"><i data-icon="arrow-left"></i></button>
+            <button type="button" data-hold="down" title="Reculer" aria-label="Reculer"><i data-icon="arrow-down"></i></button>
+            <button type="button" data-hold="sideRight" title="Aller à droite" aria-label="Aller à droite"><i data-icon="arrow-right"></i></button>
+            <button type="button" data-hold="out" class="orbit-only" title="S’éloigner" aria-label="S’éloigner"><i data-icon="minus"></i></button>
+            <button type="button" id="nav-home" class="orbit-only" title="Voir tout le bureau" aria-label="Voir tout le bureau"><i data-icon="scan"></i></button>
+            <button type="button" data-hold="in" class="orbit-only" title="S’approcher" aria-label="S’approcher"><i data-icon="plus"></i></button>
+          </div>
+          <button type="button" id="nav-help-btn" aria-controls="nav-help" aria-expanded="false"><i data-icon="circle-question-mark"></i><span>Aide</span></button>
+        </div>
+        <div id="nav-help" data-mode="orbit" hidden>
+          <h2>Se déplacer</h2>
+          <dl class="orbit">
+            <dt>Glisser</dt><dd>avancer dans le décor</dd>
+            <dt>Clic droit + glisser</dt><dd>tourner autour</dd>
+            <dt>Molette</dt><dd>s’approcher de la souris</dd>
+            <dt>Double-clic</dt><dd>aller à cet endroit</dd>
+            <dt>Flèches ou ZQSD</dt><dd>se déplacer au clavier</dd>
+          </dl>
+          <dl class="walk">
+            <dt>Clic au sol</dt><dd>y aller à pied</dd>
+            <dt>Glisser</dt><dd>regarder autour de soi</dd>
+            <dt>Flèches ou ZQSD</dt><dd>marcher (Maj pour courir)</dd>
+            <dt>Échap</dt><dd>quitter la visite</dd>
+          </dl>
+          <button type="button" class="primary">J’ai compris</button>
         </div>
         <div id="feed" class="feed" hidden></div>
-        <div id="error" hidden></div>
+        <div id="detail" class="drawer" hidden></div>
+        <div id="sched-detail" class="drawer" hidden></div>
+        <aside id="issue-detail" class="issue-detail" hidden></aside>
+        <div id="error" role="status" hidden></div>
       </section>
     </main>
-    <footer class="credits">Modèles 3D : Kenney (CC0) · RobotExpressive par Quaternius (CC0)</footer>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

@@ -1,6 +1,8 @@
 // Reuniões de agentes: escolher participantes (com sugestão pela pauta),
 // criar a reunião e acompanhar/encerrar as que estão abertas.
 
+import { icon } from "./icons.js";
+import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { statusLabel } from "./statuses.js";
 
@@ -69,25 +71,25 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const pair = picked.length === 2 && opts.pair;
     dlg.innerHTML = `
       <form method="dialog" class="meet-form">
-        <header><h2>${opts.pair ? "🗣️ Conversation entre agents" : "🤝 Nouvelle réunion d’agents"}</h2>
-          <button type="button" class="ghost" data-x="list">📋 Réunions ouvertes (${(getData()?.meetings ?? []).length})</button>
-          <button type="button" class="close" data-x="close" aria-label="Fermer">✕</button></header>
+        <header><h2>${opts.pair ? "Conversation entre agents" : "Nouvelle réunion d’agents"}</h2>
+          <button type="button" class="ghost" data-x="list">${icon("clipboard-list")} Réunions ouvertes (${(getData()?.meetings ?? []).length})</button>
+          <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         <label>Sujet<input name="title" maxlength="120" required placeholder="Ex. : Campagne d’été" value="${esc(title)}" /></label>
         <label>Ordre du jour / ce que vous devez résoudre ensemble<textarea name="prompt" rows="4" required placeholder="Décris la tâche. Chaque agent apporte sa spécialité et le coordinateur fait la synthèse.">${esc(prompt)}</textarea></label>
         <div class="meet-pick-head">
           <b>Participants <small>(${picked.length}/10 · le 1er coordonne)</small></b>
-          <button type="button" data-x="suggest" title="Propose des agents d’après les mots du sujet et de l’ordre du jour">✨ Proposer selon l’ordre du jour</button>
+          <button type="button" data-x="suggest" title="Propose des agents d’après les mots du sujet et de l’ordre du jour">${icon("user-plus")} Proposer selon l’ordre du jour</button>
         </div>
         <div class="meet-chosen">${picked.length ? picked.map((id, i) => {
           const a = byId(id);
-          return `<span class="chip-ag ${i === 0 ? "lead" : ""}">${i === 0 ? "👑 " : ""}${esc(a?.emoji ?? "")} ${esc(a?.name ?? id)}
-            ${i ? `<button type="button" data-lead="${id}" title="Nommer coordinateur">👑</button>` : ""}<button type="button" data-rm="${id}" title="Retirer">✕</button></span>`;
-        }).join("") : `<small class="muted">Clique sur les agents ci-dessous (ou utilise ✨ Proposer).</small>`}</div>
-        <input class="meet-search" placeholder="🔎 Chercher un agent…" value="${esc(filterText)}" />
+          return `<span class="chip-ag ${i === 0 ? "lead" : ""}">${i === 0 ? `${icon("star")} ` : ""}${esc(a?.name ?? id)}
+            ${i ? `<button type="button" data-lead="${id}" title="Nommer coordinateur">${icon("star")}</button>` : ""}<button type="button" data-rm="${id}" title="Retirer">${icon("x")}</button></span>`;
+        }).join("") : `<small class="muted">Clique sur les agents ci-dessous (ou utilise « Proposer »).</small>`}</div>
+        <input class="meet-search" placeholder="Chercher un agent…" value="${esc(filterText)}" />
         <ul class="meet-list">${listItems()}</ul>
         <footer>
           <small class="muted">${pair ? "Les deux discutent dans le même fil ; le premier coordonne." : "Crée un ticket avec l’ordre du jour pour le coordinateur et appelle les autres par mention, dans le même fil."}</small>
-          <button type="submit" class="primary" ${picked.length < 2 ? "disabled" : ""}>🤝 Lancer ${opts.pair ? "la conversation" : "la réunion"}</button>
+          <button type="submit" class="primary" ${picked.length < 2 ? "disabled" : ""}>${icon("users-round")} Lancer ${opts.pair ? "la conversation" : "la réunion"}</button>
         </footer>
       </form>`;
     dlg.querySelector(".meet-search").oninput = (e) => {
@@ -106,9 +108,9 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     return agents()
       .filter((a) => !q || norm(a.name).includes(q) || norm(a.description).includes(q))
       .map((a) => `<li class="${picked.includes(a.id) ? "on" : ""} ${a.state}" data-pick="${a.id}">
-        <span class="dot ${a.state}"></span><span class="em">${esc(a.emoji)}</span>
+        <span class="dot ${a.state}"></span>${face(a)}
         <span class="nm">${esc(a.name)}<small>${esc(a.machine)} · ${esc(a.provider)}${a.state === "working" ? " · au travail" : a.state === "offline" ? " · éteint" : ""}</small></span>
-        <span class="ck">${picked.includes(a.id) ? "✓" : "+"}</span></li>`)
+        <span class="ck">${picked.includes(a.id) ? icon("check") : icon("plus")}</span></li>`)
       .join("");
   }
 
@@ -116,20 +118,20 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const list = getData()?.meetings ?? [];
     dlg.innerHTML = `
       <div class="meet-form">
-        <header><h2>📋 Réunions ouvertes</h2>
-          <button type="button" class="ghost" data-x="new">🤝 Nouvelle réunion</button>
-          <button type="button" class="close" data-x="close" aria-label="Fermer">✕</button></header>
+        <header><h2>Réunions ouvertes</h2>
+          <button type="button" class="ghost" data-x="new">${icon("users-round")} Nouvelle réunion</button>
+          <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         ${list.length ? list.map((m) => `
           <div class="meet-card">
             <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(statusLabel(m.status))}</small></div>
             <div class="meet-people">${m.agents.map((id) => {
               const a = byId(id);
-              return `<button type="button" class="chip-ag ${id === m.coordinator ? "lead" : ""} ${a?.state ?? ""}" data-agent="${id}">${id === m.coordinator ? "👑 " : ""}${esc(a?.emoji ?? "")} ${esc(a?.name ?? "?")}</button>`;
+              return `<button type="button" class="chip-ag ${id === m.coordinator ? "lead" : ""} ${a?.state ?? ""}" data-agent="${id}">${id === m.coordinator ? `${icon("star")} ` : ""}${esc(a?.name ?? "?")}</button>`;
             }).join("")}</div>
             <div class="meet-msg"><input placeholder="Message à tous les participants…" data-msg="${m.id}" />
-              <button type="button" data-send="${m.id}">📨 Envoyer</button>
-              <button type="button" class="primary" data-end="${m.id}">✅ Clore</button></div>
-          </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « 🤝 Nouvelle réunion ».</p>`}
+              <button type="button" data-send="${m.id}">${icon("send")} Envoyer</button>
+              <button type="button" class="primary" data-end="${m.id}">${icon("circle-check")} Clore</button></div>
+          </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « Nouvelle réunion ».</p>`}
       </div>`;
   }
 
@@ -139,7 +141,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (picked.length < 2 || !title || !prompt) return toast("Indique un sujet, un ordre du jour et au moins 2 agents.", false);
     const btn = dlg.querySelector("button[type=submit]");
     btn.disabled = true;
-    btn.textContent = "⏳ Appel des agents…";
+    btn.textContent = "Appel des agents…";
     try {
       const { meeting } = await api("/api/meetings", { title, prompt, agents: picked.map((id) => ({ id, name: byId(id)?.name })) });
       toast(`${meeting.identifier ?? "Réunion"} créée : ${picked.length} agents en route vers la salle de réunion.`);
@@ -148,7 +150,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     } catch (e) {
       toast(`Échec : ${e.message}`, false);
       btn.disabled = false;
-      btn.textContent = opts.pair ? "🤝 Lancer la conversation" : "🤝 Lancer la réunion";
+      btn.textContent = opts.pair ? "Lancer la conversation" : "Lancer la réunion";
     }
   }
 

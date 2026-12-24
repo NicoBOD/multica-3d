@@ -1,6 +1,8 @@
 // Funções de apoio: feed ao vivo (o que mudou entre atualizações), busca
 // rápida (Ctrl+K), links diretos (#a=, #s=, #p=) e atalhos de teclado.
 
+import { face } from "./faces.js";
+import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
 
 const esc = (s) =>
@@ -13,7 +15,7 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
   let prev = null;
   const events = [];
   let unread = 0;
-  el.innerHTML = `<div class="feed-head"><b>📰 En direct</b><span class="muted small">changements depuis l’ouverture</span><button type="button" class="feed-close" aria-label="Fermer">✕</button></div><ul class="feed-list"></ul>`;
+  el.innerHTML = `<div class="feed-head"><b>En direct</b><span class="muted small">depuis l’ouverture de la page</span><button type="button" class="feed-close icon-btn" aria-label="Fermer">${icon("x")}</button></div><ul class="feed-list"></ul>`;
   const list = el.querySelector(".feed-list");
   el.querySelector(".feed-close").onclick = () => (el.hidden = true);
   list.addEventListener("click", (e) => {
@@ -31,8 +33,8 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 
   function render() {
     list.innerHTML = events.length
-      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${esc(e.text)}</li>`).join("")
-      : `<li class="muted small">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`;
+      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}<span>${esc(e.text)}</span></li>`).join("")
+      : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`;
   }
 
   return {
@@ -45,29 +47,29 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
         for (const a of data.agents) {
           const b = prev.agents.get(a.id);
           if (!b) {
-            push({ kind: "info", a: a.id, text: `➕ Nouvel agent : ${a.emoji} ${a.name}` });
+            push({ kind: "info", icon: "user-plus", a: a.id, text: `Nouvel agent : ${a.name}` });
             continue;
           }
           const task = a.work?.[0]?.issue?.identifier ?? a.work?.[0]?.label ?? "";
           if (a.state !== b.state) {
-            const txt = {
-              working: `▶️ ${a.emoji} ${a.name} a commencé${task ? ` ${task}` : ""} (💻 ${a.machine})`,
-              idle: b.state === "working" ? `✅ ${a.emoji} ${a.name} a terminé et part en salle de pause` : `☕ ${a.emoji} ${a.name} est disponible`,
-              blocked: `⛔ ${a.emoji} ${a.name} est bloqué (${a.blocked[0]?.identifier ?? "en attente"})`,
-              offline: `💤 ${a.emoji} ${a.name} est hors ligne (${a.machine})`,
+            const [ic, txt] = {
+              working: ["play", `${a.name} a commencé${task ? ` ${task}` : ""} sur ${a.machine}`],
+              idle: b.state === "working" ? ["circle-check", `${a.name} a terminé et part en salle de repos`] : ["coffee", `${a.name} est disponible`],
+              blocked: ["octagon-alert", `${a.name} est bloqué (${a.blocked[0]?.identifier ?? "en attente"})`],
+              offline: ["power-off", `${a.name} est hors ligne (${a.machine})`],
             }[a.state];
-            push({ kind: a.state === "blocked" ? "bad" : a.state === "working" ? "good" : "info", a: a.id, text: txt }, a.state === "working" || a.state === "blocked");
+            push({ kind: a.state === "blocked" ? "bad" : a.state === "working" ? "good" : "info", icon: ic, a: a.id, text: txt }, a.state === "working" || a.state === "blocked");
           } else if (a.state === "working") {
             const prevTask = b.work?.[0]?.issue?.identifier ?? b.work?.[0]?.label ?? "";
-            if (task && task !== prevTask) push({ kind: "good", a: a.id, text: `🔄 ${a.emoji} ${a.name} passe à ${task}` });
+            if (task && task !== prevTask) push({ kind: "good", icon: "refresh-cw", a: a.id, text: `${a.name} passe à ${task}` });
           }
         }
-        for (const id of prev.agents.keys()) if (!cur.agents.has(id)) push({ kind: "info", text: `🗄️ ${prev.agents.get(id).name} a quitté le bureau` });
+        for (const id of prev.agents.keys()) if (!cur.agents.has(id)) push({ kind: "info", icon: "archive", text: `${prev.agents.get(id).name} a quitté le bureau` });
         for (const s of data.schedules) {
           const b = prev.sched.get(s.id);
           if (!b || !s.lastRun || s.lastRun.id === b.lastRun?.id) continue;
           const bad = s.lastRun.status === "failed";
-          push({ kind: bad ? "bad" : "good", s: s.id, text: `${bad ? "❌" : "⏰"} ${s.title}: ${bad ? "échouée" : "exécutée"}` }, bad);
+          push({ kind: bad ? "bad" : "good", icon: bad ? "circle-x" : "alarm-clock", s: s.id, text: `${s.title} : ${bad ? "échouée" : "exécutée"}` }, bad);
         }
       }
       prev = cur;
@@ -94,7 +96,7 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, actions }) {
   const dlg = document.createElement("dialog");
   dlg.className = "palette";
-  dlg.innerHTML = `<input type="search" placeholder="Chercher un agent, une tâche planifiée, un bâtiment ou une action…" /><ul></ul><div class="muted small hint">↑↓ pour choisir · Entrée ouvre · Échap ferme</div>`;
+  dlg.innerHTML = `<input type="search" placeholder="Chercher un agent, une tâche planifiée, un bâtiment ou une action…" /><ul></ul><div class="muted small hint">Flèches pour choisir, Entrée pour ouvrir, Échap pour fermer</div>`;
   document.body.appendChild(dlg);
   const input = dlg.querySelector("input");
   const ul = dlg.querySelector("ul");
@@ -105,10 +107,10 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     const d = getData();
     if (!d) return [];
     return [
-      ...actions.map((a) => ({ type: "Action", label: a.label, run: a.run })),
-      ...getBuildings().map((b) => ({ type: "Bâtiment", label: `🏢 ${b.name}`, run: () => onBuilding(b.key) })),
-      ...d.agents.map((a) => ({ type: "Agent", label: `${a.emoji} ${a.name}`, sub: `${a.machine} · ${a.provider}${a.work?.[0]?.issue ? ` · ${a.work[0].issue.identifier}` : ""}`, run: () => onAgent(a.id) })),
-      ...d.schedules.map((s) => ({ type: "Planifiée", label: `⏰ ${s.title}`, sub: s.status === "active" ? "active" : "en pause", run: () => onSchedule(s.id) })),
+      ...actions.map((a) => ({ type: "Action", icon: a.icon, label: a.label, run: a.run })),
+      ...getBuildings().map((b) => ({ type: "Bâtiment", icon: "building-2", label: b.name, run: () => onBuilding(b.key) })),
+      ...d.agents.map((a) => ({ type: "Agent", face: face(a), label: a.name, sub: `${a.machine} · ${a.provider}${a.work?.[0]?.issue ? ` · ${a.work[0].issue.identifier}` : ""}`, run: () => onAgent(a.id) })),
+      ...d.schedules.map((s) => ({ type: "Planifiée", icon: "alarm-clock", label: s.title, sub: s.status === "active" ? "active" : "en pause", run: () => onSchedule(s.id) })),
     ];
   }
 
@@ -117,7 +119,7 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     items = all().filter((it) => !q || `${it.label} ${it.sub ?? ""} ${it.type}`.toLowerCase().includes(q)).slice(0, 40);
     sel = Math.min(sel, Math.max(0, items.length - 1));
     ul.innerHTML = items.length
-      ? items.map((it, i) => `<li class="${i === sel ? "sel" : ""}" data-i="${i}"><span class="type">${it.type}</span><span class="lbl">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span></li>`).join("")
+      ? items.map((it, i) => `<li class="${i === sel ? "sel" : ""}" data-i="${i}">${it.face ?? icon(it.icon)}<span class="lbl">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span><span class="type">${it.type}</span></li>`).join("")
       : `<li class="muted">Aucun résultat.</li>`;
     ul.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
   }

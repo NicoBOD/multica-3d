@@ -15,9 +15,8 @@
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
 - **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle.
-- **Trois décors** : toit-terrasse premium, front de mer classique, ou minimaliste pour les machines modestes.
-
-- **Un mode muslim**, à activer dans les réglages (⚙️) : voir plus bas.
+- **Trois décors** : toit-terrasse, front de mer, ou sans décor pour les machines modestes.
+- **Un mode muslim**, à activer dans les réglages : voir plus bas.
 
 | Façade | Réunion | Historique |
 | --- | --- | --- |
@@ -25,17 +24,25 @@
 
 Toutes ces images viennent du mode démonstration : les agents et les tâches sont fictifs.
 
-## Le mode muslim 🕌
+## Se déplacer
 
-Dans ⚙️, passez « Mode muslim » sur « Activé ». Le bureau et la ville changent aussitôt, sans rien modifier dans Multica.
+- **La barre du bas** mène à chaque lieu en un clic : postes, salle de repos, réunion, dortoir, façade, plage…
+- **À la souris** : glisser pour avancer, clic droit et glisser pour tourner, molette pour s’approcher, double-clic pour aller à un endroit précis.
+- **Au clavier** : flèches ou ZQSD.
+- **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, Échap pour en sortir.
+
+## Le mode muslim
+
+Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent aussitôt, sans rien modifier dans Multica.
 
 - **Les agents** portent une barbe et un qamis, ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche.
 - **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles qui ont déjà travaillé dans la journée y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
-- **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit.
+- **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit. Un berger garde son troupeau de moutons à côté du bureau.
+- **L’interface** passe au beige et au vert.
 
-| Salle de prière | La médina, le soir |
-| --- | --- |
-| ![Agents en prière sur leurs tapis](docs/mode-muslim.jpg) | ![Médina de nuit](docs/mode-muslim-nuit.jpg) |
+| Salle de prière | La médina, le soir | Le troupeau |
+| --- | --- | --- |
+| ![Agents en prière sur leurs tapis](docs/mode-muslim.jpg) | ![Médina de nuit](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
 
 Ce choix est gardé par le navigateur : chaque personne qui ouvre le bureau peut avoir le sien.
 
@@ -114,6 +121,8 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
 - Masquage des numéros de téléphone au format français.
 - Personnages articulés aux gestes plus naturels, et mode muslim.
+- Bureau sur deux rangées autour d’un patio, visite à pied et barre des lieux.
+- Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Décor regroupé : environ cinq fois moins d’objets à dessiner à chaque image.
 - Arrêt automatique facultatif quand plus personne ne regarde.
 
@@ -134,5 +143,5 @@ Les commentaires du code d’origine sont restés en portugais, pour pouvoir rep
 
 - Projet d’origine : [agent-office-3d](https://github.com/cspgabriel/agent-office-3d), Gabriel Salles et contributeurs.
 - Code sous [licence MIT](LICENSE).
-- Mobilier et ville en 3D : [Kenney](https://kenney.nl) (CC0). Robot : RobotExpressive, Tomás Laulhé / Quaternius (CC0). Détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Mobilier et ville en 3D : [Kenney](https://kenney.nl) (CC0). Robot : RobotExpressive, Tomás Laulhé / Quaternius (CC0). Icônes : [Lucide](https://lucide.dev) (ISC). Détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Multica est une marque de ses propriétaires. Ce projet n’est affilié ni à Multica ni à Anthropic.

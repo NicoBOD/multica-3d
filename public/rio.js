@@ -1,16 +1,17 @@
 // Cenário do Rio em volta da torre: céu que segue a hora do Rio (amanhecer,
 // dia, pôr do sol, noite com estrelas), baía com ondas e veleiros, Pão de
-// Açúcar com bondinho, Corcovado com o Cristo, prédios que acendem à
+// Açúcar com bondinho, montanhas, prédios que acendem à
 // noite, Av. Atlântica, calçadão de Copacabana, areia e coqueiros.
 //
 // Coordenadas: a torre fica na origem e a fachada olha para +z (praia e
-// mar). Atrás (-z) ficam a baía, o Pão de Açúcar (direita) e o Corcovado
-// (esquerda).
+// mar). Atrás (-z) ficam a baía, o Pão de Açúcar (direita) e a montanha
+// mais alta (esquerda).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TZ } from "./locale.js";
 import { createMedina, drawFloor } from "./muslim.js";
 import { bake } from "./batch.js";
+import { createFlock } from "./flock.js";
 
 const lerp = THREE.MathUtils.lerp;
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -208,10 +209,17 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const hidden = new THREE.Vector3(0, -50, 0);
   const zero = new THREE.Vector3(0.0001, 0.0001, 0.0001);
   let masks = [];
+  let flock = null; // troupeau et pâturage (mode muslim)
   let medina = null; // ville islamique (mode muslim), construite à la première activation
   let islam = false;
   const nearOffice = (x, z, pad = 4) => masks.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
-  const masked = (x, z, pad = 4) => nearOffice(x, z, pad) || Boolean(islam && medina?.inRects(x, z, pad));
+  const masked = (x, z, pad = 4) => nearOffice(x, z, pad) || Boolean(islam && (medina?.inRects(x, z, pad) || flock?.has(x, z, pad)));
+  /** Pose le pré derrière le bâtiment, à droite : visible du bureau comme de la plage. */
+  function placeFlock() {
+    if (!flock) return;
+    const back = Math.min(-20, ...masks.filter((r) => r.x1 > 22 && r.x0 < 96).map((r) => r.z0));
+    flock.root.position.set(60, 0, Math.max(-140, back - flock.radius.z - 3));
+  }
   function placeTrees() {
     treeSpots.forEach(([x, z, k], i) => {
       const off = masked(x, z);
@@ -555,7 +563,20 @@ export function createRio(scene, { hemi, sun, ambient }) {
     });
     for (const m of set.meshes) m.im.instanceMatrix.needsUpdate = true;
   }
-  const loadKit = (url) => new Promise((ok) => kitLoader.load(url, (g) => ok(g.scene), undefined, () => ok(null)));
+  const nature = new Map(); // matières des arbres, à reteinter selon le monde
+  const loadKit = (url) => new Promise((ok) => kitLoader.load(url, (g) => {
+    if (url.includes("/nature/")) g.scene.traverse((o) => o.isMesh && nature.set(o.material, o.material.name));
+    tintNature();
+    ok(g.scene);
+  }, undefined, () => ok(null)));
+  /** Les modèles sont livrés avec un vert turquoise : on leur rend un vert de plante. */
+  function tintNature() {
+    for (const [m, name] of nature) {
+      if (name === "leafsGreen") m.color.setHex(islam ? 0x7f9a55 : 0x5d944a);
+      else if (name === "grass") m.color.setHex(islam ? 0x86a05c : 0x6a9c4f);
+      else if (name === "woodBark") m.color.setHex(0x8f6d4c);
+    }
+  }
   (async () => {
     // Prédios: cada posição da cidade ganha um modelo (mais altos longe da orla).
     const LOW = ["a", "b", "c", "d", "e", "h", "k"];
@@ -637,22 +658,10 @@ export function createRio(scene, { hemi, sun, ambient }) {
     return c;
   });
 
-  // Corcovado com o Cristo Redentor (atrás, à esquerda).
+  // La plus haute montagne (derrière, à gauche). Rien au sommet ; en mode muslim, une mosquée.
   const corcovado = rockyBlob(125, 200, 110, 0x2f6b34, 2, 0.12, 21, 0.82);
   corcovado.position.set(-330, -10, -620);
   root.add(corcovado);
-  const christMat = mat(0xf2efe6, { emissive: 0xfff3d6, emissiveIntensity: 0 });
-  cityMats.push([christMat, 0.9]);
-  const christ = new THREE.Group();
-  christ.add(place(new THREE.Mesh(new THREE.BoxGeometry(6, 6, 6), christMat), 0, 3, 0));
-  christ.add(place(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 3, 20, 8), christMat), 0, 16, 0));
-  christ.add(place(new THREE.Mesh(new THREE.BoxGeometry(24, 2.2, 2.2), christMat), 0, 23, 0));
-  christ.add(place(new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 10), christMat), 0, 27.5, 0));
-  christ.position.set(-330, 186, -620);
-  christ.scale.setScalar(1.7);
-  christ.rotation.y = 0.5;
-  root.add(christ);
-
   // Morros ao redor: Dois Irmãos, Niterói do outro lado da baía.
   for (const [x, z, rx, ry, color, seed] of [
     [-520, -180, 70, 120, 0x356b38, 31],
@@ -703,15 +712,20 @@ export function createRio(scene, { hemi, sun, ambient }) {
   function setWorld(name) {
     islam = name === "islam";
     if (islam && !medina) {
-      medina = createMedina({ spots, lights: cityMats, masked: nearOffice });
+      flock = createFlock();
+      bake(flock.still);
+      root.add(flock.root);
+      medina = createMedina({ spots, lights: cityMats, masked: (x, z, pad) => nearOffice(x, z, pad) || flock.has(x, z, pad) });
       bake(medina.root);
       root.add(medina.root);
       const tiles = canvasTexture(256, 256, (x) => drawFloor("zellige", x), [100, 1.5]);
       promenadeIslam = new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.7 });
     }
-    if (medina) medina.root.visible = islam;
+    if (medina) medina.root.visible = flock.root.visible = islam;
+    placeFlock();
+    tintNature();
     if (islam) medina.place();
-    christ.visible = cable.visible = !islam;
+    cable.visible = !islam;
     for (const c of cabins) c.visible = !islam;
     corcovado.scale.set(islam ? 1.35 : 1, islam ? 0.76 : 1, islam ? 1.35 : 1); // sommet plus large sous la mosquée
     city.visible = !islam && !cityReady;
@@ -759,8 +773,8 @@ export function createRio(scene, { hemi, sun, ambient }) {
   }
 
   // Le décor fixe devient quelques blocs. Ce qui bouge ou change selon le monde reste à part.
-  for (const o of [sky, sea, land, foam, promenade, corcovado, christ, ball, ship, ...palmMeshes, ...cabins, ...clouds, ...gulls, ...players, ...bikes, ...cars, ...boats]) (o.g ?? o).userData.live = true;
-  for (const o of [ship, christ, ...clouds, ...cars.map((c) => c.g), ...bikes.map((b) => b.g), ...players.map((p) => p.g)]) bake(o);
+  for (const o of [sky, sea, land, foam, promenade, corcovado, ball, ship, ...palmMeshes, ...cabins, ...clouds, ...gulls, ...players, ...bikes, ...cars, ...boats]) (o.g ?? o).userData.live = true;
+  for (const o of [ship, ...clouds, ...cars.map((c) => c.g), ...bikes.map((b) => b.g), ...players.map((p) => p.g)]) bake(o);
   bake(root);
 
   let lastHourCheck = -1;
@@ -773,6 +787,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     /** Tira árvores e prédios da cidade de dentro dos retângulos {x0,x1,z0,z1} (onde ficam os nossos prédios). */
     setMasks(rects) {
       masks = rects;
+      placeFlock();
       placeTrees();
       placeCity();
       if (islam) medina.place();
@@ -795,8 +810,21 @@ export function createRio(scene, { hemi, sun, ambient }) {
     get palette() {
       return current;
     },
+    /** À pied, dehors : on contourne les maisons ; la cour de la grande mosquée se visite. */
+    canWalk(x, z) {
+      if (z < -172) return false;
+      if (islam && medina.inRects(x, z, 0)) return medina.canWalk(x, z);
+      const pad = islam ? 0.6 : 5.6;
+      return !spots.some((p) => !masked(p.x, p.z, 10) && Math.abs(p.x - x) < (p.w * 1.15) / 2 + pad && Math.abs(p.z - z) < (p.d * 1.15) / 2 + pad);
+    },
+    groundAt: (x, z) => (z > 59 ? -0.1 - (z - 59) * 0.05 : islam ? medina.groundAt(x, z) : 0),
+    /** Centre du pré aux moutons (mode muslim), sinon null. */
+    get pasture() {
+      return islam && flock ? flock.root.position : null;
+    },
     tick(t) {
       tickLife(t);
+      if (islam) flock.tick(t);
       foamMat.opacity = 0.35 + 0.3 * Math.sin(t * 0.9);
       foam.position.z = 85 + Math.sin(t * 0.9) * 0.8;
       for (const c of cars) {
