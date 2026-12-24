@@ -639,3 +639,7 @@ details.settings > summary::-webkit-details-marker { display: none; }
 #detail .item .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .m-ctx { background: var(--panel-2); border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 13px; line-height: 1.4; }
 .m-ctx b { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+
+/* Libellés français : plus longs que les originaux, jamais coupés en deux lignes. */
+.topbar button, .atrack.scale span, .atrack.scale em { white-space: nowrap; }
+.topbar { gap: 8px; }

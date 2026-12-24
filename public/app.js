@@ -9,14 +9,16 @@ import { createMeetings } from "./meetings.js";
 import { createHistory } from "./history.js";
 import { createIssueDrawer } from "./manage.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
+import { LOCALE, TZ } from "./locale.js";
+import { setStatuses } from "./statuses.js";
 
 const STATES = {
-  working: { label: "Trabalhando" },
-  blocked: { label: "Bloqueado" },
-  idle: { label: "Ocioso" },
-  offline: { label: "Offline" },
+  working: { label: "Au travail" },
+  blocked: { label: "Bloqué" },
+  idle: { label: "Disponible" },
+  offline: { label: "Hors ligne" },
 };
-const SCHED_FILTERS = [["all", "Todas"], ["active", "Ativas"], ["paused", "Pausadas"]];
+const SCHED_FILTERS = [["all", "Toutes"], ["active", "Actives"], ["paused", "En pause"]];
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
@@ -35,7 +37,7 @@ function taskLabel(agent) {
   if (sum.text) return `${sum.text} — ${activeWork(agent).map(workTitle).join(" | ")}`;
   const w = agent.work?.[0];
   if (w) return workTitle(w);
-  if (agent.state === "blocked" && agent.blocked[0]) return `${agent.blocked[0].identifier} bloqueada`;
+  if (agent.state === "blocked" && agent.blocked[0]) return `${agent.blocked[0].identifier} bloqué`;
   return "";
 }
 
@@ -67,8 +69,8 @@ let unified = false;
 function tickClock() {
   const h = office.hour;
   const live = $("#clock-mode").value === "live";
-  const now = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
-  $("#clock-time").textContent = live ? `Rio ${now}` : `Prévia ${String(Math.floor(h)).padStart(2, "0")}h`;
+  const now = new Date().toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+  $("#clock-time").textContent = live ? now : `Aperçu ${String(Math.floor(h)).padStart(2, "0")} h`;
   $("#clock-icon").textContent = h >= 19.3 || h < 5.5 ? "🌙" : h < 7.5 ? "🌅" : h < 17.2 ? "☀️" : "🌇";
 }
 $("#clock-mode").addEventListener("change", (e) => {
@@ -133,7 +135,7 @@ function setSide(s) {
   for (const b of document.querySelectorAll(".side-tabs button")) b.setAttribute("aria-selected", String(b.dataset.side === s));
   $("#agent-list").hidden = s !== "agents";
   $("#schedule-list").hidden = s !== "schedules";
-  $("#search").placeholder = s === "agents" ? "Buscar agente ou issue…" : "Buscar tarefa ou agente…";
+  $("#search").placeholder = s === "agents" ? "Chercher un agent ou un ticket…" : "Chercher une tâche ou un agent…";
   renderSide();
 }
 document.querySelector(".side-tabs").addEventListener("click", (e) => {
@@ -152,17 +154,17 @@ function visible(a) {
 function renderStats() {
   const count = (s) => data.agents.filter((a) => a.state === s).length;
   $("#stats").innerHTML = Object.entries(STATES)
-    .map(([k, v]) => `<button type="button" class="chip" data-chip="${k}" title="Filtrar: ${v.label}"><span class="dot ${k}"></span><b>${count(k)}</b> ${v.label.toLowerCase()}</button>`)
+    .map(([k, v]) => `<button type="button" class="chip" data-chip="${k}" title="Filtrer : ${v.label}"><span class="dot ${k}"></span><b>${count(k)}</b> ${v.label.toLowerCase()}</button>`)
     .join("") +
     // Quantos já trabalharam hoje e o total de execuções do dia.
     (() => {
       const worked = data.agents.filter((a) => a.today?.runs);
       const runs = worked.reduce((t, a) => t + a.today.runs, 0);
-      return worked.length ? `<span class="chip" title="Agentes que já executaram algo hoje · execuções do dia">⚡ <b>${worked.length}</b> trabalharam hoje · ${runs} execuções</span>` : "";
+      return worked.length ? `<span class="chip" title="Agents ayant déjà travaillé aujourd’hui · exécutions du jour">⚡ <b>${worked.length}</b> ont travaillé aujourd’hui · ${runs} exécutions</span>` : "";
     })();
   $("#count-agents").textContent = data.agents.length;
   $("#count-schedules").textContent = data.schedules?.length ?? 0;
-  $("#updated").textContent = `Atualizado às ${new Date(data.updatedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
+  $("#updated").textContent = `Mis à jour à ${new Date(data.updatedAt).toLocaleTimeString(LOCALE, { timeZone: TZ })}`;
 }
 $("#stats").addEventListener("click", (e) => {
   const b = e.target.closest("[data-chip]");
@@ -174,11 +176,11 @@ $("#stats").addEventListener("click", (e) => {
 });
 
 function renderFilters() {
-  const opts = side === "agents" ? [["all", "Todos"], ...Object.entries(STATES).map(([k, v]) => [k, v.label])] : SCHED_FILTERS;
+  const opts = side === "agents" ? [["all", "Tous"], ...Object.entries(STATES).map(([k, v]) => [k, v.label])] : SCHED_FILTERS;
   const cur = side === "agents" ? filter : schedFilter;
   const extra = side === "agents"
-    ? `<button type="button" class="toggle" data-unified aria-pressed="${unified}" title="Junta os agentes filtrados num open-space só">🏢 Escritório único</button>`
-    : `<button type="button" class="primary small-btn" data-new-sched>➕ Nova tarefa agendada</button>`;
+    ? `<button type="button" class="toggle" data-unified aria-pressed="${unified}" title="Réunit les agents filtrés dans un seul open space">🏢 Bureau unique</button>`
+    : `<button type="button" class="primary small-btn" data-new-sched>➕ Nouvelle tâche planifiée</button>`;
   const cnt = (k) =>
     side === "agents"
       ? k === "all" ? data.agents.length : data.agents.filter((a) => a.state === k).length
@@ -205,12 +207,12 @@ function renderSide() {
               .map(
                 (a) => `<li class="agent ${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
                   <span class="avatar">${esc(a.emoji)}<i class="dot ${a.state}"></i></span>
-                  <span class="name">${esc(a.name)}<small>${a.state === "working" && a.work?.[0]?.startedAt ? `⏱ ${elapsed(a.work[0].startedAt)} · ` : ""}${esc(taskLabel(a) || `${STATES[a.state].label} · ${a.provider}`)}${a.today?.runs ? `<span class="today-chip ${a.today.failed ? "bad" : ""}" title="Execuções hoje: ${a.today.ok} concluída(s), ${a.today.failed} com falha">⚡${a.today.runs} hoje</span>` : ""}</small></span></li>`,
+                  <span class="name">${esc(a.name)}<small>${a.state === "working" && a.work?.[0]?.startedAt ? `⏱ ${elapsed(a.work[0].startedAt)} · ` : ""}${esc(taskLabel(a) || `${STATES[a.state].label} · ${a.provider}`)}${a.today?.runs ? `<span class="today-chip ${a.today.failed ? "bad" : ""}" title="Exécutions aujourd’hui : ${a.today.ok} terminée(s), ${a.today.failed} en échec">⚡${a.today.runs} aujourd’hui</span>` : ""}</small></span></li>`,
               )
               .join(""),
         )
         .join("")
-    : `<li class="empty">Nenhum agente encontrado.</li>`;
+    : `<li class="empty">Aucun agent trouvé.</li>`;
 }
 
 function renderMain() {
@@ -222,12 +224,12 @@ function renderMain() {
     $("#grid2d").innerHTML = groups
       .map(
         ({ m, agents }) =>
-          `<h2><span class="dot ${m.online ? "working" : "offline"}"></span>💻 ${esc(m.name)} <small>${agents.length} agentes</small></h2><div class="cards">` +
+          `<h2><span class="dot ${m.online ? "working" : "offline"}"></span>💻 ${esc(m.name)} <small>${agents.length} agents</small></h2><div class="cards">` +
           agents
             .map(
               (a) => `<div class="card ${a.state} ${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
                 <div class="card-top"><span class="emoji">${esc(a.emoji)}</span><b>${esc(a.name)}</b></div>
-                ${a.squad ? `<div class="task">👥 ${esc(a.squad)}${a.leader ? " (líder)" : ""}</div>` : ""}
+                ${a.squad ? `<div class="task">👥 ${esc(a.squad)}${a.leader ? " (chef)" : ""}</div>` : ""}
                 <div class="task"><span class="dot ${a.state}"></span> ${esc(STATES[a.state].label)}${taskLabel(a) ? ` · ${esc(taskLabel(a))}` : ""}</div></div>`,
             )
             .join("") +
@@ -246,7 +248,7 @@ const panel = createAgentPanel($("#detail"), {
   onAuthChange: (auth) => {
     const b = $("#auth");
     b.hidden = !auth.enabled;
-    b.textContent = auth.auth ? "🔓 Sair" : "🔐 Entrar";
+    b.textContent = auth.auth ? "🔓 Déconnexion" : "🔐 Connexion";
     sched?.authChanged();
     if (view === "history") historyView?.load();
   },
@@ -321,7 +323,7 @@ const issueDrawer = createIssueDrawer($("#issue-detail"), {
 $("#theme").value = office.theme;
 $("#theme").onchange = (e) => {
   office.setTheme(e.target.value);
-  toast(`Cenário: ${e.target.selectedOptions[0].textContent}`);
+  toast(`Décor : ${e.target.selectedOptions[0].textContent}`);
 };
 $("#meet-btn").onclick = () => meetings.open({ list: (data?.meetings ?? []).length > 0 });
 
@@ -352,7 +354,7 @@ panel.init();
 $("#auth").addEventListener("click", async () => {
   const me = await fetch("/api/me").then((r) => r.json());
   if (me.auth) {
-    if (!confirm("Sair do painel?")) return;
+    if (!confirm("Se déconnecter du panneau ?")) return;
     await panel.logout();
     location.reload();
   } else panel.login();
@@ -451,7 +453,7 @@ async function refresh() {
     apply(json);
   } catch (e) {
     $("#error").hidden = false;
-    $("#error").textContent = `Sem dados do Multica: ${e.message}`;
+    $("#error").textContent = `Pas de données de Multica : ${e.message}`;
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
   refreshTimer = setTimeout(refresh, (live ? 60 : wait) * 1000);
@@ -477,6 +479,7 @@ function connectLive() {
 function apply(json) {
   data = json;
   data.schedules ??= [];
+  setStatuses(data.statuses);
   $("#error").hidden = true;
   office.update(data);
   office.setSchedules(data.schedules);
@@ -513,11 +516,11 @@ function renderCampusOptions() {
   const machines = [...new Set(data.agents.map((a) => a.machine))].sort();
   const runtimes = [...new Set(data.agents.map((a) => `${a.machine} · ${a.provider}`))].sort();
   const html =
-    `<option value="sede">Sede · todos (${data.agents.length})</option>` +
-    `<option value="bairro:machine">🏙️ Bairro · um prédio por máquina</option>` +
-    `<option value="bairro:runtime">🏙️ Bairro · um prédio por runtime</option>` +
-    `<optgroup label="Só o prédio da máquina">${machines.map((m) => `<option value="um:machine:${esc(m)}">💻 ${esc(m)} (${count((a) => a.machine === m)})</option>`).join("")}</optgroup>` +
-    `<optgroup label="Só o prédio do runtime">${runtimes.map((r) => `<option value="um:runtime:${esc(r)}">⚙️ ${esc(r.replace(/^(.*) · (.*)$/, "$2 · $1"))} (${count((a) => `${a.machine} · ${a.provider}` === r)})</option>`).join("")}</optgroup>`;
+    `<option value="sede">Siège · tous (${data.agents.length})</option>` +
+    `<option value="bairro:machine">🏙️ Quartier · un bâtiment par machine</option>` +
+    `<option value="bairro:runtime">🏙️ Quartier · un bâtiment par runtime</option>` +
+    `<optgroup label="Seulement le bâtiment de la machine">${machines.map((m) => `<option value="um:machine:${esc(m)}">💻 ${esc(m)} (${count((a) => a.machine === m)})</option>`).join("")}</optgroup>` +
+    `<optgroup label="Seulement le bâtiment du runtime">${runtimes.map((r) => `<option value="um:runtime:${esc(r)}">⚙️ ${esc(r.replace(/^(.*) · (.*)$/, "$2 · $1"))} (${count((a) => `${a.machine} · ${a.provider}` === r)})</option>`).join("")}</optgroup>`;
   if (sel.dataset.html !== html) {
     sel.innerHTML = html;
     sel.dataset.html = html;
@@ -567,10 +570,10 @@ const palette = createPalette({
     if (!data) return [];
     const machines = [...new Set(data.agents.map((a) => a.machine))];
     return [
-      { key: "sede", name: "Sede · todos" },
-      { key: "bairro:machine", name: "Bairro por máquina" },
-      { key: "bairro:runtime", name: "Bairro por runtime" },
-      ...machines.map((m) => ({ key: `um:machine:${m}`, name: `Prédio de ${m}` })),
+      { key: "sede", name: "Siège · tous" },
+      { key: "bairro:machine", name: "Quartier par machine" },
+      { key: "bairro:runtime", name: "Quartier par runtime" },
+      ...machines.map((m) => ({ key: `um:machine:${m}`, name: `Bâtiment de ${m}` })),
     ];
   },
   onAgent: (id) => {
@@ -584,15 +587,15 @@ const palette = createPalette({
   },
   onBuilding: (k) => setCampusValue(k),
   actions: [
-    { label: "🏙️ Ver a orla (fachada)", run: () => (setView("3d"), office.setMode("facade"), syncModeButton()) },
-    { label: "🏢 Entrar no escritório", run: () => (setView("3d"), office.setMode("interior"), syncModeButton()) },
-    { label: "😴 Dormitório das agendadas (3D)", run: () => (setView("3d"), office.focusDorm(), syncModeButton()) },
-    { label: "📅 Abrir a Agenda", run: () => setView("agenda") },
-    { label: "☰ Abrir a Lista", run: () => setView("2d") },
-    { label: "➕ Nova tarefa agendada", run: () => createSchedule() },
-    { label: "📰 Abrir o feed ao vivo", run: () => feed.open() },
-    { label: "🌙 Ver à noite", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
-    { label: "☀️ Hora real do Rio", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { label: "🏙️ Voir le front de mer (façade)", run: () => (setView("3d"), office.setMode("facade"), syncModeButton()) },
+    { label: "🏢 Entrer dans le bureau", run: () => (setView("3d"), office.setMode("interior"), syncModeButton()) },
+    { label: "😴 Dortoir des tâches planifiées (3D)", run: () => (setView("3d"), office.focusDorm(), syncModeButton()) },
+    { label: "📅 Ouvrir l’agenda", run: () => setView("agenda") },
+    { label: "☰ Ouvrir la liste", run: () => setView("2d") },
+    { label: "➕ Nouvelle tâche planifiée", run: () => createSchedule() },
+    { label: "📰 Ouvrir le fil en direct", run: () => feed.open() },
+    { label: "🌙 Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { label: "☀️ Heure réelle", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
   ],
 });
 $("#palette-btn").addEventListener("click", () => palette.open());
@@ -602,11 +605,11 @@ document.addEventListener("click", async (e) => {
   if (!e.target.closest("[data-ack-all]")) return;
   if (!panel.auth.auth) return panel.login();
   const fails = data.schedules.filter((s) => s.lastRun?.status === "failed" && !s.lastRun.acked);
-  if (!fails.length) return toast("Nenhuma falha pendente.");
-  if (!confirm(`Arquivar ${fails.length} falha(s) pendente(s)? Elas saem das pendências do painel (nada muda no Multica).`)) return;
+  if (!fails.length) return toast("Aucun échec en attente.");
+  if (!confirm(`Arquivar ${fails.length} échec(s) en attente ? Ils quittent la liste du panneau (rien ne change dans Multica).`)) return;
   try {
     for (const s of fails) await api("/api/acks", { id: s.lastRun.id, ack: true });
-    toast(`${fails.length} falha(s) arquivada(s).`);
+    toast(`${fails.length} échec(s) archivé(s).`);
     refreshNow();
   } catch (err) {
     toast(err.message, false);
@@ -627,13 +630,13 @@ document.addEventListener("keydown", (e) => {
   if (k === "1") return setView("3d");
   if (k === "2") return setView("2d");
   if (k === "3") return setView("agenda");
-  if (["o", "e"].includes(k)) {
+  if (["m", "b"].includes(k)) {
     setView("3d");
-    office.setMode({ o: "facade", e: "interior" }[k]);
+    office.setMode({ m: "facade", b: "interior" }[k]);
     return syncModeButton();
   }
   if (k === "f") return feed.toggle();
-  if (k === "?") return toast("Atalhos: Ctrl+K busca · / buscar · 1 3D · 2 Lista · 3 Agenda · O orla · E escritório · F feed · Esc fechar");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche · / chercher · 1 3D · 2 Liste · 3 Agenda · M front de mer · B bureau · F fil · Échap fermer");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
@@ -666,7 +669,7 @@ function renderWorkingNow() {
   const list = data.agents.filter((a) => a.state === "working").sort((a, b) => a.machine.localeCompare(b.machine) || a.name.localeCompare(b.name));
   el.hidden = view !== "3d" || !list.length;
   el.innerHTML =
-    `<button type="button" class="wn-head" data-wn-toggle>▶️ Trabalhando agora <b>${list.length}</b><span>${wnCollapsed ? "▸" : "▾"}</span></button>` +
+    `<button type="button" class="wn-head" data-wn-toggle>▶️ Au travail <b>${list.length}</b><span>${wnCollapsed ? "▸" : "▾"}</span></button>` +
     (wnCollapsed
       ? ""
       : `<ul>${list
@@ -699,7 +702,7 @@ const spotMenu = document.createElement("div");
 spotMenu.className = "spot-menu";
 spotMenu.hidden = true;
 document.body.appendChild(spotMenu);
-const STATE_TXT = { working: "trabalhando", idle: "na copa (ocioso)", blocked: "bloqueado", offline: "offline" };
+const STATE_TXT = { working: "au travail", idle: "en salle de pause (disponible)", blocked: "bloqué", offline: "offline" };
 
 function openSpotMenu({ agentId, x, y }) {
   if (!data) return;
@@ -707,25 +710,25 @@ function openSpotMenu({ agentId, x, y }) {
   const opts = data.agents
     .slice()
     .sort((a, b) => (a.state === "offline") - (b.state === "offline") || a.name.localeCompare(b.name))
-    .map((a) => `<option value="${a.id}" ${a.id === agentId ? "selected" : ""}>${esc(a.emoji)} ${esc(a.name)} · ${esc(a.machine)}${a.state === "offline" ? " (offline)" : ""}</option>`)
+    .map((a) => `<option value="${a.id}" ${a.id === agentId ? "selected" : ""}>${esc(a.emoji)} ${esc(a.name)} · ${esc(a.machine)}${a.state === "offline" ? " (hors ligne)" : ""}</option>`)
     .join("");
   spotMenu.innerHTML = `
-    <button type="button" class="sm-close" aria-label="Fechar">✕</button>
+    <button type="button" class="sm-close" aria-label="Fermer">✕</button>
     ${owner
-      ? `<div class="sm-title">🪑 Mesa de <b>${esc(owner.emoji)} ${esc(owner.name)}</b></div>
+      ? `<div class="sm-title">🪑 Bureau de <b>${esc(owner.emoji)} ${esc(owner.name)}</b></div>
          <div class="sm-sub">💻 ${esc(owner.machine)} · ${esc(owner.provider)} · ${STATE_TXT[owner.state]}</div>
          <div class="sm-actions">
-           <button type="button" class="primary" data-sm="new" data-id="${owner.id}">➕ Nova tarefa</button>
-           <button type="button" data-sm="chat" data-id="${owner.id}">💬 Conversar</button>
-           <button type="button" data-sm="activity" data-id="${owner.id}">📜 Atividade</button>
+           <button type="button" class="primary" data-sm="new" data-id="${owner.id}">➕ Nouvelle tâche</button>
+           <button type="button" data-sm="chat" data-id="${owner.id}">💬 Discuter</button>
+           <button type="button" data-sm="activity" data-id="${owner.id}">📜 Activité</button>
          </div>
-         <div class="sm-sep">ou iniciar outro agente aqui</div>`
-      : `<div class="sm-title">✨ Iniciar um agente</div><div class="sm-sub">Escolha quem vai trabalhar e o que fazer.</div>`}
-    <select class="sm-pick" aria-label="Agente">${opts}</select>
+         <div class="sm-sep">ou lancer un autre agent ici</div>`
+      : `<div class="sm-title">✨ Lancer un agent</div><div class="sm-sub">Choisis qui va travailler et sur quoi.</div>`}
+    <select class="sm-pick" aria-label="Agent">${opts}</select>
     <div class="sm-actions">
-      <button type="button" class="primary" data-sm="new">➕ Nova tarefa</button>
-      <button type="button" data-sm="chat">💬 Conversar</button>
-      <button type="button" data-sm="activity">👤 Ver agente</button>
+      <button type="button" class="primary" data-sm="new">➕ Nouvelle tâche</button>
+      <button type="button" data-sm="chat">💬 Discuter</button>
+      <button type="button" data-sm="activity">👤 Voir l’agent</button>
     </div>`;
   spotMenu.hidden = false;
   const r = spotMenu.getBoundingClientRect();

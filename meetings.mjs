@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
-const FOOTER = "\n\n---\n_Enviado pelo painel Escritório de Agentes._";
+const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 const MAX_AGENTS = 10;
 const OPEN = new Set(["backlog", "todo", "in_progress", "in_review", "blocked"]);
 
@@ -26,7 +26,7 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
     await writeFile(file, JSON.stringify({ meetings: list }, null, 1));
   }
 
-  const mention = (id, name) => `[@${String(name ?? "agente").replace(/[[\]]/g, "")}](mention://agent/${id})`;
+  const mention = (id, name) => `[@${String(name ?? "agent").replace(/[[\]]/g, "")}](mention://agent/${id})`;
 
   /** Reuniões abertas (para o snapshot do escritório). */
   function active() {
@@ -61,23 +61,23 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
 
   async function create({ title, prompt, agents }, withTempFile) {
     const people = (agents ?? []).filter((a) => ID.test(a?.id ?? "")).slice(0, MAX_AGENTS);
-    if (people.length < 2) throw Object.assign(new Error("Escolha pelo menos 2 agentes."), { status: 400 });
-    if (!String(title ?? "").trim() || !String(prompt ?? "").trim()) throw Object.assign(new Error("Informe o assunto e a pauta."), { status: 400 });
+    if (people.length < 2) throw Object.assign(new Error("Choisis au moins 2 agents."), { status: 400 });
+    if (!String(title ?? "").trim() || !String(prompt ?? "").trim()) throw Object.assign(new Error("Indique le sujet et l’ordre du jour."), { status: 400 });
     const [lead, ...rest] = people;
     // Na descrição, só os nomes: quem acorda os participantes é a menção no comentário (uma run por agente).
-    const roster = people.map((a, i) => `- **${String(a.name ?? "agente")}**${i === 0 ? " — coordena e consolida a resposta final" : ""}`).join("\n");
+    const roster = people.map((a, i) => `- **${String(a.name ?? "agent")}**${i === 0 ? " — coordonne et rédige la synthèse finale" : ""}`).join("\n");
     const body =
-      `${String(prompt).trim()}\n\n## Reunião de agentes\n${roster}\n\n` +
-      `**Como funciona:** cada participante contribui neste mesmo tópico com a sua especialidade (comentários curtos e objetivos, ` +
-      `citando o que já foi dito pelos colegas). O coordenador organiza a discussão, resolve divergências e publica a conclusão.` +
+      `${String(prompt).trim()}\n\n## Réunion d’agents\n${roster}\n\n` +
+      `**Fonctionnement :** chaque participant contribue dans ce même fil selon sa spécialité (commentaires courts et factuels, ` +
+      `en citant ce que les autres ont déjà dit). Le coordinateur organise la discussion, tranche les désaccords et publie la conclusion.` +
       FOOTER;
     const issue = await withTempFile(body, (f) =>
-      multica(["issue", "create", "--title", `🤝 Reunião: ${String(title).trim()}`.slice(0, 200), "--description-file", f, "--allow-external-file",
+      multica(["issue", "create", "--title", `🤝 Réunion : ${String(title).trim()}`.slice(0, 200), "--description-file", f, "--allow-external-file",
         "--assignee-id", lead.id, "--status", "todo"]),
     );
     // A menção é o que acorda os demais participantes no mesmo tópico.
-    const call = `${rest.map((a) => mention(a.id, a.name)).join(" ")} vocês foram chamados para esta reunião com ${mention(lead.id, lead.name)} (coordenação). ` +
-      `Leiam a pauta acima e contribuam aqui com a sua parte.${FOOTER}`;
+    const call = `${rest.map((a) => mention(a.id, a.name)).join(" ")} vous êtes appelés à cette réunion avec ${mention(lead.id, lead.name)} (coordination). ` +
+      `Lisez l’ordre du jour ci-dessus et contribuez ici pour votre partie.${FOOTER}`;
     await withTempFile(call, (f) => multica(["issue", "comment", "add", issue.id, "--content-file", f, "--allow-external-file"])).catch(() => {});
     const m = {
       id: issue.id,
@@ -97,8 +97,8 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
 
   async function message(id, text, names, withTempFile) {
     const m = list.find((x) => x.id === id);
-    if (!m) throw Object.assign(new Error("Reunião não encontrada."), { status: 404 });
-    if (!String(text ?? "").trim()) throw Object.assign(new Error("Escreva a mensagem."), { status: 400 });
+    if (!m) throw Object.assign(new Error("Réunion introuvable."), { status: 404 });
+    if (!String(text ?? "").trim()) throw Object.assign(new Error("Écris le message."), { status: 400 });
     const tags = m.agents.map((a) => mention(a, names?.[a])).join(" ");
     await withTempFile(`${tags} ${String(text).trim()}${FOOTER}`, (f) =>
       multica(["issue", "comment", "add", m.id, "--content-file", f, "--allow-external-file"]),
@@ -114,7 +114,7 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
 
   async function end(id) {
     const m = list.find((x) => x.id === id);
-    if (!m) throw Object.assign(new Error("Reunião não encontrada."), { status: 404 });
+    if (!m) throw Object.assign(new Error("Réunion introuvable."), { status: 404 });
     await multica(["issue", "status", m.id, "done"]).catch(() => {});
     m.status = "done";
     await save();
@@ -130,7 +130,7 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
       return send(res, 200, { meeting: m }), true;
     }
     if ((mm = /^\/api\/meetings\/([^/]+)\/(message|end)$/.exec(path)) && req.method === "POST") {
-      if (!ID.test(mm[1])) return send(res, 400, { error: "id inválido" }), true;
+      if (!ID.test(mm[1])) return send(res, 400, { error: "identifiant invalide" }), true;
       if (mm[2] === "end") await end(mm[1]);
       else {
         const { text, names } = await readJson(req);

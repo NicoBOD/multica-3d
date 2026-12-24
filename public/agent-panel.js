@@ -1,4 +1,6 @@
 import { renderChats, renderConfig, renderConversation, renderLook } from "./agent-extra.js";
+import { LOCALE, TZ } from "./locale.js";
+import { statusLabel, statusOptions } from "./statuses.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -7,31 +9,22 @@ const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const RUN_STATUS = {
-  running: "▶️ rodando",
-  dispatched: "📤 enviada",
-  queued: "⏳ na fila",
-  completed: "✅ concluída",
-  failed: "❌ falhou",
-  cancelled: "⏹ cancelada",
+  running: "▶️ en cours",
+  dispatched: "📤 envoyée",
+  queued: "⏳ en file",
+  completed: "✅ terminée",
+  failed: "❌ échouée",
+  cancelled: "⏹ annulée",
 };
-const ISSUE_STATUS = {
-  todo: "A fazer",
-  in_progress: "Em andamento",
-  in_review: "Em revisão",
-  blocked: "Bloqueada",
-  done: "Concluída",
-  backlog: "Backlog",
-  cancelled: "Cancelada",
-};
-const STATE_LABEL = { working: "Trabalhando", blocked: "Bloqueado", idle: "Ocioso", offline: "Offline" };
+const STATE_LABEL = { working: "Au travail", blocked: "Bloqué", idle: "Disponible", offline: "Hors ligne" };
 
 function ago(iso) {
   if (!iso) return "";
   const min = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (min < 1) return "agora";
-  if (min < 60) return `há ${min} min`;
-  if (min < 48 * 60) return `há ${Math.round(min / 60)} h`;
-  return `há ${Math.round(min / 1440)} d`;
+  if (min < 1) return "maintenant";
+  if (min < 60) return `il y a ${min} min`;
+  if (min < 48 * 60) return `il y a ${Math.round(min / 60)} h`;
+  return `il y a ${Math.round(min / 1440)} d`;
 }
 function duration(a, b) {
   if (!a) return "";
@@ -60,7 +53,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   let poller = null;
   const openRuns = new Set();
 
-  el.innerHTML = `<button class="close" type="button" aria-label="Fechar">✕</button><div class="head"></div><div class="body"></div>`;
+  el.innerHTML = `<button class="close" type="button" aria-label="Fermer">✕</button><div class="head"></div><div class="body"></div>`;
   const head = el.querySelector(".head");
   const body = el.querySelector(".body");
   el.querySelector(".close").onclick = () => onClose();
@@ -69,8 +62,8 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     if (!b) return;
     if (handleFailAction(b)) return;
     if (b.dataset.act === "meet" || b.dataset.act === "talk") return onMeet(agentId, b.dataset.act === "talk");
-    if (b.dataset.act === "rerun" && confirm(`Rodar ${b.dataset.label} de novo com este agente?`)) {
-      actRaw(() => api(`/api/issues/${b.dataset.issue}/rerun`, {}), `${b.dataset.label} reenfileirada.`);
+    if (b.dataset.act === "rerun" && confirm(`Lancer ${b.dataset.label} de nouveau avec cet agent ?`)) {
+      actRaw(() => api(`/api/issues/${b.dataset.issue}/rerun`, {}), `${b.dataset.label} remis en file.`);
     }
   });
 
@@ -79,18 +72,18 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     if (!a) return;
     head.innerHTML = `
       <h2><span>${esc(a.emoji)}</span>${esc(a.name)}</h2>
-      <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · 💻 ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · 👥 ${esc(a.squad)}${a.leader ? " (líder)" : ""}` : ""}</div>
-      <div class="meta">${a.today?.runs ? `⚡ <b>${a.today.runs}</b> execuç${a.today.runs > 1 ? "ões" : "ão"} hoje · ✅ ${a.today.ok}${a.today.failed ? ` · ❌ ${a.today.failed}` : ""}${a.today.lastAt ? ` · última ${new Date(a.today.lastAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}` : ""}` : "Ainda não executou nada hoje"}${a.review ? ` · 👀 ${a.review} em revisão` : ""}</div>
+      <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · 💻 ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · 👥 ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
+      <div class="meta">${a.today?.runs ? `⚡ <b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ✅ ${a.today.ok}${a.today.failed ? ` · ❌ ${a.today.failed}` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · 👀 ${a.review} en revue` : ""}</div>
       ${auth.auth ? `<div class="head-actions">
-        <button type="button" data-act="talk" title="Abre uma conversa entre este agente e outro, no mesmo tópico">🗣️ Conversar com outro agente</button>
-        <button type="button" data-act="meet" title="Reunião com vários agentes para uma mesma tarefa">🤝 Chamar para reunião</button></div>` : ""}
-      ${a.work.length ? `<div class="section-title">Agora${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} ao mesmo tempo` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Ver detalhes">${w.queued ? "🕓" : w.kind === "chat" ? "💬" : w.kind === "autopilot" ? "⏰" : "📋"} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· 📁 ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "na fila" : ago(w.startedAt)}${w.by ? ` · por ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">📝 ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">✍️ ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
-      ${a.blocked.length ? `<div class="section-title">🚧 Pendências (${a.blocked.length} bloqueada${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
+        <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">🗣️ Discuter avec un autre agent</button>
+        <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">🤝 Appeler en réunion</button></div>` : ""}
+      ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? "🕓" : w.kind === "chat" ? "💬" : w.kind === "autopilot" ? "⏰" : "📋"} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· 📁 ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">📝 ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">✍️ ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
+      ${a.blocked.length ? `<div class="section-title">🚧 En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
         .map((b) => `<div class="item pend"><div><b>${esc(b.identifier)}</b> ${esc(b.title)}</div>${auth.auth && b.id ? `<div class="run-actions">
-            <button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${b.id}" data-label="${esc(b.identifier)}">✅ Concluir</button>
-            <button type="button" data-act="issue-status" data-status="todo" data-issue="${b.id}" data-label="${esc(b.identifier)}">↩️ Voltar para a fila</button>
-            <button type="button" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">🔁 Rodar de novo</button>
-            <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${b.id}" data-label="${esc(b.identifier)}">🚫 Cancelar</button></div>` : ""}</div>`)
+            <button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${b.id}" data-label="${esc(b.identifier)}">✅ Terminer</button>
+            <button type="button" data-act="issue-status" data-status="todo" data-issue="${b.id}" data-label="${esc(b.identifier)}">↩️ Remettre en file</button>
+            <button type="button" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">🔁 Relancer</button>
+            <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${b.id}" data-label="${esc(b.identifier)}">🚫 Annuler</button></div>` : ""}</div>`)
         .join("")}` : ""}
       ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}`;
   }
@@ -98,25 +91,25 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   /** Botões para uma execução que falhou: resolver a issue ou arquivar a falha. */
   function failActions(runId, issue, acked) {
     const iss = issue
-      ? `<button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">✅ Concluir issue</button>
-         <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">🚫 Cancelar issue</button>`
+      ? `<button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">✅ Terminer le ticket</button>
+         <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">🚫 Annuler le ticket</button>`
       : "";
-    return `${iss}<button type="button" data-act="ack" data-run="${runId}" data-ack="${acked ? "0" : "1"}">${acked ? "↩️ Desarquivar falha" : "📦 Arquivar falha"}</button>`;
+    return `${iss}<button type="button" data-act="ack" data-run="${runId}" data-ack="${acked ? "0" : "1"}">${acked ? "↩️ Désarchiver l’échec" : "📦 Archiver l’échec"}</button>`;
   }
 
-  const STATUS_MSG = { done: "concluída", cancelled: "cancelada", todo: "voltou para a fila", in_progress: "em andamento" };
+  const STATUS_MSG = { done: "terminé", cancelled: "annulé", todo: "remis en file", in_progress: "en cours" };
   /** Trata os botões de falha/pendência (no cabeçalho ou no corpo). Retorna true se tratou. */
   function handleFailAction(b) {
     const { act: kind, run, issue, label, status } = b.dataset;
     if (kind === "issue-status") {
-      const verb = { done: "Concluir", cancelled: "Cancelar", todo: "Voltar para a fila" }[status] ?? status;
-      if (!confirm(`${verb} ${label}?`)) return true;
+      const verb = { done: "Terminer", cancelled: "Annuler", todo: "Remettre en file" }[status] ?? status;
+      if (!confirm(`${verb} ${label} ?`)) return true;
       actRaw(() => api(`/api/issues/${issue}/status`, { status }), `${label} ${STATUS_MSG[status] ?? status}.`);
       return true;
     }
     if (kind === "ack") {
       const on = b.dataset.ack === "1";
-      actRaw(() => api("/api/acks", { id: run, ack: on }), on ? "Falha arquivada: saiu das pendências." : "Falha desarquivada.");
+      actRaw(() => api("/api/acks", { id: run, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.");
       return true;
     }
     return false;
@@ -127,16 +120,16 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     cleanup();
     cleanup = () => {};
     if (!auth.enabled) {
-      body.innerHTML = `<p class="muted">Histórico e ações estão desligados neste servidor (sem senha de administrador configurada).</p>`;
+      body.innerHTML = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur (aucun mot de passe administrateur défini).</p>`;
       return;
     }
     if (!auth.auth) {
-      body.innerHTML = `<button type="button" class="primary wide" data-act="login">🔐 Entrar para ver histórico e ações</button>`;
+      body.innerHTML = `<button type="button" class="primary wide" data-act="login">🔐 Se connecter pour voir l’historique et les actions</button>`;
       return;
     }
     body.innerHTML = `
       <div class="tabs" role="tablist">
-        ${[["activity", "📜 Atividade"], ["chat", "💬 Conversa"], ["chats", "🗨️ Chats"], ["issues", "📋 Issues"], ["new", "➕ Tarefa"], ["look", "👕 Visual"], ["config", "⚙️ Configurar"]]
+        ${[["activity", "📜 Activité"], ["chat", "💬 Conversation"], ["chats", "🗨️ Chats"], ["issues", "📋 Tickets"], ["new", "➕ Tâche"], ["look", "👕 Tenue"], ["config", "⚙️ Configurer"]]
           .map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`)
           .join("")}
       </div>
@@ -150,12 +143,12 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       return;
     }
     if (!activity) {
-      tb.innerHTML = `<p class="muted">Carregando…</p>`;
+      tb.innerHTML = `<p class="muted">Chargement…</p>`;
       loadActivity();
       return;
     }
     if (activity.error) {
-      tb.innerHTML = `<p class="error">${esc(activity.error)}</p><button type="button" data-act="reload">Tentar de novo</button>`;
+      tb.innerHTML = `<p class="error">${esc(activity.error)}</p><button type="button" data-act="reload">Réessayer</button>`;
       return;
     }
     if (tab === "activity") renderActivity(tb);
@@ -165,28 +158,28 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   function renderActivity(tb) {
     const runs = activity.runs;
     tb.innerHTML =
-      `<div class="toolbar"><small class="muted">Últimas ${runs.length} runs</small><button type="button" data-act="reload">↻ Atualizar</button></div>` +
+      `<div class="toolbar"><small class="muted">${runs.length} dernières exécutions</small><button type="button" data-act="reload">↻ Actualiser</button></div>` +
       (runs.length
         ? runs
             .map((r) => {
               const live = ["running", "dispatched", "queued"].includes(r.status);
-              const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : r.kind === "chat" ? `Chat${r.by ? ` com ${esc(r.by)}` : ""}` : esc(r.kind);
+              const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : r.kind === "chat" ? `Chat${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
               const failed = r.status === "failed";
               return `<div class="run ${live ? "live" : ""} ${failed ? (r.acked ? "acked" : "failed") : ""}" data-run="${r.id}">
-                <div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${failed && r.acked ? " · 📦 arquivada" : ""}</span><small class="muted">${ago(r.createdAt)} · ${duration(r.startedAt, r.completedAt)}</small></div>
+                <div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${failed && r.acked ? " · 📦 archivé" : ""}</span><small class="muted">${ago(r.createdAt)} · ${duration(r.startedAt, r.completedAt)}</small></div>
                 <div class="run-what">${what}</div>
                 ${r.error ? `<div class="error small">${esc(r.error)}</div>` : ""}
                 <div class="run-actions">
-                  <button type="button" data-act="steps" data-run="${r.id}">${openRuns.has(r.id) ? "▲ Esconder passos" : "▼ Ver passos"}</button>
-                  ${live ? `<button type="button" class="danger" data-act="cancel" data-run="${r.id}">⏹ Cancelar</button>` : ""}
-                  ${r.issue && !live ? `<button type="button" data-act="rerun" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">🔁 Rodar de novo</button>` : ""}
+                  <button type="button" data-act="steps" data-run="${r.id}">${openRuns.has(r.id) ? "▲ Masquer les étapes" : "▼ Voir les étapes"}</button>
+                  ${live ? `<button type="button" class="danger" data-act="cancel" data-run="${r.id}">⏹ Annuler</button>` : ""}
+                  ${r.issue && !live ? `<button type="button" data-act="rerun" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">🔁 Relancer</button>` : ""}
                   ${failed ? failActions(r.id, r.issue, r.acked) : ""}
                 </div>
                 <div class="steps" ${openRuns.has(r.id) ? "" : "hidden"}></div>
               </div>`;
             })
             .join("")
-        : `<p class="muted">Nenhuma run recente.</p>`);
+        : `<p class="muted">Aucune exécution récente.</p>`);
     for (const id of openRuns) loadSteps(id);
     // Enquanto houver run ao vivo aberta, atualiza os passos a cada 6 s.
     if (runs.some((r) => openRuns.has(r.id) && ["running", "dispatched", "queued"].includes(r.status))) {
@@ -199,7 +192,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   async function loadSteps(runId) {
     const box = body.querySelector(`.run[data-run="${runId}"] .steps`);
     if (!box) return;
-    if (!box.innerHTML) box.innerHTML = `<p class="muted">Carregando passos…</p>`;
+    if (!box.innerHTML) box.innerHTML = `<p class="muted">Chargement des étapes…</p>`;
     try {
       const { messages } = await api(`/api/runs/${runId}/messages`);
       const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 10;
@@ -211,11 +204,11 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
                 : m.type === "tool"
                   ? `<div class="step tool">🔧 <b>${esc(m.tool)}</b> <code>${esc(m.text)}</code></div>`
                   : m.type === "result"
-                    ? `<details class="step result"><summary>↳ resultado</summary><pre>${esc(m.text)}</pre></details>`
+                    ? `<details class="step result"><summary>↳ résultat</summary><pre>${esc(m.text)}</pre></details>`
                     : "",
             )
             .join("")
-        : `<p class="muted">Sem passos registrados (chats nem sempre guardam mensagens).</p>`;
+        : `<p class="muted">Aucune étape enregistrée (les discussions ne gardent pas toujours leurs messages).</p>`;
       if (atBottom) box.scrollTop = box.scrollHeight;
     } catch (e) {
       box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -225,36 +218,36 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   function renderIssues(tb) {
     const issues = activity.issues;
     tb.innerHTML =
-      `<div class="toolbar"><small class="muted">Issues atribuídas (${issues.length} mais recentes)</small><button type="button" data-act="reload">↻ Atualizar</button></div>` +
+      `<div class="toolbar"><small class="muted">Tickets attribués (${issues.length} plus récents)</small><button type="button" data-act="reload">↻ Actualiser</button></div>` +
       (issues.length
         ? issues
             .map(
               (i) => `<div class="issue" data-issue="${i.id}">
                 <div><b>${esc(i.identifier)}</b> ${esc(i.title)}</div>
                 <div class="issue-actions">
-                  <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Status de ${esc(i.identifier)}">
-                    ${Object.entries(ISSUE_STATUS).map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${l}</option>`).join("")}
+                  <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}">
+                    ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${l}</option>`).join("")}
                   </select>
-                  <button type="button" data-act="instruct" data-issue="${i.id}">💬 Instruir</button>
-                  <button type="button" data-act="rerun" data-issue="${i.id}" data-label="${esc(i.identifier)}">🔁 Rodar de novo</button>
+                  <button type="button" data-act="instruct" data-issue="${i.id}">💬 Donner une consigne</button>
+                  <button type="button" data-act="rerun" data-issue="${i.id}" data-label="${esc(i.identifier)}">🔁 Relancer</button>
                 </div>
                 <form class="instruct" data-issue="${i.id}" hidden>
-                  <textarea required rows="3" placeholder="O que o agente deve fazer nesta issue?"></textarea>
-                  <button type="submit" class="primary">Enviar ao agente</button>
+                  <textarea required rows="3" placeholder="Que doit faire l’agent sur ce ticket ?"></textarea>
+                  <button type="submit" class="primary">Envoyer à l’agent</button>
                 </form>
               </div>`,
             )
             .join("")
-        : `<p class="muted">Nenhuma issue atribuída.</p>`);
+        : `<p class="muted">Aucun ticket attribué.</p>`);
   }
 
   function renderNew(tb) {
     const a = getAgent(agentId);
     tb.innerHTML = `<form class="new-task">
-        <label>Título<input name="title" required maxlength="200" placeholder="Ex.: Relatório semanal de leads" /></label>
-        <label>Instruções<textarea name="prompt" required rows="7" placeholder="Descreva a tarefa para ${esc(a?.name ?? "o agente")}…"></textarea></label>
-        <button type="submit" class="primary wide">🚀 Criar tarefa e iniciar</button>
-        <p class="muted small">Cria uma issue atribuída ao agente; a run começa na hora.</p>
+        <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
+        <label>Consignes<textarea name="prompt" required rows="7" placeholder="Décris la tâche pour ${esc(a?.name ?? "l’agent")}…"></textarea></label>
+        <button type="submit" class="primary wide">🚀 Créer la tâche et la lancer</button>
+        <p class="muted small">Crée un ticket attribué à l’agent ; l’exécution démarre aussitôt.</p>
         <div class="result"></div>
       </form>`;
   }
@@ -319,11 +312,11 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       else openRuns.add(run);
       return renderActivity(body.querySelector(".tab-body"));
     }
-    if (kind === "cancel" && confirm("Cancelar esta run? O agente é interrompido na hora.")) {
-      return act(() => api(`/api/runs/${run}/cancel`, {}), "Run cancelada.");
+    if (kind === "cancel" && confirm("Annuler cette exécution ? L’agent est interrompu aussitôt.")) {
+      return act(() => api(`/api/runs/${run}/cancel`, {}), "Exécution annulée.");
     }
-    if (kind === "rerun" && confirm(`Rodar ${label} de novo com este agente?`)) {
-      return act(() => api(`/api/issues/${issue}/rerun`, {}), `${label} reenfileirada.`);
+    if (kind === "rerun" && confirm(`Lancer ${label} de nouveau avec cet agent ?`)) {
+      return act(() => api(`/api/issues/${issue}/rerun`, {}), `${label} remis en file.`);
     }
     if (kind === "instruct") {
       const f = body.querySelector(`form.instruct[data-issue="${issue}"]`);
@@ -336,11 +329,11 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     const s = e.target.closest('select[data-act="status"]');
     if (!s) return;
     const prev = activity.issues.find((i) => i.id === s.dataset.issue)?.status;
-    if (!confirm(`Mudar ${s.dataset.label} para "${ISSUE_STATUS[s.value]}"?`)) {
+    if (!confirm(`Passer ${s.dataset.label} à « ${statusLabel(s.value)} » ?`)) {
       s.value = prev;
       return;
     }
-    act(() => api(`/api/issues/${s.dataset.issue}/status`, { status: s.value }), `${s.dataset.label}: ${ISSUE_STATUS[s.value]}.`);
+    act(() => api(`/api/issues/${s.dataset.issue}/status`, { status: s.value }), `${s.dataset.label}: ${statusLabel(s.value)}.`);
   });
 
   body.addEventListener("submit", async (e) => {
@@ -351,13 +344,13 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     try {
       if (f.classList.contains("new-task")) {
         const { issue } = await api(`/api/agents/${agentId}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value });
-        f.querySelector(".result").innerHTML = `<p class="ok">✅ Criada <b>${esc(issue.identifier)}</b>. O agente já recebeu a tarefa.</p>`;
+        f.querySelector(".result").innerHTML = `<p class="ok">✅ Créé : <b>${esc(issue.identifier)}</b>. L’agent a déjà reçu la tâche.</p>`;
         f.reset();
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
-        flash("Instrução enviada; o agente foi acordado.");
+        flash("Consigne envoyée ; l’agent a été réveillé.");
         f.reset();
         f.hidden = true;
       }
@@ -372,10 +365,10 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     const dlg = document.createElement("dialog");
     dlg.className = "login";
     dlg.innerHTML = `<form method="dialog">
-        <h3>🔐 Entrar no painel</h3>
-        <input type="password" name="password" autocomplete="current-password" required placeholder="Senha de administrador" />
+        <h3>🔐 Se connecter au panneau</h3>
+        <input type="password" name="password" autocomplete="current-password" required placeholder="Mot de passe administrateur" />
         <p class="error small" hidden></p>
-        <div class="row"><button value="cancel" formnovalidate type="submit">Cancelar</button><button class="primary" value="ok" type="submit">Entrar</button></div>
+        <div class="row"><button value="cancel" formnovalidate type="submit">Annuler</button><button class="primary" value="ok" type="submit">Se connecter</button></div>
       </form>`;
     document.body.appendChild(dlg);
     dlg.showModal();

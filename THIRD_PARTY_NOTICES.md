@@ -1,9 +1,10 @@
-# Third-party notices
+# Composants de tiers
 
-| Asset | Author | License | Where |
+| Élément | Auteur | Licence | Emplacement |
 | --- | --- | --- | --- |
-| Furniture Kit, City Kit, Nature Kit (3D models) | [Kenney](https://kenney.nl) | CC0 1.0 | `public/models/**` (see `KENNEY-LICENSE.txt` in each folder) |
-| RobotExpressive (animated robot avatar) | Tomás Laulhé, based on Quaternius | CC0 1.0 | `public/models/robot.glb` |
-| three.js | three.js authors | MIT | loaded from unpkg.com at runtime (not bundled) |
+| Projet d’origine : [agent-office-3d](https://github.com/cspgabriel/agent-office-3d) | Gabriel Salles et contributeurs | MIT | tout le dépôt (voir `LICENSE`) |
+| Furniture Kit, City Kit, Nature Kit (modèles 3D) | [Kenney](https://kenney.nl) | CC0 1.0 | `public/models/**` (voir `KENNEY-LICENSE.txt` dans chaque dossier) |
+| RobotExpressive (robot animé) | Tomás Laulhé, d’après Quaternius | CC0 1.0 | `public/models/robot.glb` |
+| [three.js](https://threejs.org) 0.170.0 | auteurs de three.js | MIT | `public/vendor/three/` (voir `LICENSE` dans ce dossier) |
 
-All other code in this repository is licensed under the MIT license (see `LICENSE`).
+Le reste du code est sous licence MIT (voir `LICENSE`).

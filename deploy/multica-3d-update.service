@@ -1,0 +1,6 @@
+[Unit]
+Description=Met à jour les installations de Multica 3D depuis GitHub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/multica-3d-update

@@ -8,6 +8,7 @@
 // (esquerda).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { TZ } from "./locale.js";
 
 const lerp = THREE.MathUtils.lerp;
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -42,7 +43,7 @@ function palette(hour) {
 
 /** Hora atual no Rio, com fração (ex.: 18.5 = 18h30). */
 export function rioHour(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "numeric", minute: "numeric", hour12: false })
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "numeric", hour12: false })
     .formatToParts(date)
     .reduce((o, p) => ((o[p.type] = p.value), o), {});
   return (Number(parts.hour) % 24) + Number(parts.minute) / 60;

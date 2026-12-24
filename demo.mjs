@@ -9,44 +9,44 @@ const uid = (n, prefix = "d") => `${prefix}0000000-0000-4000-8000-${String(n).pa
 
 const MACHINES = [
   { id: uid(1, "b"), name: "Claude (Studio-Mac)", provider: "claude", status: "online" },
-  { id: uid(2, "b"), name: "Codex (Linux-Server)", provider: "codex", status: "online" },
-  { id: uid(3, "b"), name: "OpenCode (Office-PC)", provider: "opencode", status: "online" },
-  { id: uid(4, "b"), name: "Claude (Old-Laptop)", provider: "claude", status: "offline" },
+  { id: uid(2, "b"), name: "Codex (Serveur-Linux)", provider: "codex", status: "online" },
+  { id: uid(3, "b"), name: "OpenCode (PC-Bureau)", provider: "opencode", status: "online" },
+  { id: uid(4, "b"), name: "Claude (Ancien-Portable)", provider: "claude", status: "offline" },
 ];
 const ROSTER = [
-  ["🦊", "Social Media Curator", "Plans and drafts Instagram and LinkedIn posts."],
-  ["🐝", "Paid Ads Analyst", "Reviews Google and Meta Ads campaigns daily."],
-  ["🦁", "News Editor", "Writes and publishes news posts to the website."],
-  ["🐳", "Member Engagement", "Daily report on member engagement and newsletters."],
-  ["🦉", "SharePoint Librarian", "Organizes documents and shared folders."],
-  ["🔥", "CRM & Campaigns", "Keeps contacts and email campaigns in sync."],
-  ["🌈", "Email Digest", "Summarizes the inbox every morning."],
-  ["⚡", "Market Share Analyst", "Consolidates occupancy and market data."],
-  ["🐯", "Workspace Migration", "Moves files and mailboxes between platforms."],
-  ["🍀", "Personal Assistant", "General assistant for the team lead."],
-  ["🚀", "Destination Promoter", "Writes travel guides and destination pages."],
-  ["🎯", "Lead Prospector", "Finds and qualifies new leads every week."],
-  ["🧭", "SEO Auditor", "Audits the website for SEO issues."],
-  ["📊", "Data Reporter", "Builds weekly dashboards from spreadsheets."],
-  ["🛎️", "Front Desk Bot", "Answers common questions from customers."],
-  ["🧑‍⚖️", "Legal Watcher", "Monitors new regulations and deadlines."],
-  ["🎨", "Designer", "Creates banners and social media art."],
-  ["📰", "Clipping Collector", "Collects press mentions every day."],
-  ["🐙", "Code Reviewer", "Reviews pull requests on the main repo."],
-  ["🦄", "Prototype Builder", "Builds quick prototypes for new ideas."],
-  ["🌊", "Weather Reporter", "Daily weather bulletin for the region."],
-  ["🧪", "QA Tester", "Runs smoke tests on the website and apps."],
-  ["🐼", "Translator", "Translates posts and pages to English and Spanish."],
-  ["🦜", "WhatsApp Groups Monitor", "Summarizes group conversations."],
-  ["🐢", "Archive Keeper", "Backs up and tidies old files."],
-  ["🦋", "Newsletter Writer", "Drafts the weekly newsletter."],
-  ["🐺", "Security Sentinel", "Checks logins, certificates and domains."],
-  ["🦩", "Events Planner", "Tracks the events calendar and invitations."],
+  ["🦊", "Réseaux sociaux", "Prépare les publications Instagram et LinkedIn."],
+  ["🐝", "Analyste publicité", "Suit chaque jour les campagnes Google et Meta."],
+  ["🦁", "Rédacteur actus", "Écrit et publie les actualités du site."],
+  ["🐳", "Relation adhérents", "Fait le point chaque jour sur les adhérents."],
+  ["🦉", "Archiviste SharePoint", "Range les documents et les dossiers partagés."],
+  ["🔥", "CRM et campagnes", "Tient à jour les contacts et les campagnes."],
+  ["🌈", "Résumé des mails", "Résume la boîte mail chaque matin."],
+  ["⚡", "Analyste marché", "Rassemble les chiffres du marché."],
+  ["🐯", "Migration de données", "Déplace fichiers et boîtes mail entre plateformes."],
+  ["🍀", "Assistant personnel", "Assiste le responsable de l’équipe."],
+  ["🚀", "Guides de voyage", "Écrit les guides et les pages destinations."],
+  ["🎯", "Prospection", "Trouve et qualifie des prospects chaque semaine."],
+  ["🧭", "Auditeur SEO", "Contrôle le référencement du site."],
+  ["📊", "Tableaux de bord", "Construit les tableaux de bord de la semaine."],
+  ["🛎️", "Accueil clients", "Répond aux questions courantes des clients."],
+  ["🧑‍⚖️", "Veille juridique", "Surveille les nouvelles règles et les échéances."],
+  ["🎨", "Designer", "Crée les bannières et les visuels."],
+  ["📰", "Revue de presse", "Rassemble chaque jour les articles de presse."],
+  ["🐙", "Relecteur de code", "Relit les pull requests du dépôt principal."],
+  ["🦄", "Prototypage", "Fabrique vite un prototype pour chaque idée."],
+  ["🌊", "Bulletin météo", "Publie chaque jour la météo de la région."],
+  ["🧪", "Testeur qualité", "Teste le site et les applications."],
+  ["🐼", "Traducteur", "Traduit articles et pages en anglais et en espagnol."],
+  ["🦜", "Suivi des groupes", "Résume les conversations de groupe."],
+  ["🐢", "Sauvegardes", "Sauvegarde et trie les anciens fichiers."],
+  ["🦋", "Lettre d’information", "Rédige la lettre de la semaine."],
+  ["🐺", "Sentinelle sécurité", "Vérifie connexions, certificats et domaines."],
+  ["🦩", "Événements", "Suit le calendrier et les invitations."],
 ];
 const TASKS = [
-  "Weekly newsletter draft", "Instagram carousel: summer campaign", "Google Ads budget review", "Publish news: tourism numbers",
-  "Clean up CRM duplicates", "SEO audit of the homepage", "Monthly occupancy report", "Translate destination guide",
-  "Fix broken links on the blog", "Prepare event invitations", "Daily press clipping", "Review pull request #42",
+  "Brouillon de la lettre hebdomadaire", "Carrousel Instagram : campagne d’été", "Revue du budget Google Ads", "Publier l’actu : chiffres du tourisme",
+  "Supprimer les doublons du CRM", "Audit SEO de la page d’accueil", "Rapport d’occupation du mois", "Traduire le guide des destinations",
+  "Réparer les liens cassés du blog", "Préparer les invitations", "Revue de presse du jour", "Relire la pull request 42",
 ];
 
 /** Reuniões abertas no começo da demonstração (uma de 4 agentes e uma conversa a dois). */
@@ -54,8 +54,8 @@ export function demoMeetings() {
   const at = new Date().toISOString();
   const a = (i) => uid(100 + i, "a");
   return [
-    { id: uid(900, "f"), identifier: "DEMO-200", title: "Summer campaign kickoff", agents: [a(0), a(1), a(16), a(25)], coordinator: a(0), createdAt: at, status: "in_progress" },
-    { id: uid(901, "f"), identifier: "DEMO-201", title: "SEO × News Editor", agents: [a(12), a(2)], coordinator: a(12), createdAt: at, status: "in_progress" },
+    { id: uid(900, "f"), identifier: "DEMO-200", title: "Lancement de la campagne d’été", agents: [a(0), a(1), a(16), a(25)], coordinator: a(0), createdAt: at, status: "in_progress" },
+    { id: uid(901, "f"), identifier: "DEMO-201", title: "SEO × Rédacteur actus", agents: [a(12), a(2)], coordinator: a(12), createdAt: at, status: "in_progress" },
   ];
 }
 
@@ -81,8 +81,8 @@ export function createDemoCli() {
     id: uid(200 + i, "c"),
     identifier: `DEMO-${101 + i}`,
     title,
-    description: `Demo issue: ${title}.`,
-    status: ["done", "in_progress", "in_review", "todo", "done", "blocked", "done", "in_progress", "done", "todo", "done", "done"][i],
+    description: `Ticket de démonstration : ${title}.`,
+    status: ["done", "in_progress", "in_review", "todo", "done", "blocked", "done", "relecture", "done", "todo", "done", "done"][i],
     priority: ["none", "high", "medium", "low"][i % 4],
     assignee_type: "agent",
     assignee_id: agents[(i * 3) % agents.length].id,
@@ -92,12 +92,14 @@ export function createDemoCli() {
   }));
   const autopilots = Array.from({ length: 10 }, (_, i) => ({
     id: uid(300 + i, "e"),
-    title: ["Morning email digest", "Daily press clipping", "Weekly newsletter", "Ads budget check", "Weather bulletin", "Lead prospecting", "Backup old files", "SEO weekly audit", "Member engagement report", "Events calendar sync"][i],
+    title: ["Résumé des mails du matin", "Revue de presse du jour", "Lettre hebdomadaire", "Contrôle du budget publicité", "Bulletin météo", "Recherche de prospects", "Sauvegarde des anciens fichiers", "Audit SEO hebdomadaire", "Rapport adhérents", "Synchronisation du calendrier"][i],
     assignee_type: "agent",
     assignee_id: agents[(i * 4 + 6) % agents.length].id,
     status: i === 9 ? "paused" : "active",
     execution_mode: "create_issue",
   }));
+  // "18:30" à Paris → "30 18 * * *"
+  const dailyCron = (at) => new Date(at).toLocaleTimeString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).split(":").reverse().map(Number).join(" ") + " * * *";
   const nextRun = (i) => iso(start + (i + 1) * 47 * 60_000);
   const runsOf = (agentId, n = 4) =>
     Array.from({ length: n }, (_, k) => {
@@ -108,12 +110,12 @@ export function createDemoCli() {
         agent_id: agentId,
         kind: k === 2 ? "chat" : "direct",
         status: k === 1 && agentId.endsWith("5") ? "failed" : "completed",
-        error: k === 1 && agentId.endsWith("5") ? "Demo: the tool timed out." : null,
+        error: k === 1 && agentId.endsWith("5") ? "Démo : l’outil n’a pas répondu à temps." : null,
         created_at: iso(t),
         dispatched_at: iso(t + 2_000),
         completed_at: iso(t + 240_000 + k * 60_000),
         issue_id: k === 2 ? null : issue.id,
-        attribution: { initiator: { name: "Demo User" } },
+        attribution: { initiator: { name: "Camille" } },
       };
     });
 
@@ -125,6 +127,8 @@ export function createDemoCli() {
     }
     if (a === "runtime" && b === "list") return MACHINES;
     if (a === "squad") return [];
+    // Un statut personnalisé, comme on peut en créer dans Multica.
+    if (a === "issue-status" && b === "list") return [{ key: "relecture", name: "Relecture", category: "in_progress", archived_at: null }];
     if (a === "agent" && b === "tasks") {
       const list = runsOf(c);
       if (working.has(c)) {
@@ -133,8 +137,8 @@ export function createDemoCli() {
         // Alguns agentes atendem vários chats e tarefas ao mesmo tempo (e um fica na fila).
         if (parseInt(c.slice(-3), 10) % 3 === 0) {
           list.unshift(
-            { id: `${c.slice(0, 30)}bbbb`, agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 60_000), attribution: { initiator: { name: "Ana" } } },
-            { id: `${c.slice(0, 30)}cccc`, agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 30_000), attribution: { initiator: { name: "Bruno" } } },
+            { id: `${c.slice(0, 30)}bbbb`, agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 60_000), attribution: { initiator: { name: "Alice" } } },
+            { id: `${c.slice(0, 30)}cccc`, agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 30_000), attribution: { initiator: { name: "Hugo" } } },
             { id: `${c.slice(0, 30)}dddd`, agent_id: c, kind: "direct", status: "queued", created_at: iso(NOW() - 10_000), issue_id: issues[(parseInt(c.slice(-3), 10) + 3) % issues.length].id },
           );
         }
@@ -144,30 +148,34 @@ export function createDemoCli() {
     if (a === "issue" && b === "list") {
       const status = args[args.indexOf("--status") + 1];
       if (args.includes("--status") && status === "blocked") {
-        return { issues: [...blockedIds].map((id, k) => ({ id: uid(400 + k, "c"), identifier: `DEMO-9${k}`, title: k ? "Waiting for login approval" : "Missing API key", assignee_type: "agent", assignee_id: id })) };
+        return { issues: [...blockedIds].map((id, k) => ({ id: uid(400 + k, "c"), identifier: `DEMO-9${k}`, title: k ? "En attente d’un accès" : "Clé API manquante", assignee_type: "agent", assignee_id: id })) };
       }
       return { issues: args.includes("--status") ? issues.filter((i) => i.status === status) : issues, has_more: false };
     }
     if (a === "issue" && b === "get") return issues.find((i) => i.id === c || i.identifier === c) ?? { ...issues[1], id: c, identifier: "DEMO-200", status: "in_progress" };
-    if (a === "issue" && b === "comment") return [{ id: "c1", type: "comment", author_type: "member", content: "Demo comment: please start with the summary.", created_at: iso(start - 600_000) }];
+    if (a === "issue" && b === "comment") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(start - 600_000) }];
     if (a === "issue" && b === "runs") return runsOf(agents[0].id, 2);
-    if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Demo User", created_at: iso(start - 3_600_000) }];
+    if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Camille", created_at: iso(start - 3_600_000) }];
     if (a === "issue" && b === "usage") return { task_count: 2, total_input_tokens: 12000, total_output_tokens: 900, total_cache_read_tokens: 40000 };
     if (a === "issue" && b === "search") return { issues: issues.filter((i) => i.title.toLowerCase().includes(String(c).toLowerCase())) };
     if (a === "issue" && b === "run-messages") {
       return [
-        { type: "text", seq: 1, created_at: iso(NOW() - 60_000), content: "Reading the issue and planning the work." },
+        { type: "text", seq: 1, created_at: iso(NOW() - 60_000), content: "Je lis le ticket et je prépare le travail." },
         { type: "tool_use", seq: 2, created_at: iso(NOW() - 50_000), tool: "Bash", input: { command: "ls reports/" } },
         { type: "tool_result", seq: 3, created_at: iso(NOW() - 49_000), output: "weekly.csv  monthly.csv" },
-        { type: "text", seq: 4, created_at: iso(NOW() - 30_000), content: "Done: report updated and summary posted." },
+        { type: "text", seq: 4, created_at: iso(NOW() - 30_000), content: "Terminé : rapport mis à jour et résumé publié." },
       ];
     }
     if (a === "autopilot" && b === "list") {
       return { autopilots: autopilots.map((p, i) => ({ ...p, next_run_at: p.status === "active" ? nextRun(i) : null, last_run_at: iso(start - (i + 1) * 3_000_000) })) };
     }
+    if (a === "autopilot" && b === "get") {
+      const p = autopilots.find((x) => x.id === c);
+      return { autopilot: { ...p, description: `Prépare « ${p?.title} » et publie le résultat dans le ticket.`, issue_title_template: p?.title } };
+    }
     if (a === "autopilot" && b === "trigger-list") {
       const i = autopilots.findIndex((p) => p.id === c);
-      return { triggers: [{ kind: "schedule", enabled: true, cron_expression: `${(i * 7) % 60} ${7 + (i % 10)} * * *`, timezone: "America/Sao_Paulo", next_run_at: nextRun(i) }] };
+      return { triggers: [{ kind: "schedule", enabled: true, cron_expression: dailyCron(nextRun(i)), timezone: "Europe/Paris", next_run_at: nextRun(i) }] };
     }
     if (a === "autopilot" && b === "runs") {
       const i = autopilots.findIndex((p) => p.id === c);
@@ -175,7 +183,7 @@ export function createDemoCli() {
         runs: Array.from({ length: 4 }, (_, k) => ({
           id: `${c.slice(0, 26)}${k}${c.slice(-9)}`,
           status: k === 0 && i === 2 ? "failed" : "completed",
-          failure_reason: k === 0 && i === 2 ? "Demo: mailbox quota exceeded." : null,
+          failure_reason: k === 0 && i === 2 ? "Démo : boîte mail pleine." : null,
           source: k === 3 ? "manual" : "schedule",
           triggered_at: iso(start - (k + 1) * 86_400_000 + i * 600_000),
           completed_at: iso(start - (k + 1) * 86_400_000 + i * 600_000 + 300_000),
@@ -183,6 +191,6 @@ export function createDemoCli() {
         })),
       };
     }
-    throw Object.assign(new Error("Modo demonstração: ações que alteram dados estão desligadas."), { status: 403, stderr: "" });
+    throw Object.assign(new Error("Mode démonstration : les actions qui modifient des données sont désactivées."), { status: 403, stderr: "" });
   };
 }

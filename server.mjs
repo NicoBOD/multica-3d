@@ -19,6 +19,8 @@ import { createManage } from "./manage.mjs";
 import { createDemoCli, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
+import { TIMEZONE } from "./config.mjs";
+import { createStatuses } from "./statuses.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
@@ -40,10 +42,11 @@ const PUBLIC_DIR = fileURLToPath(new URL("./public/", import.meta.url));
 const BRAND_NAME = process.env.BRAND_NAME ?? "";
 const BRAND_LOGO = process.env.BRAND_LOGO ?? "";
 function brand(body, file) {
+  if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', JSON.stringify(TIMEZONE)), "utf8");
   if (!BRAND_NAME && !BRAND_LOGO) return body;
   if (!/\.(html|js)$/.test(file)) return body;
   let s = body.toString("utf8");
-  if (BRAND_NAME) s = s.replaceAll("Agent Office", BRAND_NAME).replaceAll("AGENT OFFICE", BRAND_NAME.toUpperCase());
+  if (BRAND_NAME) s = s.replaceAll("Multica 3D", BRAND_NAME).replaceAll("MULTICA 3D", BRAND_NAME.toUpperCase());
   if (BRAND_LOGO) s = s.replaceAll("/brand/logo.svg", BRAND_LOGO);
   return Buffer.from(s, "utf8");
 }
@@ -106,7 +109,7 @@ function multica(args, { json = true } = {}) {
         try {
           resolve(JSON.parse(stdout));
         } catch (e) {
-          reject(new Error(`JSON inválido de multica ${args.join(" ")}: ${e.message}`));
+          reject(new Error(`JSON invalide renvoyé par multica ${args.join(" ")}: ${e.message}`));
         }
       },
     );
@@ -116,7 +119,7 @@ function multica(args, { json = true } = {}) {
 // "Claude (Studio-Mac)" → "Studio-Mac"
 function machineOf(runtime) {
   const m = /\(([^)]+)\)\s*$/.exec(runtime?.name ?? "");
-  return m ? m[1] : runtime?.custom_name || runtime?.name || "Sem máquina";
+  return m ? m[1] : runtime?.custom_name || runtime?.name || "Sans machine";
 }
 
 // O painel pode ficar público: e-mails e telefones citados em títulos de
@@ -124,7 +127,7 @@ function machineOf(runtime) {
 function redact(text) {
   return String(text ?? "")
     .replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "$1***@$2")
-    .replace(/(?:\+?55[\s-]?)?\(?\b\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}\b/g, "(telefone)");
+    .replace(/(?<![\w.-])(?:(?:\+|00)\d{2}[\s.-]?|0)[1-9](?:[\s.-]?\d{2}){4}(?![\w-])/g, "(téléphone)");
 }
 
 function emojiOf(avatarUrl) {
@@ -195,7 +198,7 @@ async function currentWork(agentId) {
         }
       }
       const who = r.attribution?.initiator?.name;
-      return { ...base, label: r.kind === "chat" ? `Chat${who ? ` com ${who}` : ""}` : r.kind };
+      return { ...base, label: r.kind === "chat" ? `Chat${who ? ` avec ${who}` : ""}` : r.kind };
     }),
   );
 }
@@ -290,11 +293,13 @@ async function buildSnapshot() {
     squadsByAgent().catch(() => new Map()),
     meetings.refresh().catch(() => {}),
     buildSchedules().catch((e) => {
-      console.error(`agendadas: ${e.message}`);
+      console.error(`planifiées : ${e.message}`);
       return snapshot?.schedules ?? [];
     }),
     // Issues "Em revisão" por agente: quem já entregou e espera revisão.
     inReviewIssues().catch(() => ({ issues: [] })),
+    // Noms des statuts, y compris personnalisés (sans effet si la CLI ne connaît pas la commande).
+    statuses.refresh().catch(() => {}),
   ]);
   const inReview = new Map();
   for (const i of reviewRaw.issues ?? []) if (i.assignee_type === "agent") inReview.set(i.assignee_id, (inReview.get(i.assignee_id) ?? 0) + 1);
@@ -354,9 +359,11 @@ async function buildSnapshot() {
     machines: [...machines.values()].filter((m) => out.some((a) => a.machine === m.name)),
     agents: out,
     schedules,
+    statuses: statuses.list(),
   };
 }
 
+const statuses = createStatuses({ multica });
 let snapshot = null;
 let lastError = null;
 let pollTimer = null;
@@ -387,7 +394,7 @@ async function poll() {
       broadcast();
     } catch (e) {
       lastError = e.message;
-      console.error(`[${new Date().toISOString()}] falha ao ler Multica: ${e.message}`);
+      console.error(`[${new Date().toISOString()}] échec de lecture de Multica : ${e.message}`);
     }
   })();
   await polling;
@@ -396,7 +403,7 @@ async function poll() {
 }
 
 // Execuções de hoje por agente: relê a cada 5 min e avisa os navegadores.
-const today = createToday({ multica });
+const today = createToday({ multica, tz: TIMEZONE });
 setInterval(() => snapshot && today.refresh(snapshot.agents.map((a) => a.id)).then(broadcast, () => {}), 5 * 60_000).unref();
 const changedAt = new Map(); // agentId → quando a leitura rápida viu o status mudar
 
@@ -406,7 +413,7 @@ const clients = new Set();
 function officeBody() {
   return snapshot
     ? { ...snapshot, meetings: meetings.active(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id) })) }
-    : { error: lastError ?? "carregando" };
+    : { error: lastError ?? "chargement" };
 }
 let lastSent = "";
 function broadcast() {
@@ -441,7 +448,7 @@ function applyStarting(agents) {
 }
 let fastTimer = null;
 let boostUntil = 0;
-function markStarting(agentId, label = "Iniciando…") {
+function markStarting(agentId, label = "Démarrage…") {
   if (!agentId) return;
   starting.set(agentId, { at: Date.now(), until: Date.now() + 90_000, label });
   if (snapshot) {
@@ -509,7 +516,7 @@ async function fastPoll() {
       }
     }
   } catch (e) {
-    console.error(`[${new Date().toISOString()}] leitura rápida: ${e.message}`);
+    console.error(`[${new Date().toISOString()}] lecture rapide : ${e.message}`);
   }
   // Logo depois de uma ação pelo painel lê a cada 1,5 s; no resto do tempo, FAST_SECONDS.
   fastTimer = setTimeout(fastPoll, Date.now() < boostUntil ? 1500 : FAST_SECONDS * 1000);
@@ -534,7 +541,7 @@ function onScheduleStart(scheduleId) {
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [] });
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact }), demo: DEMO });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO });
 await looks.load();
 await acks.load();
 
@@ -573,7 +580,7 @@ createServer(async (req, res) => {
     }
     if (url.pathname.startsWith("/api/")) {
       res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
-      return res.end(JSON.stringify({ error: "Faça login." }));
+      return res.end(JSON.stringify({ error: "Connecte-toi." }));
     }
     if (/\.(js|css|png|jpg|svg|json|map|glb)$/.test(url.pathname)) return res.writeHead(401).end();
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
@@ -606,13 +613,13 @@ createServer(async (req, res) => {
   if (rel.startsWith("..")) return res.writeHead(400).end();
   try {
     const body = brand(await readFile(join(PUBLIC_DIR, rel)), rel);
-    const longCache = /^(models|brand)[\\/]/.test(rel);
+    const longCache = /^(models|brand|vendor)[\\/]/.test(rel);
     res.writeHead(200, { "content-type": TYPES[extname(rel)] ?? "application/octet-stream", "cache-control": longCache ? "private, max-age=604800" : "no-cache" });
     res.end(body);
   } catch {
-    res.writeHead(404).end("não encontrado");
+    res.writeHead(404).end("introuvable");
   }
 }).listen(PORT, HOST, () => {
-  console.log(`Escritório de Agentes em http://${HOST}:${PORT} (status a cada ${FAST_SECONDS}s, completo a cada ${POLL_SECONDS}s)${DEMO ? " · MODO DEMONSTRAÇÃO" : ""}`);
+  console.log(`Bureau des agents sur http://${HOST}:${PORT} (statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   poll().then(() => fastPoll());
 });

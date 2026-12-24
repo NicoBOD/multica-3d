@@ -42,13 +42,13 @@ export const loading = (async () => {
     try {
       store.set(n, normalize((await load(`/models/${n}.glb`)).scene));
     } catch (e) {
-      console.warn("modelo", n, e.message);
+      console.warn("modèle", n, e.message);
     }
   });
   tasks.push(
     load("/models/robot.glb")
       .then((g) => (robot = { scene: g.scene, clips: g.animations }))
-      .catch((e) => console.warn("robô", e.message)),
+      .catch((e) => console.warn("robot", e.message)),
   );
   await Promise.all(tasks);
   ready = true;

@@ -1,10 +1,19 @@
-# Contributing
+# Contribuer
 
-Thanks for helping! A few notes to keep the project easy to work on:
+Les corrections et les idées sont bienvenues, par une issue ou une pull request.
 
-- **No build step, no dependencies.** Server is plain Node.js (ESM, Node 20+); the frontend is vanilla JS modules plus three.js from a CDN. Please keep it that way unless there is a strong reason.
-- **Try it without Multica:** `DEMO=1 npm start`. Demo mode fakes the `multica` CLI with fictional agents.
-- **Tests:** `npm test` (built-in `node:test`). Server modules receive the CLI as a function, so tests pass a fake one — no workspace needed. New server modules should follow the same pattern (`createX({ multica, ... })` returning `{ handle }`).
-- **Security matters:** every value that goes to the CLI is validated first; every value rendered into HTML goes through `esc()`; text that leaves the server goes through `redact()`; writes require login + the `x-painel` header.
-- **Language:** the UI and code comments are in Brazilian Portuguese today. English i18n is very welcome — keep strings easy to extract.
-- Open an issue before large changes (new views, new dependencies) so we can agree on the approach.
+## Essayer en local
+
+```bash
+DEMO=1 npm start   # agents fictifs, aucun compte Multica nécessaire
+npm test           # la CLI Multica est simulée
+```
+
+## Repères
+
+- Aucune dépendance npm et aucune étape de compilation : c’est voulu, merci de garder ce principe.
+- Les textes affichés sont en français, avec l’apostrophe « ’ ».
+- La langue et le fuseau horaire sont dans `public/locale.js`, les libellés de statut dans `public/statuses.js`.
+- Les commentaires du code d’origine sont en portugais. Ils sont conservés pour pouvoir reprendre facilement les mises à jour du projet d’origine.
+- Une nouvelle commande `multica` doit passer par `execFile` avec des arguments séparés, et chaque valeur reçue du navigateur doit être vérifiée avant.
+- Ne publiez jamais d’identifiant d’espace de travail, de jeton ni de capture montrant de vraies données : utilisez le mode démonstration.

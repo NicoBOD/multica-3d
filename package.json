@@ -1,8 +1,8 @@
 {
-  "name": "agent-office-3d",
+  "name": "multica-3d",
   "version": "1.0.0",
   "private": true,
-  "description": "A live 3D office for your AI agents: Multica workspace agents as people in a Rio de Janeiro rooftop office — tasks, meetings, schedules, history and management.",
+  "description": "Un bureau 3D en direct pour vos agents IA : les agents d'un espace de travail Multica deviennent les occupants d'un bureau en toit-terrasse.",
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
@@ -15,7 +15,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/cspgabriel/agent-office-3d"
+    "url": "https://github.com/NicoBOD/multica-3d"
   },
   "keywords": [
     "ai-agents",
@@ -24,6 +24,7 @@
     "3d",
     "dashboard",
     "claude",
-    "agent-office"
+    "french",
+    "francais"
   ]
 }

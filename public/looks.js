@@ -3,15 +3,15 @@
 import * as THREE from "three";
 
 export const OUTFITS = {
-  liso: { label: "Camisa lisa (cor do agente)", pants: null },
-  hotel: { label: "Polo Agent Office", pants: 0x1f2933 },
-  social: { label: "Social com gravata", pants: 0x24324a },
-  terno: { label: "Terno executivo", pants: 0x1a1d24 },
-  recepcao: { label: "Uniforme de recepção", pants: 0x111827 },
-  chef: { label: "Dólmã de chef", pants: 0x2b2b2b },
-  esporte: { label: "Moletom esportivo", pants: 0x4b5563 },
-  verao: { label: "Camisa florida (verão)", pants: 0xd6c7a1 },
-  flamengo: { label: "Camisa do Flamengo", pants: 0x111111 },
+  liso: { label: "Chemise unie (couleur de l’agent)", pants: null },
+  hotel: { label: "Polo Multica 3D", pants: 0x1f2933 },
+  social: { label: "Chemise et cravate", pants: 0x24324a },
+  terno: { label: "Costume", pants: 0x1a1d24 },
+  recepcao: { label: "Tenue d’accueil", pants: 0x111827 },
+  chef: { label: "Veste de chef", pants: 0x2b2b2b },
+  esporte: { label: "Sweat de sport", pants: 0x4b5563 },
+  verao: { label: "Chemise à fleurs (été)", pants: 0xd6c7a1 },
+  flamengo: { label: "Maillot du Flamengo", pants: 0x111111 },
 };
 export const SKINS = [0xf1c9a5, 0xffdbac, 0xe0ac69, 0xd9a066, 0xc68642, 0x8d5524];
 export const HAIRS = [0x0f0f0f, 0x2b1b0e, 0x4a2c17, 0x8b5a2b, 0xb98b5b, 0xe5c07b, 0x6e6e6e, 0xb03a2e];

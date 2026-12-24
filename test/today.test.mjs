@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createToday } from "../today.mjs";
 
+const RIO = "America/Sao_Paulo";
+
 // 22/10/2026 15:00 no Rio (18:00 UTC).
 const NOW = Date.parse("2026-10-22T18:00:00Z");
 
@@ -15,7 +17,7 @@ test("conta só as execuções de hoje no fuso do Rio, separando concluídas e f
     ],
     b: [{ status: "completed", created_at: "2026-10-20T12:00:00Z" }],
   };
-  const t = createToday({ multica: async (args) => runs[args[2]] ?? [], now: () => NOW });
+  const t = createToday({ multica: async (args) => runs[args[2]] ?? [], now: () => NOW, tz: RIO });
   await t.refresh(["a", "b", "c"]);
   assert.deepEqual(t.of("a"), { runs: 3, ok: 1, failed: 1, lastAt: "2026-10-22T17:59:00Z" });
   assert.deepEqual(t.of("b"), { runs: 0, ok: 0, failed: 0, lastAt: null });
@@ -29,6 +31,7 @@ test("terminar uma tarefa soma na hora; falha de leitura mantém o que já sabia
       return [{ status: "completed", created_at: "2026-10-22T12:00:00Z" }];
     },
     now: () => NOW,
+    tz: RIO,
   });
   await t.refresh(["a"]);
   t.finished("a");
@@ -42,9 +45,28 @@ test("terminar uma tarefa soma na hora; falha de leitura mantém o que já sabia
 
 test("vira o dia: zera", async () => {
   let now = NOW;
-  const t = createToday({ multica: async () => [{ status: "completed", created_at: "2026-10-22T12:00:00Z" }], now: () => now });
+  const t = createToday({ multica: async () => [{ status: "completed", created_at: "2026-10-22T12:00:00Z" }], now: () => now, tz: RIO });
   await t.refresh(["a"]);
   assert.equal(t.of("a").runs, 1);
   now = Date.parse("2026-10-23T04:00:00Z"); // 01:00 do dia 23 no Rio
   assert.equal(t.of("a").runs, 0);
+});
+
+test("journée à l'heure de Paris par défaut, heure d'été comprise", async () => {
+  const runs = [
+    { status: "completed", created_at: "2026-10-21T22:30:00Z" }, // 00 h 30 le 22 à Paris : aujourd'hui
+    { status: "completed", created_at: "2026-10-21T21:30:00Z" }, // 23 h 30 le 21 à Paris : hier
+  ];
+  const t = createToday({ multica: async () => runs, now: () => NOW });
+  await t.refresh(["a"]);
+  assert.equal(t.of("a").runs, 1);
+});
+
+test("compte au-delà de 30 exécutions par jour", async () => {
+  let asked = 0;
+  const all = Array.from({ length: 120 }, () => ({ status: "completed", created_at: "2026-10-22T12:00:00Z" }));
+  const t = createToday({ multica: async (args) => all.slice(0, (asked = Number(args[args.indexOf("--limit") + 1]))), now: () => NOW });
+  await t.refresh(["a"]);
+  assert.equal(asked, 200); // le maximum accepté par la CLI
+  assert.equal(t.of("a").runs, 120);
 });

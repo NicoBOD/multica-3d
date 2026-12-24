@@ -92,7 +92,7 @@ export function createHistory({ multica, redact, getSnapshot }) {
     return memo("runs", 120_000, (partial) => readRuns(partial), fresh);
   }
 
-  const notReady = () => Object.assign(new Error("O painel ainda está carregando os dados do Multica. Tente de novo em alguns segundos."), { status: 503 });
+  const notReady = () => Object.assign(new Error("Le panneau charge encore les données de Multica. Réessaie dans quelques secondes."), { status: 503 });
 
   async function readRuns(partial = () => {}) {
     if (!getSnapshot()) throw notReady();

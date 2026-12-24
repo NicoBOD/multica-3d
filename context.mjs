@@ -36,11 +36,11 @@ function toolLine(m) {
   let what = i.description ?? (i.file_path || i.path ? shortPaths(i.file_path ?? i.path) : null) ?? i.query ?? i.pattern ?? i.url ?? i.command ?? "";
   what = plain(shortPaths(String(what).split("\n")[0]));
   if (what.length > TOOL_MAX) what = `${what.slice(0, TOOL_MAX - 1).trimEnd()}…`;
-  return `${m.tool ?? "ferramenta"}${what ? `: ${what}` : ""}`;
+  return `${m.tool ?? "outil"}${what ? `: ${what}` : ""}`;
 }
 
 /** Fala que descreve o trabalho: planejamento ("Vou…", "Plano…") ou a primeira com conteúdo. */
-const PLAN = /^(vou|vamos|plano|objetivo|entendi|i'll|i will|let me|i'm going|going to|primeiro)/i;
+const PLAN = /^(je vais|je commence|je m['’]occupe|d['’]abord|commençons|objectif|plan\b|vou|vamos|plano|objetivo|entendi|i'll|i will|let me|i'm going|going to|primeiro)/i;
 function pickAbout(texts) {
   // Frase muito curta ("Servidor pronto.") não diz do que se trata: continua no texto.
   const firsts = texts.slice(0, 6).map((m) => {

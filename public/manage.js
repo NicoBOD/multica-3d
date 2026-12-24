@@ -4,22 +4,23 @@
 // novo, cancelar execução, concluir/cancelar a issue).
 
 import { api } from "./agent-panel.js";
+import { LOCALE, TZ as ZONE } from "./locale.js";
+import { statusLabel, statusOptions } from "./statuses.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TZ = { timeZone: "America/Sao_Paulo" };
-const when = (d) => (d ? new Date(d).toLocaleString("pt-BR", { ...TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const TZ = { timeZone: ZONE };
+const when = (d) => (d ? new Date(d).toLocaleString(LOCALE, { ...TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const dur = (a, b) => {
   if (!a || !b) return "";
   const s = Math.max(0, (new Date(b) - new Date(a)) / 1000);
   return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 };
-const fmtK = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} mi` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(n ?? 0));
-export const STATUS = { backlog: "Backlog", todo: "A fazer", in_progress: "Em andamento", in_review: "Em revisão", blocked: "Bloqueada", done: "Concluída", cancelled: "Cancelada" };
-const PRIORITY = { none: "Sem prioridade", low: "Baixa", medium: "Média", high: "Alta", urgent: "Urgente" };
+const fmtK = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n ?? 0));
+const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
 const LIVE = new Set(["queued", "dispatched", "running", "waiting_local_directory", "pending"]);
-const RUN_LABEL = { completed: "✅ Concluída", failed: "❌ Falhou", cancelled: "⏹ Cancelada", running: "⏳ Rodando", dispatched: "⏳ Iniciando", queued: "🕓 Na fila" };
-const ACTION = { created: "criou", status_changed: "mudou o status", assignee_changed: "mudou o responsável", priority_changed: "mudou a prioridade", title_changed: "mudou o título", description_changed: "editou a descrição" };
+const RUN_LABEL = { completed: "✅ Terminée", failed: "❌ Échouée", cancelled: "⏹ Annulée", running: "⏳ En cours", dispatched: "⏳ Démarrage", queued: "🕓 En file" };
+const ACTION = { created: "a créé", status_changed: "a changé le statut", assignee_changed: "a changé le responsable", priority_changed: "a changé la priorité", title_changed: "a changé le titre", description_changed: "a modifié la description" };
 
 export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () => {} }) {
   let ref = null; // id ou identificador da issue aberta
@@ -32,7 +33,7 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
   const agentName = (id) => {
     const a = agentOf(id);
-    return a ? `${a.emoji} ${a.name}` : "agente";
+    return a ? `${a.emoji} ${a.name}` : "agent";
   };
 
   async function open(issueRef) {
@@ -79,8 +80,8 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
 
   const steps = (runId) => {
     const list = openSteps.get(runId);
-    if (!list) return `<p class="muted">⏳ Carregando passos…</p>`;
-    if (!list.length) return `<p class="muted">Sem passos registrados.</p>`;
+    if (!list) return `<p class="muted">⏳ Chargement des étapes…</p>`;
+    if (!list.length) return `<p class="muted">Aucune étape enregistrée.</p>`;
     return `<div class="m-steps">${list
       .map((m) =>
         m.type === "text" ? `<div class="m-step text">${esc(m.text)}</div>`
@@ -92,42 +93,42 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
 
   function render() {
     if (run) {
-      el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fechar">✕</button>
-        <div class="m-head"><h2>${run.kind === "chat" ? "💬 Chat" : "▶️ Execução"} · ${esc(agentName(run.agentId))}</h2>
-          <div class="muted">${esc(when(run.createdAt))}${run.by ? ` · por ${esc(run.by)}` : ""} · ${esc(RUN_LABEL[run.status] ?? run.status)}</div>
-          ${run.about ? `<div class="m-ctx"><b>📝 Do que se trata</b>${esc(run.about)}</div>` : ""}
-          ${run.now ? `<div class="m-ctx"><b>✍️ Agora</b>${esc(run.now)}</div>` : ""}
-          <p class="muted small">Chats do Multica são só leitura aqui (a CLI não responde em chats de outras pessoas). Para continuar, use “💬 Conversa” no painel do agente.</p>
-          <div class="m-actions">${LIVE.has(run.status) ? `<button type="button" class="danger" data-m="cancel-run" data-run="${esc(run.id)}">⏹ Cancelar execução</button>` : ""}
-            <button type="button" data-m="agent" data-agent="${esc(run.agentId)}">Abrir agente</button>
-            <button type="button" data-m="run-reload">↻ Atualizar passos</button></div></div>
+      el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fermer">✕</button>
+        <div class="m-head"><h2>${run.kind === "chat" ? "💬 Chat" : "▶️ Exécution"} · ${esc(agentName(run.agentId))}</h2>
+          <div class="muted">${esc(when(run.createdAt))}${run.by ? ` · par ${esc(run.by)}` : ""} · ${esc(RUN_LABEL[run.status] ?? run.status)}</div>
+          ${run.about ? `<div class="m-ctx"><b>📝 De quoi il s’agit</b>${esc(run.about)}</div>` : ""}
+          ${run.now ? `<div class="m-ctx"><b>✍️ Maintenant</b>${esc(run.now)}</div>` : ""}
+          <p class="muted small">Les discussions Multica sont en lecture seule ici (la CLI ne répond pas dans les discussions des autres). Pour continuer, utilise « 💬 Conversation » dans le panneau de l’agent.</p>
+          <div class="m-actions">${LIVE.has(run.status) ? `<button type="button" class="danger" data-m="cancel-run" data-run="${esc(run.id)}">⏹ Annuler l’exécution</button>` : ""}
+            <button type="button" data-m="agent" data-agent="${esc(run.agentId)}">Ouvrir l’agent</button>
+            <button type="button" data-m="run-reload">↻ Actualiser les étapes</button></div></div>
         <div class="m-body">${steps(run.id)}</div>`;
       return;
     }
     if (!detail) {
-      el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fechar">✕</button><p class="muted">⏳ Carregando ${esc(ref)}…</p>`;
+      el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fermer">✕</button><p class="muted">⏳ Chargement ${esc(ref)}…</p>`;
       return;
     }
     if (detail.error) {
-      el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fechar">✕</button><p class="error">Não deu para abrir: ${esc(detail.error)}</p>`;
+      el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fermer">✕</button><p class="error">Ouverture impossible : ${esc(detail.error)}</p>`;
       return;
     }
     const { issue: i, comments, runs, timeline, usage } = detail;
     const live = runs.find((r) => LIVE.has(r.status));
     const opts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
     const assigneeOpts =
-      `<option value="">— sem responsável —</option>` +
-      (i.assigneeType && i.assigneeType !== "agent" ? `<option value="__keep" selected>👤 membro/squad (atual)</option>` : "") +
+      `<option value="">— sans responsable —</option>` +
+      (i.assigneeType && i.assigneeType !== "agent" ? `<option value="__keep" selected>👤 membre/équipe (actuel)</option>` : "") +
       agents().map((a) => `<option value="${esc(a.id)}" ${a.id === i.assignee ? "selected" : ""}>${esc(a.emoji)} ${esc(a.name)}</option>`).join("");
-    const tabs = [["comments", `💬 Comentários (${comments.length})`], ["runs", `⏱️ Execuções (${runs.length})`], ["timeline", "🕓 Linha do tempo"], ["desc", "📄 Descrição"]];
+    const tabs = [["comments", `💬 Commentaires (${comments.length})`], ["runs", `⏱️ Exécutions (${runs.length})`], ["timeline", "🕓 Chronologie"], ["desc", "📄 Description"]];
     let body = "";
     if (tab === "comments") {
       body = (comments.length
-        ? comments.map((c) => `<div class="m-comment ${c.authorType === "agent" ? "agent" : "member"}"><div class="m-meta">${c.authorType === "agent" ? esc(agentName(c.author)) : "👤 membro"} · ${esc(when(c.at))}</div><div class="m-text">${esc(c.text)}</div></div>`).join("")
-        : `<p class="muted">Sem comentários.</p>`) +
-        `<div class="m-reply"><textarea name="text" rows="3" placeholder="Escreva um comentário ou instrução…"></textarea>
-          <label class="m-check"><input type="checkbox" name="wake" ${i.assignee ? "checked" : ""} ${i.assignee ? "" : "disabled"} /> chamar ${i.assignee ? esc(agentName(i.assignee)) : "o responsável"} (menção acorda o agente)</label>
-          <button type="button" class="primary" data-m="comment">💬 Comentar</button></div>`;
+        ? comments.map((c) => `<div class="m-comment ${c.authorType === "agent" ? "agent" : "member"}"><div class="m-meta">${c.authorType === "agent" ? esc(agentName(c.author)) : "👤 membre"} · ${esc(when(c.at))}</div><div class="m-text">${esc(c.text)}</div></div>`).join("")
+        : `<p class="muted">Aucun commentaire.</p>`) +
+        `<div class="m-reply"><textarea name="text" rows="3" placeholder="Écris un commentaire ou une consigne…"></textarea>
+          <label class="m-check"><input type="checkbox" name="wake" ${i.assignee ? "checked" : ""} ${i.assignee ? "" : "disabled"} /> appeler ${i.assignee ? esc(agentName(i.assignee)) : "le responsable"} (la mention réveille l’agent)</label>
+          <button type="button" class="primary" data-m="comment">💬 Commenter</button></div>`;
     } else if (tab === "runs") {
       body = runs.length
         ? runs.map((r) => `<div class="m-run"><div class="m-run-head">
@@ -135,32 +136,32 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
             <small class="muted">${esc(when(r.createdAt))}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small></div>
             ${r.trigger ? `<small class="muted">${esc(r.trigger)}</small>` : ""}
             ${r.error ? `<small class="h-err">${esc(r.error)}</small>` : ""}
-            <div class="m-actions"><button type="button" data-m="steps" data-run="${esc(r.id)}">${openSteps.has(r.id) ? "▲ Esconder passos" : "▼ Ver passos"}</button>
-              ${LIVE.has(r.status) ? `<button type="button" class="danger" data-m="cancel-run" data-run="${esc(r.id)}">⏹ Cancelar</button>` : ""}</div>
+            <div class="m-actions"><button type="button" data-m="steps" data-run="${esc(r.id)}">${openSteps.has(r.id) ? "▲ Masquer les étapes" : "▼ Voir les étapes"}</button>
+              ${LIVE.has(r.status) ? `<button type="button" class="danger" data-m="cancel-run" data-run="${esc(r.id)}">⏹ Annuler</button>` : ""}</div>
             ${openSteps.has(r.id) ? steps(r.id) : ""}</div>`).join("")
-        : `<p class="muted">Nenhuma execução.</p>`;
+        : `<p class="muted">Aucune exécution.</p>`;
     } else if (tab === "timeline") {
       body = timeline.length
-        ? `<ul class="m-timeline">${timeline.map((e) => `<li><small>${esc(when(e.at))}</small> <b>${esc(e.actor)}</b> ${esc(ACTION[e.action] ?? e.action)}${e.to ? ` → ${esc(STATUS[e.to] ?? e.to)}` : ""}</li>`).join("")}</ul>`
-        : `<p class="muted">Sem eventos.</p>`;
-    } else body = `<div class="m-desc">${esc(i.description) || '<span class="muted">Sem descrição.</span>'}</div>`;
+        ? `<ul class="m-timeline">${timeline.map((e) => `<li><small>${esc(when(e.at))}</small> <b>${esc(e.actor)}</b> ${esc(ACTION[e.action] ?? e.action)}${e.to ? ` → ${esc(e.action === "status_changed" ? statusLabel(e.to) : e.to)}` : ""}</li>`).join("")}</ul>`
+        : `<p class="muted">Aucun événement.</p>`;
+    } else body = `<div class="m-desc">${esc(i.description) || '<span class="muted">Aucune description.</span>'}</div>`;
 
-    el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fechar">✕</button>
+    el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fermer">✕</button>
       <div class="m-head">
-        <h2><span class="m-id">${esc(i.identifier)}</span> ${esc(i.title)} <button type="button" class="m-edit" data-m="title" title="Editar título">✏️</button></h2>
-        <div class="muted small">criada ${esc(when(i.createdAt))} · atualizada ${esc(when(i.updatedAt))}${usage ? ` · ${usage.runs} execuções · ${fmtK(usage.input + usage.cacheRead)} tokens lidos, ${fmtK(usage.output)} escritos` : ""}</div>
+        <h2><span class="m-id">${esc(i.identifier)}</span> ${esc(i.title)} <button type="button" class="m-edit" data-m="title" title="Modifier le titre">✏️</button></h2>
+        <div class="muted small">créé ${esc(when(i.createdAt))} · mis à jour ${esc(when(i.updatedAt))}${usage ? ` · ${usage.runs} exécutions · ${fmtK(usage.input + usage.cacheRead)} tokens lus, ${fmtK(usage.output)} écrits` : ""}</div>
         <div class="m-fields">
-          <label>Status<select data-m="status">${opts(STATUS, i.status)}</select></label>
-          <label>Prioridade<select data-m="priority">${opts(PRIORITY, i.priority)}</select></label>
-          <label>Responsável<select data-m="assign">${assigneeOpts}</select></label>
-          <label>Prazo<input type="date" data-m="due" value="${esc((i.dueDate ?? "").slice(0, 10))}" /></label>
+          <label>Statut<select data-m="status">${opts(Object.fromEntries(statusOptions()), i.status)}</select></label>
+          <label>Priorité<select data-m="priority">${opts(PRIORITY, i.priority)}</select></label>
+          <label>Responsable<select data-m="assign">${assigneeOpts}</select></label>
+          <label>Échéance<input type="date" data-m="due" value="${esc((i.dueDate ?? "").slice(0, 10))}" /></label>
         </div>
         <div class="m-actions">
-          ${i.assigneeType === "agent" ? `<button type="button" data-m="rerun">🔁 Rodar de novo</button>` : ""}
-          ${live ? `<button type="button" class="danger" data-m="cancel-run" data-run="${esc(live.id)}">⏹ Cancelar execução em andamento</button>` : ""}
-          ${i.status !== "done" ? `<button type="button" class="primary" data-m="set" data-status="done">✅ Concluir</button>` : ""}
-          ${i.status !== "cancelled" ? `<button type="button" class="danger" data-m="set" data-status="cancelled">🚫 Cancelar issue</button>` : ""}
-          ${i.assignee && agentOf(i.assignee) ? `<button type="button" data-m="agent" data-agent="${esc(i.assignee)}">Abrir agente</button>` : ""}
+          ${i.assigneeType === "agent" ? `<button type="button" data-m="rerun">🔁 Relancer</button>` : ""}
+          ${live ? `<button type="button" class="danger" data-m="cancel-run" data-run="${esc(live.id)}">⏹ Annuler l’exécution en cours</button>` : ""}
+          ${i.status !== "done" ? `<button type="button" class="primary" data-m="set" data-status="done">✅ Terminer</button>` : ""}
+          ${i.status !== "cancelled" ? `<button type="button" class="danger" data-m="set" data-status="cancelled">🚫 Annuler le ticket</button>` : ""}
+          ${i.assignee && agentOf(i.assignee) ? `<button type="button" data-m="agent" data-agent="${esc(i.assignee)}">Ouvrir l’agent</button>` : ""}
           <button type="button" data-m="reload">↻</button>
         </div>
       </div>
@@ -176,7 +177,7 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
       onChanged();
       if (ref && !el.hidden) await open(ref);
     } catch (e) {
-      toast(`Não deu: ${e.message}`, false);
+      toast(`Échec : ${e.message}`, false);
       if (ref) render();
     }
   }
@@ -196,9 +197,9 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
     }
     if (d.m === "comment") return comment();
     if (d.m === "title") {
-      const t = prompt("Novo título:", detail.issue.title);
+      const t = prompt("Nouveau titre :", detail.issue.title);
       if (t == null || !t.trim() || t.trim() === detail.issue.title) return;
-      return act(() => api(`/api/manage/issues/${detail.issue.id}/edit`, { title: t.trim() }), "Título atualizado.");
+      return act(() => api(`/api/manage/issues/${detail.issue.id}/edit`, { title: t.trim() }), "Titre mis à jour.");
     }
     if (d.m === "agent") return onAgent(d.agent);
     if (d.m === "steps") {
@@ -211,32 +212,32 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
       return render();
     }
     const id = detail?.issue?.id;
-    if (d.m === "cancel-run" && confirm("Cancelar esta execução? O agente é interrompido.")) {
-      return act(() => api(`/api/runs/${encodeURIComponent(d.run)}/cancel`, {}), "Execução cancelada.").then(() => run && openRun({ ...run, status: "cancelled" }));
+    if (d.m === "cancel-run" && confirm("Annuler cette exécution ? L’agent est interrompu.")) {
+      return act(() => api(`/api/runs/${encodeURIComponent(d.run)}/cancel`, {}), "Exécution annulée.").then(() => run && openRun({ ...run, status: "cancelled" }));
     }
-    if (d.m === "rerun" && confirm(`Rodar ${detail.issue.identifier} de novo com ${agentName(detail.issue.assignee)}?`)) {
-      return act(() => api(`/api/issues/${id}/rerun`, {}), "Reenfileirada.");
+    if (d.m === "rerun" && confirm(`Lancer ${detail.issue.identifier} de nouveau avec ${agentName(detail.issue.assignee)}?`)) {
+      return act(() => api(`/api/issues/${id}/rerun`, {}), "Remis en file.");
     }
-    if (d.m === "set" && confirm(`${d.status === "done" ? "Concluir" : "Cancelar"} ${detail.issue.identifier}?`)) {
-      return act(() => api(`/api/issues/${id}/status`, { status: d.status }), d.status === "done" ? "Issue concluída." : "Issue cancelada.");
+    if (d.m === "set" && confirm(`${d.status === "done" ? "Terminer" : "Annuler"} ${detail.issue.identifier}?`)) {
+      return act(() => api(`/api/issues/${id}/status`, { status: d.status }), d.status === "done" ? "Ticket terminé." : "Ticket annulé.");
     }
   });
 
   el.addEventListener("change", (e) => {
     const s = e.target.closest("select[data-m], input[data-m]");
     if (!s || !detail?.issue) return;
-    if (s.dataset.m === "due" && !s.value) return toast("Para remover o prazo, use o Multica.", false), render();
-    if (s.dataset.m === "due") return act(() => api(`/api/manage/issues/${detail.issue.id}/edit`, { dueDate: s.value }), s.value ? `Prazo: ${s.value.split("-").reverse().join("/")}.` : "Prazo removido.");
+    if (s.dataset.m === "due" && !s.value) return toast("Pour retirer l’échéance, utilise Multica.", false), render();
+    if (s.dataset.m === "due") return act(() => api(`/api/manage/issues/${detail.issue.id}/edit`, { dueDate: s.value }), s.value ? `Échéance : ${s.value.split("-").reverse().join("/")}.` : "Échéance retirée.");
     const id = detail.issue.id;
     if (s.dataset.m === "status") {
-      if (["done", "cancelled"].includes(s.value) && !confirm(`Mudar ${detail.issue.identifier} para “${STATUS[s.value]}”?`)) return render();
-      return act(() => api(`/api/issues/${id}/status`, { status: s.value }), `Status: ${STATUS[s.value]}.`);
+      if (["done", "cancelled"].includes(s.value) && !confirm(`Passer ${detail.issue.identifier} à « ${statusLabel(s.value)} » ?`)) return render();
+      return act(() => api(`/api/issues/${id}/status`, { status: s.value }), `Statut : ${statusLabel(s.value)}.`);
     }
-    if (s.dataset.m === "priority") return act(() => api(`/api/manage/issues/${id}/priority`, { priority: s.value }), `Prioridade: ${PRIORITY[s.value]}.`);
+    if (s.dataset.m === "priority") return act(() => api(`/api/manage/issues/${id}/priority`, { priority: s.value }), `Priorité : ${PRIORITY[s.value]}.`);
     if (s.dataset.m === "assign" && s.value !== "__keep") {
-      const label = s.value ? agentName(s.value) : "ninguém";
-      if (!confirm(`Atribuir ${detail.issue.identifier} a ${label}?${s.value ? " Isso pode iniciar uma execução." : ""}`)) return render();
-      return act(() => api(`/api/manage/issues/${id}/assign`, { agentId: s.value || null }), `Atribuída a ${label}.`);
+      const label = s.value ? agentName(s.value) : "personne";
+      if (!confirm(`Attribuer ${detail.issue.identifier} à ${label} ?${s.value ? " Cela peut lancer une exécution." : ""}`)) return render();
+      return act(() => api(`/api/manage/issues/${id}/assign`, { agentId: s.value || null }), `Attribué à ${label}.`);
     }
   });
 
@@ -246,7 +247,7 @@ export function createIssueDrawer(el, { getData, toast, onAgent, onChanged = () 
     if (!text) return box.focus();
     const i = detail.issue;
     const wake = el.querySelector(".m-reply [name=wake]")?.checked && i.assignee;
-    act(() => api(`/api/issues/${i.id}/comment`, { text, ...(wake ? { agentId: i.assignee, agentName: agentOf(i.assignee)?.name ?? "agente" } : {}) }), wake ? "Comentário enviado e agente chamado." : "Comentário enviado.");
+    act(() => api(`/api/issues/${i.id}/comment`, { text, ...(wake ? { agentId: i.assignee, agentName: agentOf(i.assignee)?.name ?? "agent" } : {}) }), wake ? "Commentaire envoyé et agent appelé." : "Commentaire envoyé.");
   }
 
   document.addEventListener("keydown", (e) => {

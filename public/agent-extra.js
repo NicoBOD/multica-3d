@@ -2,12 +2,12 @@
 // Cada render devolve uma função de limpeza (timers, etc.).
 
 import { HAIRS, OUTFITS, SKINS, hex } from "./looks.js";
+import { LOCALE, TZ } from "./locale.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TZ = "America/Sao_Paulo";
-const when = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
-const THINKING = [["", "Padrão do runtime"], ["off", "Desligado"], ["minimal", "Mínimo"], ["low", "Baixo"], ["medium", "Médio"], ["high", "Alto"], ["xhigh", "Muito alto"], ["max", "Máximo"]];
+const when = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const THINKING = [["", "Valeur du runtime"], ["off", "Désactivé"], ["minimal", "Minimal"], ["low", "Faible"], ["medium", "Moyen"], ["high", "Élevé"], ["xhigh", "Très élevé"], ["max", "Maximum"]];
 
 /** Markdown mínimo e seguro: escapa tudo e só então aplica negrito, código e quebras. */
 function md(text) {
@@ -23,11 +23,11 @@ function md(text) {
 export function renderConversation(tb, { agent, api, flash }) {
   let timer = null;
   let alive = true;
-  tb.innerHTML = `<p class="muted small">Fale com <b>${esc(agent.name)}</b> por aqui: cada mensagem vira um comentário na issue de conversa do agente, que acorda e responde. O fio fica salvo no Multica.</p>
-    <div class="chat-log"><p class="muted">Carregando…</p></div>
+  tb.innerHTML = `<p class="muted small">Parle à <b>${esc(agent.name)}</b> ici : chaque message devient un commentaire dans le ticket de conversation de l’agent, qui se réveille et répond. Le fil reste enregistré dans Multica.</p>
+    <div class="chat-log"><p class="muted">Chargement…</p></div>
     <form class="chat-send">
-      <textarea rows="3" required placeholder="Escreva para o agente… (Ctrl+Enter envia)"></textarea>
-      <div class="row"><span class="muted small chat-state"></span><button type="submit" class="primary">Enviar</button></div>
+      <textarea rows="3" required placeholder="Écris à l’agent… (Ctrl+Entrée envoie)"></textarea>
+      <div class="row"><span class="muted small chat-state"></span><button type="submit" class="primary">Envoyer</button></div>
     </form>`;
   const log = tb.querySelector(".chat-log");
   const state = tb.querySelector(".chat-state");
@@ -40,9 +40,9 @@ export function renderConversation(tb, { agent, api, flash }) {
       if (!alive) return;
       const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
       log.innerHTML = c.messages.length
-        ? c.messages.map((m) => `<div class="msg ${m.role}"><div class="who">${m.role === "agent" ? `${esc(agent.emoji)} ${esc(agent.name)}` : "Você"} · ${when(m.at)}</div><div class="txt">${md(m.text)}</div></div>`).join("")
-        : `<p class="muted">Nenhuma mensagem ainda. A primeira cria a conversa.</p>`;
-      state.textContent = c.issue ? `${c.issue.identifier}${c.working ? " · ✍️ agente trabalhando…" : ""}` : "";
+        ? c.messages.map((m) => `<div class="msg ${m.role}"><div class="who">${m.role === "agent" ? `${esc(agent.emoji)} ${esc(agent.name)}` : "Toi"} · ${when(m.at)}</div><div class="txt">${md(m.text)}</div></div>`).join("")
+        : `<p class="muted">Aucun message pour l’instant. Le premier crée la conversation.</p>`;
+      state.textContent = c.issue ? `${c.issue.identifier}${c.working ? " · ✍️ agent au travail…" : ""}` : "";
       if (atBottom || !log.dataset.seen) log.scrollTop = log.scrollHeight;
       log.dataset.seen = "1";
     } catch (e) {
@@ -57,7 +57,7 @@ export function renderConversation(tb, { agent, api, flash }) {
     try {
       await api(`/api/agents/${agent.id}/conversation`, { text: ta.value, agentName: agent.name });
       ta.value = "";
-      flash("Mensagem enviada; o agente foi acordado.");
+      flash("Message envoyé ; l’agent a été réveillé.");
       await load();
     } catch (err) {
       flash(err.message, false);
@@ -80,7 +80,7 @@ export function renderConversation(tb, { agent, api, flash }) {
 
 export function renderChats(tb, { agent, api }) {
   let alive = true;
-  tb.innerHTML = `<p class="muted small">Conversas abertas no app do Multica com este agente. Aqui aparecem as respostas e os passos do agente; o app do Multica não deixa abrir chat novo por fora — para falar com ele pelo painel, use a aba <b>💬 Conversa</b>.</p><div class="chat-sessions"><p class="muted">Carregando…</p></div>`;
+  tb.innerHTML = `<p class="muted small">Discussions ouvertes dans Multica avec cet agent. Ses réponses et ses étapes s’affichent ici ; Multica ne permet pas d’ouvrir une discussion depuis l’extérieur : pour lui parler depuis le panneau, utilise l’onglet <b>💬 Conversation</b>.</p><div class="chat-sessions"><p class="muted">Chargement…</p></div>`;
   const box = tb.querySelector(".chat-sessions");
   api(`/api/agents/${agent.id}/chats`)
     .then(({ sessions }) => {
@@ -88,11 +88,11 @@ export function renderChats(tb, { agent, api }) {
       box.innerHTML = sessions.length
         ? sessions
             .map(
-              (s) => `<div class="run"><div class="run-top"><b>💬 Chat${s.by ? ` com ${esc(s.by)}` : ""}</b><small class="muted">${s.runs.length} turno(s) · ${when(s.runs[0]?.at)}</small></div>
+              (s) => `<div class="run"><div class="run-top"><b>💬 Chat${s.by ? ` avec ${esc(s.by)}` : ""}</b><small class="muted">${s.runs.length} échange(s) · ${when(s.runs[0]?.at)}</small></div>
                 ${s.runs.map((r) => `<div class="chat-turn"><button type="button" data-run="${r.id}">▼ ${when(r.at)} · ${esc(r.status)}</button><div class="turn-body" hidden></div></div>`).join("")}</div>`,
             )
             .join("")
-        : `<p class="muted">Nenhum chat recente.</p>`;
+        : `<p class="muted">Aucune discussion récente.</p>`;
     })
     .catch((e) => (box.innerHTML = `<p class="error">${esc(e.message)}</p>`));
   box.addEventListener("click", async (e) => {
@@ -101,7 +101,7 @@ export function renderChats(tb, { agent, api }) {
     const out = b.nextElementSibling;
     out.hidden = !out.hidden;
     if (out.hidden || out.dataset.loaded) return;
-    out.innerHTML = `<p class="muted">Carregando…</p>`;
+    out.innerHTML = `<p class="muted">Chargement…</p>`;
     try {
       const { messages } = await api(`/api/runs/${b.dataset.run}/messages`);
       out.dataset.loaded = "1";
@@ -109,7 +109,7 @@ export function renderChats(tb, { agent, api }) {
       const parts = [];
       let tools = [];
       const flush = () => {
-        if (tools.length) parts.push(`<details class="tools"><summary>🔧 ${tools.length} passo(s)</summary>${tools.join("")}</details>`);
+        if (tools.length) parts.push(`<details class="tools"><summary>🔧 ${tools.length} étape(s)</summary>${tools.join("")}</details>`);
         tools = [];
       };
       for (const m of messages) {
@@ -119,7 +119,7 @@ export function renderChats(tb, { agent, api }) {
         } else if (m.type === "tool") tools.push(`<div class="step tool">🔧 <b>${esc(m.tool)}</b> <code>${esc(m.text)}</code></div>`);
       }
       flush();
-      out.innerHTML = parts.length ? parts.join("") : `<p class="muted">Sem mensagens registradas.</p>`;
+      out.innerHTML = parts.length ? parts.join("") : `<p class="muted">Aucun message enregistré.</p>`;
     } catch (err) {
       out.innerHTML = `<p class="error">${esc(err.message)}</p>`;
     }
@@ -131,7 +131,7 @@ export function renderChats(tb, { agent, api }) {
 
 export function renderConfig(tb, { agent, api, flash, onChanged }) {
   let alive = true;
-  tb.innerHTML = `<p class="muted">Carregando configuração…</p>`;
+  tb.innerHTML = `<p class="muted">Chargement de la configuration…</p>`;
   api(`/api/agents/${agent.id}/details`)
     .then((d) => alive && draw(d))
     .catch((e) => (tb.innerHTML = `<p class="error">${esc(e.message)}</p>`));
@@ -145,40 +145,40 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
     const assigned = new Set(a.skills.map((s) => s.id));
     tb.innerHTML = `
       <form class="cfg">
-        <div class="section-title">Identidade</div>
-        <label>Nome<input name="name" maxlength="120" value="${esc(a.name)}" required /></label>
-        <label>Descrição<textarea name="description" rows="2" maxlength="2000">${esc(a.description)}</textarea></label>
-        <label>Instruções <small class="muted">(prompt de sistema do agente)</small><textarea name="instructions" rows="12" class="mono">${esc(a.instructions)}</textarea></label>
-        <div class="section-title">Execução</div>
+        <div class="section-title">Identité</div>
+        <label>Nom<input name="name" maxlength="120" value="${esc(a.name)}" required /></label>
+        <label>Description<textarea name="description" rows="2" maxlength="2000">${esc(a.description)}</textarea></label>
+        <label>Consignes <small class="muted">(prompt système de l’agent)</small><textarea name="instructions" rows="12" class="mono">${esc(a.instructions)}</textarea></label>
+        <div class="section-title">Exécution</div>
         <div class="grid2">
-          <label>Runtime / máquina<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
-          <label>Modelo<input name="model" value="${esc(a.model)}" placeholder="padrão do runtime" /></label>
-          <label>Raciocínio<select name="thinkingLevel">${THINKING.map(([v, l]) => `<option value="${v}" ${v === a.thinkingLevel ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-          <label>Runs simultâneas<input name="maxConcurrent" type="number" min="1" max="50" value="${a.maxConcurrent ?? 1}" /></label>
-          <label>Quem pode acionar<select name="permission">
-            <option value="workspace" ${a.permissionMode !== "private" ? "selected" : ""}>Todo o workspace</option>
-            <option value="private" ${a.permissionMode === "private" ? "selected" : ""}>Só o dono</option></select></label>
+          <label>Runtime / machine<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
+          <label>Modèle<input name="model" value="${esc(a.model)}" placeholder="valeur du runtime" /></label>
+          <label>Raisonnement<select name="thinkingLevel">${THINKING.map(([v, l]) => `<option value="${v}" ${v === a.thinkingLevel ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Exécutions simultanées<input name="maxConcurrent" type="number" min="1" max="50" value="${a.maxConcurrent ?? 1}" /></label>
+          <label>Qui peut le lancer<select name="permission">
+            <option value="workspace" ${a.permissionMode !== "private" ? "selected" : ""}>Tout l’espace de travail</option>
+            <option value="private" ${a.permissionMode === "private" ? "selected" : ""}>Seulement le propriétaire</option></select></label>
         </div>
-        <button type="submit" class="primary wide">💾 Salvar alterações</button>
+        <button type="submit" class="primary wide">💾 Enregistrer</button>
       </form>
       <form class="cfg-skills">
-        <div class="section-title">Skills do workspace (${workspaceSkills.length})</div>
+        <div class="section-title">Skills de l’espace de travail (${workspaceSkills.length})</div>
         ${workspaceSkills.length
           ? workspaceSkills.map((s) => `<label class="check"><input type="checkbox" value="${s.id}" ${assigned.has(s.id) ? "checked" : ""}/> <b>${esc(s.name)}</b><small class="muted">${esc(s.description)}</small></label>`).join("")
-          : `<p class="muted">Nenhuma skill no workspace.</p>`}
-        ${workspaceSkills.length ? `<button type="submit">Salvar skills</button>` : ""}
+          : `<p class="muted">Aucun skill dans l’espace de travail.</p>`}
+        ${workspaceSkills.length ? `<button type="submit">Enregistrer les skills</button>` : ""}
       </form>
-      <div class="section-title">Segredos</div>
-      <p class="muted small">Variáveis de ambiente: ${a.envKeys} · MCP: ${a.hasMcp ? "configurado" : "nenhum"}. Por segurança, segredos não passam pelo painel — edite no app do Multica.</p>
-      <div class="section-title">Copiar agente</div>
+      <div class="section-title">Secrets</div>
+      <p class="muted small">Variables d’environnement : ${a.envKeys} · MCP: ${a.hasMcp ? "configuré" : "aucun"}. Par sécurité, les secrets ne passent pas par le panneau : modifie-les dans Multica.</p>
+      <div class="section-title">Copier l’agent</div>
       <form class="cfg-copy grid2">
-        <label>Nome da cópia<input name="name" value="${esc(a.name)} (cópia)" maxlength="120" /></label>
-        <label>Em qual runtime<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
-        <button type="submit">📄 Criar cópia</button>
+        <label>Nom de la copie<input name="name" value="${esc(a.name)} (copie)" maxlength="120" /></label>
+        <label>Sur quel runtime<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
+        <button type="submit">📄 Créer la copie</button>
       </form>
-      <div class="section-title danger-title">Zona de risco</div>
-      <button type="button" class="danger" data-act="archive">🗄️ Arquivar agente</button>
-      <p class="muted small">Criado em ${when(a.createdAt)} · atualizado em ${when(a.updatedAt)}</p>`;
+      <div class="section-title danger-title">Zone à risque</div>
+      <button type="button" class="danger" data-act="archive">🗄️ Archiver l’agent</button>
+      <p class="muted small">Créé le ${when(a.createdAt)} · mis à jour le ${when(a.updatedAt)}</p>`;
 
     const form = tb.querySelector("form.cfg");
     form.addEventListener("submit", async (e) => {
@@ -193,12 +193,12 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
         maxConcurrent: a.maxConcurrent, runtimeId: a.runtimeId, permission: a.permissionMode === "private" ? "private" : "workspace",
       };
       const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== prev[k]));
-      if (!Object.keys(diff).length) return flash("Nada mudou.");
-      if (diff.runtimeId && !confirm("Trocar o runtime muda a máquina onde o agente roda. Continuar?")) return;
+      if (!Object.keys(diff).length) return flash("Rien n’a changé.");
+      if (diff.runtimeId && !confirm("Changer de runtime change la machine où tourne l’agent. Continuer ?")) return;
       try {
         await api(`/api/agents/${a.id}/update`, diff);
         Object.assign(a, diff, diff.permission ? { permissionMode: diff.permission === "private" ? "private" : "public_to" } : {});
-        flash("Agente atualizado.");
+        flash("Agent mis à jour.");
         onChanged();
       } catch (err) {
         flash(err.message, false);
@@ -209,7 +209,7 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
       const ids = [...e.target.querySelectorAll("input:checked")].map((i) => i.value);
       try {
         await api(`/api/agents/${a.id}/skills`, { skillIds: ids });
-        flash("Skills atualizadas.");
+        flash("Skills mis à jour.");
       } catch (err) {
         flash(err.message, false);
       }
@@ -217,21 +217,21 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
     tb.querySelector("form.cfg-copy").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target.elements;
-      if (!confirm(`Criar uma cópia de "${a.name}"?`)) return;
+      if (!confirm(`Créer une copie de "${a.name}"?`)) return;
       try {
         const c = await api(`/api/agents/${a.id}/copy`, { name: f.name.value, runtimeId: f.runtimeId.value === a.runtimeId ? "" : f.runtimeId.value });
-        flash(`Cópia criada: ${c.name}`);
+        flash(`Copie créée : ${c.name}`);
         onChanged();
       } catch (err) {
         flash(err.message, false);
       }
     });
     tb.querySelector('[data-act="archive"]').addEventListener("click", async () => {
-      const typed = prompt(`Arquivar desativa "${a.name}". Para confirmar, digite o nome do agente:`);
-      if (typed !== a.name) return typed !== null && flash("Nome não confere; nada foi arquivado.", false);
+      const typed = prompt(`Archiver désactive "${a.name}". Pour confirmer, tape le nom de l’agent :`);
+      if (typed !== a.name) return typed !== null && flash("Le nom ne correspond pas ; rien n’a été archivé.", false);
       try {
         await api(`/api/agents/${a.id}/archive`, {});
-        flash("Agente arquivado.");
+        flash("Agent archivé.");
         onChanged({ archived: true });
       } catch (err) {
         flash(err.message, false);
@@ -256,16 +256,16 @@ export function renderLook(tb, { agent, api, flash, onChanged }) {
   let sel = { outfit: cur.outfit ?? "liso", skin: cur.skin, hair: cur.hair };
   const draw = () => {
     tb.innerHTML = `
-      <div class="section-title">Uniforme</div>
+      <div class="section-title">Tenue</div>
       <div class="looks">${Object.entries(OUTFITS)
         .map(([k, o]) => `<button type="button" class="look ${sel.outfit === k ? "on" : ""}" data-outfit="${k}" title="${esc(o.label)}"><i style="background:${SWATCH[k]}"></i><span>${esc(o.label)}</span></button>`)
         .join("")}</div>
-      <div class="section-title">Tom de pele</div>
-      <div class="dots">${SKINS.map((c) => `<button type="button" class="dotpick ${sel.skin === c ? "on" : ""}" data-skin="${c}" style="background:${hex(c)}" aria-label="pele"></button>`).join("")}<button type="button" class="dotpick auto ${sel.skin == null ? "on" : ""}" data-skin="" title="automático">A</button></div>
-      <div class="section-title">Cabelo</div>
-      <div class="dots">${HAIRS.map((c) => `<button type="button" class="dotpick ${sel.hair === c ? "on" : ""}" data-hair="${c}" style="background:${hex(c)}" aria-label="cabelo"></button>`).join("")}<button type="button" class="dotpick auto ${sel.hair == null ? "on" : ""}" data-hair="" title="automático">A</button></div>
-      <div class="row" style="margin-top:12px"><button type="button" data-reset>↺ Voltar ao padrão</button><button type="button" class="primary" data-save>💾 Salvar visual</button></div>
-      <p class="muted small">O visual vale para todos que abrem o painel. Atualiza no escritório em segundos.</p>`;
+      <div class="section-title">Couleur de peau</div>
+      <div class="dots">${SKINS.map((c) => `<button type="button" class="dotpick ${sel.skin === c ? "on" : ""}" data-skin="${c}" style="background:${hex(c)}" aria-label="pele"></button>`).join("")}<button type="button" class="dotpick auto ${sel.skin == null ? "on" : ""}" data-skin="" title="automatique">A</button></div>
+      <div class="section-title">Cheveux</div>
+      <div class="dots">${HAIRS.map((c) => `<button type="button" class="dotpick ${sel.hair === c ? "on" : ""}" data-hair="${c}" style="background:${hex(c)}" aria-label="cabelo"></button>`).join("")}<button type="button" class="dotpick auto ${sel.hair == null ? "on" : ""}" data-hair="" title="automatique">A</button></div>
+      <div class="row" style="margin-top:12px"><button type="button" data-reset>↺ Revenir par défaut</button><button type="button" class="primary" data-save>💾 Enregistrer la tenue</button></div>
+      <p class="muted small">La tenue est la même pour tous ceux qui ouvrent le panneau. Le bureau se met à jour en quelques secondes.</p>`;
   };
   tb.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
@@ -276,7 +276,7 @@ export function renderLook(tb, { agent, api, flash, onChanged }) {
     else if ("save" in b.dataset || "reset" in b.dataset) {
       try {
         await api(`/api/agents/${agent.id}/look`, "reset" in b.dataset ? { reset: true } : sel);
-        flash("reset" in b.dataset ? "Visual padrão restaurado." : "Visual salvo.");
+        flash("reset" in b.dataset ? "Tenue par défaut rétablie." : "Tenue enregistrée.");
         onChanged();
       } catch (err) {
         flash(err.message, false);

@@ -2,12 +2,13 @@
 // criar a reunião e acompanhar/encerrar as que estão abertas.
 
 import { api } from "./agent-panel.js";
+import { statusLabel } from "./statuses.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const STOP = new Set(
-  "para com sem uma umas uns como mais menos sobre entre pelo pela pelos pelas este esta isso essa esse aqui todo toda todos todas fazer criar ver que qual quais quando onde porque cada dos das nos nas the and for agente agentes tarefa tarefas reuniao conversa multica copy".split(" "),
+  "pour avec sans une des les aux dans sur sous entre par plus moins comme cette ces cet ses son leur leurs ici tout toute tous toutes faire creer voir que qui quel quelle quels quelles quand comment pourquoi chaque est sont the and for agent agents tache taches reunion conversation multica copy".split(" "),
 );
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOP.has(w));
@@ -49,7 +50,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
 
   const agents = () => (getData()?.agents ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const byId = (id) => getData()?.agents.find((a) => a.id === id);
-  const names = (ids) => Object.fromEntries(ids.map((id) => [id, byId(id)?.name ?? "agente"]));
+  const names = (ids) => Object.fromEntries(ids.map((id) => [id, byId(id)?.name ?? "agent"]));
 
   function open(opts = {}) {
     if (!getAuth().auth) return login();
@@ -68,25 +69,25 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const pair = picked.length === 2 && opts.pair;
     dlg.innerHTML = `
       <form method="dialog" class="meet-form">
-        <header><h2>${opts.pair ? "🗣️ Conversa entre agentes" : "🤝 Nova reunião de agentes"}</h2>
-          <button type="button" class="ghost" data-x="list">📋 Reuniões abertas (${(getData()?.meetings ?? []).length})</button>
-          <button type="button" class="close" data-x="close" aria-label="Fechar">✕</button></header>
-        <label>Assunto<input name="title" maxlength="120" required placeholder="Ex.: Campanha de verão dos hotéis" value="${esc(title)}" /></label>
-        <label>Pauta / o que vocês devem resolver juntos<textarea name="prompt" rows="4" required placeholder="Descreva a tarefa. Cada agente contribui com a sua especialidade e o coordenador consolida.">${esc(prompt)}</textarea></label>
+        <header><h2>${opts.pair ? "🗣️ Conversation entre agents" : "🤝 Nouvelle réunion d’agents"}</h2>
+          <button type="button" class="ghost" data-x="list">📋 Réunions ouvertes (${(getData()?.meetings ?? []).length})</button>
+          <button type="button" class="close" data-x="close" aria-label="Fermer">✕</button></header>
+        <label>Sujet<input name="title" maxlength="120" required placeholder="Ex. : Campagne d’été" value="${esc(title)}" /></label>
+        <label>Ordre du jour / ce que vous devez résoudre ensemble<textarea name="prompt" rows="4" required placeholder="Décris la tâche. Chaque agent apporte sa spécialité et le coordinateur fait la synthèse.">${esc(prompt)}</textarea></label>
         <div class="meet-pick-head">
-          <b>Participantes <small>(${picked.length}/10 · o 1º coordena)</small></b>
-          <button type="button" data-x="suggest" title="Sugere agentes pelas palavras do assunto e da pauta">✨ Sugerir pela pauta</button>
+          <b>Participants <small>(${picked.length}/10 · le 1er coordonne)</small></b>
+          <button type="button" data-x="suggest" title="Propose des agents d’après les mots du sujet et de l’ordre du jour">✨ Proposer selon l’ordre du jour</button>
         </div>
         <div class="meet-chosen">${picked.length ? picked.map((id, i) => {
           const a = byId(id);
           return `<span class="chip-ag ${i === 0 ? "lead" : ""}">${i === 0 ? "👑 " : ""}${esc(a?.emoji ?? "")} ${esc(a?.name ?? id)}
-            ${i ? `<button type="button" data-lead="${id}" title="Tornar coordenador">👑</button>` : ""}<button type="button" data-rm="${id}" title="Tirar">✕</button></span>`;
-        }).join("") : `<small class="muted">Clique nos agentes abaixo (ou use ✨ Sugerir).</small>`}</div>
-        <input class="meet-search" placeholder="🔎 Buscar agente…" value="${esc(filterText)}" />
+            ${i ? `<button type="button" data-lead="${id}" title="Nommer coordinateur">👑</button>` : ""}<button type="button" data-rm="${id}" title="Retirer">✕</button></span>`;
+        }).join("") : `<small class="muted">Clique sur les agents ci-dessous (ou utilise ✨ Proposer).</small>`}</div>
+        <input class="meet-search" placeholder="🔎 Chercher un agent…" value="${esc(filterText)}" />
         <ul class="meet-list">${listItems()}</ul>
         <footer>
-          <small class="muted">${pair ? "Os dois conversam no mesmo tópico; o primeiro coordena." : "Cria uma issue com a pauta para o coordenador e chama os demais por menção, no mesmo tópico."}</small>
-          <button type="submit" class="primary" ${picked.length < 2 ? "disabled" : ""}>🤝 Iniciar ${opts.pair ? "conversa" : "reunião"}</button>
+          <small class="muted">${pair ? "Les deux discutent dans le même fil ; le premier coordonne." : "Crée un ticket avec l’ordre du jour pour le coordinateur et appelle les autres par mention, dans le même fil."}</small>
+          <button type="submit" class="primary" ${picked.length < 2 ? "disabled" : ""}>🤝 Lancer ${opts.pair ? "la conversation" : "la réunion"}</button>
         </footer>
       </form>`;
     dlg.querySelector(".meet-search").oninput = (e) => {
@@ -106,7 +107,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       .filter((a) => !q || norm(a.name).includes(q) || norm(a.description).includes(q))
       .map((a) => `<li class="${picked.includes(a.id) ? "on" : ""} ${a.state}" data-pick="${a.id}">
         <span class="dot ${a.state}"></span><span class="em">${esc(a.emoji)}</span>
-        <span class="nm">${esc(a.name)}<small>${esc(a.machine)} · ${esc(a.provider)}${a.state === "working" ? " · trabalhando" : a.state === "offline" ? " · desligado" : ""}</small></span>
+        <span class="nm">${esc(a.name)}<small>${esc(a.machine)} · ${esc(a.provider)}${a.state === "working" ? " · au travail" : a.state === "offline" ? " · éteint" : ""}</small></span>
         <span class="ck">${picked.includes(a.id) ? "✓" : "+"}</span></li>`)
       .join("");
   }
@@ -115,39 +116,39 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const list = getData()?.meetings ?? [];
     dlg.innerHTML = `
       <div class="meet-form">
-        <header><h2>📋 Reuniões abertas</h2>
-          <button type="button" class="ghost" data-x="new">🤝 Nova reunião</button>
-          <button type="button" class="close" data-x="close" aria-label="Fechar">✕</button></header>
+        <header><h2>📋 Réunions ouvertes</h2>
+          <button type="button" class="ghost" data-x="new">🤝 Nouvelle réunion</button>
+          <button type="button" class="close" data-x="close" aria-label="Fermer">✕</button></header>
         ${list.length ? list.map((m) => `
           <div class="meet-card">
-            <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(m.status)}</small></div>
+            <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(statusLabel(m.status))}</small></div>
             <div class="meet-people">${m.agents.map((id) => {
               const a = byId(id);
               return `<button type="button" class="chip-ag ${id === m.coordinator ? "lead" : ""} ${a?.state ?? ""}" data-agent="${id}">${id === m.coordinator ? "👑 " : ""}${esc(a?.emoji ?? "")} ${esc(a?.name ?? "?")}</button>`;
             }).join("")}</div>
-            <div class="meet-msg"><input placeholder="Mensagem para todos os participantes…" data-msg="${m.id}" />
-              <button type="button" data-send="${m.id}">📨 Enviar</button>
-              <button type="button" class="primary" data-end="${m.id}">✅ Encerrar</button></div>
-          </div>`).join("") : `<p class="muted">Nenhuma reunião aberta. Crie uma em “🤝 Nova reunião”.</p>`}
+            <div class="meet-msg"><input placeholder="Message à tous les participants…" data-msg="${m.id}" />
+              <button type="button" data-send="${m.id}">📨 Envoyer</button>
+              <button type="button" class="primary" data-end="${m.id}">✅ Clore</button></div>
+          </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « 🤝 Nouvelle réunion ».</p>`}
       </div>`;
   }
 
   async function submit(opts) {
     const title = dlg.querySelector("[name=title]").value.trim();
     const prompt = dlg.querySelector("[name=prompt]").value.trim();
-    if (picked.length < 2 || !title || !prompt) return toast("Preencha assunto, pauta e pelo menos 2 agentes.", false);
+    if (picked.length < 2 || !title || !prompt) return toast("Indique un sujet, un ordre du jour et au moins 2 agents.", false);
     const btn = dlg.querySelector("button[type=submit]");
     btn.disabled = true;
-    btn.textContent = "⏳ Chamando os agentes…";
+    btn.textContent = "⏳ Appel des agents…";
     try {
       const { meeting } = await api("/api/meetings", { title, prompt, agents: picked.map((id) => ({ id, name: byId(id)?.name })) });
-      toast(`${meeting.identifier ?? "Reunião"} criada: ${picked.length} agentes a caminho da sala de reunião.`);
+      toast(`${meeting.identifier ?? "Réunion"} créée : ${picked.length} agents en route vers la salle de réunion.`);
       dlg.close();
       onChanged();
     } catch (e) {
-      toast(`Não deu: ${e.message}`, false);
+      toast(`Échec : ${e.message}`, false);
       btn.disabled = false;
-      btn.textContent = opts.pair ? "🤝 Iniciar conversa" : "🤝 Iniciar reunião";
+      btn.textContent = opts.pair ? "🤝 Lancer la conversation" : "🤝 Lancer la réunion";
     }
   }
 
@@ -164,9 +165,9 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (d.x === "suggest") {
       const text = `${dlg.querySelector("[name=title]").value} ${dlg.querySelector("[name=prompt]").value}`;
       const sug = suggestAgents(agents().filter((a) => !picked.includes(a.id)), text, Math.max(0, Math.min(4, 10 - picked.length)));
-      if (!sug.length) return toast("Nenhum agente combina com essas palavras. Escreva mais sobre a pauta ou escolha manualmente.", false);
+      if (!sug.length) return toast("Aucun agent ne correspond à ces mots. Détaille l’ordre du jour ou choisis toi-même.", false);
       picked.push(...sug.map((a) => a.id));
-      toast(`Sugeridos: ${sug.map((a) => a.name).join(", ")}`);
+      toast(`Proposés : ${sug.map((a) => a.name).join(", ")}`);
       return render({ pair: dlg.dataset.pair === "1" });
     }
     if (d.pick) {
@@ -186,23 +187,23 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       try {
         await api(`/api/meetings/${d.send}/message`, { text: input.value, names: names(m?.agents ?? []) });
         input.value = "";
-        toast("Mensagem enviada para todos os participantes.");
+        toast("Message envoyé à tous les participants.");
         onChanged();
       } catch (err) {
-        toast(`Não deu: ${err.message}`, false);
+        toast(`Échec : ${err.message}`, false);
       }
       t.disabled = false;
       return;
     }
     if (d.end) {
-      if (!confirm("Encerrar a reunião? A issue vai para concluída e os agentes voltam aos seus lugares.")) return;
+      if (!confirm("Clore la réunion ? Le ticket passe à terminé et les agents regagnent leur place.")) return;
       try {
         await api(`/api/meetings/${d.end}/end`, {});
-        toast("Reunião encerrada.");
+        toast("Réunion close.");
         onChanged();
         setTimeout(renderList, 600);
       } catch (err) {
-        toast(`Não deu: ${err.message}`, false);
+        toast(`Échec : ${err.message}`, false);
       }
     }
   });

@@ -3,12 +3,11 @@
 // todos os agentes em segundo plano (a cada REFRESH ms, em lotes) e conta na
 // hora quando a leitura rápida vê um agente terminar uma tarefa.
 
-const TZ = "America/Sao_Paulo";
-const dayOf = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ }); // AAAA-MM-DD
 const OK = new Set(["completed", "succeeded", "done"]);
 const BAD = new Set(["failed", "error"]);
 
-export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit = 30, now = () => Date.now() }) {
+export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit = 200, tz = "Europe/Paris", now = () => Date.now() }) {
+  const dayOf = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: tz }); // AAAA-MM-JJ
   let day = dayOf(now());
   let byAgent = new Map(); // agentId → { runs, ok, failed, lastAt }
   let reading = null;

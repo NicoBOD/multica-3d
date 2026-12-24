@@ -12,18 +12,18 @@ export const workIcon = (w) => (w.queued ? "🕓" : ICON[w.kind] ?? (w.kind === 
  */
 export function workTitle(w) {
   if (w.issue) return `${w.issue.identifier} · ${w.issue.title}`;
-  return w.about || w.label || (w.kind === "chat" ? "Chat" : (w.kind ?? "execução"));
+  return w.about || w.label || (w.kind === "chat" ? "Chat" : (w.kind ?? "exécution"));
 }
 
 /** Dica completa (tooltip): projeto, pedido, quem pediu e o que está fazendo agora. */
 export function workHint(w) {
   return [
-    w.issue?.project ? `Projeto: ${w.issue.project}` : "",
+    w.issue?.project ? `Projet : ${w.issue.project}` : "",
     w.issue ? `${w.issue.identifier} · ${w.issue.title}` : "",
-    w.about ? `Pedido: ${w.about}` : "",
-    w.by ? `Por: ${w.by}` : "",
-    w.now ? `Agora: ${w.now}` : "",
-    "Clique para ver os detalhes",
+    w.about ? `Demande : ${w.about}` : "",
+    w.by ? `Par : ${w.by}` : "",
+    w.now ? `Maintenant : ${w.now}` : "",
+    "Clique pour voir le détail",
   ].filter(Boolean).join(" · ");
 }
 
@@ -45,6 +45,6 @@ export function workSummary(agent) {
   const groups = new Map();
   for (const w of active) groups.set(workIcon(w), (groups.get(workIcon(w)) ?? 0) + 1);
   const parts = [...groups].map(([icon, n]) => `${icon}${n}`);
-  if (queued) parts.push(`🕓${queued} na fila`);
+  if (queued) parts.push(`🕓${queued} en file`);
   return { n: active.length, queued, text: active.length > 1 || queued ? parts.join(" · ") : "" };
 }

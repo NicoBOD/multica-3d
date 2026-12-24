@@ -3,9 +3,10 @@
 // (atribuir, prioridade, status em lote, busca). Comentar, mudar status de
 // uma issue, rodar de novo e cancelar execução já existem em actions.mjs.
 
+import { BASE_STATUSES } from "./statuses.mjs";
+
 const ID = /^[0-9a-f-]{8,40}$/i;
 const KEY = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/; // identificador (ex.: TASK-1452)
-const STATUSES = new Set(["backlog", "todo", "in_progress", "in_review", "done", "blocked", "cancelled"]);
 const PRIORITIES = new Set(["none", "low", "medium", "high", "urgent"]);
 const MAX_BULK = 50;
 
@@ -14,7 +15,7 @@ const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 /** Menções `[@Nome](mention://agent/id)` viram "@Nome" para leitura. */
 const plain = (s) => String(s ?? "").replace(/\[@([^\]]+)\]\(mention:\/\/[^)]+\)/g, "@$1");
 
-export function createManage({ multica, redact }) {
+export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
   const text = (s, n) => redact(plain(s)).slice(0, n);
   const list = (res, key) => (Array.isArray(res) ? res : (res?.[key] ?? []));
 
@@ -69,15 +70,15 @@ export function createManage({ multica, redact }) {
   }
 
   async function assign(ref, body) {
-    if (!body || !("agentId" in body)) throw bad("Informe o agente (ou null para tirar o responsável).");
+    if (!body || !("agentId" in body)) throw bad("Indique l’agent (ou null pour retirer le responsable).");
     const { agentId } = body;
     if (agentId === null) return multica(["issue", "assign", ref, "--unassign"]);
-    if (!ID.test(agentId ?? "")) throw bad("Agente inválido.");
+    if (!ID.test(agentId ?? "")) throw bad("Agent invalide.");
     return multica(["issue", "assign", ref, "--to-id", agentId]);
   }
 
   async function priority(ref, p) {
-    if (!PRIORITIES.has(p)) throw bad("Prioridade inválida.");
+    if (!PRIORITIES.has(p)) throw bad("Priorité invalide.");
     return multica(["issue", "update", ref, "--priority", p]);
   }
 
@@ -85,24 +86,24 @@ export function createManage({ multica, redact }) {
     const args = ["issue", "update", ref];
     if (title !== undefined) {
       const t = String(title).trim();
-      if (!t || t.length > 200) throw bad("Título vazio ou longo demais.");
+      if (!t || t.length > 200) throw bad("Titre vide ou trop long.");
       args.push("--title", t);
     }
     if (dueDate !== undefined) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate ?? "")) throw bad("Prazo inválido (AAAA-MM-DD).");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate ?? "")) throw bad("Échéance invalide (AAAA-MM-JJ).");
       args.push("--due-date", dueDate);
     }
-    if (args.length === 3) throw bad("Nada para alterar.");
+    if (args.length === 3) throw bad("Rien à modifier.");
     return multica(args);
   }
 
   /** Mesmo status para várias issues; devolve quais deram certo e quais falharam. */
   async function bulkStatus(ids, status) {
-    if (!STATUSES.has(status)) throw bad("Status inválido.");
-    if (!Array.isArray(ids)) throw bad("Nenhuma issue selecionada.");
+    if (!statuses.has(status)) throw bad("Statut invalide.");
+    if (!Array.isArray(ids)) throw bad("Aucun ticket sélectionné.");
     const refs = [...new Set(ids)].filter((x) => ID.test(x) || KEY.test(x));
-    if (!refs.length) throw bad("Nenhuma issue selecionada.");
-    if (refs.length > MAX_BULK) throw bad(`No máximo ${MAX_BULK} issues por vez.`);
+    if (!refs.length) throw bad("Aucun ticket sélectionné.");
+    if (refs.length > MAX_BULK) throw bad(`Au maximum ${MAX_BULK} tickets à la fois.`);
     const ok = [], failed = [];
     for (let i = 0; i < refs.length; i += 5) {
       await Promise.all(
@@ -117,8 +118,8 @@ export function createManage({ multica, redact }) {
   /** Busca em títulos, descrições e comentários. */
   async function search(q) {
     const query = String(q ?? "").trim().slice(0, 200);
-    if (query.length < 2) throw bad("Digite pelo menos 2 letras.");
-    if (query.startsWith("-")) throw bad("A busca não pode começar com “-”.");
+    if (query.length < 2) throw bad("Tape au moins 2 lettres.");
+    if (query.startsWith("-")) throw bad("La recherche ne peut pas commencer par « - ».");
     const res = await multica(["issue", "search", query, "--limit", "50", "--include-closed"]);
     return list(res, "issues").map((i) => ({
       id: i.id,
@@ -138,16 +139,16 @@ export function createManage({ multica, redact }) {
     const POST = req.method === "POST";
     let m;
     if ((m = /^\/api\/manage\/issues\/([^/]+)$/.exec(path)) && !POST) {
-      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Issue inválida.");
+      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Ticket invalide.");
       return send(res, 200, await detail(m[1])), true;
     }
     if ((m = /^\/api\/manage\/issues\/([^/]+)\/edit$/.exec(path)) && POST) {
-      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Issue inválida.");
+      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Ticket invalide.");
       await edit(m[1], await readJson(req));
       return send(res, 200, { ok: true }), true;
     }
     if ((m = /^\/api\/manage\/issues\/([^/]+)\/(assign|priority)$/.exec(path)) && POST) {
-      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Issue inválida.");
+      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Ticket invalide.");
       const body = await readJson(req);
       if (m[2] === "assign") await assign(m[1], body);
       else await priority(m[1], body.priority);

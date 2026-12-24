@@ -1,19 +1,20 @@
-# Copie para /etc/systemd/system/<servico>.service e ajuste os valores entre <>.
+# À copier dans /etc/systemd/system/<service>.service, puis remplacer les valeurs entre <>.
 [Unit]
-Description=Escritório de Agentes <NOME> (painel Multica)
+Description=Multica 3D <NOM> (bureau des agents)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=<usuario-com-multica-logado>
-WorkingDirectory=<pasta>
-Environment=PORT=<porta>
+User=<utilisateur-connecte-a-multica>
+WorkingDirectory=<dossier>
+Environment=PORT=<port>
 Environment=HOST=127.0.0.1
 Environment=POLL_SECONDS=20
+Environment=TIMEZONE=Europe/Paris
 Environment=MULTICA_BIN=/usr/local/bin/multica
-Environment=MULTICA_WORKSPACE_ID=<id-do-workspace>
+Environment=MULTICA_WORKSPACE_ID=<id-de-l-espace-de-travail>
 # ADMIN_PASSWORD_HASH, SESSION_SECRET, COOKIE_SECURE=1, BRAND_NAME, BRAND_LOGO
-EnvironmentFile=/etc/<servico>.env
+EnvironmentFile=/etc/<service>.env
 ExecStart=/usr/bin/env node server.mjs
 Restart=always
 RestartSec=5
