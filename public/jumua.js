@@ -2,7 +2,8 @@
 // des agents, et des fidèles de la ville qui complètent les rangs.
 // Repère local de la mosquée : la salle est au fond (-z), le portail devant (+z), le sol à y = 1,8.
 import * as THREE from "three";
-import { RIG, actPose, newPose, walkPose } from "./poses.js";
+import { RIG, SOLE, actPose, newPose, walkPose } from "./poses.js";
+import { robeSkirt, skirtTop } from "./robe.js";
 import { GOLD, at, box, crescent, lazy, mat, mesh, prayerRug, qiblaWall } from "./muslim.js";
 
 const FLOOR = 1.8;
@@ -96,7 +97,7 @@ function createCrowd(root, spots) {
   };
   const cloth = mat(0xffffff, { roughness: 0.95 }), skin = mat(0xffffff, { roughness: 0.6 });
   const torso = im(new THREE.CapsuleGeometry(0.31, 0.5, 3, 10).translate(0, 0.34, 0), cloth);
-  const skirt = im(new THREE.CylinderGeometry(0.29, 0.37, 1, 12, 1, true).translate(0, -0.5, 0), cloth);
+  const skirt = im(robeSkirt(10), cloth);
   const lap = im(new THREE.SphereGeometry(0.5, 12, 8), cloth);
   const arms = im(new THREE.CapsuleGeometry(0.085, 0.42, 3, 8), cloth, N * 2);
   const heads = im(new THREE.SphereGeometry(0.36, 14, 10), skin);
@@ -133,8 +134,8 @@ function createCrowd(root, spots) {
   function draw(k, p, P) {
     torso.setMatrixAt(k, body.multiplyMatrices(base, part.compose(pos.set(0, RIG.torsoY + P.y, P.z), q.setFromEuler(e.set(-P.lean, P.twist, P.roll)), scl.set(1, 1, 1))));
     const seated = P.hl > 0.75;
-    if (seated) skirt.setMatrixAt(k, zero), place(lap, k, base, 0, RIG.hipY + P.y - 0.14, P.z - 0.2, 0, 0, 0, 0.82, 0.42, 1.25);
-    else place(skirt, k, base, 0, RIG.hipY + 0.2 + P.y, P.z, 0, 0, 0, 1, RIG.hipY + 0.14 + P.y, 1 + Math.abs(P.hl - P.hr) * 0.3), lap.setMatrixAt(k, zero);
+    if (seated) skirt.setMatrixAt(k, zero), place(lap, k, base, 0, RIG.hipY + P.y - 0.07, P.z - 0.2, 0, 0, 0, 0.82, 0.42, 1.25);
+    else place(skirt, k, base, 0, skirtTop(P), P.z, 0, 0, 0, 1, skirtTop(P) - 0.06, 1 + Math.abs(P.hl - P.hr) * 0.3), lap.setMatrixAt(k, zero);
     place(heads, k, body, 0, RIG.neckY + RIG.headUp * Math.cos(P.nod), -RIG.headUp * Math.sin(P.nod), -P.nod, P.turn, P.tilt);
     const cover = p.woman ? veils : caps, other = p.woman ? caps : veils;
     place(cover, k, body, 0, RIG.neckY + RIG.headUp * Math.cos(P.nod) + (p.woman ? 0 : 0.02), -RIG.headUp * Math.sin(P.nod), -P.nod, P.turn, P.tilt);
@@ -173,6 +174,7 @@ function createCrowd(root, spots) {
         pos.lerpVectors(a, b, Math.min(1, left / (p.lens[i] || 1)));
         const back = goal === 0 ? Math.PI : 0, yaw = there ? 0 : Math.atan2(a.x - b.x, a.z - b.z) + back;
         p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, dt * 7);
+        pos.y += SOLE + (there ? 0.035 : 0);
         base.compose(pos, q.setFromEuler(e.set(0, p.yaw, 0)), scl.set(1, 1, 1));
         draw(k, p, there ? poses[k % 4] : (walkPose(own, t, k * 1.3, true), own));
       });

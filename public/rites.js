@@ -1,7 +1,7 @@
 // Le rythme des prières dans la scène : heures réelles de la ville choisie, ou aperçu lancé par un bouton.
 // Aucune 3D ici : seulement « que se passe-t-il maintenant, où, et depuis combien de secondes ? ».
 import { PRAYER, TZ } from "./locale.js";
-import { salat } from "./poses.js";
+import { BETWEEN, salat } from "./poses.js";
 import { PRAYERS, addPlace, defaultPlace, defaultShift, moment, placeNamed, sceneHour } from "./prayer.js";
 
 const store = globalThis.localStorage ?? { getItem: () => null, setItem() {}, removeItem() {} };
@@ -26,9 +26,9 @@ export const settings = {
   set shift(n) {
     write("jour", n);
   },
-  /** Entre deux prières : "invocations" (assis sur les tapis) ou "continu" (la prière en boucle). */
+  /** Entre deux prières : "varie" (lecture du Coran, invocations et prière), "coran", "invocations" ou "continu" (la prière en boucle). */
   get between() {
-    return oneOf(read("entre"), ["invocations", "continu"]);
+    return oneOf(read("entre"), BETWEEN);
   },
   set between(v) {
     write("entre", v);

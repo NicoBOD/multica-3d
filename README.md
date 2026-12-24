@@ -55,6 +55,7 @@ Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent au
 
 - **Les agents** portent une barbe et un qamis, ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche.
 - **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
+- **Des exemplaires du Coran** sont rangés dans la bibliothèque et ouverts sur des pupitres. Entre deux prières, chacun lit à son rythme, sur un pupitre ou le livre en main.
 - **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit. Un berger garde son troupeau de moutons à côté du bureau.
 - **L’interface** passe au beige et au vert.
 
@@ -62,6 +63,7 @@ Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent au
 
 Une pastille en haut de la scène annonce la prochaine prière et la date hégirienne. Un clic ouvre les cinq heures du jour et les réglages.
 
+- **Entre deux prières**, la salle mêle lecture du Coran, invocations et prière individuelle. Un réglage permet de choisir une seule de ces occupations.
 - **À chaque prière**, les agents disponibles passent par la fontaine d’ablutions du patio, puis rejoignent la salle. Ceux qui travaillent continuent leur tâche.
 - **Le vendredi**, ils vont à la grande mosquée : sermon de l’imam sur le minbar, puis prière avec les fidèles du quartier.
 - **Pendant le Ramadan**, des lanternes éclairent le patio et une table d’iftar se remplit au coucher du soleil. Les deux Aïds ont leurs décorations et leur prière du matin.
@@ -77,9 +79,13 @@ La ville se choisit dans une liste. Si la vôtre n’y est pas, ajoutez-la au d�
 PRAYER_CITY="Brest" PRAYER_LAT=48.39 PRAYER_LON=-4.49 PRAYER_TZ=Europe/Paris PRAYER_METHOD=france npm start
 ```
 
-| Salle de prière | La médina, le soir | Le troupeau |
-| --- | --- | --- |
-| ![Agents en prière sur leurs tapis](docs/mode-muslim.jpg) | ![Médina de nuit](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
+| Salle de prière | Lecture du Coran |
+| --- | --- |
+| ![Agents sur leurs tapis, entre deux prières](docs/mode-muslim.jpg) | ![Trois agents lisent, sur un pupitre ou livre en main](docs/mode-muslim-coran.jpg) |
+
+| La médina, le soir | Le troupeau |
+| --- | --- |
+| ![Médina de nuit](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
 
 | Ablutions | Prière du vendredi | Iftar |
 | --- | --- | --- |

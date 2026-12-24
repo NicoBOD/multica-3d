@@ -1,6 +1,7 @@
 // Le pâturage du mode muslim : un troupeau de moutons, son berger, un puits et une tente.
 // Le troupeau tient en trois objets « instanciés » (laine, têtes, pattes) : il coûte presque rien.
 import * as THREE from "three";
+import { SOLE } from "./poses.js";
 import { animate, buildPerson } from "./avatar.js";
 
 const COUNT = 26;
@@ -271,7 +272,7 @@ export function createFlock() {
       if (t > walk.until) (walk.tx = cx + (rnd() - 0.5) * 18), (walk.tz = Math.min(14.5, cz + 7 + rnd() * 3));
     }
     animate(man, moving ? "walk" : "chat", t, 3.3);
-    shepherd.position.set(walk.x, 0, walk.z);
+    shepherd.position.set(walk.x, SOLE * SCALE, walk.z);
     shepherd.rotation.y = walk.a;
   }
   tick(0);

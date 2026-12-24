@@ -8,13 +8,17 @@
 //   splay           jambes écartées
 //   lx..lz rx..rz   mains gauche et droite, dans le repère du buste
 //   finger          index droit levé (0 ou 1)
+//   book, page      livre ouvert devant soi (0 à 1) et page en train d'être tournée (0 à 1)
+//
+// Le sol est à y = -SOLE (l'épaisseur des semelles sous la cheville) : rien ne doit descendre plus bas.
 
 export const RIG = { hipY: 0.75, torsoY: 0.78, thigh: 0.36, shin: 0.36, shoulderX: 0.36, shoulderY: 0.62, upper: 0.31, fore: 0.31, neckY: 0.76, headUp: 0.32 };
+export const SOLE = 0.04;
 
 const REST = {
   y: 0, z: 0, lean: 0, roll: 0, twist: 0, nod: 0, turn: 0, tilt: 0,
   hl: 0, kl: 0, hr: 0, kr: 0, foot: 0, splay: 0,
-  lx: -0.43, ly: 0.05, lz: -0.05, rx: 0.43, ry: 0.05, rz: -0.05, finger: 0,
+  lx: -0.43, ly: 0.05, lz: -0.05, rx: 0.43, ry: 0.05, rz: -0.05, finger: 0, book: 0, page: 0,
 };
 export const KEYS = Object.keys(REST);
 export const newPose = () => ({ ...REST });
@@ -41,7 +45,7 @@ const full = (p) => set({}, p);
 
 // ---------------- Prière ----------------
 
-const SEATED = { y: -0.42, z: 0, lean: 0.1, nod: 0.3, hl: 1.2, kl: 2.77, hr: 1.2, kr: 2.77, foot: 1.35, splay: 0.06 };
+const SEATED = { y: -0.5, z: 0, lean: 0.1, nod: 0.3, hl: 1.2, kl: 2.74, hr: 1.2, kr: 2.74, foot: 1.35, splay: 0.06 };
 
 /** Positions de la prière. Les noms servent aussi aux tests. */
 export const PRAYER = {
@@ -53,13 +57,13 @@ export const PRAYER = {
   // Dos à l'horizontale, mains sur les genoux.
   inclinaison: full(handsAt({ lean: 1.45, z: 0.14, nod: -0.05 }, 0.17, 0.46, -0.1)),
   redressement: full({ nod: 0.2 }),
-  agenouille: full(handsAt({ y: -0.24, z: -0.3, lean: 0.75, nod: 0.3, hl: 0.1, kl: 1.67, hr: 0.1, kr: 1.67, foot: 1.1 }, 0.3, 0.45, -0.85)),
+  agenouille: full(handsAt({ y: -0.27, z: -0.3, lean: 0.75, nod: 0.3, hl: 0.1, kl: 1.67, hr: 0.1, kr: 1.67, foot: 1.1 }, 0.3, 0.42, -0.85)),
   // Front, mains, genoux et pieds au sol.
-  prosternation: full(handsAt({ y: -0.18, z: -0.38, lean: 1.87, nod: 0.34, hl: 0.06, kl: 1.63, hr: 0.06, kr: 1.63, foot: 0.7 }, 0.42, 0.05, -1.22)),
-  assise: full(handsAt(SEATED, 0.19, 0.44, -0.4)),
-  tachahoud: full({ ...handsAt(SEATED, 0.19, 0.44, -0.4), finger: 1 }),
-  salamDroite: full({ ...handsAt(SEATED, 0.19, 0.44, -0.4), nod: 0.08, turn: -1.15 }),
-  salamGauche: full({ ...handsAt(SEATED, 0.19, 0.44, -0.4), nod: 0.08, turn: 1.15 }),
+  prosternation: full(handsAt({ y: -0.265, z: -0.38, lean: 1.64, nod: 0.36, hl: 0.06, kl: 1.6, hr: 0.06, kr: 1.6, foot: 0.95 }, 0.42, 0.03, -1.2)),
+  assise: full(handsAt(SEATED, 0.19, 0.35, -0.38)),
+  tachahoud: full({ ...handsAt(SEATED, 0.19, 0.35, -0.38), finger: 1 }),
+  salamDroite: full({ ...handsAt(SEATED, 0.19, 0.35, -0.38), nod: 0.08, turn: -1.15 }),
+  salamGauche: full({ ...handsAt(SEATED, 0.19, 0.35, -0.38), nod: 0.08, turn: 1.15 }),
   // Invocation : mains ouvertes levées vers le ciel.
   doua: full(hands({ ...SEATED, lean: -0.04, nod: -0.34 }, 0.21, 0.98, -0.46)),
 };
@@ -141,7 +145,34 @@ export function moment(t, every, len, soft = 0.6) {
 }
 const lerp = (a, b, k) => a + (b - a) * k;
 
-const SIT = { y: -0.12, hl: 1.45, kl: 1.3, hr: 1.45, kr: 1.3, splay: 0.05 };
+const SIT = { y: -0.26, hl: 1.45, kl: 1.35, hr: 1.45, kr: 1.35, splay: 0.05 };
+/** Gestes assis sur un meuble : la hauteur du siège règle celle du bassin et l'angle des genoux. */
+export const ON_SEAT = new Set(["desk", "sofa", "sleep", "meet", "wash", "eat"]);
+/** Épaisseur entre le siège et l'axe des hanches : la robe est plus épaisse qu'un pantalon. */
+export const PAD = { robe: 0.155, pants: 0.115 };
+
+/**
+ * Pose le personnage sur un siège dont le dessus est à `seat` au-dessus du sol : les cuisses
+ * reposent dessus et les semelles touchent le sol. Un siège trop haut laisse pendre les jambes.
+ * L'inclinaison des tibias (hanche moins genou) est celle du geste.
+ */
+export function sitOn(out, kind, seat, robe = true) {
+  const pad = robe ? PAD.robe : PAD.pants, hip = seat - SOLE + pad;
+  out.y = hip - RIG.hipY;
+  if (kind === "eat") return out; // jambes repliées sur le coussin
+  const ankle = 0.07 - SOLE;
+  for (const [h, k] of [["hl", "kl"], ["hr", "kr"]]) {
+    const shin = out[h] - out[k];
+    out[h] = Math.acos(Math.min(0.6, Math.max(-0.7, (hip - ankle - RIG.shin * Math.cos(shin)) / RIG.thigh)));
+    out[k] = out[h] - shin;
+  }
+  out.foot = (out.hl - out.kl + out.hr - out.kr) / 2; // semelles à plat
+  // Les mains restent à la hauteur de la table.
+  if (kind === "desk" || kind === "meet") for (const k of ["ly", "ry"]) out[k] += PAD.robe - pad;
+  return out;
+}
+
+const PAGE = 24; // secondes par double page
 
 const ACTS = {
   /** Tape au clavier ; de temps en temps, regarde à côté, réfléchit ou s'étire. */
@@ -151,8 +182,8 @@ const ACTS = {
     out.lean = 0.07 + Math.sin(t * 1.4 + s) * 0.012;
     out.lx = -0.17 + Math.sin(t * 2.1 + s) * 0.03;
     out.rx = 0.17 + Math.sin(t * 2.6 + s) * 0.03;
-    out.ly = 0.4 + Math.max(0, Math.sin(t * 15 + s)) * 0.045 * typing;
-    out.ry = 0.4 + Math.max(0, Math.sin(t * 15 + s + 2.4)) * 0.045 * typing;
+    out.ly = 0.44 + Math.max(0, Math.sin(t * 15 + s)) * 0.045 * typing;
+    out.ry = 0.44 + Math.max(0, Math.sin(t * 15 + s + 2.4)) * 0.045 * typing;
     out.lz = out.rz = -0.52;
     out.nod = 0.1 + Math.sin(t * 0.9 + s) * 0.03;
     out.turn = Math.sin(t * 0.5 + s) * 0.12;
@@ -176,8 +207,7 @@ const ACTS = {
   sofa(out, t, s) {
     set(out, SIT);
     out.lean = -0.1 + Math.sin(t * 1.1 + s) * 0.015;
-    out.hr = 1.55;
-    out.kr = 1.2;
+    out.kr = 1.15; // un pied un peu plus loin que l'autre
     out.lx = -0.24;
     out.rx = 0.24;
     out.ly = out.ry = 0.16;
@@ -193,9 +223,9 @@ const ACTS = {
   sleep(out, t, s) {
     set(out, SIT);
     const breath = Math.sin(t * 0.9 + s);
-    out.y = -0.32 + breath * 0.012;
-    out.lean = -0.34 - breath * 0.02;
-    out.kl = out.kr = 0.9;
+    out.lean = -0.3 - breath * 0.02;
+    out.kl = 0.95;
+    out.kr = 1.1;
     out.lx = -0.12;
     out.rx = 0.12;
     out.ly = out.ry = 0.26 + breath * 0.015;
@@ -288,6 +318,32 @@ const ACTS = {
     sway(hands, t + s, 1);
     mixPose(out, out, hands, k);
   },
+  /**
+   * Lecture du Coran, assis sur son tapis : livre ouvert sur un pupitre (rehal), ou tenu à deux mains
+   * (held). On suit la ligne du doigt, de droite à gauche, puis on tourne la page de gauche vers la droite.
+   */
+  quran(out, t, s, held = false) {
+    const u = (((t + s * 9) % PAGE) + PAGE) % PAGE, turning = ease((u - PAGE + 2.6) / 0.5) * ease((PAGE - u) / 0.5);
+    const sway = Math.sin(t * 0.8 + s);
+    set(out, { ...PRAYER.assise, book: 1 });
+    out.page = ease((u - PAGE + 1.9) / 1.3);
+    out.lean = (held ? 0.06 : 0.4) + sway * 0.025;
+    out.nod = (held ? 0.5 : 0.34) + Math.sin(t * 0.31 + s) * 0.03;
+    const line = ((u % 4.4) / 4.4) * 1.12, along = line < 1 ? line : 1 - (line - 1) / 0.12; // chaque ligne, puis retour
+    out.turn = (along - 0.5) * 0.16;
+    const flip = { x: lerp(-0.17, 0.17, out.page), up: Math.sin(out.page * Math.PI) * 0.13 };
+    if (held) {
+      Object.assign(out, { lx: -0.17, ly: 0.29, lz: -0.43, rx: 0.17, ry: 0.29, rz: -0.43 });
+      const to = { rx: flip.x, ry: 0.36 + flip.up, rz: -0.44 };
+      for (const k in to) out[k] = lerp(out[k], to[k], turning);
+      return;
+    }
+    const at = (x, y, z) => handsAt(out, x, y, z);
+    const rest = at(0.19, 0.35, -0.38), read = at(lerp(0.15, -0.13, along), 0.41, -0.58 - 0.08 * (1 - u / PAGE)), page = at(flip.x, 0.44 + flip.up, -0.6);
+    for (const k of ["lx", "ly", "lz"]) out[k] = rest[k];
+    for (const k of ["rx", "ry", "rz"]) out[k] = lerp(read[k], page[k], turning);
+    out.finger = turning > 0.3 ? 0 : 1;
+  },
   /** Assis par terre, à l'écoute du sermon. */
   listen(out, t, s) {
     set(out, PRAYER.assise);
@@ -308,7 +364,7 @@ const ACTS = {
   },
   /** Ablutions, assis devant le robinet : mains, visage, bras, tête puis pieds. */
   wash(out, t, s) {
-    set(out, { y: -0.27, hl: 1.35, kl: 1.5, hr: 1.35, kr: 1.5, splay: 0.22, lean: 0.3, nod: 0.28 });
+    set(out, { y: -0.26, hl: 1.45, kl: 1.4, hr: 1.45, kr: 1.4, splay: 0.22, lean: 0.36, nod: 0.24 });
     const u = (((t + s) % 20) + 20) % 20, rub = Math.sin(t * 9) * 0.045;
     const step = (from, to) => ease((u - from) / 0.7) * ease((to - u) / 0.7);
     // Les mains sous l'eau, par défaut.
@@ -324,7 +380,7 @@ const ACTS = {
   },
   /** À table pour l'iftar, assis sur un coussin : une datte, une gorgée, un mot au voisin. */
   eat(out, t, s) {
-    set(out, { y: -0.4, hl: 1.42, kl: 2.3, hr: 1.42, kr: 2.3, splay: 0.42, foot: 0.5, lean: 0.14, nod: 0.16 });
+    set(out, { y: -0.445, hl: 1.42, kl: 2.45, hr: 1.42, kr: 2.45, splay: 0.42, foot: 1.95, lean: 0.14, nod: 0.16 });
     Object.assign(out, { lx: -0.2, ly: 0.2, lz: -0.4, rx: 0.22, ry: 0.2, rz: -0.42 });
     const bite = moment(t + s * 5, 7.5, 2.8, 0.8), sip = moment(t + s * 9 + 3, 17, 3.2, 0.8), talk = moment(t + s * 3 + 5, 12, 3);
     out.rx = lerp(out.rx, 0.05, bite);
@@ -339,12 +395,30 @@ const ACTS = {
   },
 };
 /** Gestes faits sans chaussures, sur un tapis ou un coussin. */
-export const BAREFOOT = new Set(["pray", "salat", "dhikr", "listen", "eat"]);
+export const BAREFOOT = new Set(["pray", "salat", "dhikr", "quran", "listen", "eat"]);
 
 /** Écrit dans `out` le geste `kind` à l'instant t. s = décalage propre au personnage ; extra = « parle » ou nombre de rakaas. */
 export function actPose(out, kind, t, s, extra = undefined) {
   (ACTS[kind] ?? ACTS.idle)(out, t, s, extra);
   return out;
+}
+
+/** Ce que fait chacun entre deux prières, avec sa durée : la salle mêle toujours les trois. */
+const WAITING = { varie: [["quran", 96], ["dhikr", 52], ["salat", salat(2).length + 8]], coran: [["quran", 96], ["dhikr", 14]], invocations: [["dhikr", 60]], continu: [["pray", 60]] };
+export const BETWEEN = Object.keys(WAITING);
+/**
+ * Occupation d'une personne sur son tapis à l'instant t. s = décalage propre à chacun.
+ * calm = la prière en commun va commencer : on ne se lève plus pour prier seul.
+ * Renvoie { act, clock } ; clock = secondes depuis le début de cette occupation.
+ */
+export function waiting(mode, t, s, calm = false) {
+  const steps = WAITING[mode] ?? WAITING.varie, length = steps.reduce((n, [, d]) => n + d, 0);
+  let left = (((t + s * length) % length) + length) % length;
+  for (const [act, d] of steps) {
+    if (left < d) return { act: calm && (act === "salat" || act === "pray") ? "dhikr" : act, clock: left };
+    left -= d;
+  }
+  return { act: "dhikr", clock: 0 };
 }
 
 /** Marche : genoux qui plient, bras opposés aux jambes. robe = pas plus courts. */

@@ -23,20 +23,20 @@ export function ablutionBasin() {
   for (const x of [-L / 2, L / 2]) g.add(at(box(0.36, 1.7, 0.46, stone), x, 0.85, 0), at(lantern(0.62, x < 0 ? 0 : 1), x, 1.7, 0));
   g.add(at(crescent(0.17), 0, 1.72, 0));
   const seats = [], jets = [];
-  const pipe = new THREE.CylinderGeometry(0.03, 0.03, 0.3, 8).rotateX(Math.PI / 2), spout = new THREE.CylinderGeometry(0.026, 0.03, 0.12, 8), knob = new THREE.SphereGeometry(0.055, 10, 8);
+  const pipe = new THREE.CylinderGeometry(0.03, 0.03, 0.42, 8).rotateX(Math.PI / 2), spout = new THREE.CylinderGeometry(0.026, 0.03, 0.12, 8), knob = new THREE.SphereGeometry(0.055, 10, 8);
   const stream = new THREE.CylinderGeometry(0.018, 0.026, 0.46, 6);
   const live = new THREE.Group();
   live.userData.live = true;
   for (const side of [-1, 1]) for (let i = 0; i < TAPS / 2; i++) {
-    const x = (i - (TAPS / 2 - 1) / 2) * TAP_DX, z = side * 0.28;
-    g.add(at(mesh(pipe, GOLD()), x, 1.06, z), at(mesh(spout, GOLD()), x, 1.0, side * 0.42), at(mesh(knob, GOLD()), x, 1.13, side * 0.3));
-    const s = at(new THREE.Mesh(stream, jet()), x, 0.72, side * 0.42);
+    const x = (i - (TAPS / 2 - 1) / 2) * TAP_DX, z = side * 0.31;
+    g.add(at(mesh(pipe, GOLD()), x, 1.06, z), at(mesh(spout, GOLD()), x, 1.0, side * 0.5), at(mesh(knob, GOLD()), x, 1.13, side * 0.3));
+    const s = at(new THREE.Mesh(stream, jet()), x, 0.72, side * 0.5);
     s.visible = false;
     live.add(s);
     jets.push(s);
     // Tabouret bas, en bois.
-    g.add(at(mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.07, 14), wood), x, 0.34, side * 1.14), at(mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.32, 10), wood), x, 0.16, side * 1.14));
-    seats.push({ x, z: side * 1.12, rot: side > 0 ? 0 : Math.PI, side });
+    g.add(at(mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.07, 14), wood), x, 0.34, side * 1.32), at(mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.32, 10), wood), x, 0.16, side * 1.32));
+    seats.push({ x, z: side * 1.3, rot: side > 0 ? 0 : Math.PI, side, sit: 0.375 });
   }
   g.add(live);
   g.userData.seats = seats;
@@ -72,7 +72,7 @@ export function feastTable(kind = "ramadan") {
   for (let c = 0; c < 3; c++) {
     const x = (c - 1) * 1.32;
     for (const side of [-1, 1]) {
-      seats.push({ x, z: side * 1.2, rot: side > 0 ? 0 : Math.PI, side });
+      seats.push({ x, z: side * 1.22, rot: side > 0 ? 0 : Math.PI, side, sit: 0.22 });
       const pillow = at(mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.2, 18), mat([0x2f6b4e, 0xc9973a, 0x9a4a34][(c + (side > 0 ? 1 : 0)) % 3], { roughness: 1 })), x, 0.12, side * 1.24);
       g.add(pillow);
       if (kind === "ramadan") put(mesh(dish.bowl(), white), x, side * 0.36, 0.045), put(mesh(dish.soup(), harira, false), x, side * 0.36, 0.088);

@@ -1,9 +1,11 @@
 // Personnages humains : corps articulé (taille, coudes, genoux, nuque) animé par poses.js.
 import * as THREE from "three";
 import { OUTFITS, outfitTexture, sleeveColor } from "./looks.js";
-import { BAREFOOT, RIG, actPose, ease, heartPose, mixPose, newPose, walkPose, wavePose } from "./poses.js";
+import { BAREFOOT, ON_SEAT, RIG, actPose, ease, heartPose, mixPose, newPose, sitOn, walkPose, wavePose } from "./poses.js";
 import { dressMuslim } from "./muslim.js";
+import { readingSet } from "./quran.js";
 import { skin } from "./batch.js";
+import { robeSkirt, skirtTop } from "./robe.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 const at = (o, x, y, z) => (o.position.set(x, y, z), o);
@@ -27,8 +29,7 @@ const GEO = {
   neck: new THREE.CylinderGeometry(0.09, 0.1, 0.14, 10),
   leg: new THREE.CapsuleGeometry(0.095, 0.2, 3, 10),
   robeLeg: new THREE.CapsuleGeometry(0.155, 0.13, 3, 12),
-  // Bas de la robe, du bassin jusqu'au sol (origine en haut, hauteur 1).
-  skirt: new THREE.CylinderGeometry(0.295, 0.37, 1, 20, 1, true).translate(0, -0.5, 0),
+  skirt: robeSkirt(14),
   shoe: new THREE.BoxGeometry(0.2, 0.1, 0.34),
   arm: new THREE.CapsuleGeometry(0.07, 0.19, 3, 10),
   sleeve: new THREE.CapsuleGeometry(0.088, 0.17, 3, 10),
@@ -112,7 +113,7 @@ export function buildPerson(agent, muslim) {
   smile.rotation.set(-0.2, 0, Math.PI);
   head.add(...eyes, smile);
 
-  const av = { person, torso, neck, head, hair, smile, body, legs, skirt, arms, finger, eyes, bodyMat, skinMat, hairMat, robe, color: new THREE.Color(0xffffff) };
+  const av = { person, torso, neck, head, hair, smile, body, legs, skirt, arms, finger, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
   if (muslim) dressMuslim(av, muslim.wear, h);
   // Une seule pièce à dessiner par personnage, qui suit ces articulations.
   av.skin = skin(person, [person, torso, neck, ...legs.flatMap((l) => [l.hip, l.knee, l.foot, l.shoe, l.sock]), ...arms.flatMap((a) => [a.shoulder, a.elbow]), ...eyes, finger, ...(skirt ? [skirt] : [])]);
@@ -159,12 +160,15 @@ function apply(av, p) {
   if (av.skirt) {
     // Le tissu tombe jusqu'au sol et disparaît sous les cuisses en position assise.
     const flat = ease((Math.max(p.hl, p.hr) - 0.75) / 0.4);
-    const h = (RIG.hipY + 0.2 + p.y - 0.06) * (1 - flat);
+    const top = skirtTop(p), h = (top - 0.06) * (1 - flat);
+    av.skirt.position.y = top - p.y;
     av.skirt.scale.set(h > 0.05 ? 1 : 0.01, Math.max(h, 0.01), 1 + Math.abs(p.hl - p.hr) * 0.22);
   }
   reach(av.arms[0], p.lx, p.ly, p.lz);
   reach(av.arms[1], p.rx, p.ry, p.rz);
   show(av.finger, p.finger > 0.6);
+  if (p.book > 0.01) av.reading ??= readingSet(av, av.held, Math.floor(av.hue * 97));
+  av.reading?.show(ease(p.book), p.page);
 }
 
 /** Montre ou cache un détail du personnage (réduit à presque rien plutôt que retiré). */
@@ -173,9 +177,9 @@ const show = (o, on) => o.scale.setScalar(on ? 1 : 0.001);
 /**
  * Anime le personnage. kind = geste ("walk", "desk", "pray"…). Chaque changement de geste
  * est fondu en douceur ; greet = { turn, heart } pendant un salut ; clock = horloge propre au
- * geste (prière en commun) et rakaas = longueur de la prière.
+ * geste (prière en commun) et rakaas = longueur de la prière ; seat = hauteur du siège au-dessus du sol.
  */
-export function animate(av, kind, t, seed, { talking = false, greet = null, clock = t, rakaas } = {}) {
+export function animate(av, kind, t, seed, { talking = false, greet = null, clock = t, rakaas, seat = null } = {}) {
   if (kind !== av.kind) {
     Object.assign(av.from, av.cur);
     av.since = t;
@@ -187,7 +191,8 @@ export function animate(av, kind, t, seed, { talking = false, greet = null, cloc
   }
   const g = av.goal;
   if (kind === "walk") walkPose(g, t, seed, av.robe);
-  else actPose(g, kind, clock, seed, rakaas ?? talking);
+  else actPose(g, kind, clock, seed, kind === "quran" ? av.held : rakaas ?? talking);
+  if (seat != null && ON_SEAT.has(kind)) sitOn(g, kind, seat, av.robe);
   const wave = ease(greet ? 1 : 0);
   av.wave = (av.wave ?? 0) + (wave - (av.wave ?? 0)) * 0.18;
   if (av.wave > 0.01) {
