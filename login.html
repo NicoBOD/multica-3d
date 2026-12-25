@@ -51,7 +51,8 @@
           });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(j.error || "Connexion impossible.");
-          location.replace(location.pathname === "/login" ? "/" : location.href);
+          // Avec un # dans l'adresse, replace() ne rechargerait pas la page.
+          location.pathname === "/login" ? location.replace("/") : location.reload();
         } catch (e) {
           err.textContent = e.message;
           btn.disabled = false;

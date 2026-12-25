@@ -14,6 +14,7 @@
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
+- **Un tableau Kanban** de tous les tickets, à déplacer d’une colonne à l’autre. Voir plus bas.
 - **Les menus « Multica »** : tickets, projets, agents, documents et tout le reste, sans quitter le bureau. Voir plus bas.
 - **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle. Voir plus bas pour les regarder et en tirer un compte rendu.
 - **« À toi de jouer »** : une seule liste de ce qui attend votre réponse. Voir plus bas.
@@ -97,9 +98,25 @@ Le bouton **« Aménager »** de la barre du bas (ou la touche P) ouvre la fenê
 
 Chaque navigateur garde son propre aménagement. Quand une rangée devient trop longue, elle passe à la ligne.
 
+## Le tableau Kanban
+
+L’onglet **Kanban** (touche K) montre tous les tickets de l’espace de travail en colonnes, une par statut, avec les vrais noms, les vraies couleurs et l’ordre de Multica.
+
+![Le tableau Kanban, une carte en cours de déplacement](docs/kanban.jpg)
+
+- **Déplacer une carte** : à la souris, au doigt (appui long) ou depuis son menu. Les colonnes absentes du flux de travail du ticket s’estompent. Si un agent doit se mettre au travail, le tableau le nomme et vous demande d’abord : « Déplacer et lancer » ou « Déplacer sans lancer ».
+- **Cinq dispositions** : tableau, couloirs (par projet, responsable ou ticket parent), liste, grille et planning.
+- **Colonnes au choix** : par statut, par responsable, par projet ou selon une propriété à choix.
+- **Filtres** : statut, priorité, responsable, projet, étiquette, échéance, propriétés, date, avec « est » ou « n’est pas ».
+- **Vues enregistrées** : celles de Multica s’ouvrent ici, et vous pouvez y enregistrer votre affichage.
+- **Plusieurs tickets à la fois** : cochez les cartes, puis changez leur statut, leur responsable, leur priorité, leur projet, leurs étiquettes ou leur échéance.
+- **Au clavier** : flèches pour passer d’une carte à l’autre, Entrée pour ouvrir, X pour choisir, M pour le menu, / pour chercher.
+
+Le tableau ne relit que ce qui a changé, toutes les 12 secondes, et seulement quand il est affiché. Il charge les 4 000 premiers tickets ouverts et les 1 000 derniers tickets terminés.
+
 ## Les menus « Multica »
 
-L’onglet **Multica** (touche 4) range en 18 rubriques ce que Multica permet de voir et de faire :
+L’onglet **Multica** (touche 4) range en 17 rubriques ce que Multica permet de voir et de faire :
 
 - **Travail** : tickets, projets, vues enregistrées, boîte de réception.
 - **Équipe** : agents, équipes, compétences, machines.
@@ -111,7 +128,12 @@ L’onglet **Multica** (touche 4) range en 18 rubriques ce que Multica permet de
 
 Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
 
-Quelques commandes restent au terminal : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers. La dernière rubrique en donne la liste, avec la raison.
+Toutes les commandes de la CLI 0.17.1 y sont, sauf deux groupes, chacun avec sa rubrique et ses raisons :
+
+- **À faire dans le terminal** : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers.
+- **Seulement dans Multica** : ce que la CLI ne sait pas faire, comme les réglages de notification, les services reliés, les droits des membres ou l’abonnement.
+
+Un test compare la liste des commandes de la CLI à celle du bureau : une commande oubliée le fait échouer.
 
 ## Le mode muslim
 
@@ -298,6 +320,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Masquage des numéros de téléphone au format français.
 - Personnages articulés aux gestes plus naturels, chats, et mode muslim : quatre styles d’intérieur, heures de prière, verset du jour, souk, caravane et jardin.
 - Bureau sur deux rangées autour d’un patio, pièces déplaçables, visite à pied et barre des lieux.
+- Tableau Kanban des tickets, avec couloirs, liste, grille et planning.
 - Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Monde extérieur redessiné : montagnes, ciel, mer, végétation, rue, véhicules, passants et animaux.
@@ -309,6 +332,8 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 
 - `server.mjs` lit l’espace de travail avec la CLI `multica`, masque les adresses e-mail et les numéros de téléphone, puis envoie les changements au navigateur.
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
+- `cli.mjs` appelle la commande `multica`, sans passer par un shell.
+- `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.

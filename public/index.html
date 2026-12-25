@@ -13,6 +13,7 @@
       if (localStorage.getItem("painel-muslim") === "oui") document.documentElement.dataset.world = "islam";
     </script>
     <link rel="stylesheet" href="/explore.css" />
+    <link rel="stylesheet" href="/board.css" />
     <link rel="stylesheet" href="/activity.css" />
     <link rel="stylesheet" href="/furnish.css" />
     <script type="importmap">
@@ -33,6 +34,7 @@
       </div>
       <nav id="views" class="views" aria-label="Vue">
         <button type="button" data-view="3d" aria-pressed="true"><i data-icon="box"></i><span>Bureau 3D</span></button>
+        <button type="button" data-view="board" aria-pressed="false" title="Tous les tickets en colonnes, à déplacer d’un statut à l’autre (K)"><i data-icon="square-kanban"></i><span>Kanban</span></button>
         <button type="button" data-view="2d" aria-pressed="false"><i data-icon="list"></i><span>Liste</span></button>
         <button type="button" data-view="agenda" aria-pressed="false"><i data-icon="calendar-days"></i><span>Agenda</span></button>
         <button type="button" data-view="history" aria-pressed="false" title="Exécutions récentes, tâches planifiées passées et tickets par ordre d’activité"><i data-icon="history"></i><span>Historique</span></button>
@@ -85,6 +87,7 @@
         <div id="scene"></div>
         <div id="grid2d" hidden></div>
         <div id="agenda" hidden></div>
+        <div id="board" aria-label="Tableau des tickets" hidden></div>
         <div id="multica" hidden></div>
         <div id="history" hidden></div>
         <div id="prayer" hidden></div>

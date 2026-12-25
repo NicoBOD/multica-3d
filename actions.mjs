@@ -285,7 +285,8 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       if (await admin(req, res, path, { masked: reader })) return true;
       return send(res, 404, { error: "route inconnue" }), true;
     } catch (e) {
-      console.error(`[${new Date().toISOString()}] ${req.method} ${path}: ${e.message}`);
+      if (e.cmd !== undefined) e.message = e.stderr?.trim() || `la commande a échoué (code ${e.code ?? "inconnu"})`; // jamais la ligne de commande : un réglage secret peut s'y trouver
+      console.error(`[${new Date().toISOString()}] ${req.method} ${path}: ${clean(e.message).slice(0, 500)}`);
       const detail = clean(String(e.stderr || e.message)).split("\n").filter(Boolean).slice(-2).join(" ");
       return send(res, e.status ?? 500, { error: `Échec : ${detail || "erreur dans Multica"}` }), true;
     }

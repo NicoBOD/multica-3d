@@ -7,12 +7,13 @@
 // atual de cada agente. Histórico e ações ficam em actions.mjs, atrás de
 // login. Instruções, env, MCP e skills nunca saem do servidor.
 
-import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createActions, hashPassword, redactSecrets } from "./actions.mjs";
+import { createBoard } from "./board.mjs";
+import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
 import { createManage } from "./manage.mjs";
@@ -107,26 +108,8 @@ const acks = {
   },
 };
 
-/** Roda a CLI. Alguns comandos (delete) não aceitam --output: passe { json: false }. */
-function multica(args, { json = true } = {}) {
-  if (DEMO) return demoCli(args);
-  return new Promise((resolve, reject) => {
-    execFile(
-      MULTICA,
-      [...(process.env.MULTICA_WORKSPACE_ID ? ["--workspace-id", process.env.MULTICA_WORKSPACE_ID] : []), ...(json ? [...args, "--output", "json"] : args)],
-      { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, windowsHide: true },
-      (err, stdout, stderr) => {
-        if (err) return reject(Object.assign(err, { stderr }));
-        if (!json) return resolve(stdout);
-        try {
-          resolve(JSON.parse(stdout));
-        } catch (e) {
-          reject(new Error(`JSON invalide renvoyé par multica ${args.join(" ")}: ${e.message}`));
-        }
-      },
-    );
-  });
-}
+/** Roda a CLI. Na demonstração, responde com dados fictícios. */
+const multica = DEMO ? (args) => demoCli(args) : createCli({ bin: MULTICA, workspace: process.env.MULTICA_WORKSPACE_ID });
 
 // "Claude (Studio-Mac)" → "Studio-Mac"
 function machineOf(runtime) {
@@ -626,6 +609,15 @@ function refreshNow() {
   boostUntil = Date.now() + 30_000;
   return poll();
 }
+// Le tableau change une carte à la fois, parfois plusieurs de suite : une seule relecture, après la
+// dernière, et sans oublier les tâches planifiées ni les équipes, qui n'ont pas bougé.
+let settling = null;
+function refreshSoon() {
+  forceTodo = true;
+  boostUntil = Math.max(boostUntil, Date.now() + 10_000);
+  clearTimeout(settling);
+  settling = setTimeout(poll, 1200);
+}
 function onStart(agentId, label) {
   markStarting(agentId, label);
 }
@@ -637,7 +629,8 @@ function onScheduleStart(scheduleId) {
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE });
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
+const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

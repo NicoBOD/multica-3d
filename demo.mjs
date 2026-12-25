@@ -3,6 +3,7 @@
 // reunião. Permite ver o escritório sem ter um workspace Multica.
 // Só leitura: qualquer comando de escrita responde com erro.
 
+import { createDemoTickets } from "./demo-board.mjs";
 import { createDemoCatalog } from "./demo-catalog.mjs";
 
 const NOW = () => Date.now();
@@ -10,10 +11,10 @@ const iso = (ms) => new Date(ms).toISOString();
 const uid = (n, prefix = "d") => `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const MACHINES = [
-  { id: uid(1, "b"), name: "Claude (Studio-Mac)", provider: "claude", status: "online" },
-  { id: uid(2, "b"), name: "Codex (Serveur-Linux)", provider: "codex", status: "online" },
-  { id: uid(3, "b"), name: "OpenCode (PC-Bureau)", provider: "opencode", status: "online" },
-  { id: uid(4, "b"), name: "Claude (Ancien-Portable)", provider: "claude", status: "offline" },
+  { id: uid(1, "b"), daemon_id: "machine-studio", name: "Claude (Studio-Mac)", provider: "claude", status: "online" },
+  { id: uid(2, "b"), daemon_id: "machine-serveur", name: "Codex (Serveur-Linux)", provider: "codex", status: "online" },
+  { id: uid(3, "b"), daemon_id: "machine-bureau", name: "OpenCode (PC-Bureau)", provider: "opencode", status: "online" },
+  { id: uid(4, "b"), daemon_id: "machine-portable", name: "Claude (Ancien-Portable)", provider: "claude", status: "offline" },
 ];
 const ROSTER = [
   ["🦊", "Réseaux sociaux", "Prépare les publications Instagram et LinkedIn."],
@@ -161,13 +162,14 @@ export function createDemoCli() {
   };
 
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
+  const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
 
   return async function multica(args) {
     const [a, b, c] = args;
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }
-    const answer = catalog(args);
+    const answer = tickets.answer(args) ?? catalog(args);
     if (answer !== undefined) return answer;
     const working = workingAt(NOW());
     if (a === "agent" && b === "list") {
@@ -195,7 +197,7 @@ export function createDemoCli() {
       const stuck = !wanted?.includes("blocked") ? [] : [...blockedIds].map((id, k) => ({ id: uid(400 + k, "c"), identifier: `DEMO-9${k}`, title: k ? "En attente d’un accès" : "Clé API manquante", status: "blocked", assignee_type: "agent", assignee_id: id, updated_at: iso(start - (k + 1) * 1_500_000) }));
       return { issues: wanted ? [...stuck, ...issues.filter((i) => i.status !== "blocked" && wanted.includes(i.status))] : issues, has_more: false };
     }
-    if (a === "issue" && b === "get") return issues.find((i) => i.id === c || i.identifier === c) ?? { ...issues[1], id: c, identifier: "DEMO-200", status: "in_progress" };
+    if (a === "issue" && b === "get") return tickets.find(c) ?? { ...issues[1], id: c, identifier: "DEMO-200", status: "in_progress" };
     if (a === "issue" && b === "comment" && c === "list") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(start - 600_000) }];
     if (a === "issue" && b === "runs") return usageRuns(c);
     if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Camille", created_at: iso(start - 3_600_000) }];

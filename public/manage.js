@@ -24,7 +24,7 @@ const LIVE = new Set(["queued", "dispatched", "running", "waiting_local_director
 const RUN_LABEL = { completed: `${icon("circle-check")} Terminée`, failed: `${icon("circle-x")} Échouée`, cancelled: `${icon("circle-stop")} Annulée`, running: `${icon("hourglass")} En cours`, dispatched: `${icon("hourglass")} Démarrage`, queued: `${icon("clock")} En file` };
 const ACTION = { created: "a créé", status_changed: "a changé le statut", assignee_changed: "a changé le responsable", priority_changed: "a changé la priorité", title_changed: "a changé le titre", description_changed: "a modifié la description" };
 
-export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChanged = () => {} }) {
+export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onFull = () => {}, onAssign = () => {}, onChanged = () => {} }) {
   let ref = null; // id ou identificador da issue aberta
   let run = null; // execução avulsa aberta (sem issue)
   let detail = null;
@@ -123,7 +123,8 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChan
     const assigneeOpts =
       `<option value="">— sans responsable —</option>` +
       (i.assigneeType && i.assigneeType !== "agent" ? `<option value="__keep" selected>membre/équipe (actuel)</option>` : "") +
-      agents().map((a) => `<option value="${esc(a.id)}" ${a.id === i.assignee ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+      agents().map((a) => `<option value="${esc(a.id)}" ${a.id === i.assignee ? "selected" : ""}>${esc(a.name)}</option>`).join("") +
+      `<option value="__other">Une personne ou une équipe…</option>`;
     const tabs = [["comments", `${icon("message-circle")} Commentaires (${comments.length})`], ["runs", `${icon("clock")} Exécutions (${runs.length})`], ["timeline", `${icon("history")} Chronologie`], ["desc", `${icon("file-text")} Description`]];
     let body = "";
     if (tab === "comments") {
@@ -166,6 +167,7 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChan
           ${i.status !== "done" ? `<button type="button" class="primary" data-m="set" data-status="done">${icon("circle-check")} Terminer</button>` : ""}
           ${i.status !== "cancelled" ? `<button type="button" class="danger" data-m="set" data-status="cancelled">${icon("ban")} Annuler le ticket</button>` : ""}
           ${i.assignee && agentOf(i.assignee) ? `<button type="button" data-m="agent" data-agent="${esc(i.assignee)}">Ouvrir l’agent</button>` : ""}
+          <button type="button" data-m="full" title="Sous-tickets, étiquettes, propriétés, dépendances, réveils, pull requests…">Toutes les actions</button>
           <button type="button" data-m="reload" title="Actualiser" aria-label="Actualiser">${icon("refresh-cw")}</button>
         </div>
       </div>
@@ -206,6 +208,7 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChan
       return act(() => api(`/api/manage/issues/${detail.issue.id}/edit`, { title: t.trim() }), "Titre mis à jour.");
     }
     if (d.m === "agent") return onAgent(d.agent);
+    if (d.m === "full") return onFull(detail.issue.id);
     if (d.m === "steps") {
       if (openSteps.has(d.run)) openSteps.delete(d.run);
       else {
@@ -230,7 +233,7 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChan
   el.addEventListener("change", (e) => {
     const s = e.target.closest("select[data-m], input[data-m]");
     if (!s || !detail?.issue) return;
-    if (s.dataset.m === "due" && !s.value) return toast("Pour retirer l’échéance, utilise Multica.", false), render();
+    if (s.dataset.m === "due" && !s.value) return act(() => api("/api/board/move", { id: detail.issue.id, set: { due: null } }), "Échéance retirée.");
     if (s.dataset.m === "due") return act(() => api(`/api/manage/issues/${detail.issue.id}/edit`, { dueDate: s.value }), s.value ? `Échéance : ${s.value.split("-").reverse().join("/")}.` : "Échéance retirée.");
     const id = detail.issue.id;
     if (s.dataset.m === "status") {
@@ -238,6 +241,7 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChan
       return act(() => api(`/api/issues/${id}/status`, { status: s.value }), `Statut : ${statusLabel(s.value)}.`);
     }
     if (s.dataset.m === "priority") return act(() => api(`/api/manage/issues/${id}/priority`, { priority: s.value }), `Priorité : ${PRIORITY[s.value]}.`);
+    if (s.dataset.m === "assign" && s.value === "__other") return render(), onAssign(detail.issue);
     if (s.dataset.m === "assign" && s.value !== "__keep") {
       const label = s.value ? agentName(s.value) : "personne";
       if (!confirm(`Attribuer ${detail.issue.identifier} à ${label} ?${s.value ? " Cela peut lancer une exécution." : ""}`)) return render();
@@ -255,7 +259,7 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onChan
   }
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !el.hidden && !e.target.closest?.("textarea, input")) close();
+    if (e.key === "Escape" && !el.hidden && !e.target.closest?.("textarea, input") && !document.querySelector("dialog[open]")) close();
   });
 
   return { open, openRun, close };

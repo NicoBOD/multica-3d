@@ -20,8 +20,8 @@ export function createDemoCatalog({ agents, issues }) {
     { status_key: "done", instructions: "", handler: { type: "none" } },
   ];
   const projects = [["Refonte du site", "in_progress", 65], ["Campagne d’été", "in_progress", 35], ["Rangement des archives", "paused", 10], ["Guide des adhérents", "completed", 100]].map(([title, status, percent], i) => ({
-    id: uid(600 + i, "6"), title, status, description: `Projet de démonstration : ${title.toLowerCase()}.\n\n- Un responsable\n- Des tickets courts\n- Un point chaque lundi`, icon: "", priority: "medium", visibility: "workspace", lead_type: i % 2 ? "member" : "agent", lead_id: i % 2 ? me.user_id : agents[i * 3].id,
-    issue_count: 20, done_count: percent / 5, resource_count: 1, start_date: null, due_date: i === 1 ? ago(-900) : null, archived_at: null, created_at: ago(1200 - i * 90), updated_at: ago(i * 7 + 1), last_activity_at: ago(i * 7 + 1), workflow_id: uid(800, "8"),
+    id: uid(600 + i, "6"), title, status, description: `Projet de démonstration : ${title.toLowerCase()}.\n\n- Un responsable\n- Des tickets courts\n- Un point chaque lundi`, icon: ["🌿", "", "📦", ""][i], priority: "medium", visibility: i === 2 ? "private" : "workspace", lead_type: i % 2 ? "member" : "agent", lead_id: i % 2 ? me.user_id : agents[i * 3].id,
+    issue_count: 20, done_count: percent / 5, resource_count: 1, start_date: null, due_date: i === 1 ? ago(-900) : null, archived_at: null, created_at: ago(1200 - i * 90), updated_at: ago(i * 7 + 1), last_activity_at: ago(i * 7 + 1), workflow_id: uid(i === 2 ? 801 : 800, "8"),
     progress: { percent, scope: 20, completed: percent / 5, started: percent === 100 ? 0 : 3, unstarted: percent === 100 ? 0 : 17 - percent / 5, cancelled: 0, unit: "issues" },
   }));
   const projectOf = (i) => projects[issues.indexOf(i) % 3];
@@ -47,20 +47,24 @@ export function createDemoCatalog({ agents, issues }) {
   const docs = [["Règles d’écriture", null], ["Accueil des nouveaux", uid(900, "9")], ["Calendrier des publications", uid(900, "9")]].map(([title, folder_id], i) => ({
     id: uid(910 + i, "9"), title, folder_id, visibility: "workspace", revision: 4, version_count: 3, content: `# ${title}\n\nTexte de démonstration.\n\n## À retenir\n\n- Des phrases courtes\n- **Une idée** par paragraphe\n- Pas de jargon`, created_by_type: "member", created_by_id: me.user_id, updated_by_type: "agent", updated_by_id: agents[1].id, created_at: ago(700), updated_at: ago(12 + i * 40),
   }));
+  docs.push({ ...docs[0], id: uid(913, "9"), title: "Mes brouillons", visibility: "private", content: "# Mes brouillons\n\nVisible par une seule personne." });
   const folders = [{ id: uid(900, "9"), title: "Vie de l’équipe", parent_id: null, visibility: "workspace" }];
 
   const quick = [["Relire", 9, "Relis ce ticket et liste ce qui manque avant de le terminer."], ["Résumer", 0, "Résume ce ticket en cinq lignes, sans jargon."], ["Traduire", 5, "Traduis le dernier commentaire en anglais."]].map(([name, a, prompt], i) => ({ id: uid(750 + i, "7"), name, prompt, description: i ? "" : "Un deuxième regard avant de clore.", assignee_type: "agent", assignee_id: agents[a].id, visibility: i ? "private" : "public", status: i === 2 ? "archived" : "active", use_count: 12 - i * 4, last_used_at: ago(20 + i), created_at: ago(600) }));
 
-  const views = [["En attente de relecture", ["relecture", "in_review"]], ["Bloqués", ["blocked"]], ["À faire cette semaine", ["todo"]]].map(([name, statusFilters], i) => ({ id: uid(770 + i, "7"), name, query: { statusFilters }, display: { viewMode: i ? "list" : "board" }, scope_type: "workspace", visibility: i === 2 ? "private" : "workspace", revision: 1, created_at: ago(400) }));
+  const views = [["En attente de relecture", ["relecture", "in_review"]], ["Bloqués", ["blocked"]], ["À faire cette semaine", ["todo"]]].map(([name, statusFilters], i) => ({ id: uid(770 + i, "7"), name, query: { statusFilters }, display: { viewMode: i ? "list" : "board", grouping: "status", sortBy: "priority", sortDirection: "desc" }, scope_type: "workspace", visibility: i === 2 ? "private" : "workspace", revision: 1, created_at: ago(400) }));
 
-  const workflows = [{ id: uid(800, "8"), name: "Rédaction", description: "Du brouillon à la publication, avec une relecture.", is_default: true, project_ids: [projects[0].id, projects[1].id], steps, created_at: ago(1500) }, { id: uid(801, "8"), name: "Direct", description: "Sans relecture, pour les petites tâches.", is_default: false, project_ids: [], steps: [steps[0], steps[3]], created_at: ago(900) }];
+  const workflows = [{ id: uid(800, "8"), name: "Rédaction", description: "Du brouillon à la publication, avec une relecture.", is_default: true, project_ids: [projects[0].id, projects[1].id], steps, created_at: ago(1500) }, { id: uid(801, "8"), name: "Direct", description: "Sans relecture, pour les petites tâches.", is_default: false, project_ids: [projects[2].id], steps: [steps[0], steps[3]], created_at: ago(900) }];
 
   const system = [["backlog", "Backlog", "#8b948f"], ["todo", "À faire", "#8b948f"], ["in_progress", "En cours", "#2f7d50"], ["in_review", "En revue", "#8a6d1f"], ["blocked", "Bloqué", "#b2432d"], ["done", "Terminé", "#1f5a42"], ["cancelled", "Annulé", "#bcc2be"]];
-  const statuses = [...system.map(([key, name, color], i) => ({ id: uid(540 + i, "5"), key, name, category: key, color, is_system: true, description: "", archived_at: null })), { id: uid(550, "5"), key: "relecture", name: "Relecture", category: "in_progress", color: "#8a6d1f", is_system: false, description: "Un autre agent relit avant de terminer.", archived_at: null },
-    { id: uid(551, "5"), key: "decision", name: "Décision à prendre", category: "in_progress", color: "#9a5b1c", is_system: false, description: "Un agent attend ta réponse.", archived_at: null }];
+  // Même ordre que Multica : les statuts ajoutés viennent avant « Terminé » et « Annulé ».
+  const base = system.map(([key, name, color], i) => ({ id: uid(540 + i, "5"), key, name, category: key, color, is_system: true, description: "", archived_at: null }));
+  const custom = [["relecture", "Relecture", "#8a6d1f", "Un autre agent relit avant de terminer.", "three_quarters"], ["decision", "Décision à prendre", "#9a5b1c", "Un agent attend ta réponse.", "half"]]
+    .map(([key, name, color, description, icon], i) => ({ id: uid(550 + i, "5"), key, name, category: "in_progress", color, icon, position: i + 1, is_system: false, description, archived_at: null }));
+  const statuses = [...base.slice(0, 5), ...custom, ...base.slice(5)];
 
   const properties = [
-    { id: uid(560, "5"), name: "Canal", type: "select", description: "Où le contenu est publié.", archived: false, usage_count: 7, config: { options: [{ id: "a", name: "Site", color: "#2f7d50" }, { id: "b", name: "Lettre", color: "#8a6d1f" }] } },
+    { id: uid(560, "5"), name: "Canal", type: "select", icon: "tag", description: "Où le contenu est publié.", archived: false, usage_count: 7, config: { options: [{ id: "a", name: "Site", color: "#2f7d50" }, { id: "b", name: "Lettre", color: "#8a6d1f" }] } },
     { id: uid(561, "5"), name: "Lien du brouillon", type: "url", description: "", archived: false, usage_count: 3, config: { options: null } },
   ];
 
@@ -72,6 +76,15 @@ export function createDemoCatalog({ agents, issues }) {
     { id: uid(1102, "d"), type: "comment", author_type: "member", author_id: members[1].user_id, content: "Le titre me va.", created_at: ago(3), revision: 1, resolved_at: ago(2), parent_id: null },
   ];
   const mcp = [{ id: uid(980, "9"), name: "recherche-documentaire", transport: "http" }, { id: uid(981, "9"), name: "calendrier-partage", transport: "http" }];
+  const found = [["relecture-bienveillante", "Relit un texte et propose des tournures plus simples.", 1240], ["notes-de-reunion", "Range des notes en décisions, actions et questions.", 860]].map(([name, description, install_count]) => ({ name, description, source: "exemple.test", repo: "exemple/competences", url: `https://exemple.test/competences/${name}`, install_count, github_stars: Math.round(install_count / 9) }));
+  const wake = (n, kind, more) => ({ id: uid(990 + n, "9"), agent_id: agents[2].id, agent_name: agents[2].name, kind, mode: "once", enabled: true, fire_count: 0, next_fire_at: null, ...more });
+  const wakeups = [
+    wake(0, "every", { mode: "continuous", interval_seconds: 7200, instruction: "Vérifie si la réponse est arrivée.", fire_count: 3, next_fire_at: ago(-2), max_fires: 20, expiry_seconds: 259_200 }),
+    wake(1, "cron", { mode: "continuous", cron_expression: "0 9 * * 1-5", timezone: "Europe/Paris", instruction: "Fais le point de la veille.", next_fire_at: ago(-14) }),
+    wake(2, "event", { mode: "continuous", event_types: ["comment.created", "task.failed"], filter_actor_type: "member", filter_actor_id: me.user_id, instruction: "Réponds au commentaire.", on_timeout: "end" }),
+    wake(3, "event", { condition: { type: "issue_field", field: "status", value: "done" }, event_types: ["issue.status_changed"], instruction: "Préviens l’équipe que c’est fini." }),
+    wake(4, "at", { enabled: false, instruction: "Relance la personne qui devait relire.", fire_count: 1 }),
+  ];
   const byId = (list, v) => list.find((x) => x.id === v);
   const flag = (args, name) => args.find((x) => String(x).startsWith(`${name}=`))?.slice(name.length + 1);
   const missing = () => {
@@ -98,7 +111,7 @@ export function createDemoCatalog({ agents, issues }) {
       case "squad briefs": { const s = got(byId(squads, c)); return { handoff_mode: s.handoff_mode, briefs: s.list.map((m, k) => ({ member_id: m.member_id, member_type: "agent", is_leader: !k, brief: k ? "À appeler pour un travail court et précis." : "Répartit le travail et vérifie le résultat." })) }; }
       case "quick-action list": return args.includes("--include-archived") ? quick : quick.filter((q) => q.status === "active");
       case "quick-action get": return got(byId(quick, c));
-      case "doc list": return { docs, folders };
+      case "doc list": { const seen = (x) => !flag(args, "--scope") || x.visibility === flag(args, "--scope"); return { docs: docs.filter(seen), folders: folders.filter(seen) }; }
       case "doc search": { const q = String(args.at(-1)).toLowerCase(); return docs.filter((x) => `${x.title} ${x.content}`.toLowerCase().includes(q)); }
       case "doc get": return got(byId(docs, c));
       case "doc history": return flag(args, "--version") ? { ...got(byId(docs, c)), number: Number(flag(args, "--version")) } : [3, 2, 1].map((number) => ({ number, title: byId(docs, c)?.title, message: ["Correction de fautes", "Ajout de la liste", "Première version"][3 - number], author_type: number === 3 ? "agent" : "member", author_id: number === 3 ? agents[1].id : me.user_id, created_at: ago((4 - number) * 24) }));
@@ -112,15 +125,17 @@ export function createDemoCatalog({ agents, issues }) {
       case "property list": return properties;
       case "skill list": return skills.map(({ content, files, ...s }) => s);
       case "skill get": return got(byId(skills, c));
-      case "repo list": return [{ url: "https://github.com/exemple/site-web", description: "Le site public." }, { url: "https://github.com/exemple/outils", description: "Les petits scripts de l’équipe." }];
+      case "skill search": { const q = String(args.at(-1)).toLowerCase().split(/\s+/); return found.filter((x) => q.some((w) => `${x.name} ${x.description}`.toLowerCase().includes(w))); }
+      case "repo list": return [{ url: "https://github.com/exemple/site-web", description: "Le site public." }, { url: "https://github.com/exemple/outils", description: "Les petits scripts de l’équipe.", sparse_paths: ["scripts", "docs"] }];
       case "runtime usage": return Array.from({ length: 12 }, (_, k) => ({ date: ago((k + 1) * 24).slice(0, 10), model: k % 3 ? "modele-rapide" : "modele-precis", provider: "demo", input_tokens: 90_000 + k * 7000, output_tokens: 8000 + k * 400, cache_read_tokens: 600_000 - k * 30_000, cache_write_tokens: 40_000 }));
       case "runtime activity": return Array.from({ length: 24 }, (_, hour) => ({ hour, count: hour < 6 ? 1 : Math.round(8 + 6 * Math.sin(hour / 3)) }));
       case "inbox list": {
         if (args.includes("--archived") || args.includes("--snoozed")) return [];
-        const type = flag(args, "--type"), on = flag(args, "--issue");
-        return inbox.filter((n) => (!type || n.type === type) && (!on || n.issue_id === on || n.issue_identifier === on) && (!args.includes("--unread") || !n.read));
+        const type = flag(args, "--type"), on = flag(args, "--issue"), project = flag(args, "--project");
+        const days = { "1d": 1, "1w": 7, "4w": 28 }[flag(args, "--since")];
+        return inbox.filter((n) => (!project || projectOf(issues.find((i) => i.id === n.issue_id))?.id === project) && (!days || Date.parse(n.created_at) > Date.now() - days * 86_400_000) && (!type || n.type === type) && (!on || n.issue_id === on || n.issue_identifier === on) && (!args.includes("--unread") || !n.read));
       }
-      case "agent get": { const g = got(byId(agents, c)); const i = agents.indexOf(g); return { ...g, status: "idle", model: i % 3 ? "" : "modele-precis", instructions: `# Ton rôle\n\n${g.description}\n\n## Règles\n\n- Pose une question si une information manque\n- Termine par un résumé court`, max_concurrent_tasks: 2 + (i % 3), permission_mode: "public_to", custom_env_key_count: i % 4, has_custom_env: i % 4 > 0, created_at: ago(1800 - i * 10), skills: skills.slice(0, 1 + (i % 3)) }; }
+      case "agent get": { const g = got(byId(agents, c)); const i = agents.indexOf(g); return { ...g, status: "idle", model: i % 3 ? "" : "modele-precis", instructions: `# Ton rôle\n\n${g.description}\n\n## Règles\n\n- Pose une question si une information manque\n- Termine par un résumé court`, max_concurrent_tasks: 2 + (i % 3), permission_mode: i % 3 === 2 ? "private" : "public_to", invocation_targets: i % 3 === 2 ? [] : i % 3 ? [{ target_type: "member", target_id: members[1].user_id }] : [{ target_type: "workspace" }], thinking_level: i % 2 ? "" : "high", service_tier: "", custom_args: i % 5 ? [] : ["--verbose"], runtime_config: {}, conversation_starters: i ? [] : [{ label: "Prépare la réunion", prompt: "Prépare l’ordre du jour de la réunion de lundi." }], custom_env_key_count: i % 4, has_custom_env: i % 4 > 0, created_at: ago(1800 - i * 10), skills: skills.slice(0, 1 + (i % 3)) }; }
       case "agent skills": return c === "list" ? skills.slice(0, 1 + (agents.findIndex((x) => x.id === d) % 3)).map((s) => ({ ...s, enabled: true })) : undefined;
       case "agent mcp": return c === "list" ? [{ ...mcp[0], enabled: true }] : undefined;
       case "autopilot deliveries": return { deliveries: [], total: 0 };
@@ -134,22 +149,23 @@ export function createDemoCatalog({ agents, issues }) {
       default:
     }
     switch (three) {
-      case "project resource list": return [{ id: uid(690, "6"), label: "Site web", resource_type: "github_repo", resource_ref: { url: "https://github.com/exemple/site-web" } }];
+      case "project resource list": return [{ id: uid(690, "6"), label: "Site web", resource_type: "github_repo", resource_ref: { url: "https://github.com/exemple/site-web", default_branch_hint: "main" } }, { id: uid(691, "6"), label: "Images du site", resource_type: "local_directory", resource_ref: { local_path: "/home/exemple/images", daemon_id: "machine-demo", execution_mode: "in_place" } }];
       case "project member list": return { members: members.map((m, k) => ({ user_id: m.user_id, name: m.name, role: k ? "member" : "manager" })), total: 3 };
-      case "project workflow get": return { project_id: d, uses_default: true, workflow: workflows[0] };
+      case "project workflow get": return { project_id: d, uses_default: d !== projects[2].id, workflow: workflows[d === projects[2].id ? 1 : 0] };
       case "squad member list": return got(byId(squads, d)).list;
       case "workspace member list": return members;
       case "workspace mcp list": return mcp;
-      case "doc folder list": return folders;
+      case "doc folder list": return folders.filter((x) => !flag(args, "--scope") || x.visibility === flag(args, "--scope"));
       case "doc comment list": return d === docs[0].id ? comments() : [];
       case "skill files list": return got(byId(skills, d)).files;
       case "skill label list": return d === skills[0].id ? skillLabels : [];
       case "runtime profile list": return [];
       case "issue label list": return labels.slice(0, 2);
       case "issue property list": return [{ property_id: properties[0].id, name: "Canal", type: "select", value: "a", display: "Site" }];
-      case "issue metadata list": return { origine: "formulaire du site" };
+      case "issue metadata list": return { origine: "formulaire du site", version: 2 };
       case "issue subscriber list": return [{ user_type: "member", user_id: me.user_id, reason: "creator", created_at: ago(50) }, { user_type: "agent", user_id: agents[2].id, reason: "assignee", created_at: ago(49) }];
-      case "issue wakeup list": return [{ id: uid(990, "9"), agent_id: agents[2].id, agent_name: agents[2].name, kind: "every", enabled: true, instruction: "Vérifie si la réponse est arrivée.", fire_count: 3, next_fire_at: ago(-2) }];
+      case "issue wakeup list": return wakeups;
+      case "issue wakeup runs": return args[4] === wakeups[0].id ? [1, 2, 3].map((n) => ({ id: uid(970 + n, "9"), status: "completed", created_at: ago(n * 2), triggers: [], commented: n === 2, checkin_note: ["Toujours rien.", "Réponse reçue, je la résume.", "Rien de neuf."][n - 1] })) : [];
       default:
     }
     if (two === "issue pull-requests" && c !== "link" && c !== "unlink") return { pull_requests: [{ id: uid(995, "9"), number: 42, title: "Corrige les liens du blog", state: "merged", url: "https://github.com/exemple/site-web/pull/42" }] };

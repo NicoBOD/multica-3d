@@ -25,9 +25,19 @@ function when(iso) {
   return `${new Date(iso).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "short", ...year })} à ${time(iso)}`;
 }
 const path = (...parts) => parts.filter(Boolean).map(encodeURIComponent).join("/");
+/** Heure affichée ↔ instant exact : le champ de date du navigateur ne connaît pas le fuseau du bureau. */
+const wall = (ms) => new Date(ms).toLocaleString("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(" ", "T");
+const toWall = (iso) => (iso && !Number.isNaN(Date.parse(iso)) ? wall(Date.parse(iso)) : "");
+function fromWall(v) {
+  if (!v) return "";
+  const want = Date.parse(`${v}:00Z`);
+  let ms = want;
+  for (let k = 0; k < 2; k++) ms += want - Date.parse(`${wall(ms)}:00Z`);
+  return new Date(ms).toISOString();
+}
 const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
-export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged }) {
+export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView }) {
   let catalog = null, error = null;
   let section = null, itemId = null, tab = null;
   let list = null, detail = null, tabView = null;
@@ -36,6 +46,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   let armed = false;
   let showing = PAGE; // lignes dessinées de la liste
   let openFilters = null; // rubrique dont les filtres sont dépliés
+  let dirty = false; // une action lancée d'ailleurs (le tableau) a pu changer ce qui est affiché ici
   const options = new Map();
 
   el.innerHTML = `<nav class="x-nav" aria-label="Rubriques de Multica"></nav><section class="x-list" aria-label="Liste"></section><section class="x-detail" aria-label="Détail" aria-live="polite"></section>`;
@@ -60,7 +71,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (v === null || v === undefined || v === "") return "";
     if (typeof v !== "object") return esc(v);
     const pre = v.prefix ? esc(v.prefix) : "";
-    if (v.list) return `<span class="x-vals">${v.list.map((x) => val(x, { link })).join(" ")}</span>`;
+    if (v.list) return `${pre}<span class="x-vals">${v.list.map((x) => val(x, { link })).join(" ")}</span>`;
     if (v.date) return `${pre}<time datetime="${esc(v.date)}">${esc(when(v.date))}</time>`;
     if (v.day) return `${pre}${esc(plainDay(v.day))}`;
     if (v.status) return v.plain ? `${pre}${esc(statusLabel(v.status))}` : pre + pill(statusLabel(v.status), statusClass(v.status));
@@ -79,6 +90,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   // Les actions affichées sont rangées ici ; le bouton n'en porte que le numéro.
   let shown = [];
   function button(d, { small = false, owner = null } = {}) {
+    if (d.read) return `<button type="button"${small ? ' class="x-small"' : ""} data-read="${shown.push(d.read) - 1}">${icon(d.icon)}<span>${esc(d.label)}</span></button>`;
     const a = actionOf(d.action);
     if (!a) return "";
     const n = shown.push({ ...d, owner }) - 1;
@@ -187,7 +199,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
           ${r.badge ? val(r.badge) : ""}</button></li>`).join("")}</ul>
          ${all.length > rows.length ? `<button type="button" class="wide" data-show>Afficher la suite (${rows.length} sur ${all.length})</button>` : list.next ? `<button type="button" class="wide" data-more>Afficher la suite${list.total ? ` (${list.rows.length} sur ${list.total})` : ""}</button>` : ""}
          ${list.note ? `<p class="muted small">${esc(list.note)}</p>` : ""}`
-      : `<div class="x-empty"><p>${filtered ? "Rien ne correspond à cette recherche." : "Rien ici pour l’instant."}</p>${filtered ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
+      : `<div class="x-empty"><p>${list.note ? esc(list.note) : filtered ? "Rien ne correspond à cette recherche." : "Rien ici pour l’instant."}</p>${filtered ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
   }
 
   async function loadList(more = false) {
@@ -210,12 +222,13 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (mine !== run) return;
     list = prev && !got.error ? { ...got, rows: [...prev.rows, ...got.rows] } : got;
     renderRows();
-    // Une rubrique sans commande de lecture unique porte sa fiche dans la liste.
-    if (itemId && !section.tabs) showInline();
+    if (itemId && (!section.tabs || inlineOf())) showInline();
   }
+  /** Un élément sans commande de lecture à lui (un dossier, une étiquette) porte sa fiche dans la liste. */
+  const inlineOf = () => list?.rows?.find((r) => r.id === itemId)?.inline;
   function showInline() {
-    detail = list?.rows?.find((r) => r.id === itemId)?.inline ?? null;
-    if (!detail) detail = { error: "Cet élément n’est plus dans la liste." };
+    loadItem.n++;
+    detail = inlineOf() ? { ...inlineOf(), alone: true } : { error: "Cet élément n’est plus dans la liste." };
     renderDetail();
   }
 
@@ -255,28 +268,37 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       <p class="muted">Pour la liste complète des options d’une commande, ajoute <code>--help</code> à la fin.</p>`;
   }
 
+  function webPage() {
+    const go = catalog.appUrl ? `<p class="x-actions"><a class="btn" href="${esc(catalog.appUrl)}" target="_blank" rel="noopener noreferrer">${icon("external-link")}<span>Ouvrir Multica</span></a></p>` : "";
+    return `<header class="x-dhead"><h2>Seulement dans Multica</h2><p class="muted">Multica n’a pas de commande pour ces réglages : ils se trouvent sur son site.</p>${go}</header>
+      <ul class="x-term">${catalog.web.map((t) => `<li><h3>${esc(t.label)}</h3><p>${esc(t.what)}</p></li>`).join("")}</ul>`;
+  }
+  /** Une rubrique faite d'une seule page de texte, sans liste. */
+  const paper = (s) => Boolean(s?.terminal || s?.web);
+
   const renderDetail = () => keepFocus(detailEl, drawDetail);
   function drawDetail() {
-    el.classList.toggle("open", Boolean(itemId || section.pages || section.terminal));
+    el.classList.toggle("open", Boolean(itemId || section.pages || paper(section)));
     const back = `<button type="button" class="x-back" data-back>${icon("arrow-left")} ${esc(section.label)}</button>`;
-    if (section.terminal) return void (detailEl.innerHTML = terminalPage());
+    if (paper(section)) return void (detailEl.innerHTML = section.web ? webPage() : terminalPage());
     if (!catalog.canRead) return void (detailEl.innerHTML = section.pages ? closedDoor() : previewActions());
     if (!itemId && !section.pages) return void (detailEl.innerHTML = `<div class="x-empty x-pick">${icon(section.icon)}<p>Choisis un élément dans la liste pour l’ouvrir.</p></div>`);
     if (!detail) return void (detailEl.innerHTML = `${back}<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(5)}</div>`);
     if (detail.error) return void (detailEl.innerHTML = `${back}<div class="x-empty"><p class="error">${esc(detail.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`);
     const d = detail, t = currentTab();
     const first = section.pages ? t : section.tabs?.[0];
-    const isFirst = !section.tabs || t === first;
+    const isFirst = d.alone || !section.tabs || t === first;
     const body = isFirst ? d : tabView;
     const acts = d.do ?? [];
-    const sheet = section.sheet && !d.archived ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>Fiche complète</span></button>` : "";
+    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${section.sheet === "issue" ? "Fiche rapide" : "Fiche complète"}</span></button>` : "";
+    const toBoard = !d.alone && { projets: onBoard, vues: onBoardView }[section.id] ? `<button type="button" data-board>${icon("square-kanban")}<span>Voir en tableau</span></button>` : "";
     detailEl.innerHTML = `${back}
       <header class="x-dhead">
         <div class="x-title">${d.face ? face(agentOf(d.face), "big") : swatch(d.color)}<h2>${d.key ? `<span class="x-key">${esc(d.key)}</span> ` : ""}${esc(d.title)}</h2>${d.badge ? val(d.badge) : ""}</div>
-        <div class="x-actions">${acts.slice(0, 3).map((x) => button(x, { owner: d })).join("")}${menu(acts.slice(3), "Autres actions", `<span>Autres actions</span>${icon("chevron-down")}`, d)}${sheet}<button type="button" class="icon-btn" data-reload-item title="Actualiser" aria-label="Actualiser cette fiche">${icon("refresh-cw")}</button></div>
+        <div class="x-actions">${acts.slice(0, 3).map((x) => button(x, { owner: d })).join("")}${menu(acts.slice(3), "Autres actions", `<span>Autres actions</span>${icon("chevron-down")}`, d)}${toBoard}${sheet}<button type="button" class="icon-btn" data-reload-item title="Actualiser" aria-label="Actualiser cette fiche">${icon("refresh-cw")}</button></div>
         ${lockLine()}
       </header>
-      ${(section.tabs?.length ?? 0) > 1 ? `<div class="tabs x-tabs" role="tablist" aria-label="${esc(d.title)}">${section.tabs.map((x) => `<button type="button" role="tab" data-xtab="${x.id}" aria-selected="${x === t}" tabindex="${x === t ? 0 : -1}"${x.sheet ? ' title="S’ouvre dans la fiche complète"' : ""}>${esc(x.label)}${x.sheet ? icon("panel-left") : ""}</button>`).join("")}</div>` : ""}
+      ${(section.tabs?.length ?? 0) > 1 && !d.alone ? `<div class="tabs x-tabs" role="tablist" aria-label="${esc(d.title)}">${section.tabs.map((x) => `<button type="button" role="tab" data-xtab="${x.id}" aria-selected="${x === t}" tabindex="${x === t ? 0 : -1}"${x.sheet ? ' title="S’ouvre dans la fiche rapide"' : ""}>${esc(x.label)}${x.sheet ? icon("panel-left") : ""}</button>`).join("")}</div>` : ""}
       <div class="x-body" ${section.tabs ? 'role="tabpanel"' : ""}>${
         !body ? `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(3)}</div>`
         : body.error ? `<div class="x-empty"><p class="error">${esc(body.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`
@@ -285,14 +307,15 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   /** Sans droit de lecture, montre quand même ce que la rubrique permet. */
   function previewActions() {
-    const names = Object.keys(catalog.actions).filter((k) => FAMILIES[section.id]?.includes(k.split("-")[0]));
+    const names = Object.keys(catalog.actions).filter((k) => !actionOf(k).hidden && FAMILIES[section.id]?.includes(k.split("-")[0]));
     return `<div class="x-block"><h3>Ce que tu pourras faire ici</h3><div class="x-actions">${names.map((a) => button({ action: a, label: fullLabel(a, actionOf(a).label) }, { small: true })).join("") || "Consulter, sans rien changer."}</div></div>`;
   }
 
   async function loadItem() {
     if (!catalog.canRead) return renderDetail();
-    if (section.terminal || (!itemId && !section.pages)) return renderDetail();
+    if (paper(section) || (!itemId && !section.pages)) return renderDetail();
     if (!section.tabs && !section.pages) return list ? showInline() : renderDetail();
+    if (itemId && inlineOf()) return showInline();
     const mine = ++loadItem.n, want = `${section.id}/${itemId}`;
     const first = section.pages ? currentTab() : section.tabs[0];
     if (loadItem.of !== want || section.pages) detail = null;
@@ -352,14 +375,24 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       shown = [];
       renderNav();
       list = null;
-      el.classList.toggle("no-list", Boolean(s.terminal));
+      el.classList.toggle("no-list", paper(s));
       if (s.pages) renderPages();
-      else if (!s.terminal) renderListHead(), loadList();
+      else if (!paper(s)) renderListHead(), loadList();
       else listEl.innerHTML = "";
     } else if (s.pages) renderPages();
     else renderRows();
-    loadItem();
+    const ready = loadItem();
     if (focus) (itemId ? detailEl : listEl).querySelector("h2")?.scrollIntoView({ block: "nearest" });
+    return ready;
+  }
+  /** Le bouton employé a été redessiné : sans ceci, le clavier repartirait du haut de la page. */
+  function focusTitle() {
+    const at = document.activeElement;
+    if (dlg.open || (at && at !== document.body) || !el.offsetParent) return;
+    const h = (itemId || section.pages ? detailEl : listEl).querySelector("h2");
+    if (!h) return;
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
   }
   const renderPages = () => keepFocus(listEl, drawPages);
   function drawPages() {
@@ -369,100 +402,285 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // ---------- formulaires ----------
 
+  const optional = (f, editing) => (f.required || editing ? "" : ' <small class="muted">facultatif</small>');
+  const lines = (f) => f.lines || (f.list && f.type === "line"); // une valeur par ligne
+  /** Le choix vide n'est proposé que s'il veut dire quelque chose : rien n'est choisi, ou le champ peut être vidé. */
+  const noBlank = (f, value, editing) => !isBlank(value) && (f.required || (editing && !f.clearable));
+  const blankOf = (f, editing) => (f.required ? "Choisir…" : f.empty ?? (editing && f.clearable ? "Aucun" : editing ? "Non réglé" : "Ne rien préciser"));
   function fieldHtml(f, value, editing) {
     const name = `name="${f.name}"`, req = f.required ? " required" : "", ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : "";
-    const label = `<span>${esc(f.label)}${f.required || editing ? "" : ' <small class="muted">facultatif</small>'}</span>`;
+    const label = `<span>${esc(f.label)}${optional(f, editing)}</span>`;
     if (f.type === "bool") return `<label class="x-check"><input type="checkbox" ${name}${value ? " checked" : ""} /> ${esc(f.label)}</label>`;
-    if (f.list && f.type !== "line") return `<fieldset data-list="${f.name}"><legend>${esc(f.label)}</legend><div class="x-checks"${f.ref ? ` data-ref="${f.ref}"` : ""}>${(f.options ?? []).map(([k, l]) => checkHtml(f.name, k, l)).join("") || '<span class="muted">Chargement…</span>'}</div></fieldset>`;
-    if (f.ref) return `<label>${label}<select ${name}${req} data-ref="${f.ref}" data-value="${esc(value ?? "")}"><option value="">Chargement…</option></select></label>`;
-    if (f.options) return `<label>${label}<select ${name}${req}>${f.required && value ? "" : `<option value="">${f.required ? "Choisir…" : "Ne rien préciser"}</option>`}${f.options.map(([k, l]) => `<option value="${esc(k)}"${k === value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
-    if (f.type === "long" || f.list) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 5}"${f.max ? ` maxlength="${f.max}"` : ""}>${esc(value ?? "")}</textarea></label>`;
+    if (f.cols) return `<fieldset class="x-lines" data-rows="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><ol>${(value ?? []).map((row, k) => lineHtml(f, row, k)).join("")}</ol><button type="button" class="x-small" data-add="${f.name}">${icon("plus")}<span>${esc(f.add ?? "Ajouter")}</span></button></fieldset>`;
+    if (lines(f)) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 3}" spellcheck="false" class="x-code">${esc((value ?? []).join("\n"))}</textarea></label>`;
+    if (f.list) {
+      const on = value ?? [];
+      return `<fieldset data-list="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><div class="x-checks"${f.ref ? ` data-ref="${f.ref}" data-value="${esc(JSON.stringify(on))}"` : ""}>${[...(f.options ? on.filter((v) => !f.options.some(([k]) => k === v)).map((v) => checkHtml(f.name, v, v, true)) : []), ...(f.options ?? []).map(([k, l]) => checkHtml(f.name, k, l, on.includes(k)))].join("") || '<span class="muted">Chargement…</span>'}</div></fieldset>`;
+    }
+    const none = noBlank(f, value, editing) ? "" : esc(blankOf(f, editing));
+    if (f.ref) return `<label>${label}<select ${name}${req} data-ref="${f.ref}" data-value="${esc(value ?? "")}" data-empty="${none}"><option value="">Chargement…</option></select></label>`;
+    if (f.options) return `<label>${label}<select ${name}${req}>${none && `<option value="">${none}</option>`}${isBlank(value) || f.options.some(([k]) => k === value) ? "" : `<option value="${esc(value)}" selected>Valeur actuelle</option>`}${f.options.map(([k, l]) => `<option value="${esc(k)}"${k === value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    if (f.type === "long" || f.code) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 5}"${f.max ? ` maxlength="${f.max}"` : ""}${f.code ? ' class="x-code" spellcheck="false"' : ""}>${esc(value ?? "")}</textarea></label>`;
+    if (f.type === "moment") return `<label>${label}<input type="datetime-local" ${name}${req} value="${esc(toWall(value))}" data-at="${esc(value ?? "")}" /></label>`;
     const type = { day: "date", int: "number", color: "color", email: "email" }[f.type] ?? "text";
     return `<label>${label}<input type="${type}" ${name}${req}${ph} value="${esc(value ?? (type === "color" ? "#59625d" : ""))}"${f.max && type === "text" ? ` maxlength="${f.max}"` : ""}${type === "number" ? ` min="${f.min ?? 0}" max="${f.max ?? ""}"` : ""} /></label>`;
   }
-  const checkHtml = (name, k, l) => `<label class="x-check"><input type="checkbox" data-item-of="${name}" value="${esc(k)}" /> ${esc(l)}</label>`;
+  const checkHtml = (name, k, l, on = false) => `<label class="x-check"><input type="checkbox" data-item-of="${name}" value="${esc(k)}"${on ? " checked" : ""} /> ${esc(l)}</label>`;
+  /** Une ligne à plusieurs cases : une étape de flux, une propriété et sa valeur… */
+  function lineHtml(f, row = {}, k = 0) {
+    const kept = Object.fromEntries((f.keep ?? []).filter((x) => row[x] !== undefined).map((x) => [x, row[x]]));
+    const cell = (c) => {
+      const v = row[c.name];
+      if (c.bool) return `<label class="x-check" data-cell="${c.name}"><input type="checkbox" data-col="${c.name}"${v ? " checked" : ""} /> ${esc(c.label)}</label>`;
+      if (c.ref) return `<label data-cell="${c.name}"><span>${esc(c.label)}</span><select data-col="${c.name}" data-ref="${c.ref}" data-value="${esc(v ?? "")}" data-empty="${esc(c.empty ?? "Choisir…")}"><option value="">Chargement…</option></select></label>`;
+      const attrs = `data-col="${c.name}"${c.max ? ` maxlength="${c.max}"` : ""}${c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : ""}`;
+      return `<label data-cell="${c.name}"${c.long ? ' class="wide"' : ""}><span>${esc(c.label)}</span>${c.long ? `<textarea ${attrs} rows="3">${esc(v ?? "")}</textarea>` : `<input type="text" ${attrs} value="${esc(v ?? "")}" />`}</label>`;
+    };
+    const tool = (what, name, text) => `<button type="button" class="icon-btn" data-line="${what}" title="${text}" aria-label="${text}">${icon(name)}</button>`;
+    return `<li class="${row.route ? "routed" : ""}" data-keep="${esc(JSON.stringify(kept))}"><div class="x-cells">${f.cols.map(cell).join("")}</div><div class="x-tools">${f.ordered ? tool("up", "arrow-up", "Monter") + tool("down", "arrow-down", "Descendre") : ""}${tool("remove", "x", "Retirer cette ligne")}</div></li>`;
+  }
+
+  /** Remplit les listes de choix d'un formulaire. La valeur en place reste proposée même si elle a été archivée. */
+  function fillRefs(root) {
+    for (const x of root.querySelectorAll("[data-ref]:not([data-asked])")) {
+      x.dataset.asked = "";
+      choices(x.dataset.ref).then((all) => {
+        if (x.tagName === "SELECT") {
+          const now = x.dataset.value;
+          const lost = now && !all.some((o) => o.value === now) ? `<option value="${esc(now)}" selected>Valeur actuelle</option>` : "";
+          // « Personne » dit déjà « aucun » : pas de second choix vide à côté.
+          const none = x.dataset.empty && !all.some((o) => o.value === "none") ? `<option value="">${esc(x.dataset.empty)}</option>` : "";
+          x.innerHTML = none + lost + optionList(all, now);
+        } else {
+          const on = JSON.parse(x.dataset.value), name = x.parentElement.dataset.list;
+          x.innerHTML = [...on.filter((v) => !all.some((o) => o.value === v)).map((v) => checkHtml(name, v, "Valeur actuelle", true)), ...all.map((o) => checkHtml(name, o.value, o.group ? `${o.label} (${o.group.toLowerCase()})` : o.label, on.includes(o.value)))].join("") || '<span class="muted">Rien à choisir.</span>';
+        }
+        x.dataset.ready = "";
+      }).catch((e) => (x.innerHTML = x.tagName === "SELECT" ? `<option value="">${esc(e.message)}</option>` : `<span class="error">${esc(e.message)}</span>`));
+    }
+  }
+  const chosen = (x) => (x.dataset.ref && !("ready" in x.dataset) ? x.dataset.value : x.value); // liste pas encore arrivée
+  function readField(form, f) {
+    if (f.cols) {
+      return [...form.querySelectorAll(`[data-rows="${f.name}"] > ol > li`)].map((li) => {
+        const row = JSON.parse(li.dataset.keep);
+        for (const c of f.cols) {
+          const x = li.querySelector(`[data-col="${c.name}"]`), v = c.bool ? x.checked : chosen(x);
+          if (v !== "" && v !== false) row[c.name] = v;
+        }
+        if (row.route) delete row.next, delete row.back;
+        return row;
+      });
+    }
+    if (f.list && !lines(f)) {
+      const box = form.querySelector(`[data-list="${f.name}"] > .x-checks`);
+      return box.dataset.ref && !("ready" in box.dataset) ? JSON.parse(box.dataset.value) : [...box.querySelectorAll("input:checked")].map((x) => x.value);
+    }
+    const x = form.elements[f.name];
+    if (f.type === "bool") return x.checked;
+    if (f.type === "moment") return x.value && x.value === toWall(x.dataset.at) ? x.dataset.at : fromWall(x.value); // pas touché : l'instant exact, secondes comprises
+    return lines(f) ? x.value.split("\n").map((l) => l.trim()).filter(Boolean) : chosen(x);
+  }
+  const isBlank = (v) => v === false || v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
+  /** Des cases cochées n'ont pas d'ordre ; des lignes, si. */
+  const sameValue = (f, a, b) => (isBlank(a) && isBlank(b)) || JSON.stringify(f.list && !lines(f) ? [...a].sort() : a) === JSON.stringify(f.list && !lines(f) ? [...b].sort() : b);
+
+  // Le formulaire ouvert a-t-il une saisie à perdre ?
+  let unsaved = () => false;
+  /** Question posée dans le formulaire, à la place de ses boutons. */
+  function ask(text, yes, no) {
+    const form = dlg.querySelector("form"), footer = form.querySelector("footer");
+    form.querySelector("[data-ask]")?.remove();
+    footer.hidden = true;
+    footer.insertAdjacentHTML("beforebegin", `<div class="x-ask" data-ask role="alertdialog" aria-label="${esc(text)}"><p>${icon("circle-alert")}<span>${esc(text)}</span></p><div><button type="button" data-no>${esc(no)}</button><button type="button" class="danger" data-yes>${esc(yes)}</button></div></div>`);
+    const box = form.querySelector("[data-ask]"), before = document.activeElement, rest = [...form.children].filter((x) => x !== box);
+    for (const x of rest) x.inert = true; // la réponse porte sur ce qui est écrit : on ne le change pas entre-temps
+    box.scrollIntoView({ block: "nearest" });
+    box.querySelector("[data-no]").focus();
+    return new Promise((done) => box.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      box.remove();
+      footer.hidden = false;
+      for (const x of rest) x.inert = false;
+      if ("no" in b.dataset && before?.isConnected) before.focus();
+      done("yes" in b.dataset);
+    }));
+  }
+  async function leave() {
+    if (dlg.querySelector("[data-ask]")) return dlg.querySelector("[data-ask] [data-no]").click(); // déjà demandé : on continue la saisie
+    if (!unsaved() || await ask("Fermer sans enregistrer ? Ce que tu as saisi sera perdu.", "Fermer", "Continuer la saisie")) dlg.close();
+  }
 
   function openAction(d) {
     if (!catalog.canAct) return;
     if (d.action === "new-schedule") return onNewSchedule();
     const a = actionOf(d.action);
+    if (!a) return;
     const fixed = Object.fromEntries(a.fields.filter((f) => f.fixed && d.with?.[f.name] !== undefined).map((f) => [f.name, d.with[f.name]]));
-    const open = a.fields.filter((f) => !f.fixed);
-    const same = (v) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n") : v); // comme le fera le champ de texte
-    const start = Object.fromEntries(open.map((f) => [f.name, d.with?.[f.name] ?? (d.blank ? undefined : same(d.owner?.values?.[f.name])) ?? (a.diff ? undefined : f.value)]));
+    // `unless` : inutile quand ce réglage est déjà donné (les filtres d'une vue enregistrée depuis le tableau).
+    const open = a.fields.filter((f) => !f.fixed && !(f.unless && fixed[f.unless] !== undefined));
+    const plain = (f, v) => (typeof v !== "string" ? v : f.ref === "assignees" ? v.replace(/^(agent|squad|member):/, "") : v.replace(/\r\n?/g, "\n")); // comme le fera le champ de texte
+    const locked = d.owner?.locked ?? {}; // champ → raison
+    const start = Object.fromEntries(open.map((f) => [f.name, plain(f, d.with?.[f.name] ?? (d.blank ? undefined : d.owner?.values?.[f.name]) ?? (a.diff ? undefined : f.value))]));
     // Rien à remplir ni à confirmer : on agit tout de suite.
     if (!open.length && !a.confirm) return send(d, a, fixed);
-    const target = d.owner?.name ?? detail?.name;
+    const count = fixed[a.phraseOf]?.length;
+    const target = a.phrase ? a.phrase[count > 1 ? 1 : 0].replace("{n}", count) : (d.owner?.name ?? (d.onDone ? undefined : detail?.name));
     const label = d.label ?? a.label;
-    const verb = a.diff ? "Enregistrer" : /^Nouve/.test(label) ? "Créer" : label;
+    const verb = a.verb ?? (a.diff ? "Enregistrer" : /^Nouve/.test(label) ? "Créer" : label);
+    const title = a.verb && d.label ? `${a.label} : ${label[0].toLowerCase()}${label.slice(1)}` : fullLabel(d.action, label);
+    const draw = (f) => {
+      const html = locked[f.name] ? `<p class="muted small x-shut">${icon("lock")} ${esc(f.label)} : ${esc(locked[f.name])}</p>` : fieldHtml(f, start[f.name], a.diff);
+      return f.only ? `<div class="x-when" data-when="${f.name}">${html}</div>` : html;
+    };
+    const extra = open.filter((f) => f.more);
+    const showExtra = !a.diff && extra.some((f) => !isBlank(start[f.name]) && start[f.name] !== f.value);
+    dlg.classList.toggle("large", open.some((f) => f.cols?.some((c) => c.long) || f.rows > 10));
     dlg.innerHTML = `<form method="dialog">
-      <header><h2>${esc(fullLabel(d.action, label))}</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
+      <header><h2>${esc(title)}</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
       ${a.hint ? `<p class="muted">${esc(a.hint)}</p>` : ""}
-      ${open.map((f) => fieldHtml(f, start[f.name], a.diff)).join("")}
+      ${open.filter((f) => !f.more).map(draw).join("")}
+      ${extra.length ? `<details class="x-extra"${showExtra ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>${extra.map(draw).join("")}</div></details>` : ""}
       ${a.confirm ? `<p class="x-confirm${a.tone === "danger" ? " bad" : ""}">${icon(a.tone === "danger" ? "triangle-alert" : "circle-alert")}<span>${esc(a.confirm)}</span></p>` : ""}
       ${a.typed ? `<label><span>Pour confirmer, recopie ${esc(a.typed)} : <b>${esc(target)}</b></span><input type="text" data-typed autocomplete="off" spellcheck="false" /></label>` : ""}
       <p class="error" hidden role="alert"></p>
       <footer><button type="button" data-close>Annuler</button><button type="submit" class="${a.tone === "danger" ? "danger" : "primary"}"${a.typed ? " disabled" : ""}>${icon(a.icon)} ${esc(verb)}</button></footer></form>`;
     const form = dlg.querySelector("form"), submit = form.querySelector("[type=submit]"), typed = form.querySelector("[data-typed]");
     typed?.addEventListener("input", () => (submit.disabled = typed.value.trim() !== String(target ?? "").trim()));
-    for (const x of form.querySelectorAll("[data-ref]")) {
-      choices(x.dataset.ref).then((all) => {
-        if (x.tagName === "SELECT") x.innerHTML = `<option value="">${x.required ? "Choisir…" : a.diff ? "Aucun" : "Ne rien préciser"}</option>${optionList(all, x.dataset.value)}`;
-        else x.innerHTML = all.map((o) => checkHtml(x.parentElement.dataset.list, o.value, o.label)).join("");
-      }).catch((e) => (x.innerHTML = x.tagName === "SELECT" ? `<option value="">${esc(e.message)}</option>` : `<span class="error">${esc(e.message)}</span>`));
-    }
+    fillRefs(form);
+    const live = open.filter((f) => !locked[f.name]);
+    const current = (f) => readField(form, f);
+    const initial = Object.fromEntries(live.map((f) => [f.name, current(f)]));
+
+    /** Montre les champs qui vont avec les choix faits ; rend ceux qui comptent. */
+    const settle = () => {
+      const now = { ...fixed }, on = [];
+      for (const f of live) {
+        const ok = !f.only || f.only.in.includes(isBlank(now[f.only.field]) && now[f.only.field] !== false ? null : now[f.only.field]);
+        const box = f.only && form.querySelector(`[data-when="${f.name}"]`);
+        if (box && box.hidden === ok) {
+          box.hidden = !ok;
+          for (const x of box.querySelectorAll("input, select, textarea")) x.disabled = !ok;
+        }
+        if (ok) on.push(f), (now[f.name] = current(f));
+      }
+      return { now, on };
+    };
+    settle();
+    form.addEventListener("change", (e) => {
+      if (e.target.dataset.col === "route") e.target.closest("li").classList.toggle("routed", e.target.checked);
+      settle();
+    });
+    // Un champ obligatoire rangé sous « Plus d'options » doit pouvoir se montrer.
+    form.addEventListener("invalid", (e) => e.target.closest("details")?.setAttribute("open", ""), true);
+    form.addEventListener("click", (e) => {
+      const add = e.target.closest("[data-add]"), tool = e.target.closest("[data-line]");
+      if (add) {
+        const f = live.find((x) => x.name === add.dataset.add), ol = add.previousElementSibling;
+        if (ol.children.length >= f.rows) return toast(`${f.rows} lignes au maximum.`, false);
+        ol.insertAdjacentHTML("beforeend", lineHtml(f, {}, ol.children.length));
+        fillRefs(ol);
+        ol.lastElementChild.querySelector("input, select, textarea")?.focus();
+      } else if (tool) {
+        const li = tool.closest("li"), ol = li.parentElement;
+        if (tool.dataset.line === "remove") {
+          li.remove();
+          ol.nextElementSibling.focus();
+        } else {
+          const up = tool.dataset.line === "up", other = up ? li.previousElementSibling : li.nextElementSibling;
+          if (other) up ? other.before(li) : other.after(li);
+          tool.focus();
+        }
+      }
+    });
+
     const read = () => {
       const params = { ...fixed };
-      for (const f of open) {
-        let v;
-        if (f.list && f.type !== "line") v = [...form.querySelectorAll(`[data-item-of="${f.name}"]:checked`)].map((x) => x.value);
-        else {
-          const input = form.elements[f.name];
-          v = f.type === "bool" ? input.checked : f.list ? input.value.split("\n").map((l) => l.trim()).filter(Boolean) : input.value;
-        }
-        if (a.diff) {
-          if (String(v) === String(start[f.name] ?? "")) continue;
-          if (v === "" && !f.clearable) throw new Error(`${f.label} : ce champ ne peut pas être vidé.`);
-        } else if (v === "" || v === false || (Array.isArray(v) && !v.length)) continue;
+      const { now, on } = settle();
+      const moved = new Set(on.filter((f) => !sameValue(f, now[f.name], initial[f.name])).map((f) => f.name));
+      for (const f of on) {
+        const v = now[f.name];
+        const changed = moved.has(f.name) || (a.diff && f.only && moved.has(f.only.field) && !isBlank(v));
+        if (f.required && isBlank(v) && (!a.diff || changed || !f.only || moved.has(f.only.field))) throw new Error(`${f.label} : à remplir.`);
+        if (a.diff ? !changed : isBlank(v)) continue;
+        if (a.diff && isBlank(v) && v !== false && !f.clearable) throw new Error(`${f.label} : ce champ ne peut pas être vidé.`);
         params[f.name] = v;
+        // Le serveur doit connaître le choix dont ce champ dépend, même s'il n'a pas changé.
+        if (f.only && params[f.only.field] === undefined && !isBlank(now[f.only.field])) params[f.only.field] = now[f.only.field];
       }
-      if (a.diff && Object.keys(params).length === Object.keys(fixed).length) throw new Error("Rien n’a changé.");
+      if (a.diff && !on.some((f) => !f.aside && moved.has(f.name))) throw new Error("Rien n’a changé.");
       return params;
+    };
+    unsaved = () => {
+      const { now, on } = settle();
+      return on.some((f) => !sameValue(f, now[f.name], initial[f.name]));
     };
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const box = form.querySelector(".error");
+      if (submit.disabled) return;
+      const box = form.querySelector(":scope > .error");
       submit.disabled = true;
+      box.hidden = true;
       try {
-        await send(d, a, read(), typed?.value, true);
+        const params = read();
+        let r = await send(d, a, params, { typedName: typed?.value, rethrow: true });
+        // Le serveur a une question de plus (des choix qui vont disparaître).
+        if (r?.ask) {
+          if (!await ask(r.ask, "Enregistrer quand même", "Revenir au formulaire")) return void (submit.disabled = false);
+          r = await send(d, a, params, { typedName: typed?.value, rethrow: true, sure: true });
+        }
         dlg.close();
       } catch (err) {
         box.hidden = false;
         box.textContent = err.message;
+        box.scrollIntoView({ block: "nearest" });
         submit.disabled = false;
       }
     });
     dlg.showModal();
-    (form.querySelector("label input:not([type=checkbox]), textarea, select") ?? submit).focus();
+    (form.querySelector("label input:not([type=checkbox]):not(:disabled), textarea:not(:disabled), select:not(:disabled)") ?? submit).focus();
   }
 
-  async function send(d, a, params, typedName, rethrow = false) {
+  /** Un fichier préparé par le serveur (une équipe exportée) → téléchargement. */
+  function saveFile({ name, type, data }) {
+    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
+    Object.assign(document.createElement("a"), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+  /** Une commande sur plusieurs tickets peut n'en changer qu'une partie : on le dit. */
+  function tellBatch(a, r) {
+    const left = r.skipped.length + (r.missing ?? 0);
+    if (!left) return toast(a.done);
+    const why = r.skipped.slice(0, 3).map((x) => `${x.identifier} (${x.reason})`).join(", ");
+    toast(`${r.updated} sur ${r.updated + r.unchanged + left} : ${left > 1 ? `${left} tickets n’ont` : "un ticket n’a"} pas pu être traité${left > 1 ? "s" : ""}${why ? ` : ${why}` : ""}.`, false);
+  }
+
+  async function send(d, a, params, { typedName, rethrow = false, sure = false } = {}) {
     let r;
     try {
-      r = await api(`/api/catalog/do/${d.action}`, { params, confirmed: Boolean(a.confirm), typedName });
+      r = await api(`/api/catalog/do/${d.action}`, { params, confirmed: sure || Boolean(a.confirm), typedName });
     } catch (e) {
       if (rethrow) throw e;
-      return toast(e.message, false);
+      return void toast(e.message, false);
     }
-    toast(a.done ?? "C’est fait.");
+    if (r.ask) return r;
+    if (r.file) saveFile(r.file);
+    if (a.batch) tellBatch(a, r);
+    else toast(a.done ?? "C’est fait.");
     options.clear();
     onChanged();
+    // Action demandée par une autre vue : elle décide de la suite.
+    if (d.onDone) {
+      dirty = true;
+      return void d.onDone(r);
+    }
     if (a.typed || d.action === "repo-remove") itemId = null;
     const created = section.create?.includes(d.action) && r.id && section.tabs ? r.id : itemId;
     loadItem.of = null;
     const place = here(created);
-    if (!section.pages) loadList();
-    go(place);
+    const rows = section.pages ? null : loadList();
+    Promise.allSettled([rows, go(place)]).then(focusTitle);
   }
 
   /** Une lecture secondaire (une ancienne version, par exemple) s'ouvre par-dessus la fiche. */
@@ -480,9 +698,27 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // ---------- événements ----------
 
-  dlg.addEventListener("click", (e) => (e.target === dlg || e.target.closest("[data-close]")) && dlg.close());
+  // Un texte sélectionné à la souris peut finir hors du cadre : seul un appui commencé sur le fond ferme.
+  let pressed = null;
+  dlg.addEventListener("pointerdown", (e) => (pressed = e.target));
+  dlg.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) return dlg.close();
+    if (e.target === dlg && pressed === dlg) leave();
+  });
+  dlg.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    leave();
+  });
+  dlg.addEventListener("cancel", (e) => {
+    if (e.target !== dlg) return; // une liste de fichiers ou de dates qui se ferme
+    e.preventDefault();
+    leave();
+  });
+  dlg.addEventListener("close", () => (unsaved = () => false));
   document.addEventListener("click", (e) => {
-    for (const m of document.querySelectorAll(".x-menu[open]")) if (!m.contains(e.target) || e.target.closest("[data-do]")) m.open = false;
+    for (const m of document.querySelectorAll(".x-menu[open]")) if (!m.contains(e.target) || e.target.closest("[data-do], [data-read]")) m.open = false;
   });
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -497,9 +733,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (s.read !== undefined) return openRead(shown[Number(s.read)]);
     if (s.xtab) {
       const t = section.tabs.find((x) => x.id === s.xtab);
-      if (t.sheet) return onIssue(itemId, t.sheet); // déjà fait par la fiche complète du ticket
+      if (t.sheet) return onIssue(itemId, t.sheet); // déjà fait par la fiche rapide du ticket
       return go(`${section.id}/${encodeURIComponent(itemId)}/${t.id}`);
     }
+    if ("board" in s) return section.id === "vues" ? onBoardView(itemId) : onBoard(itemId);
     if ("sheet" in s) return section.sheet === "agent" ? onAgent(itemId) : section.sheet === "schedule" ? onSchedule(itemId) : onIssue(itemId);
     if ("show" in s) return (showing += PAGE), renderRows();
     if ("more" in s) return (showing = Infinity), loadList(true);
@@ -554,7 +791,9 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     e.preventDefault();
   });
 
-  async function load() {
+  let pending = null;
+  const load = () => (pending ??= fetchCatalog().finally(() => (pending = null)));
+  async function fetchCatalog() {
     try {
       catalog = await api("/api/catalog");
       error = null;
@@ -575,10 +814,34 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         if (!catalog) return;
         section = null;
       }
+      const again = dirty && section;
+      dirty = false;
       if (place || !section) go(place);
+      if (!again) return;
+      loadItem.of = null;
+      if (section.list) loadList();
+      loadItem();
+    },
+    /**
+     * Ouvre le formulaire d'une action depuis une autre vue, sans quitter celle-ci. `with` remplit
+     * les champs, `owner.name` est le nom à recopier s'il en faut un. Réussie, l'action appelle onDone(réponse).
+     */
+    async act(d, { onDone = () => {} } = {}) {
+      if (pending || !catalog) await (pending ?? load());
+      if (!catalog) return toast(error ?? "Multica ne répond pas.", false);
+      if (!catalog.canAct) return getAuth()?.enabled ? login() : toast(`${catalog.reason}.`, false);
+      openAction({ ...d, owner: d.owner ?? {}, onDone });
+    },
+    /** Listes de choix des formulaires : statuts, projets, responsables… */
+    choices,
+    /** Ce que la personne connectée peut faire. */
+    async catalogInfo() {
+      if (pending || !catalog) await (pending ?? load());
+      return catalog ? { canRead: catalog.canRead, canAct: catalog.canAct, reason: catalog.reason } : { canRead: false, canAct: false, reason: error };
     },
     async authChanged() {
       options.clear();
+      await pending; // une lecture partie avant la connexion rendrait les anciens droits
       await load();
       const at = here(); // après l'attente : un lien direct a pu ouvrir une rubrique entre-temps
       if (armed && catalog && section) {
@@ -593,7 +856,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       if (!catalog) return [];
       return [
         ...catalog.sections.map((s) => ({ type: "Multica", icon: s.icon, label: s.label, sub: s.what, run: () => open(s.id) })),
-        ...catalog.sections.flatMap((s) => (s.create ?? []).map((a) => ({ type: "Multica", icon: actionOf(a).icon, label: actionOf(a).label, sub: catalog.canAct ? s.label : catalog.reason, run: async () => { await open(s.id); openAction({ action: a }); } }))),
+        ...catalog.sections.flatMap((s) => (s.create ?? []).filter(actionOf).map((a) => ({ type: "Multica", icon: actionOf(a).icon, label: actionOf(a).label, sub: catalog.canAct ? s.label : catalog.reason, run: async () => { await open(s.id); openAction({ action: a }); } }))),
       ];
     },
   };
@@ -604,12 +867,13 @@ const FAMILIES = { tickets: ["issue", "comment", "wakeup"], projets: ["project"]
 
 // « Retirer » suffit sur la ligne concernée ; ailleurs, on dit quoi.
 const NOUNS = {
-  issue: "le ticket", "issue-label": "l’étiquette", "issue-property": "la propriété", "issue-subscriber": "cette personne", "issue-pr": "la pull request", comment: "le commentaire", wakeup: "le réveil",
+  issue: "le ticket", "issue-rerun": "l’exécution", "issue-metadata": "la donnée", mcp: "le serveur MCP", "issue-label": "l’étiquette", "issue-property": "la propriété", "issue-subscriber": "cette personne", "issue-pr": "la pull request", comment: "le commentaire", wakeup: "le réveil",
   project: "le projet", "project-member": "le membre", "project-resource": "la ressource", agent: "l’agent", "agent-skill": "la compétence", "agent-mcp": "le serveur MCP", squad: "l’équipe", "squad-member": "le membre",
   schedule: "la tâche", "schedule-trigger": "le déclencheur", quick: "l’action rapide", inbox: "le message", doc: "le document", folder: "le dossier", view: "la vue", workflow: "le flux", status: "le statut", label: "l’étiquette",
   property: "la propriété", skill: "la compétence", "skill-file": "le fichier", "skill-label": "l’étiquette", runtime: "la machine", workspace: "l’espace de travail", repo: "le dépôt", profile: "le profil",
 };
 function fullLabel(name, label) {
+  if (label === "Répondre") return name === "doc-reply" ? "Répondre au commentaire du document" : "Répondre au commentaire";
   const noun = NOUNS[name.split("-").slice(0, -1).join("-")];
-  return noun && !label.includes(" ") && /(er|ir)$/.test(label) ? `${label} ${noun}` : label;
+  return noun && !label.includes(" ") && label !== "Commenter" && /(er|ir|re)$/.test(label) ? `${label} ${noun}` : label;
 }

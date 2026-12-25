@@ -7,7 +7,7 @@
 // Une valeur affichée est un texte ou { date } { status } { priority } { agent, text }
 // { issue, text } { section, id, text } { tag, tone } { color, text } { url }.
 
-import { on, opt, tail } from "./catalog-fields.mjs";
+import { ID, mark, markOfOptions, markOfSteps, on, oneLine, opt, tail } from "./catalog-fields.mjs";
 
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
 const PROJECT_STATUS = { planned: ["Prévu", "muted"], in_progress: ["En cours", "live"], paused: ["En pause", "warn"], completed: ["Terminé", "ok"], cancelled: ["Annulé", "muted"] };
@@ -21,6 +21,8 @@ const ACTIVITY = {
   blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a annulé une exécution", task_rerun: "a relancé une exécution", task_reassigned: "a confié l’exécution à un autre agent",
   squad_leader_evaluated: "a évalué le travail de l’équipe", squad_handoff: "a passé le relais", duplicate_marked: "a marqué un doublon", duplicate_unmarked: "n’est plus un doublon", duplicate_added: "a reçu un doublon", duplicate_removed: "a perdu un doublon",
 };
+const EVENT = { "task.completed": "exécution terminée", "task.failed": "exécution échouée", "task.cancelled": "exécution annulée", "task.started": "exécution démarrée", "task.queued": "exécution en file", "comment.created": "nouveau commentaire", "issue.status_changed": "statut changé", "issue.assignee_changed": "responsable changé", "issue.updated": "ticket modifié", "issue.labels_changed": "étiquettes changées" };
+const ICONS = { dotted: "Cercle pointillé", circle: "Cercle vide", half: "À moitié plein", three_quarters: "Presque plein", check: "Coche", slash: "Barré", cross: "Croix" };
 const SHARED = { workspace: "Tout l’espace de travail", private: "Moi seulement", public: "Tout l’espace de travail", members: "Membres choisis" };
 
 const tag = (map, key) => (map[key] ? { tag: map[key][0], tone: map[key][1] } : key ? { tag: String(key).replaceAll("_", " "), tone: "muted" } : null);
@@ -32,8 +34,16 @@ const tokens = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Md` : n >= 1e6 ? `${(
 /** Une adresse de dépôt peut contenir un mot de passe : il ne sort pas. */
 export const safeUrl = (u) => String(u ?? "").replace(/^(\w+:\/\/)[^/@]*@/, "$1");
 const facts = (...pairs) => ({ type: "facts", items: pairs.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([label, value]) => ({ label, value })) });
+/** 5400 s → « 1h30m », 90 s → « 1m30s », comme l'attend la commande. */
+const delay = (seconds) => [[Math.floor((seconds || 0) / 3600), "h"], [Math.floor(((seconds || 0) % 3600) / 60), "m"], [Math.round((seconds || 0) % 60), "s"]].filter(([n]) => n).map(([n, u]) => n + u).join("");
+// Pourquoi un champ ne se change pas ici (« locked » : champ → raison).
+const MASKED = "il contient un texte masqué par ce bureau. Change-le dans Multica.";
+const EXCLUDED = "cette vue montre tout sauf ces choix. Ce filtre se change avec « Voir en tableau ».";
+const emoji = (u) => (String(u ?? "").startsWith("emoji:") ? String(u).slice(6) : "");
+const actor = (type, id) => (type && id ? `${type}:${id}` : "");
 const rowsBlock = (label, items, empty, more = {}) => ({ type: "rows", label, items, empty, ...more });
 
+const SINCE = [["", "Toutes les dates"], ["1d", "Depuis un jour"], ["1w", "Depuis une semaine"], ["4w", "Depuis quatre semaines"]];
 const id = { name: "id", type: "id", required: true };
 const issueId = { name: "id", type: "issue", required: true };
 const ISSUE_FIELDS = "id,identifier,title,status,priority,assignee_type,assignee_id,project_id,updated_at,last_activity_at,due_date";
@@ -91,34 +101,37 @@ export const READS = {
   issue: {
     params: [issueId],
     calls: { issue: ["issue", "get", "{id}"] },
-    view: ({ issue: i }, c) => {
+    // Multica ne donne que l'identifiant du parent : son numéro se lit à part.
+    more: ({ issue: i }) => (ID.test(i.parent_issue_id ?? "") ? { "parent?": ["issue", "get", i.parent_issue_id, "--fields=id,identifier,title"] } : {}),
+    view: ({ issue: i, parent }, c) => {
+      const auto = i.pr_auto_complete;
       const waits = (i.blocked_by ?? []).map((b) => (typeof b === "string" ? { id: b } : b));
       return {
         id: i.id, key: i.identifier, title: c.text(i.title, 300), badge: { status: i.status }, name: i.identifier,
         blocks: [
           facts(["Responsable", c.who(i.assignee_type, i.assignee_id) ?? "Personne"], ["Priorité", { priority: i.priority ?? "none" }], ["Projet", c.project(i.project_id)], ["Créé par", c.who(i.creator_type, i.creator_id)],
             ["Créé le", date(i.created_at)], ["Dernière activité", date(i.last_activity_at ?? i.updated_at)], ["Début", day(i.start_date)], ["Échéance", day(i.due_date)],
-            ["Ticket parent", i.parent_issue_id ? { section: "tickets", id: i.parent_issue_id, text: "Ouvrir le parent" } : null], ["Étape", i.stage]),
+            ["Ticket parent", i.parent_issue_id ? { section: "tickets", id: i.parent_issue_id, text: parent?.identifier ? `${parent.identifier} ${c.text(parent.title, 120)}`.trim() : "Ouvrir le parent" } : null], ["Étape", i.stage]),
           { type: "text", label: "Description", text: c.text(i.description, 40_000), empty: "Aucune description.", markdown: true },
           ...(waits.length ? [rowsBlock("En attente de", waits.map((b) => ({ id: b.id, key: b.identifier, title: c.text(b.title ?? "Ticket", 200), badge: b.status ? { status: b.status } : null, open: { section: "tickets", id: b.id }, do: [{ action: "issue-unblock", with: { id: i.id, by: b.id } }] })))] : []),
         ],
-        values: { title: c.raw(i.title), description: c.raw(i.description), priority: i.priority ?? "none", project: i.project_id ?? "", status: i.status, start: i.start_date?.slice(0, 10) ?? "", due: i.due_date?.slice(0, 10) ?? "" },
+        values: { title: c.raw(i.title), description: c.raw(i.description), priority: i.priority ?? "none", project: i.project_id ?? "", status: i.status, start: i.start_date?.slice(0, 10) ?? "", due: i.due_date?.slice(0, 10) ?? "", stage: i.stage ?? "", parent: parent?.identifier ?? i.parent_issue_id ?? "", prAuto: auto === true || auto === "on" ? "on" : auto === false || auto === "off" ? "off" : "" },
         do: [
           { action: "issue-status" }, { action: "issue-assign" }, { action: "comment-add" }, { action: "issue-edit" }, { action: "issue-describe", with: { revision: i.description_revision ?? undefined } }, { action: "issue-rerun" },
-          ...(i.assignee_id ? [{ action: "issue-unassign" }] : []), { action: "issue-block" }, { action: "issue-duplicate" }, { action: "issue-top" }, { action: "issue-bottom" }, { action: "issue-delete" },
+          ...(i.assignee_id ? [{ action: "issue-unassign" }] : []), ...(i.parent_issue_id ? [{ action: "issue-detach" }] : []), { action: "issue-block" }, { action: "issue-duplicate" }, { action: "issue-top" }, { action: "issue-bottom" }, { action: "issue-delete" },
         ].map((d) => ({ ...d, with: { id: i.id, ...d.with } })),
       };
     },
   },
   "issue-children": {
     params: [issueId],
-    calls: { got: ["issue", "children", "{id}"] },
-    view: ({ got }, c) => ({
+    calls: { got: ["issue", "children", "{id}"], "self?": ["issue", "get", "{id}", "--fields=id,identifier"] },
+    view: ({ got, self }, c) => ({
       blocks: [
         ...c.rows(got, "stages").map((s, k) => rowsBlock(`Étape ${s.stage ?? k + 1}`, c.rows(s, "issues", "children").map((i) => issueRow(i, c)))),
         rowsBlock(got.stages?.length ? "Sans étape" : "Sous-tickets", c.rows(got, "unstaged", "issues").map((i) => issueRow(i, c)), "Aucun sous-ticket."),
       ],
-      do: [{ action: "issue-create", label: "Ajouter un sous-ticket", blank: true, with: { parent: c.params.id } }],
+      do: [{ action: "issue-create", label: "Ajouter un sous-ticket", blank: true, with: { parent: self?.identifier ?? c.params.id } }],
     }),
   },
   "issue-comments": {
@@ -155,9 +168,12 @@ export const READS = {
     view: ({ got, meta }, c) => ({
       blocks: [
         rowsBlock("Propriétés", c.rows(got, "properties").map((p) => ({ id: p.property_id, title: c.text(p.name, 80), sub: [c.text(String(p.display ?? p.value ?? ""), 500)], do: [{ action: "issue-property-unset", with: { id: c.params.id, property: p.property_id } }] })), "Aucune propriété remplie."),
-        ...(Object.keys(meta ?? {}).length ? [facts(...Object.entries(meta).map(([k, v]) => [c.text(k, 60), c.text(typeof v === "string" ? v : JSON.stringify(v), 300)]))] : []),
+        rowsBlock("Données techniques", Object.entries(meta ?? {}).map(([k, v]) => {
+          const kind = typeof v === "number" ? "number" : typeof v === "boolean" ? "bool" : "string";
+          return { id: k, title: c.text(k, 60), sub: [c.text(typeof v === "string" ? v : JSON.stringify(v), 300)], do: [{ action: "issue-metadata-set", label: "Modifier", with: { id: c.params.id, key: k, type: kind }, blank: true }, { action: "issue-metadata-delete", with: { id: c.params.id, key: k } }] };
+        }), "Aucune donnée technique.", { note: "Des données que les agents et les outils se laissent d’une exécution à l’autre." }),
       ],
-      do: [{ action: "issue-property-set", with: { id: c.params.id } }],
+      do: [{ action: "issue-property-set", with: { id: c.params.id } }, { action: "issue-metadata-set", with: { id: c.params.id } }],
     }),
   },
   "issue-subscribers": {
@@ -200,12 +216,43 @@ export const READS = {
     params: [issueId],
     calls: { got: ["issue", "wakeup", "list", "{id}"] },
     view: ({ got }, c) => ({
-      blocks: [rowsBlock("Réveils", c.rows(got, "wakeups").map((w) => ({
-        id: w.id, title: { agent: w.agent_id, text: c.text(w.agent_name ?? "Agent", 80) }, badge: w.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: w.next_fire_at,
-        sub: [{ at: "une fois", every: "à intervalle régulier", cron: `horaire ${w.cron_expression ?? ""}`, event: "sur un événement" }[w.kind] ?? w.kind, c.text(w.instruction, 300) || null, w.fire_count ? `déjà réveillé ${w.fire_count} fois` : null, w.last_error ? c.text(w.last_error, 200) : null].filter(Boolean),
-        do: [{ action: "wakeup-trigger", with: { id: c.params.id, wakeup: w.id } }, ...(w.enabled ? [{ action: "wakeup-disable", with: { id: c.params.id, wakeup: w.id } }] : []), { action: "wakeup-delete", with: { id: c.params.id, wakeup: w.id } }],
-      })), "Aucun réveil programmé.")],
-      do: [{ action: "wakeup-once", with: { id: c.params.id } }, { action: "wakeup-every", with: { id: c.params.id } }],
+      blocks: [rowsBlock("Réveils", c.rows(got, "wakeups").map((w) => {
+        const on = { id: c.params.id, wakeup: w.id };
+        const k = w.condition ?? {};
+        const kind = w.condition ? "until" : w.kind;
+        const condition = k.type === "issue_field" ? k.field : { children_done: "children", pull_request: "pr", other_issue: "issue" }[k.type];
+        const what = {
+          at: "une fois", every: `toutes les ${delay(w.interval_seconds) || "…"}`, cron: `horaire ${w.cron_expression ?? ""} (${w.timezone ?? "UTC"})`, event: `sur un événement : ${(w.event_types ?? []).map((e) => EVENT[e] ?? e).join(", ")}`,
+          until: { status: "quand le statut change", assignee: "quand le responsable change", label: "quand une étiquette est posée", property: "quand une propriété est remplie", children: "quand les sous-tickets sont finis", pr: "quand la pull request avance", issue: "quand un autre ticket avance" }[condition] ?? "sur une condition",
+        }[kind];
+        return {
+          id: w.id, title: { agent: w.agent_id, text: c.text(w.agent_name ?? "Agent", 80) }, badge: w.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: w.next_fire_at,
+          sub: [what, c.text(w.instruction, 300) || null, w.fire_count ? `déjà réveillé ${w.fire_count} fois` : null, w.last_error ? c.text(w.last_error, 200) : null].filter(Boolean),
+          values: {
+            agent: w.agent_id, instruction: c.raw(w.instruction), at: w.next_fire_at ?? "", every: delay(w.interval_seconds), cron: w.cron_expression ?? "", tz: w.timezone ?? "", events: w.event_types ?? [], by: actor(w.filter_actor_type, w.filter_actor_id), runner: w.filter_agent_id ?? "",
+            mode: w.mode, maxFires: w.max_fires ?? "", expires: delay(w.expiry_seconds), expiresAt: w.expiry_seconds ? "" : (w.expires_at ?? ""), onTimeout: w.on_timeout ?? "",
+            condition: condition ?? "", untilStatus: k.field === "status" ? k.value : "", untilAssignee: actor(k.assignee_type, k.assignee_id), untilLabel: k.label_id ?? "", untilProperty: k.property_id ?? "", untilValue: k.field === "property" ? (typeof k.value === "string" ? k.value : JSON.stringify(k.value)) : "",
+            untilStage: k.stage ?? "", untilPr: { checks_finished: "checks" }[k.event] ?? k.event ?? "", untilIssue: k.identifier ?? k.issue_id ?? "", untilIssueState: k.state ?? "",
+          },
+          do: [
+            { action: "wakeup-trigger", with: on }, { action: "wakeup-edit", with: { ...on, kind, ...(w.parent_comment_id ? { parent: w.parent_comment_id } : {}), ...(w.filter_task_id ? { task: w.filter_task_id } : {}) } }, { label: "Voir ses réveils passés", icon: "history", read: { read: "issue-wakeup-runs", with: on } },
+            ...(w.enabled ? [{ action: "wakeup-disable", with: on }] : []), { action: "wakeup-delete", with: on },
+          ],
+        };
+      }), "Aucun réveil programmé.")],
+      do: [
+        { action: "wakeup-once", with: { id: c.params.id } }, { action: "wakeup-new", label: "À une date précise", with: { id: c.params.id, kind: "at" } }, { action: "wakeup-every", with: { id: c.params.id } }, { action: "wakeup-new", label: "À heure fixe", icon: "clock", with: { id: c.params.id, kind: "cron" } },
+        { action: "wakeup-new", label: "Sur un événement", icon: "zap", with: { id: c.params.id, kind: "event" } }, { action: "wakeup-new", label: "Quand une condition est remplie", icon: "check", with: { id: c.params.id, kind: "until" } },
+      ],
+    }),
+  },
+  "issue-wakeup-runs": {
+    params: [issueId, { name: "wakeup", type: "id", required: true }],
+    calls: { got: ["issue", "wakeup", "runs", "{id}", "{wakeup}"] },
+    view: ({ got }, c) => ({
+      blocks: [rowsBlock("Réveils passés", c.rows(got, "runs").map((r) => ({
+        id: r.id, title: (r.triggers ?? []).map((t) => EVENT[t] ?? c.text(t, 80)).join(", ") || "Réveil", badge: tag(RUN, r.status), at: r.created_at, sub: [c.text(r.checkin_note, 300) || null, r.commented ? "a laissé un commentaire" : null].filter(Boolean),
+      })), "Ce réveil n’a pas encore lancé d’exécution.")],
     }),
   },
   "issue-questions": {
@@ -236,11 +283,11 @@ export const READS = {
         id: p.id, title: c.text(p.title, 200), badge: tag(PROJECT_STATUS, p.status), name: c.text(p.title, 200),
         blocks: [
           progressBlock(got.progress?.progress ?? p.progress),
-          facts(["Responsable", lead], ["Début", day(p.start_date)], ["Échéance", day(p.due_date)], ["Fin estimée", day(got.progress?.forecast?.completion_date)], ["Visible par", { workspace: "Tout l’espace de travail", private: "Ses membres" }[p.visibility]], ["Archivé le", date(p.archived_at)]),
+          facts(["Responsable", lead], ["Début", day(p.start_date)], ["Échéance", day(p.due_date)], ["Fin estimée", day(got.progress?.forecast?.completion_date)], ["Visible par", { workspace: "Tout l’espace de travail", private: "Ses membres" }[p.visibility]], ["Icône", c.text(p.icon, 16)], ["Archivé le", date(p.archived_at)]),
           { type: "text", label: "Description", text: c.text(p.description, 20_000), empty: "Aucune description.", markdown: true },
           rowsBlock("Dernières activités", c.rows(got, "activity").slice(0, 8).map((e) => activityRow(e, c)), "Aucune activité."),
         ],
-        values: { title: c.raw(p.title), description: c.raw(p.description), lead: lead?.text ?? "", status: p.status, start: p.start_date?.slice(0, 10) ?? "", due: p.due_date?.slice(0, 10) ?? "" },
+        values: { title: c.raw(p.title), description: c.raw(p.description), lead: actor(p.lead_type, p.lead_id), status: p.status, start: p.start_date?.slice(0, 10) ?? "", due: p.due_date?.slice(0, 10) ?? "", visibility: p.visibility ?? "", icon: p.icon ?? "" },
         do: p.archived_at
           ? [{ action: "project-restore", with: w }, { action: "project-delete", with: w }]
           : [{ action: "issue-create", label: "Nouveau ticket dans ce projet", blank: true, with: { project: p.id } }, { action: "project-status", with: w }, { action: "project-edit", with: w }, { action: "project-workflow", with: w }, { action: "project-archive", with: w }, { action: "project-delete", with: w }],
@@ -279,10 +326,19 @@ export const READS = {
     calls: { got: ["project", "resource", "list", "{id}"] },
     view: ({ got }, c) => ({
       blocks: [rowsBlock("Ressources", c.rows(got, "resources").map((r) => {
-        const url = safeUrl(r.resource_ref?.url);
-        return { id: r.id, title: c.text(r.label || url.split("/").slice(-2).join("/") || r.resource_ref?.label || "Dossier local", 200), badge: { tag: { github_repo: "Dépôt", local_directory: "Dossier local" }[r.resource_type] ?? r.resource_type, tone: "muted" }, sub: url ? [{ url }] : [], do: [{ action: "project-resource-remove", with: { id: c.params.id, resource: r.id } }] };
+        const at = r.resource_ref ?? {};
+        const url = safeUrl(at.url), folder = r.resource_type === "local_directory";
+        const known = folder || r.resource_type === "github_repo";
+        const w = { id: c.params.id, resource: r.id };
+        return {
+          id: r.id, title: c.text(r.label || url.split("/").slice(-2).join("/") || at.label || "Dossier local", 200), badge: { tag: { github_repo: "Dépôt", local_directory: "Dossier local" }[r.resource_type] ?? r.resource_type, tone: "muted" },
+          sub: [url ? { url } : null, folder ? c.text(at.local_path, 400) : null, at.default_branch_hint ? `branche ${c.text(at.default_branch_hint, 100)}` : null, at.sparse_paths?.length ? `seulement ${c.text(at.sparse_paths.join(", "), 200)}` : null, at.execution_mode === "worktree" ? "une copie par agent" : null].filter(Boolean),
+          values: { label: r.label ?? "", url, branch: at.default_branch_hint ?? "", paths: at.sparse_paths ?? [], machine: at.daemon_id ?? "", path: at.local_path ?? "", mode: at.execution_mode ?? "", position: r.position ?? "" },
+          locked: at.url && url !== at.url ? { url: "elle contient un identifiant, jamais affiché ici. Change-la dans Multica." } : {},
+          do: [...(known ? [{ action: "project-resource-edit", with: { ...w, kind: folder ? "folder" : "repo" } }] : []), { action: "project-resource-remove", with: w }],
+        };
       }), "Aucune ressource.")],
-      do: [{ action: "project-resource-add", with: { id: c.params.id } }],
+      do: [{ action: "project-resource-add", with: { id: c.params.id } }, { action: "project-folder-add", with: { id: c.params.id } }],
     }),
   },
   "project-members": {
@@ -314,15 +370,29 @@ export const READS = {
     view: ({ a }, c) => {
       const w = { id: a.id };
       const env = a.custom_env_key_count ?? 0;
+      const targets = a.invocation_targets ?? [], everyone = targets.some((t) => t.target_type === "workspace"), guests = targets.filter((t) => t.target_type === "member").map((t) => t.target_id);
+      const extra = Array.isArray(a.custom_args) ? a.custom_args : [], settings = Object.keys(a.runtime_config ?? {}).length;
+      // Un texte masqué par le bureau ne doit pas revenir masqué dans Multica : ce champ se change alors ailleurs.
+      const config = settings ? JSON.stringify(a.runtime_config, null, 2) : "";
+      const locked = {};
+      if (extra.some((x) => c.masked(x))) locked.extra = MASKED;
+      else if (extra.some((x) => typeof x !== "string" || !x || x !== oneLine(x))) locked.extra = "l’une d’elles est vide, tient sur plusieurs lignes ou commence par une espace, et ce champ la changerait. Modifie-les dans Multica.";
+      if (c.masked(config)) locked.config = MASKED;
       return {
         id: a.id, face: a.id, title: c.text(a.name, 100), badge: a.archived_at ? { tag: "Archivé", tone: "muted" } : tag({ working: ["Au travail", "live"], idle: ["Disponible", "ok"], offline: ["Hors ligne", "muted"] }, a.status), name: c.text(a.name, 100),
         blocks: [
           { type: "text", text: c.text(a.description, 2000), empty: "Aucune description." },
           facts(["Machine", c.runtime(a.runtime_id)], ["Modèle", c.text(a.model, 100) || "Celui de la machine"], ["Réflexion", c.text(a.thinking_level, 40)], ["En même temps", a.max_concurrent_tasks ? plural(a.max_concurrent_tasks, "exécution") : null],
-            ["Peut l’appeler", { private: "Son propriétaire", public_to: "Les membres autorisés" }[a.permission_mode]], ["Variables secrètes", env ? `${plural(env, "variable")} (valeurs jamais affichées)` : "Aucune"], ["Créé le", date(a.created_at)]),
+            ["Peut l’appeler", a.permission_mode === "public_to" ? (everyone ? "Tout l’espace de travail" : { list: guests.map((g) => c.who("member", g)) }) : a.permission_mode === "private" ? "Son propriétaire" : null], ["Vitesse", { default: "Normale", priority: "Rapide" }[a.service_tier] ?? c.text(a.service_tier, 40)],
+            ["Options de la commande", extra.length ? plural(extra.length, "option") : null], ["Réglages de la machine", settings ? plural(settings, "réglage") : null], ["Variables secrètes", env ? `${plural(env, "variable")} (valeurs jamais affichées)` : "Aucune"], ["Créé le", date(a.created_at)]),
           { type: "text", label: "Instructions", text: c.text(a.instructions, 60_000), empty: "Aucune instruction.", markdown: true },
+          ...(a.conversation_starters?.length ? [rowsBlock("Débuts de conversation", a.conversation_starters.map((x, k) => ({ id: String(k), title: c.text(x.label, 80), text: c.text(x.prompt, 4000) })))] : []),
         ],
-        values: { name: c.raw(a.name), description: c.raw(a.description), model: a.model ?? "", max: a.max_concurrent_tasks ?? "" },
+        values: {
+          name: c.raw(a.name), description: c.raw(a.description), model: a.model ?? "", max: a.max_concurrent_tasks ?? "", thinking: a.thinking_level ?? "", tier: a.service_tier ?? "", access: a.permission_mode === "public_to" ? (everyone ? "workspace" : "members") : (a.permission_mode ?? ""), people: guests,
+          starters: (a.conversation_starters ?? []).map((x) => ({ label: c.raw(x.label), prompt: c.raw(x.prompt) })), ...(locked.extra ? {} : { extra: extra.map((x) => c.raw(x)) }), ...(locked.config ? {} : { config: c.raw(config) }),
+        },
+        locked,
         do: a.archived_at ? [{ action: "agent-restore", with: w }]
           : [{ action: "issue-create", label: "Lui confier un ticket", blank: true, with: { assignee: a.id } }, { action: "agent-edit", with: w }, { action: "agent-copy", with: w, blank: true }, { action: "agent-archive", with: w }],
         archived: Boolean(a.archived_at),
@@ -340,7 +410,7 @@ export const READS = {
   "agent-runs": {
     params: [id],
     calls: { got: ["agent", "tasks", "{id}", "--limit=50"] },
-    view: ({ got }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => runRow(r, c)), "Aucune exécution.", { note: "Les 50 dernières." })] }),
+    view: ({ got }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
   },
   "agent-mcp": {
     params: [id],
@@ -371,8 +441,8 @@ export const READS = {
           facts(["Agent chef", c.who("agent", s.leader_id)], ["Membres", s.member_count], ["Passage de relais", { leader: "Par le chef", direct: "Directement entre membres" }[s.handoff_mode] ?? s.handoff_mode], ["Créée le", date(s.created_at)]),
           { type: "text", label: "Consignes de coordination", text: c.text(s.instructions, 40_000), empty: "Aucune consigne.", markdown: true },
         ],
-        values: { name: c.raw(s.name), description: c.raw(s.description), instructions: c.raw(s.instructions), leader: s.leader_id ?? "", handoff: s.handoff_mode ?? "" },
-        do: [{ action: "issue-create", label: "Lui confier un ticket", blank: true, with: { assignee: s.id } }, { action: "squad-edit", with: w }, { action: "squad-delete", with: w }],
+        values: { name: c.raw(s.name), description: c.raw(s.description), instructions: c.raw(s.instructions), leader: s.leader_id ?? "", handoff: s.handoff_mode ?? "", avatar: emoji(s.avatar_url) },
+        do: [{ action: "issue-create", label: "Lui confier un ticket", blank: true, with: { assignee: s.id } }, { action: "squad-edit", with: w }, { action: "squad-export", with: w }, { action: "squad-delete", with: w }],
       };
     },
   },
@@ -409,10 +479,11 @@ export const READS = {
       return {
         id: a.id, title: c.text(a.title, 200), name: c.text(a.title, 200), badge: a.status === "active" ? { tag: "Active", tone: "ok" } : { tag: "En pause", tone: "muted" },
         blocks: [
-          facts(["Responsable", c.who(a.assignee_type, a.assignee_id)], ["À chaque fois", { create_issue: "Crée un ticket", run_only: "Exécute sans ticket" }[a.execution_mode]], ["Projet", c.project(a.project_id)], ["Prochaine", a.status === "active" ? date(a.next_run_at) : null], ["Dernière", date(a.last_run_at)], ["Dernier résultat", tag(RUN, a.last_run_status)], ["Mise en pause", c.text(a.pause_reason, 200)]),
+          facts(["Responsable", c.who(a.assignee_type, a.assignee_id)], ["À chaque fois", { create_issue: "Crée un ticket", run_only: "Exécute sans ticket" }[a.execution_mode]], ["Projet", c.project(a.project_id)], ["Prochaine", a.status === "active" ? date(a.next_run_at) : null], ["Dernière", date(a.last_run_at)], ["Dernier résultat", tag(RUN, a.last_run_status)], ["Mise en pause", c.text(a.pause_reason, 200)], ["Titre des tickets", c.text(a.issue_title_template, 200)], ["Membres prévenus", a.subscribers?.length ? { list: a.subscribers.map((x) => c.who("member", x.user_id)) } : null]),
           { type: "text", label: "Consignes", text: c.text(a.description, 40_000), empty: "Aucune consigne.", markdown: true },
         ],
-        do: [{ action: "schedule-run", with: w }, { action: a.status === "active" ? "schedule-pause" : "schedule-resume", with: w }, { action: "schedule-delete", with: w }],
+        values: { title: c.raw(a.title), description: c.raw(a.description), mode: a.execution_mode ?? "", worker: actor(a.assignee_type, a.assignee_id), project: a.project_id ?? "", subscribers: (a.subscribers ?? []).map((x) => x.user_id), template: c.raw(a.issue_title_template) },
+        do: [{ action: "schedule-run", with: w }, { action: "schedule-edit", with: w }, { action: a.status === "active" ? "schedule-pause" : "schedule-resume", with: w }, { action: "schedule-delete", with: w }],
       };
     },
   },
@@ -425,8 +496,9 @@ export const READS = {
         const hook = t.kind === "webhook";
         return {
           id: t.id, title: c.text(t.label, 80) || (hook ? "Webhook" : t.cron_expression), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
-          sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.cron_expression ?? ""} (${t.timezone ?? "UTC"})`, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
-          do: [{ action: t.enabled ? "schedule-trigger-off" : "schedule-trigger-on", with: w }, ...(hook ? [{ action: "schedule-trigger-rotate", with: w }] : []), { action: "schedule-trigger-delete", with: w }],
+          sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.cron_expression ?? ""} (${t.timezone ?? "UTC"})`, t.event_filters?.length ? `seulement ${c.text(t.event_filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", "), 300)}` : null, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
+          values: { cron: t.cron_expression ?? "", tz: t.timezone ?? "", label: c.raw(t.label), filters: (t.event_filters ?? []).map((f) => ({ event: f.event, actions: (f.actions ?? []).join(", "), ...(f.conditions?.length ? { conditions: f.conditions } : {}) })) },
+          do: [{ action: "schedule-trigger-edit", with: { ...w, kind: hook ? "webhook" : "schedule" } }, { action: t.enabled ? "schedule-trigger-off" : "schedule-trigger-on", with: w }, ...(hook ? [{ action: "schedule-trigger-rotate", with: w }] : []), { action: "schedule-trigger-delete", with: w }],
         };
       }), "Aucun déclencheur.")],
       do: [{ action: "schedule-trigger-add", with: { id: c.params.id } }],
@@ -465,7 +537,7 @@ export const READS = {
           facts(["Envoyée à", c.who(q.assignee_type, q.assignee_id) ?? "Personne en particulier"], ["Visible par", SHARED[q.visibility]], ["Utilisée", plural(q.use_count ?? 0, "fois", "fois")], ["Dernière fois", date(q.last_used_at)]),
           { type: "text", label: "Consigne envoyée", text: c.text(q.prompt, 4000), empty: "Vide." },
         ],
-        values: { name: c.raw(q.name), prompt: c.raw(q.prompt), description: c.raw(q.description), agent: q.assignee_type === "agent" ? q.assignee_id : "", squad: q.assignee_type === "squad" ? q.assignee_id : "", visibility: q.visibility },
+        values: { name: c.raw(q.name), prompt: c.raw(q.prompt), description: c.raw(q.description), target: actor(q.assignee_type, q.assignee_id), visibility: q.visibility },
         do: q.status === "archived" ? [{ action: "quick-restore", with: w }, { action: "quick-delete", with: w }] : [{ action: "quick-run", with: w }, { action: "quick-edit", with: w }, { action: "quick-archive", with: w }, { action: "quick-delete", with: w }],
       };
     },
@@ -473,8 +545,8 @@ export const READS = {
 
   // ---------- boîte de réception ----------
   inbox: {
-    params: [{ name: "box", type: "enum", options: [["unread", ""], ["snoozed", ""], ["archived", ""]] }, { name: "kind", type: "enum", options: Object.entries(INBOX) }],
-    calls: (p) => ({ list: ["inbox", "list", ...(p.box ? [`--${p.box}`] : []), opt("--type", "kind")] }),
+    params: [{ name: "box", type: "enum", options: [["unread", ""], ["snoozed", ""], ["archived", ""]] }, { name: "kind", type: "enum", options: Object.entries(INBOX) }, { name: "since", type: "enum", options: SINCE }, { name: "project", type: "id" }],
+    calls: (p) => ({ list: ["inbox", "list", ...(p.box ? [`--${p.box}`] : []), opt("--type", "kind"), opt("--since", "since"), opt("--project", "project")] }),
     view: ({ list }, c) => ({
       rows: c.rows(list, "items").map((n) => {
         const w = { id: n.id };
@@ -491,7 +563,7 @@ export const READS = {
             ],
             do: [
               ...(n.issue_id ? [{ action: "comment-add", label: "Répondre dans le ticket", with: { id: n.issue_id } }] : []), { action: n.read ? "inbox-unread" : "inbox-read", with: w },
-              ...(c.params.box === "snoozed" ? [{ action: "inbox-unsnooze", with: w }] : [{ action: "inbox-snooze", with: w }]), { action: c.params.box === "archived" ? "inbox-unarchive" : "inbox-archive", with: w },
+              ...(c.params.box === "snoozed" ? [{ action: "inbox-unsnooze", with: w }, { action: "inbox-discard", with: w }] : [{ action: "inbox-snooze", with: w }]), { action: c.params.box === "archived" ? "inbox-unarchive" : "inbox-archive", with: w },
             ],
           },
         };
@@ -501,8 +573,8 @@ export const READS = {
 
   // ---------- documents ----------
   docs: {
-    params: [{ name: "q", type: "text", max: 200 }],
-    calls: (p) => (p.q ? { found: ["doc", "search", "--limit=50", tail("q")] } : { list: ["doc", "list"], "folders?": ["doc", "folder", "list"] }),
+    params: [{ name: "q", type: "text", max: 200 }, { name: "scope", type: "enum", options: [["workspace", ""], ["private", ""]] }],
+    calls: (p) => (p.q ? { found: ["doc", "search", "--limit=50", opt("--scope", "scope"), tail("q")] } : { list: ["doc", "list", opt("--scope", "scope")], "folders?": ["doc", "folder", "list", opt("--scope", "scope")] }),
     view: ({ list, found, folders }, c) => {
       const dirs = new Map([...c.rows(folders, "folders"), ...c.rows(list ?? {}, "folders")].map((f) => [f.id, f]));
       const docs = c.rows(found ?? list, "docs", "results", "items");
@@ -564,14 +636,22 @@ export const READS = {
     view: ({ v, got }, c) => {
       const q = v.query ?? {};
       const w = { id: v.id };
+      const not = (k) => Boolean(q.negatedFilters?.includes(k)); // « sauf ces choix »
+      const among = (k, list) => (list?.length ? { ...(not(k) ? { prefix: "Sauf : " } : {}), list } : null);
+      const filters = { status: ["statuses", "statusFilters"], priority: ["priorities", "priorityFilters"], label: ["labels", "labelFilters"], dueDate: ["due", "dueDateFilters"], relation: ["relation", "relationFilters"] };
+      const shown = Object.entries(filters).map(([k, [field, key]]) => [k, field, q[key] ?? []]);
       return {
         id: v.id, title: c.text(v.name, 80), name: c.text(v.name, 80), badge: v.visibility === "private" ? { tag: "Privée", tone: "muted" } : null,
         blocks: [
-          facts(["Présentation", { board: "Tableau en colonnes", list: "Liste", table: "Table", gantt: "Gantt", swimlane: "Couloirs" }[v.display?.viewMode]], ["Statuts", q.statusFilters?.length ? { list: q.statusFilters.map((k) => ({ status: k })) } : null], ["Priorités", q.priorityFilters?.length ? { list: q.priorityFilters.map((k) => ({ priority: k })) } : null], ["Projets", q.projectFilters?.length ? { list: q.projectFilters.map((p) => c.project(p)) } : null], ["Autres filtres", Object.keys(q).some((k) => !["statusFilters", "priorityFilters", "projectFilters"].includes(k) && q[k] && (!Array.isArray(q[k]) || q[k].length)) ? "Oui, à voir dans Multica" : null]),
+          facts(["Présentation", { board: "Tableau en colonnes", list: "Liste", table: "Table", gantt: "Gantt", swimlane: "Couloirs" }[v.display?.viewMode]], ["Statuts", among("status", q.statusFilters?.map((k) => ({ status: k })))], ["Priorités", among("priority", q.priorityFilters?.map((k) => ({ priority: k })))], ["Projets", among("project", q.projectFilters?.map((p) => c.project(p)))], ["Autres filtres", Object.keys(q).some((k) => !["statusFilters", "priorityFilters", "projectFilters", "negatedFilters"].includes(k) && q[k] && (!Array.isArray(q[k]) || q[k].length)) ? "Oui, à voir dans le tableau" : null]),
           rowsBlock(got.total == null ? "Tickets" : plural(got.total, "ticket"), c.rows(got, "issues").map((i) => issueRow(i, c)), "Aucun ticket ne correspond."),
         ],
         next: got.next_cursor ? { cursor: got.next_cursor } : null,
-        values: { name: c.raw(v.name), visibility: v.visibility },
+        values: {
+          name: c.raw(v.name), visibility: v.visibility, ...Object.fromEntries(shown.filter(([k, , list]) => !not(k) || !list.length).map(([, field, list]) => [field, list])),
+          mode: v.display?.viewMode ?? "", grouping: v.display?.grouping ?? "", sort: v.display?.sortBy ?? "", direction: v.display?.sortDirection ?? "",
+        },
+        locked: Object.fromEntries(shown.filter(([k, , list]) => not(k) && list.length).map(([, field]) => [field, EXCLUDED])),
         do: [{ action: "view-edit", with: w }, { action: "view-copy", with: w, blank: true }, { action: "view-delete", with: w }],
       };
     },
@@ -588,8 +668,11 @@ export const READS = {
     view: ({ w }, c) => ({
       id: w.id, title: c.text(w.name, 80), name: c.text(w.name, 80), badge: w.is_default ? { tag: "Par défaut", tone: "ok" } : null,
       blocks: [{ type: "text", text: c.text(w.description, 2000), empty: "Aucune description." }, facts(["Projets", w.project_ids?.length ? { list: w.project_ids.map((p) => c.project(p)) } : "Aucun"]), stepsBlock(w, c, true)],
-      values: { name: c.raw(w.name), description: c.raw(w.description) },
-      do: [{ action: "workflow-edit", with: { id: w.id } }, ...(w.is_default ? [] : [{ action: "workflow-delete", with: { id: w.id } }])],
+      values: {
+        name: c.raw(w.name), description: c.raw(w.description),
+        steps: (w.steps ?? []).map((x) => ({ status_key: x.status_key, handler: x.handler?.id ? actor(x.handler.type, x.handler.id) : (x.handler?.type ?? "none"), route: Boolean(x.route_by_instructions), next: x.next_status_key ?? "", back: x.back_status_key ?? "", instructions: c.raw(x.instructions) })),
+      },
+      do: [{ action: "workflow-steps", with: { id: w.id, seen: c.seen(markOfSteps(w)) } }, { action: "workflow-edit", with: { id: w.id } }, ...(w.is_default ? [] : [{ action: "workflow-delete", with: { id: w.id } }])],
     }),
   },
 
@@ -602,7 +685,7 @@ export const READS = {
         const badge = s.archived_at ? { tag: "Archivé", tone: "muted" } : null;
         return {
           id: s.id, title: c.text(s.name, 80), color: s.color, badge, sub: [CATEGORY[s.category] ?? s.category, s.is_system ? "de base" : "ajouté"],
-          inline: { id: s.id, title: c.text(s.name, 80), color: s.color, badge, blocks: [facts(["Famille", CATEGORY[s.category] ?? s.category], ["Clé", s.key], ["Origine", s.is_system ? "Statut de base de Multica" : "Ajouté dans cet espace de travail"]), { type: "text", label: "Description", text: c.text(s.description, 600), empty: "Aucune description." }], values: { name: c.raw(s.name), color: s.color, description: c.raw(s.description) }, do: s.archived_at ? [] : [{ action: "status-edit", with: { key: s.key } }, ...(s.is_system ? [] : [{ action: "status-archive", with: { key: s.key } }])] },
+          inline: { id: s.id, title: c.text(s.name, 80), color: s.color, badge, blocks: [facts(["Famille", CATEGORY[s.category] ?? s.category], ["Clé", s.key], ["Icône", ICONS[s.icon]], ["Rang", s.is_system ? null : s.position], ["Origine", s.is_system ? "Statut de base de Multica, impossible à modifier" : "Ajouté dans cet espace de travail"]), { type: "text", label: "Description", text: c.text(s.description, 600), empty: "Aucune description." }], values: { name: c.raw(s.name), color: s.color, description: c.raw(s.description), icon: s.icon ?? "", position: s.position ?? "" }, do: s.archived_at || s.is_system ? [] : [{ action: "status-edit", with: { key: s.key } }, { action: "status-archive", with: { key: s.key } }] },
         };
       }),
     }),
@@ -625,8 +708,11 @@ export const READS = {
         id: p.id, title: c.text(p.name, 80), badge: p.archived ? { tag: "Archivée", tone: "muted" } : null, sub: [PROPERTY_TYPE[p.type] ?? p.type, `remplie sur ${plural(p.usage_count ?? 0, "ticket")}`],
         inline: {
           id: p.id, title: c.text(p.name, 80), badge: p.archived ? { tag: "Archivée", tone: "muted" } : null,
-          blocks: [facts(["Type", PROPERTY_TYPE[p.type] ?? p.type], ["Remplie sur", plural(p.usage_count ?? 0, "ticket")]), { type: "text", label: "Description", text: c.text(p.description, 600), empty: "Aucune description." }, ...(Array.isArray(p.config?.options) ? [rowsBlock("Choix possibles", p.config.options.map((o, k) => ({ id: String(o.id ?? k), title: c.text(o.name ?? o.label ?? o, 80), color: o.color })))] : [])],
-          values: { name: c.raw(p.name), description: c.raw(p.description) }, do: p.archived ? [{ action: "property-unarchive", with: { id: p.id } }] : [{ action: "property-edit", with: { id: p.id } }, { action: "property-archive", with: { id: p.id } }],
+          blocks: [facts(["Type", PROPERTY_TYPE[p.type] ?? p.type], ["Remplie sur", plural(p.usage_count ?? 0, "ticket")], ["Icône", c.text(p.icon, 60)]), { type: "text", label: "Description", text: c.text(p.description, 600), empty: "Aucune description." }, ...(Array.isArray(p.config?.options) ? [rowsBlock("Choix possibles", p.config.options.map((o, k) => ({ id: String(o.id ?? k), title: c.text(o.name ?? o.label ?? o, 80), color: o.color })))] : [])],
+          values: { name: c.raw(p.name), description: c.raw(p.description), icon: p.icon ?? "", options: (p.config?.options ?? []).map((o) => c.raw(`${o.name}${o.color ? `:${o.color}` : ""}`)) },
+          // La commande n'accepte que « Nom » ou « Nom:#rrggbb » : toute autre forme abîmerait le choix.
+          locked: (p.config?.options ?? []).some((o) => !o.name || o.name !== oneLine(o.name) || /:#[0-9a-f]{6}$/i.test(o.name) || (o.color && !/^#[0-9a-f]{6}$/i.test(o.color))) ? { options: "ce champ ne saurait pas garder leur nom ou leur couleur exacts. Change-les dans Multica." } : {},
+          do: p.archived ? [{ action: "property-unarchive", with: { id: p.id } }] : [{ action: "property-edit", with: { id: p.id, seen: c.seen(markOfOptions(p)), kind: /select/.test(p.type) ? "choices" : "free" } }, { action: "property-archive", with: { id: p.id } }],
         },
       })),
     }),
@@ -634,8 +720,25 @@ export const READS = {
 
   // ---------- compétences ----------
   skills: {
-    calls: { list: ["skill", "list"] },
-    view: ({ list }, c) => ({ rows: c.rows(list, "skills").slice().sort((a, b) => a.name.localeCompare(b.name, "fr")).map((s) => ({ id: s.id, title: c.text(s.name, 100), sub: [c.text(s.description, 200)].filter(Boolean) })) }),
+    params: [{ name: "q", type: "text", max: 100 }, { name: "source", type: "enum", options: [["public", ""]] }],
+    calls: (p) => (p.source !== "public" ? { list: ["skill", "list"] } : p.q ? { found: ["skill", "search", tail("q")] } : {}),
+    view: ({ list, found }, c) => {
+      const q = (c.params.q ?? "").toLowerCase();
+      if (c.params.source !== "public") {
+        const mine = c.rows(list, "skills").filter((s) => `${s.name} ${s.description ?? ""}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        return { rows: mine.map((s) => ({ id: s.id, title: c.text(s.name, 100), badge: s.visibility === "members" ? { tag: "Réservée", tone: "muted" } : null, sub: [c.text(s.description, 200)].filter(Boolean) })) };
+      }
+      return {
+        rows: c.rows(found, "skills", "results").filter((s) => /^https:\/\//.test(s.url ?? "")).map((s) => {
+          const url = safeUrl(s.url), title = c.text(s.name, 100);
+          return {
+            id: url, icon: "download", title, sub: [c.text(s.source, 40), c.text(s.description, 160)].filter(Boolean),
+            inline: { id: url, title, badge: { tag: "Publique", tone: "muted" }, blocks: [facts(["Source", c.text(s.source, 60)], ["Adresse", { url }], ["Étoiles sur GitHub", s.github_stars], ["Installations", s.install_count]), { type: "text", label: "Description", text: c.text(s.description, 4000), empty: "Aucune description." }], do: [{ action: "skill-import", label: "Importer", with: { url } }] },
+          };
+        }),
+        note: found?.length === 0 ? "Aucune compétence publique ne correspond." : q ? "Ces compétences sont écrites par d’autres : lis leur contenu à la source avant de les importer." : "Tape un mot dans la recherche pour trouver une compétence publique.",
+      };
+    },
   },
   skill: {
     params: [id],
@@ -644,8 +747,8 @@ export const READS = {
       const w = { id: s.id };
       return {
         id: s.id, title: c.text(s.name, 100), name: c.text(s.name, 100),
-        blocks: [{ type: "text", text: c.text(s.description, 2000), empty: "Aucune description." }, facts(["Visible par", SHARED[s.visibility]], ["Fichiers joints", s.files?.length ?? 0], ["Modifiée", date(s.updated_at)]), { type: "text", label: "Contenu", text: c.text(s.content, 200_000), empty: "Contenu vide.", markdown: true }],
-        values: { name: c.raw(s.name), description: c.raw(s.description), content: c.raw(s.content) },
+        blocks: [{ type: "text", text: c.text(s.description, 2000), empty: "Aucune description." }, facts(["Visible par", s.visibility === "members" && s.visible_to?.length ? { list: s.visible_to.map((x) => c.who("member", x)) } : SHARED[s.visibility]], ["Fichiers joints", s.files?.length ?? 0], ["Modifiée", date(s.updated_at)]), { type: "text", label: "Contenu", text: c.text(s.content, 200_000), empty: "Contenu vide.", markdown: true }],
+        values: { name: c.raw(s.name), description: c.raw(s.description), content: c.raw(s.content), visibility: s.visibility ?? "", visibleTo: s.visible_to ?? [] },
         do: [{ action: "skill-edit", with: { ...w, revision: s.revision } }, { action: "skill-refresh", with: w }, { action: "skill-delete", with: w }],
       };
     },
@@ -668,10 +771,12 @@ export const READS = {
   repos: {
     calls: { list: ["repo", "list"] },
     view: ({ list }, c) => ({
-      rows: c.rows(list, "repos").map((r) => {
-        const url = safeUrl(r.url);
+      rows: c.rows(list, "repos").map((r, k, all) => {
+        const url = safeUrl(r.url), repo = c.seen(mark(r.url));
+        const twin = all.findIndex((x) => safeUrl(x.url) === url) < k; // deux adresses qui ne diffèrent que par l'identifiant masqué
         const title = url.replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/");
-        return { id: url, title, sub: [c.text(r.description, 200)].filter(Boolean), inline: { id: url, title, blocks: [facts(["Adresse", { url }]), { type: "text", label: "Description", text: c.text(r.description, 1000), empty: "Aucune description." }], do: [{ action: "repo-remove", with: { url } }] } };
+        const at = twin ? `${url}#${k + 1}` : url;
+        return { id: at, title, sub: [c.text(r.description, 200)].filter(Boolean), inline: { id: at, title, blocks: [facts(["Adresse", { url }], ["Dossiers récupérés", r.sparse_paths?.length ? c.text(r.sparse_paths.join(", "), 600) : "Tout le dépôt"]), { type: "text", label: "Description", text: c.text(r.description, 1000), empty: "Aucune description." }], values: { paths: r.sparse_paths ?? [] }, do: [{ action: "repo-paths", with: { repo } }, { action: "repo-remove", with: { repo } }] } };
       }),
     }),
   },
@@ -696,7 +801,7 @@ export const READS = {
           facts(["Moteur", c.text(r.provider, 60)], ["Nom d’origine", r.custom_name ? c.text(r.name, 100) : null], ["Vue pour la dernière fois", date(r.last_seen_at)], ["En même temps", r.max_concurrent_tasks ? plural(r.max_concurrent_tasks, "exécution") : "Sans limite"], ["Version du moteur", c.text(r.metadata?.version, 60)], ["Version de Multica", c.text(r.metadata?.cli_version, 60)]),
           rowsBlock("Agents sur cette machine", c.rows(agents, "agents").filter((a) => a.runtime_id === r.id && !a.archived_at).map((a) => ({ id: a.id, face: a.id, title: c.text(a.name, 100), open: { section: "agents", id: a.id } })), "Aucun agent."),
         ],
-        values: { name: c.raw(r.custom_name || r.name), limit: r.max_concurrent_tasks ? String(r.max_concurrent_tasks) : "none" },
+        values: { name: c.raw(r.custom_name || r.name), limit: r.max_concurrent_tasks ? String(r.max_concurrent_tasks) : "" },
         do: [{ action: "runtime-rename", with: w }, { action: "runtime-limit", with: w }, { action: "runtime-delete", with: w }],
       };
     },
@@ -751,11 +856,11 @@ export const READS = {
   },
   "mcp-library": {
     calls: { list: ["workspace", "mcp", "list"] },
-    view: ({ list }, c) => ({ id: "mcp", title: "Serveurs MCP partagés", blocks: [rowsBlock(null, c.rows(list, "servers", "mcp_servers").map((s) => ({ id: s.id, title: c.text(s.name, 100), sub: [c.text(s.transport ?? s.type, 40)].filter(Boolean) })), "Aucun serveur MCP partagé.", { note: "Seuls les noms sont affichés : la configuration contient souvent des clés secrètes. L’ajout se fait au terminal." })] }),
+    view: ({ list }, c) => ({ id: "mcp", title: "Serveurs MCP partagés", blocks: [rowsBlock(null, c.rows(list, "servers", "mcp_servers").map((s) => ({ id: s.id, title: c.text(s.name, 100), name: c.text(s.name, 100), values: { name: c.raw(s.name) }, sub: [c.text(s.transport ?? s.type, 40)].filter(Boolean), do: [{ action: "mcp-rename", with: { id: s.id } }, { action: "mcp-remove", with: { id: s.id } }] })), "Aucun serveur MCP partagé.", { note: "Seuls les noms sont affichés : la configuration contient souvent des clés secrètes. L’ajout se fait au terminal." })] }),
   },
   profile: {
     calls: { me: ["user", "profile", "get"] },
-    view: ({ me }, c) => ({ id: "profil", title: c.text(me.name, 100), blocks: [facts(["Langue", me.language], ["Fuseau horaire", me.timezone], ["Compte GitHub", c.text(me.github_login, 60)], ["Membre depuis", date(me.created_at)]), { type: "text", label: "Présentation lue par les agents", text: c.text(me.profile_description, 4000), empty: "Aucune présentation." }], values: { description: c.raw(me.profile_description) }, do: [{ action: "profile-edit" }] }),
+    view: ({ me }, c) => ({ id: "profil", title: c.text(me.name, 100), blocks: [facts(["Langue", me.language], ["Fuseau horaire", me.timezone], ["Compte GitHub", c.text(me.github_login, 60)], ["Membre depuis", date(me.created_at)]), { type: "text", label: "Présentation lue par les agents", text: c.text(me.profile_description, 4000), empty: "Aucune présentation." }], values: { description: c.raw(me.profile_description) }, do: [{ action: "profile-edit" }, ...(me.profile_description ? [{ action: "profile-clear" }] : [])] }),
   },
 };
 
@@ -766,9 +871,9 @@ function stepsBlock(w, c, edit = false) {
     const who = h.type in special ? special[h.type] : c.who(h.type, h.id);
     return {
       id: s.status_key, key: String(k + 1), title: { status: s.status_key, plain: true },
-      sub: [who ? { ...(typeof who === "string" ? { text: who } : who), prefix: "pris en charge par " } : null, s.next_status_key ? { status: s.next_status_key, plain: true, prefix: "puis " } : null, s.back_status_key ? { status: s.back_status_key, plain: true, prefix: "retour vers " } : null].filter(Boolean),
+      sub: [who ? { ...(typeof who === "string" ? { text: who } : who), prefix: "pris en charge par " } : null, s.route_by_instructions ? "il choisit la suite" : null, s.next_status_key ? { status: s.next_status_key, plain: true, prefix: "puis " } : null, s.back_status_key ? { status: s.back_status_key, plain: true, prefix: "retour vers " } : null].filter(Boolean),
       text: c.text(s.instructions, 8000),
-      values: { handler: h.type in special ? h.type : (h.id ?? "none"), next: s.next_status_key ?? "", back: s.back_status_key ?? "", instructions: c.raw(s.instructions) },
+      values: { handler: h.type in special ? h.type : (h.id ?? "none"), next: s.next_status_key ?? "", back: s.back_status_key ?? "", route: Boolean(s.route_by_instructions), instructions: c.raw(s.instructions) },
       do: edit ? [{ action: "workflow-handoff", with: { id: w.id, status: s.status_key } }] : [],
     };
   }), "Aucune étape.");
@@ -796,16 +901,16 @@ export const SECTIONS = [
   { group: "Travail", id: "vues", label: "Vues enregistrées", icon: "bookmark", what: "Des listes de tickets filtrées, gardées sous un nom.", list: "views", create: ["view-create"], tabs: [{ id: "resume", label: "Tickets", read: "view" }] },
   {
     group: "Travail", id: "reception", label: "Boîte de réception", icon: "inbox", what: "Ce que les agents et les membres t’ont adressé.", list: "inbox", create: ["inbox-read-all", "inbox-archive-read", "inbox-archive-done"],
-    filters: [{ name: "box", label: "Affichage", options: [["", "Reçus"], ["unread", "Non lus"], ["snoozed", "Rappels"], ["archived", "Archivés"]] }, { name: "kind", label: "Type", options: [["", "Tous"], ...Object.entries(INBOX)] }],
+    filters: [{ name: "box", label: "Affichage", options: [["", "Reçus"], ["unread", "Non lus"], ["snoozed", "Rappels"], ["archived", "Archivés"]] }, { name: "kind", label: "Type", options: [["", "Tous"], ...Object.entries(INBOX)] }, { name: "since", label: "Reçus", options: SINCE }, { name: "project", label: "Projet", ref: "projects", all }],
   },
   { group: "Équipe", id: "agents", label: "Agents", icon: "users", what: "Qui ils sont, ce qu’ils savent faire et ce qu’ils ont fait.", list: "agents", create: ["agent-create"], sheet: "agent", filters: [archived], tabs: [{ id: "resume", label: "Résumé", read: "agent" }, { id: "competences", label: "Compétences", read: "agent-skills" }, { id: "executions", label: "Exécutions", read: "agent-runs" }, { id: "mcp", label: "Serveurs MCP", read: "agent-mcp" }] },
   { group: "Équipe", id: "equipes", label: "Équipes", icon: "users-round", what: "Des agents qui se partagent le travail sous un chef.", list: "squads", create: ["squad-create"], tabs: [{ id: "resume", label: "Résumé", read: "squad" }, { id: "membres", label: "Membres", read: "squad-members" }] },
-  { group: "Équipe", id: "competences", label: "Compétences", icon: "book-open", what: "Les savoir-faire que tu donnes aux agents.", list: "skills", create: ["skill-create", "skill-import"], tabs: [{ id: "resume", label: "Contenu", read: "skill" }, { id: "fichiers", label: "Fichiers", read: "skill-files" }, { id: "etiquettes", label: "Étiquettes", read: "skill-labels" }] },
+  { group: "Équipe", id: "competences", label: "Compétences", icon: "book-open", what: "Les savoir-faire que tu donnes aux agents.", list: "skills", search: "Chercher une compétence…", create: ["skill-create", "skill-import"], filters: [{ name: "source", label: "Où chercher", options: [["", "Mes compétences"], ["public", "Compétences publiques"]] }], tabs: [{ id: "resume", label: "Contenu", read: "skill" }, { id: "fichiers", label: "Fichiers", read: "skill-files" }, { id: "etiquettes", label: "Étiquettes", read: "skill-labels" }] },
   { group: "Équipe", id: "machines", label: "Machines", icon: "laptop", what: "Les ordinateurs et les moteurs qui font tourner les agents.", list: "machines", tabs: [{ id: "resume", label: "Résumé", read: "machine" }, { id: "consommation", label: "Consommation", read: "machine-usage" }, { id: "activite", label: "Activité", read: "machine-activity" }] },
-  { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }], tabs: [{ id: "resume", label: "Résumé", read: "schedule" }, { id: "declencheurs", label: "Déclencheurs", read: "schedule-triggers" }, { id: "executions", label: "Exécutions", read: "schedule-runs" }, { id: "livraisons", label: "Livraisons", read: "schedule-deliveries" }] },
+  { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule", "schedule-create"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }], tabs: [{ id: "resume", label: "Résumé", read: "schedule" }, { id: "declencheurs", label: "Déclencheurs", read: "schedule-triggers" }, { id: "executions", label: "Exécutions", read: "schedule-runs" }, { id: "livraisons", label: "Livraisons", read: "schedule-deliveries" }] },
   { group: "Automatismes", id: "rapides", label: "Actions rapides", icon: "zap", what: "Des consignes prêtes, à lancer sur un ticket.", list: "quick", create: ["quick-create"], filters: [{ ...archived, options: [["", "Actives"], ["true", "Archivées"]] }], tabs: [{ id: "resume", label: "Résumé", read: "quick-one" }] },
   { group: "Automatismes", id: "flux", label: "Flux de travail", icon: "workflow", what: "Les étapes d’un ticket et qui prend le relais.", list: "workflows", create: ["workflow-create"], tabs: [{ id: "resume", label: "Étapes", read: "workflow" }] },
-  { group: "Contenu", id: "documents", label: "Documents", icon: "file-text", what: "Les textes partagés avec les agents.", list: "docs", search: "Chercher dans les documents…", create: ["doc-create", "folder-create"], tabs: [{ id: "resume", label: "Contenu", read: "doc" }, { id: "historique", label: "Historique", read: "doc-history" }, { id: "commentaires", label: "Commentaires", read: "doc-comments" }] },
+  { group: "Contenu", id: "documents", label: "Documents", icon: "file-text", what: "Les textes partagés avec les agents.", list: "docs", search: "Chercher dans les documents…", create: ["doc-create", "folder-create"], filters: [{ name: "scope", label: "Visibles par", options: [["", "Tous"], ["workspace", "Tout l’espace de travail"], ["private", "Moi seulement"]] }], tabs: [{ id: "resume", label: "Contenu", read: "doc" }, { id: "historique", label: "Historique", read: "doc-history" }, { id: "commentaires", label: "Commentaires", read: "doc-comments" }] },
   { group: "Contenu", id: "depots", label: "Dépôts", icon: "git-branch", what: "Le code que les agents peuvent récupérer.", list: "repos", create: ["repo-add"] },
   { group: "Réglages", id: "statuts", label: "Statuts", icon: "circle-dot", what: "Les états par lesquels passe un ticket.", list: "statuses", create: ["status-create"], filters: [archived] },
   { group: "Réglages", id: "etiquettes", label: "Étiquettes", icon: "tag", what: "Des mots-clés de couleur pour classer.", list: "labels", create: ["label-create"], filters: [{ name: "kind", label: "Pour", options: [["", "Les tickets"], ["skill", "Les compétences"]] }] },
@@ -815,16 +920,32 @@ export const SECTIONS = [
     pages: [{ id: "infos", label: "Informations", icon: "building-2", read: "workspace" }, { id: "membres", label: "Membres", icon: "users-round", read: "members" }, { id: "mcp", label: "Serveurs MCP partagés", icon: "wrench", read: "mcp-library" }, { id: "profil", label: "Mon profil", icon: "user", read: "profile" }],
   },
   { group: "Réglages", id: "terminal", label: "À faire dans le terminal", icon: "terminal", what: "Ce que ce bureau ne fait pas, et pourquoi.", terminal: true },
+  { group: "Réglages", id: "ailleurs", label: "Seulement dans Multica", icon: "external-link", what: "Ce que Multica ne propose que sur son propre site.", web: true },
 ];
 
 /** Ce qui reste hors de l'interface, avec la raison. */
 export const TERMINAL = [
   { label: "Se connecter, se déconnecter, installer", commands: ["multica login", "multica auth", "multica setup"], why: "Ces commandes manipulent la clé de ton compte. Elle ne doit pas passer par une page web." },
   { label: "Régler et mettre à jour Multica", commands: ["multica config", "multica update", "multica runtime update"], why: "Elles changent le programme installé sur la machine, et une mise à jour coupe les agents en cours." },
-  { label: "Démarrer ou arrêter les agents d’une machine", commands: ["multica daemon start", "multica daemon stop", "multica daemon status", "multica daemon logs"], why: "Arrêter ce service coupe tous les agents de la machine, et ce bureau ne pourrait plus le relancer." },
+  { label: "Démarrer ou arrêter les agents d’une machine", commands: ["multica daemon start", "multica daemon stop", "multica daemon restart", "multica daemon status", "multica daemon logs", "multica daemon autostart"], why: "Arrêter ce service coupe tous les agents de la machine, et ce bureau ne pourrait plus le relancer." },
+  { label: "Place prise sur le disque", commands: ["multica daemon disk-usage", "multica daemon gc", "multica daemon ensure-lark-cli"], why: "Elles parcourent, nettoient ou installent des fichiers sur l’ordinateur où elles sont tapées." },
   { label: "Créer un espace de travail ou en changer", commands: ["multica workspace create", "multica workspace switch"], why: "Ce bureau montre un seul espace de travail. En changer ferait basculer aussi tes autres outils." },
   { label: "Clés secrètes des agents", commands: ["multica agent env", "multica workspace mcp add", "multica autopilot trigger-add --kind webhook"], why: "Variables, configurations MCP et adresses de webhook contiennent des mots de passe. Elles ne s’affichent ni ne s’écrivent ici." },
+  { label: "Brancher Multica dans un autre outil", commands: ["multica mcp"], why: "Cette commande est lancée par Codex, Claude Code ou Cursor, qui lui parlent directement. Elle emploie la clé de ton compte." },
   { label: "Dossiers et profils de la machine", commands: ["multica repo checkout", "multica environment", "multica runtime profile"], why: "Elles agissent sur les fichiers et les programmes de l’ordinateur où elles sont tapées." },
   { label: "Fichiers et portraits", commands: ["multica attachment", "multica agent avatar"], why: "Elles envoient ou reçoivent un fichier de ton disque. C’est plus simple dans Multica." },
-  { label: "Réservé aux agents", commands: ["multica chat", "multica issue question ask", "multica squad activity", "multica project checkin-silent", "multica issue wakeup checkin", "multica app feishu"], why: "Un agent s’en sert pendant son travail. Tapées par toi, elles n’ont pas d’effet utile." },
+  { label: "Réservé aux agents", commands: ["multica chat", "multica issue question ask", "multica squad activity", "multica project checkin-silent", "multica issue wakeup checkin", "multica app"], why: "Un agent s’en sert pendant son travail. Tapées par toi, elles n’ont pas d’effet utile." },
+];
+
+/** Ce que Multica ne propose que sur son site : aucune commande n'existe pour le faire d'ici. */
+export const WEB = [
+  { label: "Notifications", what: "Choisir ce qui te prévient, par e-mail ou dans le navigateur." },
+  { label: "Ton compte", what: "Changer ton nom, ton portrait ou ta langue, sécuriser la connexion, supprimer le compte." },
+  { label: "Clés d’accès", what: "Créer ou annuler une clé qui permet à un programme d’agir à ta place." },
+  { label: "Apparence", what: "Thème, raccourcis clavier et éléments épinglés dans le menu de Multica." },
+  { label: "Services reliés", what: "Brancher GitHub, Slack, Telegram ou une autre messagerie, et gérer les extensions." },
+  { label: "Membres et droits", what: "Changer un rôle, retirer un membre, quitter ou supprimer l’espace de travail." },
+  { label: "Abonnement", what: "Offre, sièges et factures." },
+  { label: "Discussion en direct", what: "Les conversations avec un agent hors d’un ticket. Dans ce bureau, parler à un agent passe par un ticket." },
+  { label: "Documents", what: "Supprimer un document, ouvrir une discussion sur un passage, la résoudre." },
 ];

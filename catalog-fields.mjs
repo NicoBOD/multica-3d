@@ -1,28 +1,54 @@
 // Champs et modèles de commande de la vue « Multica » (voir catalog.mjs).
 
-export const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+import { createHmac, randomBytes } from "node:crypto";
+import * as json from "./catalog-json.mjs";
+import { ACTOR, ID, SLUG, bad, block, oneLine } from "./catalog-json.mjs";
+
+export { ACTOR, ID, bad, oneLine };
+
+// ---------- empreintes ----------
+// Le navigateur renvoie l'empreinte de ce qu'il a affiché, jamais la valeur : le serveur sait alors
+// si l'état a changé depuis (étapes d'un flux, choix d'une propriété), ou de quel dépôt il s'agit
+// quand son adresse contient un identifiant qui ne doit pas sortir.
+
+const SALT = randomBytes(16);
+export const mark = (value) => createHmac("sha256", SALT).update(JSON.stringify(value)).digest("hex").slice(0, 24);
+export const markOfOptions = (p) => mark((p?.config?.options ?? []).map((o) => [o.name, o.color ?? ""]));
+export const markOfSteps = (w) => mark((w?.steps ?? []).map((s) => [s.status_key, s.handler?.type ?? "none", s.handler?.id ?? "", s.next_status_key ?? "", s.back_status_key ?? "", Boolean(s.route_by_instructions), s.instructions ?? ""]));
 
 // ---------- modèles de commande ----------
+// « {champ} » : la valeur seule. « {champ...} » : une valeur par élément de la liste.
+// `clear` : l'option à employer quand le champ est vidé, si « --option= » ne suffit pas.
 
-/** « --option=valeur », ou rien si le champ est absent. */
-export const opt = (flag, field) => ({ flag, field });
+/** « --option=valeur », ou rien si le champ est absent. `filled` : rien non plus s'il est vidé. */
+export const opt = (flag, field, { prefix = "", clear = null, filled = false } = {}) => ({ flag, field, prefix, clear, filled });
+/** « --option= », seulement si le champ est vidé. */
+export const emptied = (flag, field) => ({ flag, field, emptied: true });
 /** « --option » si la case est cochée. */
 export const on = (flag, field) => ({ flag, field, bare: true });
 /** Une « --option=valeur » par élément de la liste. */
-export const many = (flag, field) => ({ flag, field, many: true });
+export const many = (flag, field, { clear = null } = {}) => ({ flag, field, many: true, clear });
+/** « --option=a,b,c ». */
+export const joined = (flag, field, { clear = null } = {}) => ({ flag, field, joined: true, clear });
+/** Options figées, selon le choix fait. */
+export const choose = (field, map) => ({ field, choose: map });
+/** « type:identifiant » réparti sur deux options. */
+export const split = (flags, field) => ({ field, split: flags });
+/** « type:identifiant » → l'option prévue pour ce type. */
+export const byType = (flags, field, { clear = null } = {}) => ({ field, byType: flags, clear });
+/** « --option=clé=valeur », à partir de deux champs. */
+export const paired = (flag, field, value) => ({ flag, field, value });
 /** Texte long : écrit dans un fichier temporaire, « --option=/chemin ». */
-export const file = (flag, field, { external = false, footer = false } = {}) => ({ flag, field, file: true, external, footer });
+export const file = (flag, field, { external = false, footer = false, clear = null } = {}) => ({ flag, field, file: true, external, footer, clear });
 /** Texte libre en dernier argument, protégé par « -- ». */
 export const tail = (field) => ({ tail: field });
 
 // ---------- contrôle des champs ----------
 
-export const ID = /^[0-9a-f][0-9a-f-]{7,39}$/i;
 const ISSUE = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/i;
-const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
-// Les caractères de contrôle n'ont rien à faire dans une valeur (un octet nul ferait échouer la commande).
-const oneLine = (v) => String(v).replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
-const block = (v) => String(v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+// Cinq champs ; les mois et les jours peuvent porter leur nom anglais (JAN, MON-FRI).
+const NUM = "[\\d*?/,-]+";
+const CRON = new RegExp(`^${NUM}\\s+${NUM}\\s+${NUM}\\s+(?:[\\d*?/,-]|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)+\\s+(?:[\\d*?/,-]|SUN|MON|TUE|WED|THU|FRI|SAT)+$`, "i");
 const fits = (re, msg) => (v) => {
   const s = oneLine(v);
   if (!re.test(s)) throw bad(msg);
@@ -37,17 +63,43 @@ const TYPES = {
     if (ISSUE.test(s)) return s.toUpperCase();
     throw bad("ticket invalide (exemple : ABC-123)");
   },
-  slug: fits(SLUG, "clé invalide"),
+  slug: fits(SLUG, "seulement des lettres sans accent, des chiffres, « - » ou « _ », sans espace"),
+  mark: fits(/^[0-9a-f]{24}$/, "fiche périmée, actualise-la"),
+  event: fits(/^[a-z][a-z_]*(\.[a-z_]+)+$/, "événement inconnu"),
   folder: (v) => (v === "root" ? v : TYPES.id(v)),
   workflow: (v) => (v === "default" ? v : TYPES.id(v)),
   handler: (v) => (["none", "project_lead", "creator"].includes(v) ? v : TYPES.id(v)),
-  limit: fits(/^(none|[1-9]\d{0,2})$/, "indique un nombre, ou « none » pour aucune limite"),
+  limit: fits(/^(none|[1-9]\d{0,2})$/, "indique un nombre de 1 à 999, ou laisse vide pour aucune limite"),
   day: fits(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "date invalide"),
   color: fits(/^#[0-9a-f]{6}$/i, "couleur invalide"),
   email: fits(/^[a-z0-9][\w.%+-]*@[a-z0-9.-]+\.[a-z]{2,}$/i, "adresse e-mail invalide"),
-  delay: fits(/^(?=\d)(\d{1,4}h)?(\d{1,4}m)?$/, "durée invalide (exemples : 30m, 2h, 1h30m)"),
-  cron: fits(/^[\d*/,-]+(\s+[\d*/,-]+){4}$/, "horaire invalide (5 champs, par exemple 0 9 * * 1-5)"),
-  path: fits(/^(?!.*\.\.)[\w][\w ./-]{0,199}$/, "chemin invalide"),
+  delay: fits(/^(?=\d)(\d{1,5}h)?(\d{1,5}m)?(\d{1,5}s)?$/, "durée invalide (exemples : 30m, 2h, 1h30m)"),
+  cron: fits(CRON, "horaire invalide (5 champs, par exemple 0 9 * * 1-5 ou 0 9 * * MON-FRI)"),
+  // La commande reçoit plusieurs dossiers séparés par des virgules : une virgule ou un guillemet les mélangerait.
+  path: (v) => {
+    const s = String(v).trim();
+    if (!s || s.length > 400 || /^[/-]|\.\.|[,"\u0000-\u001f\u007f]/.test(s)) throw bad("chemin invalide (ni « .. », ni virgule, ni guillemet, et pas de « / » ou de « - » au début)");
+    return s;
+  },
+  folderPath: fits(/^(?!.*(^|[\\/])\.\.([\\/]|$))(\/|[A-Za-z]:[\\/])[^,]{1,400}$/, "indique le chemin complet du dossier, par exemple /home/moi/projet"),
+  // Un responsable : son identifiant, avec ou sans « agent: » devant (le tableau connaît le type).
+  person: (v) => TYPES.id(oneLine(v).replace(/^(agent|squad|member):/i, "")),
+  key: fits(/^[a-z0-9][\w.:-]{0,127}$/i, "identifiant invalide"),
+  zone: fits(/^[A-Za-z][A-Za-z0-9_+-]{0,30}(\/[A-Za-z0-9_+-]{1,30}){0,2}$/, "fuseau horaire invalide (exemple : Europe/Paris)"),
+  actor: fits(ACTOR, "personne ou agent inconnu"),
+  moment: (v) => {
+    const s = oneLine(v);
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,9})?)?(Z|[+-]\d\d:\d\d)$/.test(s) || Number.isNaN(Date.parse(s))) throw bad("date et heure invalides");
+    return new Date(s).toISOString().replace(/\.\d+Z$/, "Z");
+  },
+  emoji: fits(/^(?=.*(\p{Extended_Pictographic}|\p{Regional_Indicator}))[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u{e0020}-\u{e007f}]{1,16}$/u, "un seul emoji est attendu"),
+  float: (v) => {
+    const n = typeof v === "number" ? v : /^-?\d+([.,]\d+)?$/.test(oneLine(v)) ? Number(oneLine(v).replace(",", ".")) : NaN;
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) throw bad("nombre invalide");
+    return n;
+  },
+  // Champs composés : voir catalog-json.mjs.
+  definition: json.definition, steps: json.steps, starters: json.starters, args: json.args, config: json.config, filters: json.filters, pairs: json.pairs, mapping: json.mapping,
   url: (v) => {
     const s = oneLine(v);
     let u;
@@ -74,40 +126,54 @@ const TYPES = {
 };
 /** Types admis sans protection dans la commande : aucun ne peut commencer par un tiret. */
 export const SAFE_POSITIONAL = new Set(["id", "issue", "slug", "folder", "workflow", "limit", "email", "enum", "url"]);
+/** Ce que la commande attend quand un champ JSON est vidé. */
+const EMPTY = { starters: "[]", args: "[]", config: "{}", limit: "none" };
+/** Un texte fait seulement d'espaces compte comme vide. */
+const isEmpty = (v) => v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
 
 /** Contrôle un champ ; undefined = non fourni. Une valeur vide n'est gardée que si le champ peut être vidé. */
 export function checkField(f, value) {
-  if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) {
-    if (f.required) throw bad(`${f.label ?? f.name} : à remplir.`);
-    return value === "" && f.clearable ? "" : undefined;
-  }
-  const wrong = (e) => bad(`${f.label ?? f.name} : ${e.message}.`);
   try {
-    if (f.list) {
-      if (!Array.isArray(value) || value.length > 50) throw bad("liste invalide");
-      return value.map((v) => checkField({ ...f, list: false, label: "élément", required: true }, v));
-    }
-    if (f.type === "text" || f.type === "long") {
-      if (typeof value !== "string") throw bad("texte attendu");
-      const s = f.type === "text" ? oneLine(value) : block(value);
-      const max = f.max ?? (f.type === "text" ? 200 : 100_000);
-      if (!s.trim() && f.required) throw bad("à remplir");
-      if (s.length > max) throw bad(`${max} caractères au maximum`);
-      return s;
-    }
-    if (f.type === "enum") {
-      if (!f.options.some(([k]) => k === value)) throw bad("choix inconnu");
-      return value;
-    }
-    if (f.type === "int") {
-      const n = Number(value);
-      if (!Number.isInteger(n) || n < (f.min ?? 0) || n > (f.max ?? 1e9)) throw bad("nombre invalide");
-      return n;
-    }
-    return TYPES[f.type](value);
+    return valueOf(f, value);
   } catch (e) {
-    throw e.status === 400 ? wrong(e) : e;
+    throw e.status === 400 ? bad(`${f.label ?? f.name} : ${e.message.replace(/\.$/, "")}.`) : e;
   }
+}
+function valueOf(f, value) {
+  if (isEmpty(value)) {
+    if (f.required) throw bad("à remplir");
+    if (value === undefined || value === null || !f.clearable) return undefined;
+    return f.list ? [] : (EMPTY[f.type] ?? "");
+  }
+  if (f.list) {
+    if (!Array.isArray(value)) throw bad("liste invalide");
+    if (value.length > (f.many ?? 50)) throw bad(`${f.many ?? 50} ${f.lines ? "lignes" : "éléments"} au maximum`);
+    return [...new Set(value.map((v, k) => {
+      try {
+        return valueOf({ ...f, list: false, required: true }, v);
+      } catch (e) {
+        throw e.status === 400 ? bad(`${f.lines ? "ligne" : "élément"} ${k + 1}, ${e.message}`) : e;
+      }
+    }))];
+  }
+  if (f.type === "text" || f.type === "long") {
+    if (typeof value !== "string") throw bad("texte attendu");
+    const s = f.type === "text" ? oneLine(value) : block(value);
+    const max = f.max ?? (f.type === "text" ? 200 : 100_000);
+    if (!s.trim()) return valueOf(f, ""); // il n'y avait que des caractères de contrôle
+    if (s.length > max) throw bad(`${max} caractères au maximum`);
+    return s;
+  }
+  if (f.type === "enum") {
+    if (!f.options.some(([k]) => k === value)) throw bad("choix inconnu");
+    return value;
+  }
+  if (f.type === "int") {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < (f.min ?? 0) || n > (f.max ?? 1e9)) throw bad(`nombre invalide (de ${f.min ?? 0} à ${f.max ?? 1e9})`);
+    return n;
+  }
+  return TYPES[f.type](value);
 }
 /** Contrôle tous les champs et refuse ceux qui ne sont pas prévus. */
 export function checkParams(fields, input) {
@@ -115,6 +181,11 @@ export function checkParams(fields, input) {
   for (const k of Object.keys(input ?? {})) if (!known.has(k)) throw bad(`champ inattendu : ${oneLine(k).slice(0, 40)}`);
   const out = {};
   for (const f of fields) {
+    // `only` : le champ n'existe que pour certains choix d'un champ placé avant lui.
+    if (f.only && !f.only.in.includes(out[f.only.field] ?? null)) {
+      if (!isEmpty(input?.[f.name]) && input[f.name] !== false) throw bad(`${f.label ?? f.name} : ne va pas avec le choix fait au-dessus.`);
+      continue;
+    }
     const v = checkField(f, input?.[f.name]);
     if (v !== undefined) out[f.name] = v;
   }
@@ -130,10 +201,12 @@ export function buildArgs(template, params, files = new Map()) {
   let last = null;
   for (const t of template) {
     if (typeof t === "string") {
-      const m = /^\{(\w+)\}$/.exec(t);
+      const m = /^\{(\w+)(\.\.\.)?\}$/.exec(t);
+      const v = m && params[m[1]];
       if (!m) args.push(t);
-      else if (params[m[1]] === undefined || params[m[1]] === "") throw bad(`${m[1]} : à remplir.`);
-      else args.push(String(params[m[1]]));
+      else if (isEmpty(v)) throw bad(`${m[1]} : à remplir.`);
+      else if (m[2] ? !Array.isArray(v) : Array.isArray(v)) throw bad(`${m[1]} : valeur invalide.`);
+      else args.push(...(m[2] ? v : [v]).map(String));
       continue;
     }
     if (t.tail) {
@@ -142,13 +215,26 @@ export function buildArgs(template, params, files = new Map()) {
     }
     const v = params[t.field];
     if (v === undefined) continue;
-    if (t.bare) {
-      if (v) args.push(t.flag);
+    const empty = isEmpty(v);
+    if (empty && t.clear) args.push(t.clear);
+    else if (t.emptied) args.push(...(empty ? [`${t.flag}=`] : []));
+    else if (t.choose) args.push(...(t.choose[v] ?? []));
+    else if (t.split) {
+      const [, type, id] = ACTOR.exec(v);
+      args.push(`${t.split[0]}=${type}`, `${t.split[1]}=${id}`);
+    } else if (t.value) args.push(`${t.flag}=${v}=${params[t.value]}`);
+    else if (t.bare) args.push(...(v ? [t.flag] : []));
+    else if (t.byType) {
+      const [, type, id] = ACTOR.exec(v) ?? [];
+      if (!t.byType[type]) throw bad("choix impossible ici");
+      args.push(`${t.byType[type]}=${id}`);
     } else if (t.many) args.push(...v.map((x) => `${t.flag}=${x}`));
-    else if (t.file && v !== "") {
+    else if (t.joined) args.push(`${t.flag}=${v.join(",")}`);
+    else if (t.file) {
+      if (empty) continue;
       args.push(`${t.flag}=${files.get(t.field) ?? "(fichier)"}`);
       if (t.external) args.push("--allow-external-file");
-    } else args.push(`${t.flag}=${v}`);
+    } else if (!(empty && t.filled)) args.push(`${t.flag}=${v === "" ? "" : `${t.prefix ?? ""}${v}`}`);
   }
   return { args, last };
 }

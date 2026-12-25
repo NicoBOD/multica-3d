@@ -1,0 +1,262 @@
+# Noms des commandes de la CLI Multica 0.17.1, une par ligne. Sert à vérifier que le bureau les couvre toutes.
+agent archive
+agent avatar
+agent copy
+agent create
+agent env get
+agent env set
+agent get
+agent list
+agent mcp add
+agent mcp disable
+agent mcp enable
+agent mcp list
+agent mcp remove
+agent restore
+agent skills add
+agent skills list
+agent skills remove
+agent skills set
+agent tasks
+agent update
+app feishu
+app list
+attachment download
+attachment upload
+auth logout
+auth status
+autopilot create
+autopilot delete
+autopilot deliveries
+autopilot get
+autopilot list
+autopilot runs
+autopilot trigger
+autopilot trigger-add
+autopilot trigger-delete
+autopilot trigger-list
+autopilot trigger-rotate-url
+autopilot trigger-update
+autopilot update
+chat history
+chat thread
+chat wakeup cancel
+chat wakeup checkin
+chat wakeup create
+chat wakeup finish
+chat wakeup get
+chat wakeup list
+chat wakeup update
+config set
+config show
+daemon autostart disable
+daemon autostart enable
+daemon autostart status
+daemon disk-usage
+daemon ensure-lark-cli
+daemon gc
+daemon logs
+daemon restart
+daemon start
+daemon status
+daemon stop
+doc comment add
+doc comment list
+doc create
+doc edit
+doc folder create
+doc folder list
+doc folder move
+doc folder update
+doc get
+doc history
+doc list
+doc move
+doc restore
+doc search
+doc update
+environment list
+environment start
+environment stop
+inbox archive
+inbox count
+inbox list
+inbox read
+inbox snooze
+inbox unarchive
+inbox unread
+inbox unsnooze
+issue assign
+issue batch update
+issue cancel-task
+issue children
+issue comment add
+issue comment delete
+issue comment list
+issue comment pin
+issue comment resolve
+issue comment unpin
+issue comment unresolve
+issue comment update
+issue create
+issue delete
+issue edit-description
+issue get
+issue label add
+issue label list
+issue label remove
+issue list
+issue metadata delete
+issue metadata get
+issue metadata list
+issue metadata set
+issue property list
+issue property set
+issue property unset
+issue pull-requests link
+issue pull-requests unlink
+issue question ask
+issue reorder
+issue rerun-task
+issue run-messages
+issue runs
+issue search
+issue status
+issue subscriber add
+issue subscriber list
+issue subscriber remove
+issue timeline
+issue update
+issue usage
+issue wakeup checkin
+issue wakeup create
+issue wakeup delete
+issue wakeup disable
+issue wakeup events
+issue wakeup get
+issue wakeup list
+issue wakeup runs
+issue wakeup trigger
+issue wakeup update
+issue-status archive
+issue-status create
+issue-status get
+issue-status list
+issue-status update
+label create
+label delete
+label get
+label list
+label update
+login
+mcp
+project activity
+project archive
+project checkin-silent
+project create
+project delete
+project edit-description
+project get
+project list
+project member add
+project member list
+project member remove
+project overview
+project progress
+project resource add
+project resource list
+project resource remove
+project resource update
+project restore
+project status
+project update
+project workflow get
+project workflow set
+property archive
+property create
+property get
+property list
+property unarchive
+property update
+quick-action archive
+quick-action create
+quick-action delete
+quick-action get
+quick-action list
+quick-action restore
+quick-action run
+quick-action update
+repo add
+repo checkout
+repo list
+repo remove
+runtime activity
+runtime concurrency
+runtime delete
+runtime list
+runtime profile create
+runtime profile delete
+runtime profile list
+runtime profile set-path
+runtime profile unset-path
+runtime profile update
+runtime rename
+runtime update
+runtime usage
+setup
+setup cloud
+setup self-host
+skill create
+skill delete
+skill files delete
+skill files list
+skill files upsert
+skill get
+skill import
+skill label add
+skill label list
+skill label remove
+skill list
+skill refresh
+skill search
+skill update
+squad activity
+squad briefs
+squad create
+squad delete
+squad export
+squad get
+squad list
+squad member add
+squad member list
+squad member remove
+squad member set-role
+squad update
+update
+user profile get
+user profile update
+version
+view create
+view delete
+view duplicate
+view get
+view issues
+view list
+view update
+workflow create
+workflow delete
+workflow get
+workflow handoff set
+workflow list
+workflow update
+workspace create
+workspace get
+workspace list
+workspace mcp add
+workspace mcp list
+workspace mcp remove
+workspace mcp update
+workspace member invite
+workspace member list
+workspace switch
+workspace update

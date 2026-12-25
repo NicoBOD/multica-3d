@@ -11,6 +11,7 @@ import { createFeed, createPalette, readHash, writeHash } from "./extras.js";
 import { createMeetings } from "./meetings.js";
 import { createHistory } from "./history.js";
 import { createIssueDrawer } from "./manage.js";
+import { createBoard } from "./board.js";
 import { createExplore } from "./explore.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
@@ -75,6 +76,8 @@ function toast(msg, ok = true) {
   t.className = `toast ${ok ? "" : "bad"}`;
   t.textContent = msg;
   document.body.appendChild(t);
+  // Les messages encore affichés montent d'un cran, au lieu de se recouvrir.
+  for (const o of document.querySelectorAll(".toast")) if (o !== t) o.style.translate = `0 ${(parseFloat(o.style.translate.split(" ")[1]) || 0) - t.offsetHeight - 8}px`;
   setTimeout(() => t.remove(), 4000);
 }
 
@@ -101,6 +104,7 @@ let garden = null; // fiche du jardin (mode muslim), créée plus bas
 let prayer = null; // heures de prière (mode muslim), créé plus bas
 let furnish = null; // fenêtre « Aménagement », créée plus bas
 let usage = null; // consommation, créée plus bas
+let board = null; // tableau des tickets, créé plus bas
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
@@ -229,8 +233,11 @@ function setView(v, place) {
   $("#grid2d").hidden = v !== "2d";
   $("#agenda").hidden = v !== "agenda";
   $("#history").hidden = v !== "history";
+  $("#board").hidden = v !== "board";
+  v === "board" ? board.show() : board?.hide();
   $("#multica").hidden = v !== "multica";
   if (v === "multica") explore.show(place);
+  else if (hashApplied) writeHash({ agent: selectedId, building: office.campus.mode !== "sede" ? campusValue() : null, view });
   if (v === "history") historyView.load();
   if (v === "agenda" && side !== "schedules") setSide("schedules");
   syncPlaces();
@@ -355,6 +362,7 @@ const panel = createAgentPanel($("#detail"), {
     sched?.authChanged();
     if (view === "history") historyView?.load();
     explore.authChanged();
+    board.authChanged();
     todo.authChanged();
     notices.sync();
     prayer?.reload();
@@ -431,7 +439,9 @@ const issueDrawer = createIssueDrawer($("#issue-detail"), {
     setView("3d");
     select(id, true);
   },
-  onChanged: () => refreshNow(),
+  onFull: (id) => (issueDrawer.close(), setView("multica", `tickets/${id}`)),
+  onAssign: (issue) => explore.act({ action: "issue-assign", with: { id: issue.id } }, { onDone: () => (issueDrawer.open(issue.id), refreshNow(), board.reload()) }),
+  onChanged: () => (refreshNow(), board.reload()),
 });
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
 $("#theme").value = office.theme;
@@ -475,6 +485,19 @@ const explore = createExplore($("#multica"), {
   onIssue: (id, tab) => issueDrawer.open(id, tab),
   onRun: (r) => issueDrawer.openRun(r),
   onNewSchedule: () => createSchedule(),
+  onBoard: (id) => (setView("board"), board.openProject(id)),
+  onBoardView: (id) => (setView("board"), board.openView(id)),
+  onChanged: () => (refreshNow(), board?.reload()),
+});
+// ---------- tableau des tickets ----------
+board = createBoard($("#board"), {
+  getData: () => data,
+  getAuth: () => panel.auth,
+  login: () => panel.login(),
+  toast,
+  explore,
+  onIssue: (id) => issueDrawer.open(id),
+  onViews: (id) => setView("multica", `vues/${id}`),
   onChanged: () => refreshNow(),
 });
 // ---------- à toi de jouer ----------
@@ -803,6 +826,7 @@ function apply(json) {
   renderMain();
   panel.refresh();
   sched.refresh();
+  board.sync();
   meetings.refresh();
   todo.onData();
   mural.refresh();
@@ -1011,6 +1035,7 @@ const palette = createPalette({
     { icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
     { icon: "moon-star", label: "Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
+    { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
     { icon: "list", label: "Ouvrir la liste", run: () => setView("2d") },
     { icon: "plus", label: "Nouvelle tâche planifiée", run: () => createSchedule() },
@@ -1049,11 +1074,13 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "/") {
     e.preventDefault();
+    if (view === "board") return board.search();
     furnish.close();
     if (document.body.classList.contains("no-side")) setSidebar(true, false);
     return $("#search").focus();
   }
   if (k === "escape") {
+    if (view === "board" && !selectedId && board.escape()) return;
     if (furnish.open && !selectedId) return furnish.close();
     if (office.following) return office.unfollow();
     if (replay.active && !selectedId) return replay.close();
@@ -1066,6 +1093,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "2") return setView("2d");
   if (k === "3") return setView("agenda");
   if (k === "4") return setView("multica");
+  if (k === "k") return setView("board");
   if (["m", "b"].includes(k)) {
     setView("3d");
     return office.setMode({ m: "facade", b: "interior" }[k]);
@@ -1075,7 +1103,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "t") return todo.toggle();
   if (k === "r") return replay.active ? replay.close() : openReplay();
   if (k === " " && replay.active && at?.tagName !== "BUTTON" && !["checkbox", "radio"].includes(at?.type)) return e.preventDefault(), replay.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, M façade, B bureau, V visite à pied, P aménager, T à toi de jouer, R revoir la journée, F fil");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied, P aménager, T à toi de jouer, R revoir la journée, F fil");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
@@ -1086,7 +1114,7 @@ function applyHashOnce() {
   const h = readHash();
   if (h.todo) todo.open();
   if (h.building) setCampusValue(h.building);
-  if (h.view && ["2d", "agenda", "history", "multica"].includes(h.view)) setView(h.view, h.place);
+  if (h.view && ["2d", "agenda", "history", "multica", "board"].includes(h.view)) setView(h.view, h.place);
   if (h.agent && data.agents.some((a) => a.id === h.agent)) {
     office.setMode("interior");
     setTimeout(() => select(h.agent, true), 600);
