@@ -48,7 +48,7 @@ export function createJumua() {
   }
 
   // Tapis, tous d'un seul bloc.
-  const model = prayerRug(1), rugs = new THREE.InstancedMesh(model.geometry, model.material, spots.length), m = new THREE.Matrix4();
+  const model = prayerRug(), rugs = new THREE.InstancedMesh(model.geometry, model.material, spots.length), m = new THREE.Matrix4();
   spots.forEach((s, i) => rugs.setMatrixAt(i, m.makeTranslation(s.x, FLOOR + 0.02, s.z - 0.75)));
   rugs.receiveShadow = true;
   rugs.visible = false;

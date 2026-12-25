@@ -19,7 +19,10 @@ import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
 import { animate, buildPerson, hueOf } from "./avatar.js";
 import { icon } from "./icons.js";
 import { HIDDEN_LAYER, bake, release } from "./batch.js";
-import { MUSLIM_FLOORS, assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, drawFloor, dressOf, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray, towerFacade } from "./muslim.js";
+import { assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, dressOf, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray, towerFacade } from "./muslim.js";
+import { drawPlain, floorStyle, gallery, olive, partition, salonRug, wallStyle } from "./decor.js";
+import { interior, setInterior } from "./interior.js";
+import { banquette, hangingLantern, teaCounter, woodFrame } from "./salon.js";
 import { kit, kitHeight, loading as modelsLoading, makeRobot, tintFurniture } from "./models.js";
 import { BASIN_HALF, TABLE_HALF, TAPS, ablutionBasin, bigLantern, feastTable, garland, garlandPole } from "./feast.js";
 import { createCats, stroll } from "./cats.js";
@@ -48,6 +51,7 @@ LOGO.src = "/brand/logo.svg";
 
 const WALL_H = 5.2;
 const WALK_SPEED = 5;
+
 const ELEV = 26; // o escritório é a cobertura de uma torre na orla
 const ROBOT_CLIP = { desk: "Sitting", meet: "Sitting", sofa: "Sitting", sleep: "Death", meeting: "No", chat: "Idle" };
 
@@ -206,8 +210,8 @@ function floorTex(kind, rx, rz) {
   const x = c.getContext("2d");
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  if (drawFloor(kind, x)) {
-    // motif islamique (mode muslim)
+  if (drawPlain(kind, x)) {
+    // sols unis du mode muslim (decor.js)
   } else if (kind === "wood") {
     for (let i = 0; i < 8; i++) {
       const tone = 150 + rnd() * 40;
@@ -296,12 +300,12 @@ function floorTex(kind, rx, rz) {
   texCache.set(key, t);
   return t;
 }
-const floorMat = (kind, w, d, scale = 4) => new THREE.MeshStandardMaterial({ map: floorTex(kind, Math.max(1, Math.round(w / scale)), Math.max(1, Math.round(d / scale))), roughness: kind === "tile" || kind === "marble" || kind.startsWith("zellige") ? 0.4 : kind === "stone" ? 0.7 : 0.85 });
+const floorMat = (kind, w, d, scale = 4) => new THREE.MeshStandardMaterial({ map: floorTex(kind, Math.max(1, Math.round(w / scale)), Math.max(1, Math.round(d / scale))), roughness: kind === "tile" || kind === "marble" ? 0.4 : kind === "stone" ? 0.7 : 0.85 });
 
 /** Couleurs du bâtiment : graphite et pierre d'ordinaire, vert profond et sable en mode muslim. */
 const tones = () => (isMuslim()
-  ? { trim: 0x1f4a38, desk: 0x2c5e48, rug: 0x9a9468, runner: 0x3d6a52, mullion: 0x4d4636, felt: 0x5f7d62, pot: 0xc98f5e, lounge: 0xb9a67c, puff: 0xb99a6b, sofas: [0xb58f5c, 0x2c5e48] }
-  : { trim: 0x33383a, desk: 0x3f4744, rug: 0x55595a, runner: 0xb5ad9d, mullion: 0x33383a, felt: 0x5e7d6c, pot: 0xe9e5dc, lounge: 0x9a9183, puff: 0x7a7468, sofas: [0x7c6a55, 0x5d6f63] });
+  ? { mullion: 0x4d4636, felt: 0x5f7d62, lounge: 0xb9a67c, puff: 0xb99a6b, runner: null, trim: wallStyle().trim, desk: wallStyle().desk, rug: floorStyle().rug, confRug: floorStyle().rug, pot: floorStyle().pot }
+  : { trim: 0x33383a, desk: 0x3f4744, rug: 0x55595a, confRug: 0x6d5a4b, runner: 0xb5ad9d, mullion: 0x33383a, felt: 0x5e7d6c, pot: 0xe9e5dc, lounge: 0x9a9183, puff: 0x7a7468, sofas: [0x7c6a55, 0x5d6f63] });
 /** Couleurs des écrans, des panneaux et de l'enseigne. */
 const inks = () => (isMuslim()
   ? { bg: "#1b4132", text: "#fbf6ea", head: "#f1e3bf", dim: "#c0ccb2", time: "#e6cb8f", soon: "rgba(230,203,143,.18)", row: "rgba(251,246,234,.07)", code: ["#e6cb8f", "#a9c79a", "#f1e3bf", "#d49a63", "#c0ccb2"] }
@@ -340,12 +344,13 @@ export const THEMES = {
   minimal: { label: "Sans décor", deck: "tile", work: "slate", workOff: "slate", copa: "wood", reception: "marble", conf: "wood", pend: "clay", off: "slate", dorm: "moss", lush: false, city: false },
 };
 let THEME = THEMES.premium;
-/** Tema escolhido; no modo muslim, os pisos viram zellige. */
-const themeOf = (name) => (isMuslim() ? { ...THEMES[name], ...MUSLIM_FLOORS } : THEMES[name]);
+/** Thème choisi ; en mode muslim, les sols viennent de l'aménagement. */
+const themeOf = (name) => (isMuslim() ? { ...THEMES[name], ...floorStyle().floors, lush: false } : THEMES[name]);
 
 const LEAF = [0x2f8f3a, 0x3ea34a, 0x4cb35a, 0x2b7a34, 0x5fbf62];
-/** Vaso com folhagem cheia (várias esferas em tons de verde). */
+/** Vaso com folhagem cheia (várias esferas em tons de verde). Mode muslim : rien, quelques oliviers suffisent. */
 function plant(scale = 1) {
+  if (isMuslim()) return new THREE.Group();
   const k = kit("pottedPlant", 0.62 * scale);
   if (k) return k;
   const g = new THREE.Group();
@@ -396,6 +401,27 @@ function officeChair(color = 0x23272f) {
   }
   for (const s of [-1, 1]) g.add(at(box(0.06, 0.06, 0.5, m), s * 0.4, 0.8, 0.02));
   return g;
+}
+
+/** Un seul sol pour tout l'étage : la dalle monte à hauteur des salles, et aucun bord ne se voit. */
+const oneFloor = () => isMuslim() && THEME.work === THEME.deck;
+/** Sol d'une salle, posé sur la dalle (rien à poser si c'est le même). */
+function slab(r, kind, scale) {
+  if (oneFloor() && kind === THEME.deck) return new THREE.Group();
+  return at(box(r.w, 0.06, r.d, floorMat(kind, r.w, r.d, scale), { cast: false }), r.w / 2, oneFloor() ? 0.14 : 0.13, r.d / 2);
+}
+/** Séparations d'une salle : verre d'ordinaire, choix de l'aménagement en mode muslim. door = largeur de la porte (0 : devant ouvert). */
+function roomWalls(g, { w, d }, door = 0) {
+  const glazing = glass(), side = (len, across, x, z, front) =>
+    g.add(isMuslim() ? at(partition(across ? 0.08 : len, across ? len : 0.08, front), x, 0.1, z) : at(box(across ? 0.08 : len, 2.4, across ? len : 0.08, glazing, { cast: false }), x, 1.3, z));
+  side(w, false, w / 2, 0);
+  side(d, true, 0, d / 2);
+  side(d, true, w, d / 2);
+  if (!door) return;
+  const half = (w - door) / 2;
+  side(half, false, half / 2, d, true);
+  side(half, false, w - half / 2, d, true);
+  if (isMuslim()) g.add(at(doorArch(wallStyle().arch), w / 2, 0.1, d));
 }
 
 function lamp() {
@@ -703,14 +729,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     return { x, z, y: rio.groundAt(x, z) };
   }
 
+  const facadeLights = []; // vitres du bâtiment en mode normal, refaites avec lui
   /** Monta todos os prédios lado a lado (fileiras na orla) e liga cada um ao seu grupo. */
   function buildAll(groups) {
-    for (const s of sites) {
-      s.group.traverse((o) => o.userData.isLabel && o.element.remove());
-      release(s.group);
-      release(s.tower);
-      scene.remove(s.group, s.tower);
-    }
+    const gone = sites.flatMap((s) => [s.group, s.tower]);
+    for (const g of gone) g.traverse((o) => o.userData.isLabel && o.element.remove());
+    scene.remove(...gone);
+    for (const m of facadeLights.splice(0)) rio.cityMats.splice(rio.cityMats.indexOf(m), 1);
     sites = [];
     tintFurniture(isMuslim() ? "muslim" : "normal");
     counters.length = roomLabels.length = 0;
@@ -723,7 +748,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     confBoards = [];
     const dormN = Math.min(DORM_MAX, (data?.schedules ?? []).filter((s) => s.status === "active").length);
     dormBeds = [];
-    const plans = groups.map((g, i) => ({ g, p: plan(g.vis, { compact: g.compact, dormN: i === 0 ? dormN : 0, confN: meetingsOf(g.vis).length, prayer: isMuslim() ? prayerRooms.get(g.key) : null }) }));
+    const plans = groups.map((g, i) => ({ g, p: plan(g.vis, { compact: g.compact, dormN: i === 0 ? dormN : 0, confN: meetingsOf(g.vis).length, prayer: isMuslim() ? prayerRooms.get(g.key) : null, rooms: interior().rooms }) }));
     // Fileiras: até ~300 de largura; a de trás fica mais para o fundo.
     const GAP = 24, MAXW = groups.length > 1 ? 300 : 1e9;
     const rows = [];
@@ -793,14 +818,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     rain.setRooms(dry.length > 20 ? sites.map((s) => ({ x0: s.ox - s.p.W / 2, x1: s.ox + s.p.W / 2, z0: s.oz - s.p.D / 2, z1: s.oz + s.p.D / 2 })) : dry, ELEV + WALL_H);
     placeCats();
     applyMode();
+    release(gone, scene);
   }
 
   /** Un chat par bâtiment, dans les allées ; les autres dehors : promenade, rues, mosquées et pâturage. */
   function placeCats() {
     const homes = sites.map((s) => {
-      const p = s.p, x0 = s.ox - p.W / 2, z0 = s.oz - p.D / 2, y = ELEV + 0.12;
+      const p = s.p, x0 = s.ox - p.W / 2, z0 = s.oz - p.D / 2, y = ELEV + (oneFloor() ? 0.17 : 0.12);
       return {
-        id: `bureau:${s.key}`, key: `${p.W.toFixed(1)}:${p.D.toFixed(1)}:${s.ox.toFixed(1)}`,
+        id: `bureau:${s.key}`, key: `${y}:${p.W.toFixed(1)}:${p.D.toFixed(1)}:${s.ox.toFixed(1)}:${p.rows.map((r) => [r.lane, ...r.cross].map((v) => v.toFixed(1)))}`,
         start: [x0 + p.W / 2 + 3, y, z0 + p.rows[0].lane],
         next(from, rnd) {
           const a = rowAt(p, from.z - z0 - 1), b = Math.floor(rnd() * Math.min(2, p.rows.length)), to = 5 + rnd() * (p.W - 10);
@@ -835,7 +861,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
    */
   function patio(p, row, z0) {
     const g = new THREE.Group(), deep = row.gap - 3.2, muslim = isMuslim(), table = muslim ? rite?.table : null, feast = muslim ? rite?.decor : null;
-    g.add(at(box(p.W - 9.2, 0.04, deep, floorMat(muslim ? "zellige" : "grass", p.W - 9.2, deep, muslim ? 2 : 3), { cast: false }), p.W / 2, 0.03, 0));
+    g.add(at(box(p.W - 9.2, 0.04, deep, floorMat(muslim ? floorStyle().floors.patio : "grass", p.W - 9.2, deep, 3), { cast: false }), p.W / 2, 0.03, 0));
     const pass = p.rows[0].cross[1] ?? -99; // on laisse le passage entre les salles de devant
     const free = (x, r) => Math.abs(x - pass) > r + 1.9 && x > 7 && x < p.W - 7;
     const mid = [0, 5, -5, 8, -8].map((dx) => p.W / 2 + dx).find((x) => free(x, 2.2)) ?? p.W / 2;
@@ -851,7 +877,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       fountains.push(f);
       g.add(f);
       // Bassin d'ablutions : là où aucun mur ni tableau de la première rangée ne le cache.
-      const wide = BASIN_HALF, hides = (x) => [p.rest, p.rooms[0], p.reception].filter((r) => r.row === 0).reduce((n, r) => n + Math.max(0, Math.min(x + wide, r.x + r.w) - Math.max(x - wide, r.x)), 0);
+      const wide = BASIN_HALF, hides = (x) => [p.rest, p.rooms[0], p.reception, ...p.confs].filter((r) => r.row === 0).reduce((n, r) => n + Math.max(0, Math.min(x + wide, r.x + r.w) - Math.max(x - wide, r.x)), 0);
       slots.sort((a, b) => Math.round(hides(a.x) - hides(b.x)) || a.i - b.i); // les tables les mieux visibles se remplissent d'abord
       const slot = slots.find((o) => free(o.x, BASIN_HALF + 0.3));
       if (slot) {
@@ -931,7 +957,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const facadeMat = (t) =>
       new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 });
     const fm = isMuslim() ? towerFacade(p.W, 3, rio.cityMats) : facadeMat(front), sm = isMuslim() ? towerFacade(p.D, 3, rio.cityMats) : facadeMat(side);
-    if (!isMuslim()) rio.cityMats.push([fm, 1.1], [sm, 1.1]);
+    if (!isMuslim()) facadeLights.push([fm, 1.1], [sm, 1.1]), rio.cityMats.push(...facadeLights.slice(-2));
     const shaftH = ELEV - 5;
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(p.W, shaftH, p.D), [sm, sm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
     shaft.position.set(p.W / 2, 5 + shaftH / 2, p.D / 2);
@@ -942,10 +968,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     tower.add(at(box(20, 0.4, 8, trim), p.W / 2, 5.2, p.D + 3));
     tower.add(at(brandSign(14, 2.6), p.W / 2, 6.9, p.D + 0.4));
     tower.add(at(box(p.W + 40, 0.15, 14, mat(0xd8d2c4), { cast: false }), p.W / 2, 0.05, p.D + 7)); // praça
-    tower.add(at(plant(2.4), p.W / 2 - 14, 0.1, p.D + 6), at(plant(2.4), p.W / 2 + 14, 0.1, p.D + 6));
+    for (const x of [-14, 14]) tower.add(at(isMuslim() ? olive(1.7) : plant(2.4), p.W / 2 + x, 0.1, p.D + 6));
 
     // Piso da cobertura e paredes-cortina de vidro: vista de 360°.
-    add(at(box(p.W + 1, 0.6, p.D + 1, floorMat(THEME.deck, p.W + 1, p.D + 1, 3), { cast: false }), p.W / 2, -0.2, p.D / 2));
+    add(at(box(p.W + 1, 0.6, p.D + 1, floorMat(THEME.deck, p.W + 1, p.D + 1, 3), { cast: false }), p.W / 2, oneFloor() ? -0.14 : -0.2, p.D / 2));
     if (THEME.lush) {
       // Tema premium: canteiros e palmeiras em vaso por toda a borda do terraço.
       for (let x = 7.5; x < p.W - 4; x += 9) add(at(plant(1.5), x, 0.1, 1.0));
@@ -957,6 +983,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const [x, z] of [[1.3, 1.3], [p.W - 1.3, 1.3], [1.3, p.D - 1.3], [p.W - 1.3, p.D - 1.3]]) add(at(plant(2.6), x, 0.1, z));
     }
     if (isMuslim()) {
+      for (const [x, z] of [[2, 2], [p.W - 2, 2], [2, p.D - 2], [p.W - 2, p.D - 2]]) add(at(olive(1.35), x, 0.1, z));
       // Terrasse : lanternes sur pied, et un minaret à chaque angle arrière de la tour.
       const posts = [];
       for (let x = 7, i = 0; x < p.W - 3; x += 9, i++) add(at(lanternPost(i), x, 0.1, p.D - 0.5)), posts.push(x);
@@ -978,11 +1005,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const grp = new THREE.Group();
       grp.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
       grp.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-      grp.add(at(box(len, WALL_H, 0.1, curtain, { cast: false }), 0, WALL_H / 2, 0));
-      grp.add(at(box(len + 0.4, 0.45, 0.45, trim), 0, WALL_H, 0));
-      grp.add(at(box(len, 0.35, 0.3, mullion), 0, 0.2, 0));
-      const n = Math.max(1, Math.round(len / 3.2));
-      for (let i = 0; i <= n; i++) grp.add(at(box(0.14, WALL_H, 0.18, mullion, { cast: false }), -len / 2 + (i * len) / n, WALL_H / 2, 0));
+      if (isMuslim()) grp.add(gallery(len, WALL_H));
+      else {
+        grp.add(at(box(len, WALL_H, 0.1, curtain, { cast: false }), 0, WALL_H / 2, 0));
+        grp.add(at(box(len + 0.4, 0.45, 0.45, trim), 0, WALL_H, 0));
+        grp.add(at(box(len, 0.35, 0.3, mullion), 0, 0.2, 0));
+        const n = Math.max(1, Math.round(len / 3.2));
+        for (let i = 0; i <= n; i++) grp.add(at(box(0.14, WALL_H, 0.18, mullion, { cast: false }), -len / 2 + (i * len) / n, WALL_H / 2, 0));
+      }
       add(grp);
       if (facade) walls.exterior.push(grp);
       return grp;
@@ -1026,7 +1056,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
     // Allées devant les portes, et patio au milieu de l'étage.
     for (const [i, r] of p.rows.entries()) {
-      if (i) add(at(box(p.W - 2.4, 0.03, 2, mat(tones().runner, { roughness: 1 }), { cast: false }), p.W / 2, 0.13, r.lane));
+      if (i && tones().runner) add(at(box(p.W - 2.4, 0.03, 2, mat(tones().runner, { roughness: 1 }), { cast: false }), p.W / 2, 0.13, r.lane));
       if (i === 1) {
         const z = r.lane + (r.gap - 1.9) / 2 + 0.4;
         add(at(patio(p, r, z), 0, 0.1, z));
@@ -1046,16 +1076,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       g.position.set(r.x, 0, r.z);
       add(g);
       const on = r.machine.online;
-      g.add(at(box(r.w, 0.06, r.d, floorMat(on ? THEME.work : THEME.workOff, r.w, r.d), { cast: false }), r.w / 2, 0.13, r.d / 2));
+      g.add(slab(r, on ? THEME.work : THEME.workOff));
       if (THEME.lush) g.add(at(plant(1.6), r.w - 0.8, 0.1, r.d - 0.8), at(plant(1.6), 0.8, 0.1, r.d - 0.8));
       g.add(at(plant(1.1), 0.7, 0.1, 0.7), at(plant(1.1), r.w - 0.7, 0.1, 0.7));
-      const gm = glass();
-      for (const [w, d, x, z] of [[r.w, 0.08, r.w / 2, 0], [0.08, r.d, 0, r.d / 2], [0.08, r.d, r.w, r.d / 2]]) g.add(at(box(w, 2.4, d, gm, { cast: false }), x, 1.3, z));
-      // Frente de vidro com porta no meio.
-      const half = (r.w - 2.2) / 2;
-      g.add(at(box(half, 2.4, 0.08, gm, { cast: false }), half / 2, 1.3, r.d));
-      g.add(at(box(half, 2.4, 0.08, gm, { cast: false }), r.w - half / 2, 1.3, r.d));
-      if (isMuslim()) g.add(at(doorArch(), r.w / 2, 0.1, r.d));
+      roomWalls(g, r, 2.2);
       g.add(roomLabel("laptop", `Au travail <b data-zone="working">0</b>`, r, "work"));
       // Tableau mural au fond, face aux tables : objectifs, blocages, tickets en cours.
       if (main) {
@@ -1115,8 +1139,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (L.prayer) {
         const pg = add(new THREE.Group());
         pg.position.set(L.x, 0, L.z);
-        pg.add(at(box(L.w, 0.06, L.d, floorMat("moquette", L.w, L.d, 2), { cast: false }), L.w / 2, 0.13, L.d / 2));
-        L.spots = buildPrayerRoom(L, pg);
+        pg.add(slab(L, floorStyle().carpet, 2));
+        L.spots = buildPrayerRoom(L, pg, { rugs: floorStyle().prayer, base: wallStyle().base });
         pg.add(quranCorner(L));
         const frame = verseWall(L);
         pg.add(frame.group);
@@ -1128,10 +1152,12 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       }
       const lg = add(new THREE.Group());
       lg.position.set(L.x, 0, L.z);
-      lg.add(at(box(L.w, 0.06, L.d, floorMat(THEME.copa, L.w, L.d, 3), { cast: false }), L.w / 2, 0.13, L.d / 2));
+      lg.add(slab(L, THEME.copa, 3));
       for (let z = 2.5; z < L.d - 1.5; z += 3.5) lg.add(at(plant(1.7), 0.7, 0.1, z), at(plant(1.7), L.w - 0.7, 0.1, z));
       const bar = L.kind === "lounge" && kit("kitchenBar", 2);
-      if (L.kind !== "lounge") {
+      if (isMuslim()) {
+        lg.add(at(teaCounter(Math.min(9, L.w - 4), Boolean(rite?.tea)), L.w / 2, 0.1, 0.95), at(olive(1), L.w - 1, 0.16, L.d - 1.2), at(salonRug(L.w - 2.6, L.d - 4), L.w / 2, 0.1575, L.d / 2 + 0.6));
+      } else if (L.kind !== "lounge") {
         // Descanso: estante, luminárias e tapete; sem cozinha.
         lg.add(at(kit("bookcaseOpen", 1.4) ?? new THREE.Group(), 1.1, 0.1, 0.5), at(kit("bookcaseOpen", 1.4) ?? new THREE.Group(), L.w - 1.1, 0.1, 0.5));
         lg.add(at(kit("lampSquareFloor", 0.3) ?? new THREE.Group(), L.w / 2, 0.1, 0.6));
@@ -1156,6 +1182,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const cx = L.w / 2 + ((s % L.cols) - (L.cols - 1) / 2) * dx;
         const cz = L.d / 2 + 0.2 + (Math.floor(s / L.cols) - (lines - 1) / 2) * dz;
         const sofaSet = s % 2 === 0;
+        if (isMuslim()) lg.add(at(hangingLantern(rio.cityMats), cx, 0.1, cz));
         if (sofaSet) {
           lg.add(at(box(1.4, 0.4, 0.8, mat(0x5d4037)), cx, 0.3, cz));
           if (rite?.tea) {
@@ -1163,7 +1190,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
             L.serve ??= { x: L.x + cx + 1.18, z: L.z + cz, rot: Math.PI / 2, kind: "serve" }; // au bout de la première table
           }
           for (const side of [-1, 1]) {
-            const so = sofa(tones().sofas[side < 0 ? 0 : 1]);
+            const so = isMuslim() ? banquette(Math.min(3.5, dx - 0.5), SOFA.top) : sofa(tones().sofas[side < 0 ? 0 : 1]);
             so.position.set(cx, 0.1, cz + side * 1.42);
             so.rotation.y = side < 0 ? 0 : Math.PI; // le modèle regarde vers +z : assise vers la table, dossier derrière
             lg.add(so);
@@ -1174,7 +1201,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         } else {
           const table = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 20), mat(0xf4f1ea));
           const kt = kit("tableRound", 1.3);
-          if (kt) lg.add(at(kt, cx, 0.1, cz), at(kit("rugRound", 3.2) ?? new THREE.Group(), cx, 0.12, cz));
+          if (kt) lg.add(at(kt, cx, 0.1, cz), at((!isMuslim() && kit("rugRound", 3.2)) || new THREE.Group(), cx, 0.12, cz));
           else lg.add(at(table, cx, 1.15, cz), at(box(0.1, 1.1, 0.1, mat(0x37474f)), cx, 0.6, cz));
           if (rite?.tea) lg.add(at(teaTray(), cx, 0.12 + (kt ? kitHeight("tableRound", 1.3) : 1.08), cz));
           for (const [ox, oz] of [[0, -1.05], [1.05, 0], [0, 1.05], [-1.05, 0]]) {
@@ -1188,7 +1215,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const R = p.reception;
     const rg = add(new THREE.Group());
     rg.position.set(R.x, 0, R.z);
-    rg.add(at(box(R.w, 0.06, R.d, floorMat(THEME.reception, R.w, R.d, 2), { cast: false }), R.w / 2, 0.13, R.d / 2));
+    rg.add(slab(R, THEME.reception, 2));
     rg.add(at(box(5, 1.1, 1, mat(tones().desk)), R.w / 2, 0.65, R.d / 2 - 1));
     if (main) {
       const b = makeBoard(8.6, 4.5);
@@ -1197,7 +1224,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       drawBoard();
     }
     rg.add(at(plant(1.4), 1, 0.1, 1), at(plant(1.4), R.w - 1, 0.1, 1));
-    rg.add(at(sofa(0x9e9e9e), 2.2, 0.1, R.d - 2.2));
+    if (isMuslim()) rg.add(at(olive(1), R.w - 1.2, 0.16, 1.2), at(salonRug(7.5, 4.4), R.w / 2, 0.1575, R.d / 2 + 1.8), at(banquette(3, SOFA.top), 2.2, 0.1, R.d - 2.2), at(hangingLantern(rio.cityMats, 3.1), R.w / 2, 0.1, R.d / 2 + 1.4));
+    else rg.add(at(sofa(0x9e9e9e), 2.2, 0.1, R.d - 2.2));
     rg.add(roomLabel("concierge-bell", "Accueil", R));
 
     // Sala de pendências (bloqueados) em volta da mesa.
@@ -1206,16 +1234,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     for (const [ci, C] of p.confs.entries()) {
       const cg = add(new THREE.Group());
       cg.position.set(C.x, 0, C.z);
-      cg.add(at(box(C.w, 0.06, C.d, floorMat(THEME.conf, C.w, C.d, 2), { cast: false }), C.w / 2, 0.13, C.d / 2));
-      cg.add(at(box(C.w - 1.2, 0.02, C.d - 2.4, mat(0x6d5a4b, { roughness: 1 }), { cast: false }), C.w / 2, 0.17, C.d / 2 + 0.4)); // tapete
-      {
-        const gm = glass();
-        for (const [w, d, x, z] of [[C.w, 0.08, C.w / 2, 0], [0.08, C.d, 0, C.d / 2], [0.08, C.d, C.w, C.d / 2]]) cg.add(at(box(w, 2.4, d, gm, { cast: false }), x, 1.3, z));
-        const half = (C.w - 2.2) / 2;
-        cg.add(at(box(half, 2.4, 0.08, gm, { cast: false }), half / 2, 1.3, C.d));
-        cg.add(at(box(half, 2.4, 0.08, gm, { cast: false }), C.w - half / 2, 1.3, C.d));
-      }
-      if (isMuslim()) cg.add(at(doorArch(), C.w / 2, 0.1, C.d));
+      cg.add(slab(C, THEME.conf, 2));
+      cg.add(at(box(C.w - 1.2, 0.02, C.d - 2.4, mat(tones().confRug, { roughness: 1 }), { cast: false }), C.w / 2, 0.17, C.d / 2 + 0.4)); // tapete
+      roomWalls(cg, C, 2.2);
       const tcx = C.w / 2, tcz = C.d / 2 + 0.4;
       const top = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.08, 48), mat(0x8d6748, { roughness: 0.35 }));
       top.scale.set(3.7, 1, 1.25);
@@ -1224,6 +1245,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const dx of [-2, 2]) cg.add(at(box(0.25, 0.95, 0.9, mat(0x2a2e36, { metalness: 0.5 })), tcx + dx, 0.5, tcz));
       for (const dx of [-1.6, 0, 1.6]) cg.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 12), mat(0x263238)), tcx + dx, 1.13, tcz)); // microfones/hub
       cg.add(at(plant(1.2), 0.8, 0.1, C.d - 0.8), at(plant(1.2), C.w - 0.8, 0.1, C.d - 0.8));
+      if (isMuslim()) for (const dx of [-1.6, 1.6]) cg.add(at(hangingLantern(rio.cityMats, 2.9), tcx + dx, 0.1, tcz));
       C.board = makeBoard(5.6, 3.15);
       cg.add(at(C.board.mesh, tcx, 2.35, 0.3));
       C.board.sig = "";
@@ -1249,14 +1271,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const M = p.meeting;
     const mg = add(new THREE.Group());
     mg.position.set(M.x, 0, M.z);
-    mg.add(at(box(M.w, 0.06, M.d, floorMat(THEME.pend, M.w, M.d), { cast: false }), M.w / 2, 0.13, M.d / 2));
+    mg.add(slab(M, THEME.pend));
     mg.add(at(plant(1.1), 0.7, 0.1, 0.7), at(plant(1.1), M.w - 0.7, 0.1, 0.7));
-    const gm = glass();
-    for (const [w, d, x, z] of [[M.w, 0.08, M.w / 2, 0], [0.08, M.d, 0, M.d / 2], [0.08, M.d, M.w, M.d / 2]]) mg.add(at(box(w, 2.4, d, gm, { cast: false }), x, 1.3, z));
+    roomWalls(mg, M);
     const tableLen = (M.cap / 2) * 1.7;
     mg.add(at(box(tableLen, 0.1, 2, mat(0x4e342e)), M.w / 2, 1.0, M.d / 2));
     mg.add(at(box(tableLen * 0.8, 0.95, 0.3, mat(0x3e2723)), M.w / 2, 0.5, M.d / 2));
-    mg.add(at(box(3.5, 2, 0.1, mat(0xffffff, { emissive: 0x330000, emissiveIntensity: 0.4 })), M.w / 2, 2.2, 0.2)); // quadro
+    mg.add(at(box(3.5, 2, 0.1, mat(isMuslim() ? 0xf6eeda : 0xffffff, { emissive: 0x330000, emissiveIntensity: 0.4 })), M.w / 2, 2.2, 0.2)); // quadro
+    if (isMuslim()) mg.add(at(woodFrame(3.5, 2), M.w / 2, 2.2, 0.22), at(hangingLantern(rio.cityMats), M.w / 2, 0.1, M.d / 2));
     mg.add(roomLabel("hourglass", `Bloqués <b data-zone="blocked">0</b>`, M, "blocked", "Agents en attente d’une réponse"));
     M.spots = [];
     for (let i = 0; i < M.cap; i++) {
@@ -1269,7 +1291,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const S = p.sleep;
     const sg = add(new THREE.Group());
     sg.position.set(S.x, 0, S.z);
-    sg.add(at(box(S.w, 0.06, S.d, floorMat(THEME.off, S.w, S.d), { cast: false }), S.w / 2, 0.13, S.d / 2));
+    sg.add(slab(S, THEME.off));
     sg.add(roomLabel("power-off", `Hors ligne <b data-zone="offline">0</b>`, S, "offline", "Agents dont la machine est éteinte"));
     S.spots = [];
     for (let i = 0; i < S.cap; i++) {
@@ -1284,9 +1306,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const Dm = p.dorm;
       const dg = add(new THREE.Group());
       dg.position.set(Dm.x, 0, Dm.z);
-      dg.add(at(box(Dm.w, 0.06, Dm.d, floorMat(THEME.dorm, Dm.w, Dm.d), { cast: false }), Dm.w / 2, 0.13, Dm.d / 2));
-      const gm = glass();
-      for (const [w, d, x, z] of [[Dm.w, 0.08, Dm.w / 2, 0], [0.08, Dm.d, 0, Dm.d / 2], [0.08, Dm.d, Dm.w, Dm.d / 2]]) dg.add(at(box(w, 2.4, d, gm, { cast: false }), x, 1.3, z));
+      dg.add(slab(Dm, THEME.dorm));
+      roomWalls(dg, Dm);
       // luz noturna (abajur azul) e tapete
       dg.add(at(kit("rugRectangle", Dm.w - 1.5) ?? new THREE.Group(), Dm.w / 2, 0.14, Dm.d / 2));
       dg.add(roomLabel("bed-double", `Dortoir <b>${Dm.n}</b>`, Dm, "dorm", "Prochaines tâches planifiées : chacun dort jusqu’à son réveil"));
@@ -1805,7 +1826,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
             return [r.per, r.rows, r.menRows];
           })
         : Math.ceil(vis.agents.filter((a) => a.state === "idle" && workedToday(a)).length / 8),
-      isMuslim() ? [(rite ??= rites.state()).decor, rite.table, rite.tea] : null,
+      isMuslim() ? [(rite ??= rites.state()).decor, rite.table, rite.tea, interior().floor, interior().walls] : null,
+      interior().rooms,
       Math.min(DORM_MAX, (data.schedules ?? []).filter((s) => s.status === "active").length),
       groups.map((g) => Math.min(CONF_MAX, Math.max(1, meetingsOf(g.vis).length))),
     ]);
@@ -2060,7 +2082,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     const g = new THREE.Group();
-    g.add(box(w + 0.3, h + 0.3, 0.2, mat(0x111418, { metalness: 0.4, roughness: 0.35 })));
+    g.add(isMuslim() ? woodFrame(w, h) : box(w + 0.3, h + 0.3, 0.2, mat(0x111418, { metalness: 0.4, roughness: 0.35 })));
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
     screen.position.z = 0.11;
     g.add(screen);
@@ -2332,7 +2354,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const c = mural.mesh.getWorldPosition(new THREE.Vector3());
     // Tout le tableau tient à l'écran, quelle que soit la forme de la fenêtre.
     const half = Math.tan(THREE.MathUtils.degToRad(nav.walking ? 31 : 20)), dist = Math.max(4.9 / 2 / half, 11 / 2 / (half * camera.aspect)) * 1.12;
-    fly(c, nav.walking ? new THREE.Vector3(c.x, ELEV + 0.1 + nav.eye, c.z + dist) : new THREE.Vector3(c.x, c.y + 0.3, c.z + dist)); // sous la lampe des tables, au-dessus des têtes
+    fly(c, nav.walking ? new THREE.Vector3(c.x, ELEV + 0.1 + nav.eye, c.z + dist) : new THREE.Vector3(c.x, c.y + (isMuslim() ? 7.6 : 0.3), c.z + dist)); // au-dessus de la porte et de son croissant, ou sous la lampe des tables
   }
   /** S'approche du chat du bâtiment, où qu'il soit. */
   function showCat() {
@@ -2565,9 +2587,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   /** Hauteur du sol sous un point d'un bâtiment (repère du bâtiment). */
   const FLOOR_Y = { work: 0.18, conf: 0.18, rest: 0.17 };
   function floorAt(p, x, z) {
-    for (const r of p.all) if (x > r.x && x < r.x + r.w && z > r.z && z < r.z + r.d) return r.prayer ? 0.16 : (FLOOR_Y[r.kind] ?? 0.16);
+    for (const r of p.all) if (x > r.x && x < r.x + r.w && z > r.z && z < r.z + r.d) return r.prayer ? 0.16 : (FLOOR_Y[r.kind] ?? (isMuslim() ? 0.17 : 0.16));
+    if (oneFloor()) return 0.16;
     const i = p.rows.findIndex((r) => Math.abs(z - r.lane) < 1);
-    if (i > 0) return 0.145;
+    if (i > 0) return isMuslim() ? 0.1 : 0.145; // tapis de l'allée
     const patio = p.rows[1];
     return patio && z > patio.z1 + 1.9 && z < p.rows[0].z0 && x > 4.6 && x < p.W - 4.6 ? 0.15 : 0.1;
   }
@@ -2901,6 +2924,24 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (data) update(data);
       if (place && !places().some((x) => x.id === place)) setMode("interior"); // le lieu n'existe que dans l'autre mode
       else onPlace();
+    },
+    /** Sol, séparations ou place des pièces : l'étage est rebâti, la vue reste où elle est. */
+    setInterior(change) {
+      const moved = Boolean(change.rooms);
+      setInterior(change);
+      THEME = themeOf(themeName);
+      if (data) update(data);
+      if (moved && place && !nav.walking && !follow.state) goTo(place); // le lieu regardé a pu changer de place
+    },
+    /** Nombre de rangées de l'étage. */
+    get rows() {
+      return layout?.rows.length ?? 2;
+    },
+    /** Pièces présentes, avec leur largeur, pour le plan de l'aménagement. */
+    get rooms() {
+      const seen = new Map();
+      for (const r of layout?.all ?? []) seen.set(r.id, { id: r.id, w: (seen.get(r.id)?.w ?? 0) + r.w, n: (seen.get(r.id)?.n ?? 0) + 1 });
+      return seen;
     },
     /** À appeler quand la tenue d'un agent ou la répartition change. */
     refreshWear() {

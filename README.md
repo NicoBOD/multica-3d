@@ -20,6 +20,7 @@
 - **Le tableau mural** : objectifs, blocages et tickets en cours, affichés dans l’espace de travail. Un clic l’ouvre en grand.
 - **La vie du bureau** : les agents se saluent en se croisant et bavardent autour du thé. Ce qu’ils disent du travail vient des vraies données.
 - **La météo** : soleil, nuages, brume ou pluie, au choix dans les réglages.
+- **Un étage à votre goût** : chaque pièce se déplace à la souris. Voir plus bas.
 - **Trois décors** : toit-terrasse, front de mer, ou sans décor pour les machines modestes.
 - **Des chats** : un dans chaque bâtiment, d’autres dans la rue, sur la promenade et devant les mosquées. Ils flânent, font leur toilette et dorment.
 - **Un mode muslim**, à activer dans les réglages : voir plus bas.
@@ -56,6 +57,18 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 - **Au clavier** : flèches ou ZQSD.
 - **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, Échap pour en sortir.
 
+## Aménager le bureau
+
+Le bouton **« Aménager »** de la barre du bas (ou la touche P) ouvre la fenêtre « Aménagement ». Le bureau change sous vos yeux.
+
+- **La place des pièces** : faites glisser une pièce sur le plan pour la changer de rang ou de côté. Au clavier, les flèches font la même chose. Les salles de réunion se déplacent ensemble.
+- **Le sol et les séparations**, en mode muslim : quatre styles pour chacun, à combiner comme vous voulez.
+- **« Disposition d’origine »** remet les pièces à leur place de départ.
+
+![La fenêtre « Aménagement », à côté du bureau](docs/amenagement.jpg)
+
+Chaque navigateur garde son propre aménagement. Quand une rangée devient trop longue, elle passe à la ligne.
+
 ## Les menus « Multica »
 
 L’onglet **Multica** (touche 4) range en 18 rubriques ce que Multica permet de voir et de faire :
@@ -80,8 +93,22 @@ Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent au
 - **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
 - **Des exemplaires du Coran** sont rangés dans la bibliothèque et ouverts sur des pupitres. Entre deux prières, chacun lit à son rythme, sur un pupitre ou le livre en main.
 - **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit. Un berger garde son troupeau de moutons à côté du bureau.
+- **L’intérieur** est uni, avec quelques oliviers en jarre. Le salon de thé a ses banquettes et son comptoir en bois, et des lanternes s’allument le soir. Le zellige reste en petites touches : mihrab, fontaine et bassin d’ablutions.
 - **L’interface** passe au beige et au vert.
 - **Autour du bureau**, il y a aussi un souk, une caravane et un jardin : voir plus bas.
+
+### Quatre styles d’intérieur
+
+| | Sol | Séparations |
+| --- | --- | --- |
+| **Riad clair** (par défaut) | Enduit sable | Murets blancs |
+| **Bois et moucharabieh** | Parquet et pierre | Bois ajouré |
+| **Kasbah** | Terre cuite | Murets crénelés |
+| **Palais andalou** | Pierre claire | Arcades blanches |
+
+Le sol d’un style va avec les séparations d’un autre : cela fait seize combinaisons, à choisir dans la fenêtre [« Aménagement »](#aménager-le-bureau).
+
+![Les quatre styles : riad clair, bois et moucharabieh, kasbah, palais andalou](docs/interieurs.jpg)
 
 ### Les heures de prière
 
@@ -236,8 +263,8 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - three.js fourni avec le projet : la page n’appelle plus aucun site externe.
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
 - Masquage des numéros de téléphone au format français.
-- Personnages articulés aux gestes plus naturels, chats, et mode muslim : heures de prière, verset du jour, souk, caravane et jardin.
-- Bureau sur deux rangées autour d’un patio, visite à pied et barre des lieux.
+- Personnages articulés aux gestes plus naturels, chats, et mode muslim : quatre styles d’intérieur, heures de prière, verset du jour, souk, caravane et jardin.
+- Bureau sur deux rangées autour d’un patio, pièces déplaçables, visite à pied et barre des lieux.
 - Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Décor regroupé : environ cinq fois moins d’objets à dessiner à chaque image.

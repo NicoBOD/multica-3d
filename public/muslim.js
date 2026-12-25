@@ -175,10 +175,6 @@ function zellige(x, w, h, step, { ground, stars, line, core }) {
 }
 const PALETTES = {
   zellige: { ground: "#f4ecd9", stars: ["#2f6b50", "#8fa677"], line: "#d2b061", core: "#f4ecd9" },
-  zelligeSable: { ground: "#e9dcc0", stars: ["#d9c39a", "#e0cda8"], line: "#c9ae79", core: "#ecdfc4" },
-  zelligeNuit: { ground: "#c9b98f", stars: ["#5f7f5d", "#a9ad7c"], line: "#e3d6b2", core: "#d8c9a0" },
-  zelligeTerre: { ground: "#ead9bb", stars: ["#b0754a", "#4f7a5c"], line: "#d9b35a", core: "#f1e4ca" },
-  moquette: { ground: "#33604a", stars: ["#2d5742", "#3a6a51"], line: "#55805f", core: "#33604a" },
 };
 /** Dessine un sol islamique sur un canvas 256×256. Renvoie false si le motif est inconnu. */
 export function drawFloor(kind, x) {
@@ -186,7 +182,6 @@ export function drawFloor(kind, x) {
   zellige(x, 256, 256, 128, PALETTES[kind]);
   return true;
 }
-export const MUSLIM_FLOORS = { deck: "zelligeSable", work: "zelligeNuit", workOff: "zelligeNuit", copa: "zellige", reception: "zellige", conf: "zelligeTerre", pend: "zelligeTerre", off: "zelligeSable", dorm: "zelligeSable" };
 
 /** Contour d'un arc brisé (ouverture de largeur w, hauteur h), sur un Path/Shape ou un canvas. */
 function arch(p, cx, y0, w, h, up = 1) {
@@ -216,14 +211,12 @@ export function crescent(r) {
   return m;
 }
 
-const RUGS = [["#7c1f2b", "#e2b866"], ["#14523f", "#e6c375"], ["#6f7a3f", "#efe0b4"], ["#2f5d3f", "#e6c27a"], ["#8a4b1c", "#f0d9a0"], ["#9a7a45", "#f3e6c2"]];
 const rugMats = new Map();
 const rugGeo = lazy(() => new THREE.BoxGeometry(1.12, 0.03, 2.2));
-/** Tapis de prière ; l'arche du motif pointe vers l'avant (z négatif). */
-export function prayerRug(i) {
-  const k = ((i % RUGS.length) + RUGS.length) % RUGS.length;
+/** Tapis de prière [fond, motif] ; l'arche du motif pointe vers l'avant (z négatif). */
+export function prayerRug([base, gold] = ["#14523f", "#e6c375"]) {
+  const k = base + gold;
   if (!rugMats.has(k)) {
-    const [base, gold] = RUGS[k];
     const tex = canvasTex(256, 512, (x, w, h) => {
       x.fillStyle = base;
       x.fillRect(0, 0, w, h);
@@ -305,7 +298,7 @@ export function gate(w = 2.2, h = 2.9) {
 }
 
 /** Arc léger au-dessus d'une porte : il ne cache pas la salle derrière lui. */
-export function doorArch(w = 2.2, h = 2.7) {
+export function doorArch(color = 0x2c6249, w = 2.2, h = 2.7) {
   const s = new THREE.Shape();
   arch(s, 0, 0, w + 0.44, h + 0.34);
   s.closePath();
@@ -315,7 +308,7 @@ export function doorArch(w = 2.2, h = 2.7) {
   const g = new THREE.Group();
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: false, curveSegments: 18 });
   geo.translate(0, 0, -0.1);
-  g.add(mesh(geo, mat(0x2c6249, { roughness: 0.45 })), at(crescent(0.17), 0, h + 0.56, 0));
+  g.add(mesh(geo, mat(color, { roughness: 0.45 })), at(crescent(0.17), 0, h + 0.56, 0));
   for (const x of [-1, 1]) g.add(at(box(0.3, 0.22, 0.3, GOLD()), x * (w / 2 + 0.11), 0.11, 0), at(box(0.3, 0.1, 0.3, GOLD()), x * (w / 2 + 0.11), h - w * 0.72, 0));
   return g;
 }
@@ -391,11 +384,11 @@ export function prayerPlan(agents, prev = null) {
   return { kind: "rest", prayer: true, per, rows, menRows: rows - womenRows, w: per * RUG_DX + 2.6, d: FIRST_ROW + (rows - 1) * ROW_DZ + 1.35 };
 }
 
-const wallMats = new Map(); // largeur → fresque
+const wallMats = new Map(); // largeur et soubassement → fresque ; les dernières utilisées seulement
 const mihrabTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.45 }));
 const nicheTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, (x, a, b) => zellige(x, a, b, 32, { ground: "#103d33", stars: ["#1f5540", "#14523f"], line: "#d9b35a", core: "#d9b35a" })), side: THREE.BackSide, roughness: 0.4, emissive: 0x2a1c08, emissiveIntensity: 1 }));
-/** Mur du mihrab : fresque dessinée, niche en relief, minbar, lanternes. */
-export function qiblaWall(w, { minbar: steps = true } = {}) {
+/** Mur du mihrab : fresque dessinée, niche en relief, minbar, lanternes. base = soubassement uni (sinon zellige). */
+export function qiblaWall(w, { minbar: steps = true, base = null } = {}) {
   const g = new THREE.Group();
   const H = 4.4, PX = 128;
   const paint = (glow) => (x, cw, ch) => {
@@ -431,13 +424,14 @@ export function qiblaWall(w, { minbar: steps = true } = {}) {
         x.stroke();
       }
     if (glow) return;
-    // Soubassement en zellige et frise calligraphiée, haut sur le mur.
+    // Soubassement et frise calligraphiée, haut sur le mur.
     x.save();
     x.translate(0, ch - u(1));
     x.beginPath();
     x.rect(0, 0, cw, u(1));
     x.clip();
-    zellige(x, cw, u(1), 64, PALETTES.zellige);
+    if (base) (x.fillStyle = base), x.fillRect(0, 0, cw, u(1));
+    else zellige(x, cw, u(1), 64, PALETTES.zellige);
     x.restore();
     x.fillStyle = "#c99a3a";
     x.fillRect(0, ch - u(1) - 8, cw, 8);
@@ -456,8 +450,11 @@ export function qiblaWall(w, { minbar: steps = true } = {}) {
   };
   const cw = Math.min(4096, Math.round(w * PX));
   const side = mat(CREAM);
-  if (!wallMats.has(cw)) wallMats.set(cw, new THREE.MeshStandardMaterial({ map: canvasTex(cw, H * PX, paint(false)), emissiveMap: canvasTex(cw, H * PX, paint(true)), emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.8 }));
-  const face = wallMats.get(cw);
+  const look = cw + (base ?? "");
+  if (!wallMats.has(look)) wallMats.set(look, new THREE.MeshStandardMaterial({ map: canvasTex(cw, H * PX, paint(false)), emissiveMap: canvasTex(cw, H * PX, paint(true)), emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.8 }));
+  const face = wallMats.get(look);
+  wallMats.delete(look), wallMats.set(look, face); // la plus récente à la fin
+  if (wallMats.size > 4) wallMats.delete(wallMats.keys().next().value);
   g.add(at(mesh(new THREE.BoxGeometry(w, H, 0.3), [side, side, side, side, face, side]), 0, H / 2, 0));
   g.add(at(box(w + 0.2, 0.16, 0.5, GOLD()), 0, H, 0));
   for (let x = -w / 2 + 0.4; x < w / 2; x += 0.8) g.add(at(box(0.42, 0.34, 0.3, side), x, H + 0.24, 0)); // merlons
@@ -500,12 +497,12 @@ function shoeRack() {
 }
 
 /** Remplit la salle et renvoie les places : { x, z, rot, kind, row, col, zone, entry }, imam compris. */
-export function buildPrayerRoom(L, g) {
-  g.add(at(qiblaWall(L.w - 0.4), L.w / 2, 0.1, 0.35));
+export function buildPrayerRoom(L, g, { rugs, base }) {
+  g.add(at(qiblaWall(L.w - 0.4, { base }), L.w / 2, 0.1, 0.35));
   const spots = [];
   const aisle = L.w - 0.6; // allée latérale : on ne passe pas devant les gens qui prient
   const put = (x, z, extra) => {
-    g.add(at(prayerRug(spots.length * 5 + (extra.row ?? 0)), x, 0.175, z - 0.75));
+    g.add(at(prayerRug(rugs[(spots.length * 5 + (extra.row ?? 0) + rugs.length) % rugs.length]), x, 0.175, z - 0.75));
     const back = z + 0.72;
     spots.push({ x: L.x + x, z: L.z + z, rot: 0, kind: "pray", path: [[aisle, L.d + 0.6], [aisle, back], [x, back]].map(([px, pz]) => [L.x + px, L.z + pz]), ...extra });
   };
@@ -623,7 +620,8 @@ const minaretTex = lazy(() => wallPair(256, 1024, (glow) => (x, w, h) => {
 }));
 /** Ajoute une matière à la liste de celles qui s'allument la nuit (une seule fois). */
 const known = new Set();
-function lit(lights, material, max) {
+/** Matière qui s'allume le soir : max = son éclat en pleine nuit. */
+export function lit(lights, material, max) {
   if (!known.has(material)) lights.push([material, max]);
   known.add(material);
   return material;

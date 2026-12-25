@@ -24,6 +24,7 @@ const AISLE = 5.4; // entre les rangées suivantes
 const GAP = 1.6; // entre deux salles
 const PASSAGE = 3.6; // passage au milieu d'une rangée
 const LANE = 1.9; // les agents marchent à cette distance des portes
+const WIDEST = 2.35; // largeur d'un étage par rapport à sa profondeur, au plus
 const GROW_W = 1.3, GROW_D = 1.45; // une salle s'étire au plus d'autant pour remplir sa rangée
 
 /** Disponible qui a déjà travaillé aujourd'hui (va au repos ou à la prière). */
@@ -48,27 +49,65 @@ function loungePlan(kind, n) {
 const sum = (list, f) => list.reduce((t, x) => t + f(x), 0);
 const rowWidth = (row) => sum(row, (r) => r.w) + GAP * (row.length - 1) + (row.length > 1 ? PASSAGE - GAP : 0);
 
-/** Coupe la liste (sans changer l'ordre) pour obtenir un étage large et sans vide. */
-function splitRows(items, ratio) {
-  const area = sum(items, (r) => r.w * r.d);
-  let best = null;
-  const walk = (start, rows) => {
-    if (start === items.length) {
-      const W = Math.max(...rows.map(rowWidth)) + SIDE * 2;
-      const D = sum(rows, (r) => Math.max(...r.map((x) => x.d))) + BACK + FRONT + (rows.length > 1 ? PATIO + AISLE * (rows.length - 2) : 0);
-      const score = Math.abs(Math.log(W / D / ratio)) + ((W * D) / area) * 0.22;
-      if (!best || score < best.score) best = { score, rows };
-      return;
-    }
-    if (rows.length === 4) return;
-    for (let end = start + 1; end <= items.length; end++) walk(end, [...rows, items.slice(start, end)]);
-  };
-  walk(0, []);
-  return best.rows;
+// ---------- Disposition des pièces ----------
+
+/**
+ * Pièces que l'on peut déplacer, de gauche à droite : « haut » = rangée du fond, « bas » = rangée de
+ * la façade. Les salles de réunion vont ensemble, car leur nombre suit les réunions ouvertes.
+ */
+export const DEFAULT_ROOMS = { haut: ["reunion", "repos", "bloques", "dortoir"], bas: ["travail", "accueil", "salon", "horsligne"] };
+const SIDES = ["haut", "bas"];
+const ROOM_IDS = SIDES.flatMap((side) => DEFAULT_ROOMS[side]);
+const copy = (rooms) => ({ haut: [...rooms.haut], bas: [...rooms.bas] });
+
+/** Remet d'aplomb une disposition lue dans le navigateur : chaque pièce une fois, jamais de rangée vide. */
+export function cleanRooms(v) {
+  const seen = new Set();
+  const take = (side) => (Array.isArray(v?.[side]) ? v[side] : []).filter((id) => ROOM_IDS.includes(id) && !seen.has(id) && seen.add(id));
+  const out = { haut: take("haut"), bas: take("bas") };
+  for (const side of SIDES) for (const id of DEFAULT_ROOMS[side]) if (!seen.has(id)) out[side].push(id);
+  return SIDES.every((side) => out[side].length) ? out : copy(DEFAULT_ROOMS);
+}
+
+/** Déplace une pièce à la place index de la rangée side. Refuse de vider une rangée. */
+export function moveRoom(rooms, id, side, index) {
+  const out = copy(rooms), from = SIDES.find((s) => out[s].includes(id));
+  if (!from || !SIDES.includes(side) || (from !== side && out[from].length === 1)) return out;
+  out[from].splice(out[from].indexOf(id), 1);
+  out[side].splice(Math.max(0, Math.min(index, out[side].length)), 0, id);
+  return out;
+}
+
+/** Coupe une rangée en deux moitiés de largeur proche, sans changer l'ordre. */
+function halve(row) {
+  const total = sum(row, (r) => r.w);
+  let cut = 1, best = Infinity;
+  for (let i = 1; i < row.length; i++) {
+    const gap = Math.abs(total - 2 * sum(row.slice(0, i), (r) => r.w));
+    if (gap < best) (best = gap), (cut = i);
+  }
+  return [row.slice(0, cut), row.slice(cut)];
+}
+/**
+ * Rangées de l'étage, de la façade vers le fond. Quand l'étage deviendrait un long couloir, la rangée
+ * la plus large passe à la ligne, comme un texte : le début derrière, la suite devant.
+ */
+function rowsOf(bas, haut) {
+  const rows = [bas, haut].filter((r) => r.length);
+  const cut = (i) => rows.splice(i, 1, ...halve(rows[i]).reverse());
+  if (rows.length === 1) cut(0);
+  while (rows.length < 4) {
+    const wide = rows.map(rowWidth), W = Math.max(...wide) + SIDE * 2;
+    const D = sum(rows, (r) => Math.max(...r.map((x) => x.d))) + BACK + FRONT + PATIO + AISLE * (rows.length - 2);
+    const i = wide.indexOf(Math.max(...wide));
+    if (W / D <= WIDEST || rows[i].length === 1) break;
+    cut(i);
+  }
+  return rows;
 }
 
 /** prayer = salle de prière (mode muslim), sinon null : une salle de repos ordinaire. */
-export function plan(data, { compact = false, dormN = 0, confN = 1, prayer = null } = {}) {
+export function plan(data, { compact = false, dormN = 0, confN = 1, prayer = null, rooms = DEFAULT_ROOMS } = {}) {
   const count = (state) => data.agents.filter((a) => a.state === state).length;
   const blocked = count("blocked"), offline = count("offline");
   // Des bureaux seulement pour ceux qui travaillent : pas d'océan de tables vides.
@@ -85,9 +124,9 @@ export function plan(data, { compact = false, dormN = 0, confN = 1, prayer = nul
   const dorm = dormN ? { kind: "dorm", n: dormN, cols: dCols, w: dCols * BED_DX + 2.5, d: Math.ceil(dormN / dCols) * BED_DZ + 3 } : null;
   const confs = Array.from({ length: Math.min(CONF_MAX, Math.max(1, confN)) }, () => ({ kind: "conf", cap: CONF_CAP, w: 13, d: 10 }));
 
-  // Les salles les plus vivantes devant : la prière, le travail et le salon.
-  const order = [rest, work, lounge, reception, ...confs, meeting, ...(dorm ? [dorm] : []), sleep];
-  const split = splitRows(order, compact ? 1.4 : 1.6);
+  const named = { reunion: confs, repos: [rest], bloques: [meeting], dortoir: dorm ? [dorm] : [], travail: [work], accueil: [reception], salon: [lounge], horsligne: [sleep] };
+  for (const [id, list] of Object.entries(named)) for (const r of list) r.id = id;
+  const split = rowsOf(rooms.bas.flatMap((id) => named[id]), rooms.haut.flatMap((id) => named[id]));
   const inner = Math.max(...split.map(rowWidth));
   const W = inner + SIDE * 2;
   const depths = split.map((r) => Math.max(...r.map((x) => x.d)));
@@ -125,7 +164,7 @@ export function plan(data, { compact = false, dormN = 0, confN = 1, prayer = nul
     front -= deep;
     return out;
   });
-  return { W, D, rows, rooms: [work], lounge, rest, meeting, sleep, reception, dorm, confs, all: order };
+  return { W, D, rows, rooms: [work], lounge, rest, meeting, sleep, reception, dorm, confs, all: split.flat() };
 }
 
 /** Rangée devant laquelle (ou dans laquelle) se trouve une profondeur z. */

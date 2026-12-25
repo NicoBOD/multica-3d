@@ -14,6 +14,7 @@
     </script>
     <link rel="stylesheet" href="/explore.css" />
     <link rel="stylesheet" href="/activity.css" />
+    <link rel="stylesheet" href="/furnish.css" />
     <script type="importmap">
       {
         "imports": {
@@ -48,6 +49,7 @@
           <label class="set-row switch-row"><span>Mode muslim<small>Tenues, salle de prière et médina</small></span><input type="checkbox" id="muslim" class="switch" role="switch" /></label>
           <label class="set-row" id="muslim-wear-row" hidden><span>Barbe ou hijab</span><select id="muslim-wear"><option value="mixte">Mixte</option><option value="barbe">Barbe pour tous</option><option value="hijab">Hijab pour tous</option></select></label>
           <button type="button" id="muslim-room" class="wide" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
+          <button type="button" id="furnish-btn" class="wide" title="Sol, séparations et place des pièces (P)"><i data-icon="armchair"></i> Aménager le bureau</button>
           <hr />
           <label class="set-row switch-row" id="notify-row"><span>Notifications<small id="notify-note"></small></span><input type="checkbox" id="notify" class="switch" role="switch" /></label>
           <label class="set-row switch-row" id="remind-row" hidden><span>Rappel de prière<small id="remind-note"></small></span><input type="checkbox" id="remind" class="switch" role="switch" /></label>
@@ -77,6 +79,7 @@
         <ul id="schedule-list" hidden></ul>
         <footer class="side-foot"><span id="today"></span><span id="updated">Chargement…</span></footer>
       </aside>
+      <aside id="furnish" aria-label="Aménagement du bureau" hidden></aside>
       <section id="stage">
         <div id="scene"></div>
         <div id="grid2d" hidden></div>

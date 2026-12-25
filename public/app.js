@@ -28,6 +28,7 @@ import { chatterOn, setChatter } from "./chatter.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { createFilm } from "./film.js";
+import { createFurnish } from "./furnish.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 
 const STATES = {
@@ -98,6 +99,7 @@ const office = createOffice($("#scene"), {
 let unified = false;
 let garden = null; // fiche du jardin (mode muslim), créée plus bas
 let prayer = null; // heures de prière (mode muslim), créé plus bas
+let furnish = null; // fenêtre « Aménagement », créée plus bas
 let usage = null; // consommation, créée plus bas
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
@@ -129,7 +131,7 @@ function syncPlaces() {
   if (typeof office === "undefined") return; // premier rendu, avant la fin de createOffice
   const list = office.places(), el = $("#places");
   const [inside, outside] = [false, true].map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`));
-  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button>`, sep = '<span class="sep"></span>';
+  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button><button type="button" data-furnish aria-pressed="${Boolean(furnish?.open)}" title="Sol, séparations et place des pièces (P)">${icon("armchair")}<span>Aménager</span></button>`, sep = '<span class="sep"></span>';
   // Beaucoup de lieux dehors (mode muslim) : deux rangées, dedans puis dehors.
   const two = outside.length > 3;
   el.classList.toggle("two", two);
@@ -140,7 +142,7 @@ function syncPlaces() {
     el.innerHTML = html;
     el.dataset.html = html;
   }
-  for (const b of el.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.place === office.place));
+  for (const b of el.querySelectorAll("[data-place]")) b.setAttribute("aria-pressed", String(b.dataset.place === office.place));
   // Petit écran : la barre défile jusqu'au lieu choisi.
   if (el.dataset.at !== String(office.place)) (el.dataset.at = office.place), el.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   garden?.show(office.place === "jardin");
@@ -158,6 +160,7 @@ $("#places").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-place]");
   if (b) office.goTo(b.dataset.place);
   if (e.target.closest("[data-replay]")) openReplay();
+  if (e.target.closest("[data-furnish]")) furnish.toggle();
 });
 $("#walk-btn").addEventListener("click", () => office.walk(!office.walking));
 // Boutons de déplacement : ils agissent tant qu'on les tient.
@@ -185,13 +188,17 @@ if (localStorage.getItem("painel-aide-3d") !== "vue") toggleHelp(true);
 
 // La liste des agents se replie pour laisser toute la place au bureau.
 const narrow = window.matchMedia("(max-width: 820px)");
+function nameToggle() {
+  const shown = !furnish?.open && !document.body.classList.contains("no-side");
+  $("#side-toggle").setAttribute("aria-expanded", String(shown));
+  $("#side-toggle").title = shown ? "Masquer la liste des agents" : "Afficher la liste des agents";
+}
 function setSidebar(open, remember = true) {
   document.body.classList.toggle("no-side", !open);
-  $("#side-toggle").setAttribute("aria-expanded", String(open));
-  $("#side-toggle").title = open ? "Masquer la liste des agents" : "Afficher la liste des agents";
+  nameToggle();
   if (remember) localStorage.setItem("painel-liste", open ? "1" : "0");
 }
-$("#side-toggle").addEventListener("click", () => setSidebar(document.body.classList.contains("no-side")));
+$("#side-toggle").addEventListener("click", () => (furnish.open ? (furnish.close(), setSidebar(true)) : setSidebar(document.body.classList.contains("no-side"))));
 // Sur une fenêtre étroite, la liste recouvre le bureau : elle commence repliée.
 const autoSidebar = () => setSidebar(!narrow.matches && localStorage.getItem("painel-liste") !== "0", false);
 narrow.addEventListener("change", autoSidebar);
@@ -211,7 +218,7 @@ function applyOfficeFilter() {
 
 // ---------- visões ----------
 function setView(v, place) {
-  if (v !== "3d") replay?.close(), film?.close(), office.unfollow();
+  if (v !== "3d") replay?.close(), film?.close(), furnish?.close(), office.unfollow();
   view = v;
   document.body.dataset.view = v;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
@@ -549,6 +556,7 @@ replay = createReplay($("#replay"), {
     if (!data.replay && filter !== "all") applyOfficeFilter();
     data = snap;
     office.update(snap);
+    furnish.sync();
     renderStats();
     renderSide();
     if (selectedId) panel.refresh();
@@ -567,6 +575,7 @@ film = createFilm($("#film"), {
   toast,
   onOpen: () => {
     replay.close();
+    furnish.close();
     select(null);
     selectSchedule(null);
     todo.close();
@@ -779,6 +788,7 @@ function apply(json) {
   setStatuses(data.statuses);
   $("#error").hidden = true;
   office.update(data);
+  furnish?.sync();
   office.setSchedules(data.schedules);
   garden?.update(data.garden);
   renderCampusOptions();
@@ -838,6 +848,7 @@ function setCampusValue(v) {
   if (mode === "sede") office.setCampus({ mode: "sede", key: null });
   else if (mode === "bairro") office.setCampus({ mode: "bairro", groupBy, key: null });
   else office.setCampus({ mode: "um", groupBy, key: rest.join(":") });
+  furnish?.sync();
   if (view !== "3d") setView("3d");
   if (office.mode === "facade" && mode === "um") office.setMode("interior");
   writeHash({ building: mode === "sede" ? null : v, view });
@@ -881,6 +892,7 @@ function switchMuslim(on) {
   syncMuslim();
   renderSide(); // les portraits changent de tenue
   renderMain();
+  furnish.sync();
   toast(on ? "Mode muslim activé. Salam aleykoum !" : "Mode muslim désactivé.");
 }
 function showPrayerRoom() {
@@ -895,6 +907,25 @@ $("#muslim-wear").addEventListener("change", (e) => {
   renderSide();
 });
 $("#muslim-room").addEventListener("click", showPrayerRoom);
+furnish = createFurnish($("#furnish"), {
+  office,
+  onOpen: (on, inside) => {
+    if (on) {
+      setView("3d");
+      film.close();
+      office.unfollow();
+      if (office.walking) office.walk(false);
+      if (office.place !== "tout") office.goTo("tout"); // tout l'étage sous les yeux
+    }
+    syncPlaces();
+    nameToggle();
+    if (!on && inside) $("[data-furnish]")?.focus({ preventScroll: true });
+  },
+});
+$("#furnish-btn").addEventListener("click", () => {
+  $(".settings").open = false;
+  furnish.show();
+});
 const verse = createVerse({ onChange: () => office.refreshVerses() }), calendar = createCalendar();
 garden = createGardenCard($("#garden"), { onShow: (g) => office.setGarden(g), onError: (m) => toast(m, false) });
 if (liveData) garden.update(liveData.garden);
@@ -960,6 +991,7 @@ const palette = createPalette({
     { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
     { icon: "history", label: "Revoir la journée en accéléré", run: () => openReplay() },
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
+    { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show() },
     { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
     { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
@@ -1001,15 +1033,21 @@ document.addEventListener("click", async (e) => {
 // ---------- atalhos ----------
 document.addEventListener("keydown", (e) => {
   // Une case ou un curseur n’est pas un champ de texte : les raccourcis restent actifs.
-  const at = document.activeElement, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? "") && at.type !== "range" && at.type !== "checkbox";
+  const at = document.activeElement, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? "") && !["range", "checkbox", "radio"].includes(at.type);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     return palette.open();
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase();
-  if (k === "/") return e.preventDefault(), $("#search").focus();
+  if (k === "/") {
+    e.preventDefault();
+    furnish.close();
+    if (document.body.classList.contains("no-side")) setSidebar(true, false);
+    return $("#search").focus();
+  }
   if (k === "escape") {
+    if (furnish.open && !selectedId) return furnish.close();
     if (office.following) return office.unfollow();
     if (replay.active && !selectedId) return replay.close();
     if (film.active && !selectedId) return film.close();
@@ -1025,11 +1063,12 @@ document.addEventListener("keydown", (e) => {
     setView("3d");
     return office.setMode({ m: "facade", b: "interior" }[k]);
   }
+  if (k === "p") return furnish.toggle();
   if (k === "f") return feed.toggle();
   if (k === "t") return todo.toggle();
   if (k === "r") return replay.active ? replay.close() : openReplay();
-  if (k === " " && replay.active && at?.tagName !== "BUTTON" && at?.type !== "checkbox") return e.preventDefault(), replay.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, M façade, B bureau, V visite à pied, T à toi de jouer, R revoir la journée, F fil");
+  if (k === " " && replay.active && at?.tagName !== "BUTTON" && !["checkbox", "radio"].includes(at?.type)) return e.preventDefault(), replay.toggle();
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, M façade, B bureau, V visite à pied, P aménager, T à toi de jouer, R revoir la journée, F fil");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------

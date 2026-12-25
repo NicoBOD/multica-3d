@@ -122,9 +122,19 @@ export function bake(root) {
   for (const m of done) m.layers.set(HIDDEN_LAYER);
   return root;
 }
-/** Libère la mémoire des blocs d'un groupe retiré de la scène. */
-export function release(root) {
-  root.traverse((o) => o.userData.baked && o.geometry.dispose());
+/** Formes et images dont se sert un objet. */
+function held(root, out = new Set()) {
+  root.traverse((o) => {
+    if (o.geometry) out.add(o.geometry);
+    for (const m of [o.material ?? []].flat()) for (const k of MAPS) if (m[k]) out.add(m[k]);
+  });
+  return out;
+}
+/** Libère la mémoire graphique des groupes retirés, sauf ce que la scène utilise encore. */
+export function release(roots, scene) {
+  if (!roots.length) return;
+  const used = held(scene);
+  for (const x of held({ traverse: (f) => roots.forEach((r) => r.traverse(f)) })) if (!used.has(x)) x.dispose();
 }
 
 /**
