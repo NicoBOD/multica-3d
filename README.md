@@ -71,9 +71,12 @@ Le réglage se trouve dans ⚙️ :
 
 | | Pour qui |
 | --- | --- |
+| **Très légère** | Un vieux PC, ou un bureau laissé ouvert toute la journée : rue sans passants ni véhicules, image plus simple et moins souvent refaite |
 | **Légère** | Une machine modeste : image simple, ombres moins fines, sans herbe ni ombre des passants |
 | **Belle** (par défaut) | La plupart des ordinateurs. La finesse baisse toute seule si l’affichage ralentit |
-| **Maximale** | Une bonne carte graphique : image et ombres les plus fines, herbe plus dense |
+| **Maximale** | Une bonne carte graphique : image et ombres les plus fines, herbe plus dense, toujours fluide. C’est elle qui consomme le plus |
+
+Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 30 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Dans un onglet caché ou en vue « Liste », la 3D est en pause.
 
 ## Se déplacer
 
@@ -281,7 +284,7 @@ Tout le site demande alors une connexion.
 
 **La météo réelle est le seul appel vers un site externe pendant que le bureau tourne**, et elle est coupée par défaut. Si quelqu’un la choisit dans les réglages, le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
 
-Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Légère » dans les réglages ⚙️.
+Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Très légère » dans les réglages ⚙️.
 
 Le dossier `deploy/` contient un modèle de service systemd et un script de mise à jour facultatif.
 
@@ -298,7 +301,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Monde extérieur redessiné : montagnes, ciel, mer, végétation, rue, véhicules, passants et animaux.
-- Décor regroupé et trois niveaux de qualité, pour un affichage plus fluide.
+- Décor regroupé, cadence qui s’adapte à l’usage et quatre niveaux de qualité, pour ménager la machine.
 - Liste « À toi de jouer », notifications, visites des agents, journée revue, réunions filmées, consommation, tableau mural et météo.
 - Arrêt automatique facultatif quand plus personne ne regarde.
 
@@ -309,7 +312,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
-- `public/` contient l’interface, en JavaScript simple avec three.js.
+- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 
 ```bash

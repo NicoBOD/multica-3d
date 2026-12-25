@@ -36,6 +36,7 @@ function canvasTex(w, h, draw, repeat) {
   return t;
 }
 export const GOLD = lazy(() => mat(0xd9a93f, { roughness: 0.32, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.35 }));
+const TEA = lazy(() => mat(0xa86a1e, { emissive: 0x5a3408, emissiveIntensity: 0.4, roughness: 0.2 }));
 export const CREAM = 0xf3ead7;
 
 // ---------------- Réglages ----------------
@@ -315,8 +316,7 @@ export function teaTray() {
   const spout = at(mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.2, 8), silver), 0.17, 0.17, 0);
   spout.rotation.z = -0.8;
   g.add(pot, spout, at(mesh(new THREE.ConeGeometry(0.08, 0.13, 12), silver), 0, 0.31, 0));
-  const tea = mat(0xa86a1e, { emissive: 0x5a3408, emissiveIntensity: 0.4, roughness: 0.2 });
-  for (let i = 0; i < 4; i++) g.add(at(mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.1, 10), tea), Math.cos(i * 1.57 + 0.8) * 0.29, 0.06, Math.sin(i * 1.57 + 0.8) * 0.29));
+  for (let i = 0; i < 4; i++) g.add(at(mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.1, 10), TEA()), Math.cos(i * 1.57 + 0.8) * 0.29, 0.06, Math.sin(i * 1.57 + 0.8) * 0.29));
   return g;
 }
 

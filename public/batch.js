@@ -90,6 +90,24 @@ function merge(parts, place, { color = false, uv = false, bone = null, tint = fa
 }
 
 /**
+ * Une fois la forme envoyée à la carte graphique, sa copie en mémoire ne sert plus : elle est libérée.
+ * Réservé aux formes dessinées telles quelles, jamais relues ni refusionnées.
+ */
+function shed(g) {
+  g.computeBoundingSphere();
+  const drop = function () {
+    this.array = null;
+  };
+  for (const a of [...Object.values(g.attributes), g.index]) a?.onUpload(drop);
+  return g;
+}
+// Une forme libérée ne se touche plus : les clics visent les objets d'origine, gardés à part (voir reach).
+const cast = THREE.Mesh.prototype.raycast;
+THREE.Mesh.prototype.raycast = function (raycaster, hits) {
+  if (this.geometry.attributes.position?.array) cast.call(this, raycaster, hits);
+};
+
+/**
  * Fusionne les objets fixes d'un groupe. Ce qui bouge, change de couleur ou s'affiche par
  * moments doit porter userData.live = true : il est laissé tel quel, avec tout son contenu.
  * rough = force du grain des matières mates (0 : aucun).
@@ -119,7 +137,7 @@ export function bake(root, { rough = 0.9 } = {}) {
   for (const s of sets.values()) {
     if (lone(s)) continue;
     const { material, plain, o, parts } = s;
-    const block = new THREE.Mesh(merge(parts, (m, out) => out.multiplyMatrices(inverse, m.matrixWorld), { color: plain || material.vertexColors, uv: !plain && MAPS.some((k) => material[k]) }), material);
+    const block = new THREE.Mesh(shed(merge(parts, (m, out) => out.multiplyMatrices(inverse, m.matrixWorld), { color: plain || material.vertexColors, uv: !plain && MAPS.some((k) => material[k]) })), material);
     block.castShadow = o.castShadow;
     block.receiveShadow = o.receiveShadow;
     block.renderOrder = o.renderOrder;
@@ -168,6 +186,15 @@ export function release(roots, scene) {
   for (const x of held(all(roots))) if (!used.has(x)) x.dispose();
 }
 
+/** Clic sur un personnage : un volume simple, des pieds à la tête, au lieu de ses 20 000 triangles. */
+const BODY = new THREE.Box3(new THREE.Vector3(-0.42, 0, -0.42), new THREE.Vector3(0.42, 2.1, 0.42)), inv = new THREE.Matrix4(), ray = new THREE.Ray(), spot = new THREE.Vector3();
+function clickBody(raycaster, hits) {
+  ray.copy(raycaster.ray).applyMatrix4(inv.copy(this.matrixWorld).invert());
+  if (!ray.intersectBox(BODY, spot)) return;
+  const point = spot.clone().applyMatrix4(this.matrixWorld), distance = raycaster.ray.origin.distanceTo(point);
+  if (distance >= raycaster.near && distance <= raycaster.far) hits.push({ distance, point, object: this });
+}
+
 /**
  * Transforme un personnage (groupes + objets) en une seule pièce. bones = objets qui bougent ;
  * chaque morceau suit son os le plus proche, ou plusieurs avec userData.weights (voir body.js). La racine doit être à l'origine, au repos.
@@ -191,7 +218,9 @@ export function skin(root, bones) {
     geo.addGroup(count(plain), count(textured), 1);
     materials.push(new THREE.MeshStandardMaterial({ map: textured[0].material.map, vertexColors: true, roughness: 0.8 }));
   }
+  shed(geo);
   const mesh = new THREE.SkinnedMesh(geo, textured.length ? materials : materials[0]);
+  mesh.raycast = clickBody;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.bind(new THREE.Skeleton(bones, bones.map((b) => b.matrixWorld.clone().invert())), new THREE.Matrix4());
   // Enveloppe fixe, assez grande pour toutes les positions (debout, prosterné, assis).

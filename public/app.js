@@ -856,8 +856,15 @@ function setCampusValue(v) {
 $("#campus").addEventListener("change", (e) => setCampusValue(e.target.value));
 
 // ---------- qualidade ----------
-$("#quality").value = office.quality;
-$("#quality").addEventListener("change", (e) => office.setQuality(e.target.value));
+const QUALITY_HELP = {
+  eco: "Le moins gourmand : image plus simple et moins souvent refaite, rue sans passants ni véhicules.",
+  legere: "Sans halo des lumières ni creux assombris. L’image ralentit quand tu ne touches à rien.",
+  belle: "Toute la qualité. L’image ralentit quand tu ne touches à rien, pour ménager ton PC.",
+  maximale: "La plus fine et toujours fluide, mais c’est elle qui consomme le plus.",
+};
+const syncQuality = () => (($("#quality").value = office.quality), ($("#quality-help").textContent = QUALITY_HELP[office.quality]));
+syncQuality();
+$("#quality").addEventListener("change", (e) => (office.setQuality(e.target.value), syncQuality()));
 $("#avatar-style").value = localStorage.getItem("painel-avatar") === "robo" ? "robo" : "pessoa";
 $("#avatar-style").addEventListener("change", (e) => {
   localStorage.setItem("painel-avatar", e.target.value);

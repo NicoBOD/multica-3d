@@ -5,10 +5,14 @@
 // avatares andam de um lugar a outro quando o estado muda.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createRio } from "./rio.js";
 import { createRender } from "./render.js";
+import { createLoop } from "./pace.js";
+import { createGang, createTwins } from "./gang.js";
+import { createWorld } from "./world.js";
+import { createLabels } from "./labels.js";
 import { createNavigation } from "./navigate.js";
 import { LOCALE, TZ } from "./locale.js";
 import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
@@ -513,11 +517,11 @@ const ANNEX_GAP = 26; // distância entre a torre e a Central de Agendamentos
 const POD = 4.6; // espaço de cada quiosque de tarefa agendada
 
 export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {} }) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false }) /* la scène est lissée dans sa propre image (voir render.js) */;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
   host.appendChild(renderer.domElement);
-  const css = new CSS2DRenderer();
+  const css = createLabels();
   Object.assign(css.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
   host.appendChild(css.domElement);
 
@@ -546,8 +550,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.45;
   let skyStamp = null, skyMap = null;
-  const view = createRender(renderer, scene, camera, sun); // qualité, ombres, halo (voir render.js)
-  rio.setDetail(view.detail);
+  const world = createWorld(scene, sun), rings = createGang(scene, { fade: true }); // positions, étiquettes et tri des ombres (voir world.js)
+  const view = createRender(renderer, scene, camera, sun, world); // qualité, ombres, halo (voir render.js)
+  rio.setDetail(view.detail, view.lean);
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
   THEME = themeOf(themeName);
   host.dataset.theme = themeName;
@@ -594,6 +599,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const v = r.prayer ? frame(x, x + r.w, z - 1, z + r.d, new THREE.Vector3(0.42, 0.6, 0.78), 0.9) : frame(x - 1, x + r.w + 1, z - 2, z + r.d + 1, new THREE.Vector3(0, 0.74, 0.7), 0.86);
     fly(v.target, v.cam);
   }
+  let drawBeds = null;
   let dormBeds = []; // camas do dormitório: { bed, blanket, head, clock, el, idx }
   let lastDorm = 0;
   let filterSig = null; // filtre en cours, sous forme de texte
@@ -711,7 +717,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     fountains = [];
     confBoards = [];
     const dormN = Math.min(DORM_MAX, (data?.schedules ?? []).filter((s) => s.status === "active").length);
-    dormBeds = [];
+    dormBeds = [], drawBeds = null;
     const plans = groups.map((g, i) => ({ g, p: plan(g.vis, { compact: g.compact, dormN: i === 0 ? dormN : 0, confN: meetingsOf(g.vis).length, prayer: isMuslim() ? prayerRooms.get(g.key) : null, rooms: interior().rooms }) }));
     // Fileiras: até ~300 de largura; a de trás fica mais para o fundo.
     const GAP = 24, MAXW = groups.length > 1 ? 300 : 1e9;
@@ -1289,6 +1295,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const hair = new THREE.Mesh(new THREE.SphereGeometry(0.285, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(0x2b1b0e));
         hair.rotation.x = -1.3;
         bed.add(at(hair, 0, 0.82, -0.78));
+        for (const o of [blanket, head]) o.userData.live = true;
         // criado-mudo com despertador
         const night = kit("sideTable", 0.55);
         bed.add(at(night ?? box(0.5, 0.5, 0.5, mat(0xa07850)), 0.95, 0, -1.05));
@@ -1299,7 +1306,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         clock.add(at(new THREE.Mesh(new THREE.CircleGeometry(0.13, 20), mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.4 })), 0, 0, 0.051));
         for (const s of [-1, 1]) clock.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xffc107, { metalness: 0.6, roughness: 0.3 })), s * 0.11, 0.16, 0));
         clock.position.set(0.95, 0.72, -1.05);
+        clock.userData.live = true;
         bed.add(clock);
+        bake(clock), bake(bed); // le reste du lit devient un ou deux blocs
         // balão com a próxima execução
         const el = document.createElement("div");
         el.className = "alarm";
@@ -1311,6 +1320,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         dg.add(bed);
         dormBeds.push({ bed, blanket, head, clock, el, idx: i });
       }
+      drawBeds = createTwins(dg, dormBeds.map((b) => b.bed)); // les lits sont dessinés ensemble
       updateDorm();
     }
 
@@ -2172,6 +2182,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const drawVerses = () => verses.forEach(drawVerse);
   setInterval(drawVerses, 60_000); // un nouveau verset à minuit
 
+  // Carte graphique réinitialisée (sortie de veille…) : les copies des formes ont été libérées, on recharge
+  // la page. Si l'utilisateur est en train d'écrire, on attend qu'il ait fini.
+  let lost = false;
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    const busy = () => document.querySelector("dialog[open]") || [...document.querySelectorAll("textarea, form input:not([type=checkbox])")].some((e) => e.checkVisibility() && e.value !== e.defaultValue);
+    const again = () => (busy() ? setTimeout(again, 2000) : location.reload());
+    (lost = true), loop.pause(true), again();
+  });
+
   const raycaster = new THREE.Raycaster();
   raycaster.layers.enable(HIDDEN_LAYER);
   // Clique = soltar o mouse quase no mesmo lugar (arrastar gira a câmera, não clica).
@@ -2366,7 +2385,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(host);
+  new ResizeObserver(() => (resize(), loop.wake())).observe(host); // la page vide l'image : on redessine tout de suite
   resize();
 
   // Etiquetas: as mais importantes ficam; as que colidiriam somem (voltam ao passar o mouse
@@ -2585,11 +2604,16 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   const clock = new THREE.Clock();
   let last = 0;
-  let paused = false; // visão 3D escondida (Lista, Agenda, Histórico): não desenha
-  renderer.setAnimationLoop(() => {
-    if (paused) return;
+  const seenFrom = new THREE.Vector3(), seenTo = new THREE.Quaternion();
+  /** La caméra a bougé depuis la dernière image : on affiche alors à pleine cadence. */
+  const moving = () => camera.position.distanceToSquared(seenFrom) > 1e-6 || 1 - Math.abs(camera.quaternion.dot(seenTo)) > 1e-9;
+  let tempo = "active", shifting = false;
+  const loop = createLoop({ host, rates: () => view.fps, moving: () => shifting, draw });
+  function draw(state, every) {
+    const free = tempo === "active" && state === "active";
+    tempo = state;
     const t = clock.getElapsedTime();
-    const dt = Math.min(0.1, t - last);
+    const gap = Math.min(Math.max(0.1, every / 900), t - last), dt = Math.min(0.1, gap); // gap : au ralenti, les agents gardent leur vitesse de marche
     last = t;
     if (!follow.tick(dt)) nav.tick(dt, t);
     const inside = nav.walking || Boolean(follow.state?.eyes); // à hauteur d'yeux
@@ -2660,8 +2684,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const dist = dir.length();
         // Départ et arrivée en douceur, et corps qui tourne au lieu de pivoter d'un coup.
         const left = av.path.length > 1 ? 9 : dist;
-        av.speed = Math.min((av.speed ?? 0) + dt * 14 * pace, WALK_SPEED * pace, (1.6 + left * 3.2) * pace);
-        const step = av.speed * dt;
+        av.speed = Math.min((av.speed ?? 0) + gap * 14 * pace, WALK_SPEED * pace, (1.6 + left * 3.2) * pace);
+        const step = av.speed * gap;
         if (dist <= step) {
           av.pos.copy(next.jump ?? next);
           if (next.jump) av.away = !av.away;
@@ -2728,9 +2752,16 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const l of roomLabels) l.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || l.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13);
       declutter();
     }
-    view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28);
-    css.render(scene, camera);
-  });
+    world.update(camera);
+    drawBeds?.();
+    rings.begin();
+    for (const av of avatars.values()) rings.put(av.g.userData.ring);
+    rings.end();
+    view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free ? every : 0);
+    css.render(world.labels, camera);
+    shifting = moving();
+    seenFrom.copy(camera.position), seenTo.copy(camera.quaternion);
+  }
 
   return {
     update,
@@ -2915,12 +2946,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     /** Pausa o desenho enquanto a cena não está visível (economiza CPU/GPU). */
     setPaused(on) {
-      paused = Boolean(on);
-      if (!paused) last = clock.getElapsedTime(); // sem salto de animação ao voltar
+      if (lost) return; // la page va être rechargée
+      if (!on) last = clock.getElapsedTime(); // sem salto de animação ao voltar
+      loop.pause(Boolean(on));
     },
     setQuality(q) {
       view.setLevel(q);
-      rio.setDetail(view.detail);
+      rio.setDetail(view.detail, view.lean);
     },
     get quality() {
       return view.level;

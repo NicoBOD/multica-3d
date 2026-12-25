@@ -151,8 +151,11 @@ export function createRio(scene, { hemi, sun, ambient }) {
 
   // Circulation et passants. Chaque monde a ses habitants, créés à la première visite.
   const crowds = {}, nobody = new Set(), crowd = () => crowds[islam ? "islam" : "rio"];
-  const vehicles = createVehicles(root, { cityMats, shiny, walkers: (k) => (crowd()?.waiting ?? nobody).has(k), busy: (k) => (crowd()?.crossing ?? nobody).has(k) });
-  const birds = createBirds(root), team = createBeasts(root, "horse", vehicles.carts.length, { packs: { harnais: vehicles.carts.map((_, i) => i) } }), yoke = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(3.05, 0, 0), spot = new THREE.Matrix4();
+  const traffic_ = new THREE.Group(); // la vie de la rue : masquée en mode très léger
+  root.add(traffic_);
+  let lean = false;
+  const vehicles = createVehicles(traffic_, { cityMats, shiny, walkers: (k) => (crowd()?.waiting ?? nobody).has(k), busy: (k) => (crowd()?.crossing ?? nobody).has(k) });
+  const birds = createBirds(traffic_), team = createBeasts(traffic_, "horse", vehicles.carts.length, { packs: { harnais: vehicles.carts.map((_, i) => i) } }), yoke = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(3.05, 0, 0), spot = new THREE.Matrix4();
   vehicles.carts.forEach((_, i) => team.setColor(i, [0x7a4a2c, 0xe6ddd0][i % 2]));
   /** Les chevaux des calèches trottent, vont au pas ou attendent, selon la vitesse. */
   const drive = (t) => {
@@ -163,7 +166,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     team.flush();
   };
   function peopleOf(name) {
-    crowds[name] ??= createCrowd(root, { traffic: vehicles.traffic, islam: name === "islam", carts: vehicles.carts });
+    crowds[name] ??= createCrowd(traffic_, { traffic: vehicles.traffic, islam: name === "islam", carts: vehicles.carts });
     for (const [k, crowd] of Object.entries(crowds)) crowd.visible = k === name;
   }
 
@@ -440,7 +443,10 @@ export function createRio(scene, { hemi, sun, ambient }) {
     reflection: (pmrem) => sky.reflection(pmrem),
     /** Jour du mois lunaire (mode muslim), ou null pour le calcul astronomique. */
     setMoon: (day) => sky.setMoon(day == null ? moonAge() : day - 0.6),
-    setDetail(d) {
+    /** quiet = mode très léger : la rue est vide, et le souk, le pré ou la caravane ne s'animent que de près. */
+    setDetail(d, quiet = false) {
+      lean = quiet;
+      traffic_.visible = !lean;
       sky.setDetail(d);
       grass.setDetail(d);
       setPeopleDetail(d);
@@ -452,7 +458,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
       if (islam && inLot(lots.souk, x, z)) return souk.free(x - lots.souk.x, z - lots.souk.z);
       if (islam && inLot(lots.garden, x, z)) return garden.free(x - lots.garden.x, z - lots.garden.z);
       const pad = islam ? 0.6 : 5.6;
-      return !spots.some((p) => !masked(p.x, p.z, 10) && Math.abs(p.x - x) < (p.w * 1.15) / 2 + pad && Math.abs(p.z - z) < (p.d * 1.15) / 2 + pad);
+      return !spots.some((p) => Math.abs(p.x - x) < (p.w * 1.15) / 2 + pad && Math.abs(p.z - z) < (p.d * 1.15) / 2 + pad && !masked(p.x, p.z, 10)); // le test rapide d'abord
     },
     groundAt: (x, z) => street.groundAt(x, z) ?? (z > 59 ? beachAt(x, z) : islam ? medina.groundAt(x, z) : 0),
     /** Centre du pré aux moutons (mode muslim), sinon null. */
@@ -483,17 +489,20 @@ export function createRio(scene, { hemi, sun, ambient }) {
       }
       if (!root.visible) return; // « Sans décor » : rien ne bouge derrière
       lookFrom(camera);
-      vehicles.tick(t, dt), drive(t), birds.tick(t);
-      crowds[islam ? "islam" : "rio"]?.tick(t, seen, camera?.position);
+      if (!lean) {
+        vehicles.tick(t, dt), drive(t), birds.tick(t);
+        crowds[islam ? "islam" : "rio"]?.tick(t, seen, camera?.position);
+      }
       if (islam) {
-        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d;
+        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d, live = (o) => !lean || near(o, 75);
         frame++;
         const c = caravan.lead;
-        if (lots.open && (caravan.root.visible = seen(c.x, c.z, 46) || frame % 20 === 1)) caravan.tick(t);
-        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) flock.setGuests(caravan.beasts), flock.tick(t);
-        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34))) garden.tick(t);
+        caravan.root.visible = lots.open && seen(c.x, c.z, 46) && live(c);
+        if (caravan.root.visible || (lots.open && frame % 20 === 1)) caravan.tick(t); // hors de vue, elle avance quand même
+        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(caravan.beasts), flock.tick(t));
+        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t);
         // De loin, les passants du souk avancent une image sur deux.
-        if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
+        if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && live(lots.souk) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
       }
       sky.tick(t, camera);
       sea.tick(t);

@@ -3,12 +3,18 @@
 // l'occlusion se déduit de la profondeur, sans redessiner le décor.
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { createShadows } from "./shadows.js";
 
-/** ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images. */
+/**
+ * ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images
+ * quand la vue bouge ; fps = images par seconde selon l'usage (voir pace.js) ; lean = rue vide et
+ * ombres mobiles moins souvent refaites.
+ */
 export const LEVELS = {
-  legere: { label: "Légère", ratio: 1, post: false, shadow: 2048, every: 3, detail: 0 },
-  belle: { label: "Belle", ratio: 1.5, post: true, shadow: 3072, every: 2, detail: 1, adapt: true },
-  maximale: { label: "Maximale", ratio: 2, post: true, shadow: 4096, every: 1, detail: 2 },
+  eco: { label: "Très légère", ratio: 1, samples: 2, post: false, shadow: 1024, every: 4, lean: true, detail: 0, fps: { active: 30, calm: 15, away: 5, asleep: 1 } },
+  legere: { label: "Légère", ratio: 1, post: false, shadow: 2048, every: 3, detail: 0, fps: { active: 60, calm: 20, away: 10, asleep: 4 } },
+  belle: { label: "Belle", ratio: 1.5, post: true, shadow: 3072, every: 2, detail: 1, adapt: true, fps: { active: 60, calm: 30, away: 12, asleep: 5 } },
+  maximale: { label: "Maximale", ratio: 2, post: true, shadow: 4096, every: 1, detail: 2, fps: { active: 240, calm: 60, away: 30, asleep: 15 } },
 };
 const KEY = "painel-qualidade";
 /** Réglage enregistré ; « alta » et « leve » sont les noms d'avant. */
@@ -107,11 +113,11 @@ const GLOWS = 5;
  * Dessine la scène. render(focus, dist, glow) : focus = point regardé, dist = distance de la caméra,
  * glow = force du halo. sun = lumière principale, dont sun.userData.dir donne la direction.
  */
-export function createRender(renderer, scene, camera, sun) {
+export function createRender(renderer, scene, camera, sun, world) {
   let level = savedLevel(), Q = LEVELS[level], w = 0, h = 0, scale = 1, frame = 0;
   const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth, generateMipmaps: false });
-  const ao = [target(THREE.HalfFloatType, THREE.LinearFilter), target(THREE.HalfFloatType, THREE.LinearFilter)];
+  const ao = [0, 1].map(() => target(THREE.HalfFloatType, THREE.LinearFilter, THREE.RGFormat));
   const glows = Array.from({ length: GLOWS }, () => target());
   const lens = { tDepth: depth, px: new THREE.Vector2(), proj: new THREE.Vector4(), range: new THREE.Vector2() };
   const aoPass = pass({ ...lens, radius: 1.1, power: 2.6 }, AO), blur = pass({ tMap: null, dir: new THREE.Vector2() }, BLUR);
@@ -120,23 +126,25 @@ export function createRender(renderer, scene, camera, sun) {
   const U = (p) => p.material.uniforms;
   const draw = (p, to) => (renderer.setRenderTarget(to), p.render(renderer));
 
-  renderer.shadowMap.autoUpdate = false;
+  const shadows = createShadows(renderer, sun, world);
   function size() {
     const ratio = Math.min(devicePixelRatio, Q.ratio) * (Q.adapt ? scale : 1);
-    renderer.setPixelRatio(Q.post ? Math.min(devicePixelRatio, Q.ratio) : ratio);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
     if (!w) return;
     renderer.setSize(w, h);
+    if (main.samples !== (Q.samples ?? 4)) main.dispose(), (main.samples = Q.samples ?? 4);
     const W = Math.max(4, Math.round(w * ratio)), H = Math.max(4, Math.round(h * ratio));
+    main.setSize(W, H);
     if (Q.post) {
-      main.setSize(W, H);
       for (const t of ao) t.setSize(Math.ceil(W / 2), Math.ceil(H / 2));
       glows.forEach((t, i) => t.setSize(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))));
-    } else for (const t of [main, ...ao, ...glows]) t.setSize(4, 4);
+    } else for (const t of [...ao, ...glows]) t.setSize(4, 4);
   }
 
   // Ombres : la zone éclairée suit le regard, par crans, pour rester fine de près et couvrir tout de loin.
   const right = new THREE.Vector3(), high = new THREE.Vector3(), centre = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0);
-  let span = 0;
+  let span = 0, aimed = "";
+  const GRID = 64; // la zone avance par pas de 64 points d'ombre : un petit mouvement ne redessine pas tout
   function aim(focus, dist) {
     const dir = sun.userData.dir;
     if (!dir) return;
@@ -152,17 +160,22 @@ export function createRender(renderer, scene, camera, sun) {
     centre.lerpVectors(focus, camera.position, 0.18).setY(Math.min(focus.y, 30));
     right.crossVectors(UP3, dir).normalize();
     high.crossVectors(dir, right);
-    const px = (span * 2) / sun.shadow.mapSize.x, a = centre.dot(right), b = centre.dot(high);
-    centre.addScaledVector(right, Math.round(a / px) * px - a).addScaledVector(high, Math.round(b / px) * px - b);
+    const px = ((span * 2) / sun.shadow.mapSize.x) * GRID, a = centre.dot(right), b = centre.dot(high), i = Math.round(a / px), j = Math.round(b / px);
+    centre.addScaledVector(right, i * px - a).addScaledVector(high, j * px - b);
+    // Dans l'axe du soleil aussi, sinon la profondeur change à chaque mouvement.
+    const c = centre.dot(dir), k = Math.round(c / 8);
+    centre.addScaledVector(dir, k * 8 - c);
     sun.target.position.copy(centre);
     sun.position.copy(centre).addScaledVector(dir, 310);
-    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld(), sun.target.updateMatrixWorld();
+    aimed = `${span}|${i}|${j}|${k}|${dir.x}|${dir.y}|${dir.z}`;
   }
 
   // « Belle » s'adapte : si l'affichage rame à cause de la carte graphique, l'image est un peu moins fine.
   let since = 0, count = 0, tried = null, hold = 0;
-  function adapt(now) {
+  function adapt(now, free) {
     if (!Q.adapt) return;
+    if (!free) return void (since = count = 0); // cadence ralentie exprès : la mesure ne dirait rien
     if (!since) return void (since = now);
     if (++count < 100) return;
     const ms = (now - since) / count;
@@ -173,18 +186,27 @@ export function createRender(renderer, scene, camera, sun) {
       if (ms > tried.ms * 0.93) (scale = tried.scale), (hold = 30), size();
       tried = null;
     } else if (ms > 34 && scale > 0.65) (tried = { ms, scale }), (scale = Math.max(0.65, scale - 0.15)), size();
-    else if (ms < 17.5 && scale < 1) (scale = Math.min(1, scale + 0.1)), (hold = 4), size();
+    else if (ms < free * 1.06 && scale < 1) (scale = Math.min(1, scale + 0.1)), (hold = 4), size();
   }
 
-  function render(focus, dist, glow = 0.2) {
-    adapt(performance.now());
-    if (frame++ % Q.every === 0) {
+  /** free = durée visée d'une image à pleine cadence, ou 0 quand la cadence est ralentie exprès. */
+  function render(focus, dist, glow = 0.2, free = 1000 / 60) {
+    adapt(performance.now(), free);
+    // Vue immobile : les ombres suivent chaque image. Vue qui bouge vite : une image sur « every » suffit.
+    if (frame++ % Q.every === 0 || !(free || Q.lean)) {
       aim(focus, dist);
-      renderer.shadowMap.needsUpdate = true;
+      shadows.refresh(aimed);
     }
-    if (!Q.post) return void (renderer.setRenderTarget(null), renderer.render(scene, camera));
     renderer.setRenderTarget(main);
     renderer.render(scene, camera);
+    if (Q.post) polish();
+    U(final).shade.value = Q.post ? 1 : 0;
+    U(final).glow.value = Q.post ? glow : 0;
+    U(final).toneMappingExposure.value = renderer.toneMappingExposure;
+    draw(final, null);
+  }
+  /** Creux assombris et halo des lumières. */
+  function polish() {
     const P = camera.projectionMatrix.elements, u = U(aoPass);
     u.px.value.set(1 / main.width, 1 / main.height);
     u.proj.value.set(1 / P[0], 1 / P[5], 0, 0);
@@ -201,9 +223,6 @@ export function createRender(renderer, scene, camera, sun) {
     renderer.autoClear = false;
     for (let i = GLOWS - 1; i > 0; i--) (U(up).tMap.value = glows[i].texture), U(up).px.value.set(1 / glows[i].width, 1 / glows[i].height), draw(up, glows[i - 1]);
     renderer.autoClear = auto;
-    U(final).glow.value = glow;
-    U(final).toneMappingExposure.value = renderer.toneMappingExposure;
-    draw(final, null);
   }
 
   function setLevel(name) {
@@ -213,6 +232,7 @@ export function createRender(renderer, scene, camera, sun) {
     sun.shadow.mapSize.set(Q.shadow, Q.shadow);
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
+    shadows.forget();
     size();
   }
   setLevel(level);
@@ -232,6 +252,14 @@ export function createRender(renderer, scene, camera, sun) {
     },
     get scale() {
       return scale;
+    },
+    /** Mode très léger : ni passants, ni véhicules, ni oiseaux. */
+    get lean() {
+      return Boolean(Q.lean);
+    },
+    /** Images par seconde visées, selon l'usage. */
+    get fps() {
+      return Q.fps;
     },
   };
 }

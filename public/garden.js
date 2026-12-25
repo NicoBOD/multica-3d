@@ -193,6 +193,10 @@ export function createGardenScene() {
     still,
     set,
     free: onPath,
+    /** Vrai tant qu'une plante pousse ou se retire. */
+    get growing() {
+      return busy;
+    },
     tick(t) {
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
       last = t;
