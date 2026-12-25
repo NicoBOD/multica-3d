@@ -7,11 +7,17 @@ import { readingSet } from "./quran.js";
 import { teaSet } from "./teapot.js";
 import { skin } from "./batch.js";
 import { robeSkirt, skirtTop } from "./robe.js";
+import { armWeights, lap, lapWeights, legWeights, pelvis, robeTorso, shirtTorso, skirtWeights, sleeve, trouser } from "./body.js";
+import { EYE, EYE_SCALE, browShape, fistShape, globeShape, hairShape, handShape, handTurn, headShape, irisShape, lidShape, mouthShape, shoeShape, talkShape } from "./features.js";
+import { faceOf } from "./expression.js";
+import { ball } from "./shapes.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 const at = (o, x, y, z) => (o.position.set(x, y, z), o);
 const SKIN = [0xf1c9a5, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
-const HAIR = [0x2b1b0e, 0x4a2c17, 0x0f0f0f, 0x8b5a2b, 0xb98b5b, 0x6e6e6e];
+const HAIR = [0x2b1b0e, 0x4a2c17, 0x1b1512, 0x8b5a2b, 0xb98b5b, 0x6e6e6e];
+const SHOES = [0x231d19, 0xf1ece0, 0x6b4a30, 0x3a4450, 0x8c5f3c];
+const SHOULDER = RIG.shoulderX * 0.92, WRIST = RIG.fore - 0.045; // le milieu de la paume tombe sur la cible
 const PANTS = [0x2f3b52, 0x3e2f24, 0x1f2933, 0x4b5563, 0x24324a];
 
 export function hueOf(text) {
@@ -20,24 +26,13 @@ export function hueOf(text) {
   return (h % 360) / 360;
 }
 
-// Formes partagées par tous les personnages (une seule copie en mémoire).
-const GEO = {
-  body: new THREE.CapsuleGeometry(0.3, 0.5, 4, 14),
-  head: new THREE.SphereGeometry(0.27, 24, 18),
-  hair: new THREE.SphereGeometry(0.285, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  eye: new THREE.SphereGeometry(0.035, 10, 8),
-  smile: new THREE.TorusGeometry(0.05, 0.009, 6, 12, Math.PI),
-  neck: new THREE.CylinderGeometry(0.09, 0.1, 0.14, 10),
-  leg: new THREE.CapsuleGeometry(0.095, 0.2, 3, 10),
-  robeLeg: new THREE.CapsuleGeometry(0.155, 0.13, 3, 12),
-  skirt: robeSkirt(14),
-  shoe: new THREE.BoxGeometry(0.2, 0.1, 0.34),
-  arm: new THREE.CapsuleGeometry(0.07, 0.19, 3, 10),
-  sleeve: new THREE.CapsuleGeometry(0.088, 0.17, 3, 10),
-  hand: new THREE.SphereGeometry(0.075, 10, 8),
-  finger: new THREE.CapsuleGeometry(0.022, 0.09, 2, 6),
-  ring: new THREE.RingGeometry(0.45, 0.6, 32),
-};
+// Formes partagées par tous les personnages (une seule copie en mémoire), fabriquées au premier usage.
+const kept = new Map();
+const geo = (name, make) => (kept.has(name) || kept.set(name, make()), kept.get(name));
+const IRIS = [0x4a2f1c, 0x3a2415, 0x5b3d22, 0x4a2f1c, 0x6b5a2c, 0x4f6a4a, 0x53707e];
+const STYLES = ["court", "court", "boucle", "long", "court", "chignon", "boucle", "long"];
+/** Matière teintée : la couleur s'ajoute à celle que porte la forme (joues, plis, semelles…). */
+const tinted = (color, extra) => mat(color, { vertexColors: true, ...extra });
 const mesh = (geo, m, cast = true) => {
   const o = new THREE.Mesh(geo, m);
   o.castShadow = cast;
@@ -52,72 +47,80 @@ export function buildPerson(agent, muslim) {
   const look = agent.look ?? {};
   const outfit = OUTFITS[look.outfit] ? look.outfit : "liso";
   const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
-  const skinMat = mat(look.skin ?? pick(SKIN, 0.13), { roughness: 0.6 });
-  const hairMat = mat(look.hair ?? pick(HAIR, 0.71), { roughness: 0.9 });
-  const shoeMat = mat(0x1a1a1a, { roughness: 0.5 }), sockMat = mat(0xf3efe4);
-  const robe = Boolean(muslim);
-  const bodyMat = robe ? mat(0xffffff, { roughness: 0.9 }) : mat(0xffffff, { map: outfitTexture(outfit, hue) });
-  const sleeveMat = robe ? bodyMat : mat(sleeveColor(outfit, hue));
-  const legMat = robe ? bodyMat : mat(OUTFITS[outfit].pants ?? pick(PANTS, 0.37));
+  const skinMat = tinted(look.skin ?? pick(SKIN, 0.13)), hairMat = tinted(look.hair ?? pick(HAIR, 0.71)), white = tinted(0xffffff);
+  const shoeMat = tinted(pick(SHOES, 0.57)), sockMat = tinted(0xf3efe4);
+  const robe = Boolean(muslim), woman = muslim?.wear === "hijab";
+  const bodyMat = robe ? tinted(0xffffff) : tinted(0xffffff, { map: outfitTexture(outfit, hue) });
+  const sleeveMat = robe ? bodyMat : tinted(sleeveColor(outfit, hue));
+  const legMat = robe ? bodyMat : tinted(OUTFITS[outfit].pants ?? pick(PANTS, 0.37));
+  const bone = (parent, x = 0, y = 0, z = 0) => (parent.add(at(new THREE.Group(), x, y, z)), parent.children.at(-1));
 
-  const person = new THREE.Group();
-  const leg = (x) => {
-    const hip = at(new THREE.Group(), x, RIG.hipY, 0);
-    const knee = at(new THREE.Group(), 0, -RIG.thigh, 0);
-    const foot = at(new THREE.Group(), 0, -RIG.shin, 0);
-    const geo = robe ? GEO.robeLeg : GEO.leg;
-    hip.add(at(mesh(geo, legMat), 0, -RIG.thigh / 2, 0), knee);
-    knee.add(at(mesh(geo, legMat), 0, -RIG.shin / 2 + (robe ? 0.02 : 0), 0), foot);
-    const shoe = at(mesh(GEO.shoe, shoeMat), 0, -0.02, -0.07);
-    const sock = at(mesh(GEO.shoe, sockMat), 0, -0.02, -0.07);
-    foot.add(shoe, sock);
-    person.add(hip);
-    return { hip, knee, foot, shoe, sock };
-  };
-  let skirt = null;
-  if (robe) {
-    skirt = at(mesh(GEO.skirt, bodyMat), 0, RIG.hipY + 0.2, 0);
-    person.add(skirt);
-  }
-  const legs = [leg(robe ? -0.125 : -0.14), leg(robe ? 0.125 : 0.14)];
-
-  const torso = at(new THREE.Group(), 0, RIG.torsoY, 0);
-  person.add(torso);
-  const body = at(mesh(GEO.body, bodyMat), 0, 0.34, 0);
-  torso.add(body, at(mesh(GEO.neck, skinMat, false), 0, 0.75, 0));
-  const arm = (side) => {
-    const shoulder = at(new THREE.Group(), side * RIG.shoulderX, RIG.shoulderY, 0);
-    const elbow = at(new THREE.Group(), 0, -RIG.upper, 0);
-    const geo = robe ? GEO.sleeve : GEO.arm;
-    shoulder.add(at(mesh(geo, sleeveMat), 0, -RIG.upper / 2, 0), elbow);
-    const hand = at(mesh(GEO.hand, skinMat), 0, -RIG.fore, 0);
-    hand.scale.set(1, 1.25, 0.7);
-    elbow.add(at(mesh(geo, sleeveMat), 0, -RIG.fore / 2 + 0.02, 0), hand);
-    torso.add(shoulder);
-    return { shoulder, elbow, hand, side };
-  };
-  const arms = [arm(-1), arm(1)];
-  const finger = at(mesh(GEO.finger, skinMat, false), 0, -0.13, -0.02);
-  arms[1].hand.add(finger);
-
-  const neck = at(new THREE.Group(), 0, RIG.neckY, 0);
-  torso.add(neck);
-  const head = at(mesh(GEO.head, skinMat), 0, RIG.headUp, 0);
+  const person = new THREE.Group(), torso = bone(person, 0, RIG.torsoY), neck = bone(torso, 0, RIG.neckY), head = bone(neck, 0, RIG.headUp);
   head.scale.setScalar(1.35); // proportions « chibi »
-  neck.add(head);
-  const hair = mesh(GEO.hair, hairMat);
-  hair.rotation.x = 0.46; // dégage les yeux, descend sur la nuque
-  head.add(hair);
-  const eyeMat = mat(0x111111, { roughness: 0.3 });
-  const eyes = [-0.09, 0.09].map((x) => at(mesh(GEO.eye, eyeMat, false), x, 0.03, -0.24));
-  const smile = at(mesh(GEO.smile, mat(0x8a3b35, { roughness: 0.6 }), false), 0, -0.06, -0.262);
-  smile.rotation.set(-0.2, 0, Math.PI);
-  head.add(...eyes, smile);
 
-  const av = { person, torso, neck, head, hair, smile, body, legs, skirt, arms, finger, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
+  // Jambes : une étoffe continue, de la hanche à la cheville.
+  const legs = [-1, 1].map((s) => {
+    const hip = bone(person, s * 0.125, RIG.hipY), knee = bone(hip, 0, -RIG.thigh), foot = bone(knee, 0, -RIG.shin), shoe = bone(foot), sock = bone(foot);
+    shoe.add(mesh(geo("shoe", () => shoeShape(0xe9e2d2)), shoeMat));
+    sock.add(at(mesh(geo("sock", () => shoeShape(null)), sockMat), 0, -0.012, 0));
+    knee.add(mesh(geo(`knee${robe}`, () => ball(robe ? 0.142 : 0.089, 0, 0, robe ? 0.012 : 0.002).deleteAttribute("uv")), legMat));
+    if (!robe) {
+      const cloth = mesh(geo("trouser", trouser), legMat);
+      cloth.userData.weights = legWeights(hip, knee);
+      hip.add(cloth);
+    }
+    return { hip, knee, foot, shoe, sock };
+  });
+  let skirt = null, swing = [];
+  if (robe) {
+    const seat = at(mesh(geo("lap", lap), bodyMat), 0, RIG.hipY, 0);
+    seat.userData.weights = lapWeights(person, legs);
+    person.add(seat);
+    skirt = bone(person, 0, RIG.hipY + 0.2);
+    swing = [bone(skirt), bone(skirt)];
+    const cloth = mesh(geo("skirt", () => robeSkirt(40)), bodyMat);
+    cloth.userData.weights = skirtWeights(skirt, swing);
+    skirt.add(cloth);
+  } else person.add(at(mesh(geo("pelvis", pelvis), legMat), 0, RIG.hipY, 0));
+
+  const chest = bone(torso);
+  chest.add(mesh(geo(`torso${robe}`, robe ? robeTorso : shirtTorso), bodyMat));
+  torso.add(at(mesh(geo("neck", () => new THREE.CylinderGeometry(0.085, 0.105, 0.2, 16)), mat(skinMat.color), false), 0, 0.8, 0.005));
+  const arms = [-1, 1].map((side) => {
+    const shoulder = bone(torso, side * SHOULDER, RIG.shoulderY), elbow = bone(shoulder, 0, -RIG.upper), hand = bone(torso, side * SHOULDER, RIG.shoulderY - RIG.upper - WRIST);
+    const cloth = mesh(geo(`sleeve${robe}`, () => sleeve(robe)), sleeveMat);
+    cloth.userData.weights = armWeights(shoulder, elbow, torso);
+    shoulder.add(cloth);
+    elbow.add(mesh(geo(`elbow${robe}`, () => ball(robe ? 0.083 : 0.068).deleteAttribute("uv")), sleeveMat));
+    hand.add(at(mesh(geo("wrist", () => new THREE.CylinderGeometry(0.038, 0.036, 0.1, 10)), mat(skinMat.color)), 0, 0.02, 0));
+    const open = bone(hand), shut = bone(hand), point = bone(hand);
+    open.add(mesh(geo(`open${side}`, () => handShape(side)), skinMat)), side > 0 && shut.add(mesh(geo("shut", () => fistShape(1)), skinMat));
+    if (side > 0) point.add(mesh(geo("point", () => fistShape(1, true)), skinMat));
+    return { shoulder, elbow, hand, side, open, shut, point };
+  });
+
+  // Visage : crâne, yeux qui bougent, paupières, sourcils et bouche.
+  head.add(mesh(geo("head", () => headShape(false)), skinMat));
+  const iris = pick(skinMat.color.r + skinMat.color.g > 1.05 ? IRIS : IRIS.slice(0, 4), 0.47), eyes = [-1, 1].map((s) => {
+    const socket = at(new THREE.Group(), s * EYE.x, EYE.y, EYE.z);
+    socket.rotation.y = -s * EYE.turn, socket.scale.set(...EYE_SCALE), head.add(socket);
+    socket.add(mesh(geo("globe", globeShape), white, false));
+    const ball = bone(socket), lid = bone(socket), brow = bone(head, s * 0.098, 0.103, -0.252);
+    ball.add(mesh(geo(`iris${iris}`, () => irisShape(iris)), white, false)), lid.add(mesh(geo(`lid${woman}`, () => lidShape(woman)), skinMat, false));
+    const line = mesh(geo("brow", browShape), hairMat, false);
+    line.rotation.set(0, -s * EYE.turn, -s * 0.08, "YXZ"), brow.add(line);
+    return { ball, lid, brow, side: s };
+  });
+  const smile = bone(head, 0, -0.1, -0.268), talk = bone(head, 0, -0.103, -0.264);
+  smile.add(mesh(geo("mouth", () => mouthShape(1)), mat(woman ? 0xa84f48 : 0x8f463c), false)), talk.add(mesh(geo("talk", talkShape), white, false));
+  const hair = new THREE.Group();
+  head.add(hair);
+  if (!robe) hair.add(mesh(geo(`hair${pick(STYLES, 0.33)}`, () => hairShape(pick(STYLES, 0.33))), hairMat));
+
+  const av = { person, torso, chest, neck, head, hair, smile, talk, legs, skirt, swing, arms, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
   if (muslim) dressMuslim(av, muslim, h);
   // Une seule pièce à dessiner par personnage, qui suit ces articulations.
-  av.skin = skin(person, [person, torso, neck, ...legs.flatMap((l) => [l.hip, l.knee, l.foot, l.shoe, l.sock]), ...arms.flatMap((a) => [a.shoulder, a.elbow]), ...eyes, finger, ...(skirt ? [skirt] : [])]);
+  av.skin = skin(person, [person, torso, chest, neck, head, smile, talk, ...legs.flatMap((l) => [l.hip, l.knee, l.foot, l.shoe, l.sock]), ...arms.flatMap((a) => [a.shoulder, a.elbow, a.hand, a.open, a.shut, a.point]), ...eyes.flatMap((e) => [e.ball, e.lid, e.brow]), ...(skirt ? [skirt, ...swing] : []), ...(av.back ? [av.back] : [])]);
   Object.assign(av, { cur: newPose(), from: newPose(), goal: newPose(), kind: null, since: 0, blend: 0.4 });
   return av;
 }
@@ -128,10 +131,10 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const dir = new THREE.Vector3(), pole = new THREE.Vector3(), elbowAt = new THREE.Vector3(), foreDir = new THREE.Vector3();
 const qUpper = new THREE.Quaternion(), qFore = new THREE.Quaternion();
 
-/** Place la main à (x, y, z) dans le repère du buste : l'épaule et le coude suivent. */
-function reach({ shoulder, elbow, side }, x, y, z) {
+/** Place la main à (x, y, z) dans le repère du buste : l'épaule, le coude et le poignet suivent. */
+function reach({ shoulder, elbow, hand, side }, x, y, z, p) {
   const { upper: a, fore: b } = RIG;
-  dir.set(x - side * RIG.shoulderX, y - RIG.shoulderY, z);
+  dir.set(x - side * SHOULDER, y - RIG.shoulderY, z);
   const d = Math.min(Math.max(dir.length(), 0.08), a + b - 0.002);
   dir.normalize();
   // Le coude part vers le bas, l'extérieur et un peu l'arrière.
@@ -146,6 +149,8 @@ function reach({ shoulder, elbow, side }, x, y, z) {
   qFore.setFromUnitVectors(DOWN, foreDir);
   shoulder.quaternion.copy(qUpper);
   elbow.quaternion.copy(qUpper.invert().multiply(qFore));
+  hand.position.set(side * SHOULDER, RIG.shoulderY, 0).addScaledVector(elbowAt, a).addScaledVector(foreDir, WRIST);
+  handTurn(hand.quaternion, foreDir, p.lean, side, p.palm, p.flat, side < 0 ? p.cl : p.cr);
 }
 
 function apply(av, p) {
@@ -160,14 +165,21 @@ function apply(av, p) {
   l.foot.rotation.x = r.foot.rotation.x = -p.foot;
   if (av.skirt) {
     // Le tissu tombe jusqu'au sol et disparaît sous les cuisses en position assise.
-    const flat = ease((Math.max(p.hl, p.hr) - 0.75) / 0.4);
+    const flat = ease((Math.max(p.hl, p.hr) - 0.55) / 0.25);
     const top = skirtTop(p), h = (top - 0.06) * (1 - flat);
     av.skirt.position.y = top - p.y;
-    av.skirt.scale.set(h > 0.05 ? 1 : 0.01, Math.max(h, 0.01), 1 + Math.abs(p.hl - p.hr) * 0.22);
+    av.skirt.scale.set(h > 0.05 ? 1 : 0.01, Math.max(h, 0.01), 1 + Math.abs(p.hl - p.hr) * 0.12);
+    // L'étoffe avance avec la jambe, puis revient en retard sur le corps.
+    const c = av.cloth;
+    av.skirt.rotation.set(c.x, c.y, c.z);
+    [p.hl, p.hr].forEach((k, i) => (av.swing[i].rotation.x = Math.max(-0.5, Math.min(0.5, k)) * 0.62 * (1 - flat)));
   }
-  reach(av.arms[0], p.lx, p.ly, p.lz);
-  reach(av.arms[1], p.rx, p.ry, p.rz);
-  show(av.finger, p.finger > 0.6);
+  // Assis contre un dossier, la cape et le capuchon s'aplatissent dans le dos.
+  if (av.back) av.back.scale.z = 1 - 0.27 * ease((Math.max(p.hl, p.hr) - 0.55) / 0.25);
+  reach(av.arms[0], p.lx, p.ly, p.lz, p);
+  reach(av.arms[1], p.rx, p.ry, p.rz, p);
+  const point = p.finger > 0.6, grip = p.pour > 0.05;
+  for (const { side, open, shut, point: tip } of av.arms) show(open, side < 0 || !(point || grip)), show(shut, side > 0 && grip && !point), show(tip, side > 0 && point);
   if (p.book > 0.01) av.reading ??= readingSet(av, av.held, Math.floor(av.hue * 97));
   av.reading?.show(ease(p.book), p.page);
   if (p.tea > 0.01) av.tea ??= teaSet(av);
@@ -176,6 +188,28 @@ function apply(av, p) {
 
 /** Montre ou cache un détail du personnage (réduit à presque rien plutôt que retiré). */
 const show = (o, on) => o.scale.setScalar(on ? 1 : 0.001);
+
+/** Le tissu suit les mouvements du corps avec un peu de retard et de rebond. */
+function drape(av, p, t, walking) {
+  const c = (av.cloth ??= { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t }), dt = Math.min(0.05, Math.max(0, t - c.t));
+  c.t = t;
+  for (const [k, goal] of [["x", walking ? -0.07 : 0], ["y", p.twist * 0.8], ["z", p.roll * 0.9]]) {
+    c[`v${k}`] += ((goal - c[k]) * 90 - c[`v${k}`] * 9) * dt;
+    c[k] = Math.max(-0.3, Math.min(0.3, c[k] + c[`v${k}`] * dt));
+  }
+}
+/** Regard, paupières, sourcils et bouche (voir expression.js). */
+function express(av, f) {
+  for (const { ball, lid, brow, side } of av.eyes) {
+    ball.rotation.set(f.lookY, -f.lookX, 0);
+    lid.rotation.x = 0.98 - f.shut * 2.1;
+    brow.position.y = 0.103 + f.brow * 0.022, brow.rotation.z = side * f.frown * 0.34;
+  }
+  const open = f.talk > 0.03;
+  show(av.smile, !open), show(av.talk, open);
+  if (open) av.talk.scale.set(1 - f.talk * 0.25, 0.25 + f.talk * 0.9, 1);
+  else av.smile.scale.set(0.8 + 0.2 * Math.abs(f.smile), Math.abs(f.smile) < 0.12 ? 0.12 : f.smile, 1);
+}
 
 const BOOKS = new Set(["quran", "teach", "study"]); // gestes faits avec un livre
 
@@ -207,9 +241,10 @@ export function animate(av, kind, t, seed, { talking = false, greet = null, cloc
     mixPose(g, g, av.tmp, av.wave);
   }
   const k = av.blend ? ease((t - av.since) / av.blend) : 1;
-  apply(av, k < 1 ? mixPose(av.cur, av.from, g, k) : Object.assign(av.cur, g));
-  // Clignement des yeux, à un rythme propre à chacun.
-  const blink = (t + seed * 3.1) % (3.4 + (seed % 2.3));
-  const shut = kind === "sleep" || blink < 0.13;
-  for (const e of av.eyes) e.scale.y = shut ? 0.12 : 1;
+  const p = k < 1 ? mixPose(av.cur, av.from, g, k) : Object.assign(av.cur, g);
+  drape(av, p, t, kind === "walk");
+  apply(av, p);
+  const breath = Math.sin(t * 1.5 + seed) * 0.011;
+  av.chest.scale.set(1 + breath, 1, 1 + breath * 1.6);
+  express(av, faceOf((av.face ??= {}), kind, t, seed, { talking, greet, turn: p.turn }));
 }

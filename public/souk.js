@@ -48,7 +48,7 @@ const GEO = {
   loaf: lazy(() => new THREE.SphereGeometry(0.24, 14, 7).scale(1, 0.36, 1)), tajine: lazy(() => new THREE.LatheGeometry([[0.3, 0], [0.27, 0.05], [0.12, 0.3], [0.06, 0.42], [0.085, 0.47], [0, 0.5]].map((p) => new THREE.Vector2(...p)), 16)),
   dish: lazy(() => new THREE.CylinderGeometry(0.33, 0.26, 0.09, 18)), vase: lazy(() => new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.27, 0.2], [0.25, 0.42], [0.11, 0.62], [0.16, 0.74]].map((p) => new THREE.Vector2(...p)), 16)),
   disc: lazy(() => new THREE.CylinderGeometry(0.42, 0.42, 0.03, 24).rotateX(Math.PI / 2)), roll: lazy(() => new THREE.CylinderGeometry(0.13, 0.13, 1.25, 10)), slipper: lazy(() => new THREE.SphereGeometry(0.1, 10, 7).scale(0.72, 0.6, 1.7)), tip: lazy(() => new THREE.ConeGeometry(0.052, 0.17, 8).rotateX(-Math.PI / 2 + 0.35)),
-  bush: lazy(() => new THREE.IcosahedronGeometry(0.17, 1)), basket: lazy(() => new THREE.CylinderGeometry(0.3, 0.21, 0.36, 14, 1, true)), lid: lazy(() => new THREE.ConeGeometry(0.33, 0.34, 14)),
+  bush: lazy(() => new THREE.IcosahedronGeometry(0.17, 2)), basket: lazy(() => new THREE.CylinderGeometry(0.3, 0.21, 0.36, 14, 1, true)), lid: lazy(() => new THREE.ConeGeometry(0.33, 0.34, 14)),
 };
 
 /** Marchandises d'un étal. put(objet, x, y, z) ; le comptoir est à y = 0,9, sa façade vers -z. */
@@ -145,7 +145,7 @@ const GOODS = {
     for (const y of [0.35, 2.2]) put(box(2.2, 0.1, 0.1, dark()), -1.9, y, -2.75);
     put(new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.95), RUGS[1]()), -1.9, 0.85, -2.72);
     for (let i = 0; i < 12; i++) put(box(0.012, 0.9, 0.012, cream(), false), -2.75 + i * 0.155, 1.75, -2.72);
-    for (let i = 0; i < 9; i++) put(mesh(new THREE.IcosahedronGeometry(0.19, 1), tint([0xb5482e, 0xe5d3a8, 0x2f6b4e, 0xc9973a][i % 4])), 0.5 + (i % 5) * 0.62, 1.06 + Math.floor(i / 5) * 0.27, -1.9);
+    for (let i = 0; i < 9; i++) put(mesh(new THREE.IcosahedronGeometry(0.19, 2), tint([0xb5482e, 0xe5d3a8, 0x2f6b4e, 0xc9973a][i % 4])), 0.5 + (i % 5) * 0.62, 1.06 + Math.floor(i / 5) * 0.27, -1.9);
     for (let i = 0; i < 2; i++) put(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.2), RUGS[i + 2]()), 0.4 + i * 1.8, 2.02, 1.72).rotation.y = Math.PI;
   },
 };
@@ -222,7 +222,7 @@ export function createSouk(lights) {
     const dir = i % 2 ? 1 : -1;
     folk.push({ i: 60 + i * 7, woman: i % 5 < 2, dir, x: -dir * 1.3, z: ((i + 0.5) / PASS) * 2 * END - END, a: dir > 0 ? Math.PI : 0, mode: "walk", until: rnd() * 14, v: 0.95 + rnd() * 0.5, aside: (rnd() - 0.5) * 0.9 });
   }
-  const people = createPeople(root, folk), walkers = folk.filter((p) => !p.still), pose = newPose();
+  const people = createPeople(root, folk, { bare: false }), walkers = folk.filter((p) => !p.still), pose = newPose();
   const base = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   let last = null;
   /** visitor = { x, z } de l'utilisateur à pied, dans le repère du souk : les passants le contournent. */

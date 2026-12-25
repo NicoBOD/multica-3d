@@ -1,0 +1,237 @@
+// Chaîne d'affichage : trois niveaux de qualité, ombres qui suivent le regard, creux assombris
+// (occlusion), halo des lumières et couleurs finales. La scène n'est dessinée qu'une fois par image :
+// l'occlusion se déduit de la profondeur, sans redessiner le décor.
+import * as THREE from "three";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+
+/** ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images. */
+export const LEVELS = {
+  legere: { label: "Légère", ratio: 1, post: false, shadow: 2048, every: 3, detail: 0 },
+  belle: { label: "Belle", ratio: 1.5, post: true, shadow: 3072, every: 2, detail: 1, adapt: true },
+  maximale: { label: "Maximale", ratio: 2, post: true, shadow: 4096, every: 1, detail: 2 },
+};
+const KEY = "painel-qualidade";
+/** Réglage enregistré ; « alta » et « leve » sont les noms d'avant. */
+export const levelOf = (v) => (LEVELS[v] ? v : v === "leve" ? "legere" : "belle");
+export const savedLevel = () => levelOf(localStorage.getItem(KEY));
+
+const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+const pass = (uniforms, fragmentShader, extra = {}) => {
+  const u = Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }]));
+  return new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...extra }));
+};
+const target = (type = THREE.HalfFloatType, filter = THREE.LinearFilter, format = THREE.RGBAFormat) =>
+  new THREE.WebGLRenderTarget(4, 4, { type, format, minFilter: filter, magFilter: filter, depthBuffer: false, generateMipmaps: false });
+
+const DEPTH = /* glsl */ `
+  uniform sampler2D tDepth; uniform vec2 px; uniform vec4 proj; uniform vec2 range;
+  float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return (range.x * range.y) / ((range.y - range.x) * d - range.y); }
+  vec3 viewAt(vec2 uv) { float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * proj.xy * -z, z); }`;
+
+// Occlusion ambiante : douze points en spirale autour de chaque pixel.
+const AO = /* glsl */ `
+  varying vec2 vUv; uniform float radius; uniform float power; ${DEPTH}
+  void main() {
+    vec3 P = viewAt(vUv);
+    if (-P.z > 420.0) { gl_FragColor = vec4(1.0, -P.z, 0.0, 1.0); return; }
+    vec3 r = viewAt(vUv + vec2(px.x, 0.0)) - P, l = P - viewAt(vUv - vec2(px.x, 0.0));
+    vec3 u = viewAt(vUv + vec2(0.0, px.y)) - P, d = P - viewAt(vUv - vec2(0.0, px.y));
+    vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+    // Plus on est loin, plus la zone observée est grande : l'effet garde la même force à l'écran.
+    float R = radius * (1.0 + min(-P.z, 260.0) * 0.012), size = R / (-P.z * proj.y) * 0.5;
+    float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, sum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float k = (float(i) + 0.5) / 12.0, a = turn + k * 15.0796;
+      vec3 v = viewAt(vUv + vec2(cos(a) * proj.y / proj.x, sin(a)) * k * size) - P;
+      float vv = dot(v, v), f = max(R * R - vv, 0.0) / (R * R);
+      sum += f * f * f * max((dot(v, N) - 0.012 * -P.z * 0.08 - 0.01) / (sqrt(vv) + 0.02), 0.0);
+    }
+    float ao = clamp(1.0 - sum * power / 12.0, 0.0, 1.0);
+    gl_FragColor = vec4(mix(ao, 1.0, smoothstep(260.0, 420.0, -P.z)), -P.z, 0.0, 1.0);
+  }`;
+// Adoucit l'occlusion sans déborder d'un objet sur l'autre.
+const BLUR = /* glsl */ `
+  varying vec2 vUv; uniform sampler2D tMap; uniform vec2 dir;
+  void main() {
+    vec2 c = texture2D(tMap, vUv).xy; float s = c.x * 0.2, w = 0.2;
+    for (int i = -3; i <= 3; i++) {
+      if (i == 0) continue;
+      vec2 t = texture2D(tMap, vUv + dir * float(i)).xy;
+      float k = 0.16 * max(0.0, 1.0 - abs(t.y - c.y) / (0.25 + c.y * 0.02));
+      s += t.x * k; w += k;
+    }
+    gl_FragColor = vec4(s / w, c.y, 0.0, 1.0);
+  }`;
+// Halo : on ne garde que ce qui brille, on réduit, puis on ré-agrandit en ajoutant.
+const DOWN = /* glsl */ `
+  varying vec2 vUv; uniform sampler2D tMap; uniform vec2 px; uniform float first;
+  vec3 at(float x, float y) { return min(texture2D(tMap, vUv + px * vec2(x, y)).rgb, vec3(24.0)); }
+  void main() {
+    vec3 c = at(0.0, 0.0) * 0.25 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.125
+      + (at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0) + at(0.0, 2.0)) * 0.0625;
+    if (first > 0.5) { float l = max(c.r, max(c.g, c.b)), k = clamp(l - 0.72, 0.0, 0.56); c *= max(k * k / 1.12, l - 1.0) / max(l, 1e-4); }
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+const UP = /* glsl */ `
+  varying vec2 vUv; uniform sampler2D tMap; uniform vec2 px; uniform float k;
+  void main() {
+    vec3 c = texture2D(tMap, vUv).rgb * 4.0;
+    for (int i = -1; i <= 1; i += 2) { c += texture2D(tMap, vUv + px * vec2(float(i), 0.0)).rgb * 2.0 + texture2D(tMap, vUv + px * vec2(0.0, float(i))).rgb * 2.0;
+      for (int j = -1; j <= 1; j += 2) c += texture2D(tMap, vUv + px * vec2(float(i), float(j))).rgb; }
+    gl_FragColor = vec4(c / 16.0 * k, 1.0);
+  }`;
+const FINAL = /* glsl */ `
+  varying vec2 vUv; uniform sampler2D tMap; uniform sampler2D tAO; uniform sampler2D tGlow; uniform float glow; uniform float shade; uniform vec3 warm; uniform float toneMappingExposure;
+  #define saturate(a) clamp(a, 0.0, 1.0)
+  vec3 RRTFit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
+  vec3 film(vec3 c) {
+    const mat3 I = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+    const mat3 O = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+    return saturate(O * RRTFit(I * (c * toneMappingExposure / 0.6)));
+  }
+  void main() {
+    vec3 c = texture2D(tMap, vUv).rgb;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), ao = mix(1.0, texture2D(tAO, vUv).x, shade);
+    // Les creux prennent une teinte chaude plutôt que grise ; ce qui brille n'est pas assombri.
+    c *= mix(mix(warm, vec3(1.0), ao) * mix(ao, 1.0, 0.12), vec3(1.0), smoothstep(0.9, 1.8, l));
+    c = film(c + texture2D(tGlow, vUv).rgb * glow);
+    c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c));
+    vec2 v = vUv - 0.5; c *= 1.0 - dot(v, v) * 0.14;
+    // Un grain invisible évite les bandes dans les dégradés du ciel.
+    gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
+  }`;
+
+const GLOWS = 5;
+
+/**
+ * Dessine la scène. render(focus, dist, glow) : focus = point regardé, dist = distance de la caméra,
+ * glow = force du halo. sun = lumière principale, dont sun.userData.dir donne la direction.
+ */
+export function createRender(renderer, scene, camera, sun) {
+  let level = savedLevel(), Q = LEVELS[level], w = 0, h = 0, scale = 1, frame = 0;
+  const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+  const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth, generateMipmaps: false });
+  const ao = [target(THREE.HalfFloatType, THREE.LinearFilter), target(THREE.HalfFloatType, THREE.LinearFilter)];
+  const glows = Array.from({ length: GLOWS }, () => target());
+  const lens = { tDepth: depth, px: new THREE.Vector2(), proj: new THREE.Vector4(), range: new THREE.Vector2() };
+  const aoPass = pass({ ...lens, radius: 1.1, power: 2.6 }, AO), blur = pass({ tMap: null, dir: new THREE.Vector2() }, BLUR);
+  const down = pass({ tMap: null, px: new THREE.Vector2(), first: 0 }, DOWN), up = pass({ tMap: null, px: new THREE.Vector2(), k: 1 }, UP, { blending: THREE.AdditiveBlending });
+  const final = pass({ tMap: main.texture, tAO: ao[0].texture, tGlow: glows[0].texture, glow: 0.2, shade: 1, warm: new THREE.Color(0.32, 0.25, 0.2), toneMappingExposure: 1 }, FINAL);
+  const U = (p) => p.material.uniforms;
+  const draw = (p, to) => (renderer.setRenderTarget(to), p.render(renderer));
+
+  renderer.shadowMap.autoUpdate = false;
+  function size() {
+    const ratio = Math.min(devicePixelRatio, Q.ratio) * (Q.adapt ? scale : 1);
+    renderer.setPixelRatio(Q.post ? Math.min(devicePixelRatio, Q.ratio) : ratio);
+    if (!w) return;
+    renderer.setSize(w, h);
+    const W = Math.max(4, Math.round(w * ratio)), H = Math.max(4, Math.round(h * ratio));
+    if (Q.post) {
+      main.setSize(W, H);
+      for (const t of ao) t.setSize(Math.ceil(W / 2), Math.ceil(H / 2));
+      glows.forEach((t, i) => t.setSize(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))));
+    } else for (const t of [main, ...ao, ...glows]) t.setSize(4, 4);
+  }
+
+  // Ombres : la zone éclairée suit le regard, par crans, pour rester fine de près et couvrir tout de loin.
+  const right = new THREE.Vector3(), high = new THREE.Vector3(), centre = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0);
+  let span = 0;
+  function aim(focus, dist) {
+    const dir = sun.userData.dir;
+    if (!dir) return;
+    const want = THREE.MathUtils.clamp(dist * 0.95, 26, 170), step = 26 * 1.3 ** Math.ceil(Math.log(want / 26) / Math.log(1.3) - 0.01);
+    const cam = sun.shadow.camera;
+    if (step !== span) {
+      span = step;
+      Object.assign(cam, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 620 });
+      cam.updateProjectionMatrix();
+      sun.shadow.normalBias = span / 1400;
+    }
+    // Déplacée d'un nombre entier de points d'ombre : les bords ne scintillent pas quand on bouge.
+    centre.lerpVectors(focus, camera.position, 0.18).setY(Math.min(focus.y, 30));
+    right.crossVectors(UP3, dir).normalize();
+    high.crossVectors(dir, right);
+    const px = (span * 2) / sun.shadow.mapSize.x, a = centre.dot(right), b = centre.dot(high);
+    centre.addScaledVector(right, Math.round(a / px) * px - a).addScaledVector(high, Math.round(b / px) * px - b);
+    sun.target.position.copy(centre);
+    sun.position.copy(centre).addScaledVector(dir, 310);
+    sun.target.updateMatrixWorld();
+  }
+
+  // « Belle » s'adapte : si l'affichage rame à cause de la carte graphique, l'image est un peu moins fine.
+  let since = 0, count = 0, tried = null, hold = 0;
+  function adapt(now) {
+    if (!Q.adapt) return;
+    if (!since) return void (since = now);
+    if (++count < 100) return;
+    const ms = (now - since) / count;
+    since = now, count = 0;
+    if (ms > 400 || hold-- > 0) return; // onglet resté en arrière-plan, ou essai récent
+    if (tried) {
+      // Moins fin mais pas plus fluide : ce n'est pas la carte graphique qui freine, on revient.
+      if (ms > tried.ms * 0.93) (scale = tried.scale), (hold = 30), size();
+      tried = null;
+    } else if (ms > 34 && scale > 0.65) (tried = { ms, scale }), (scale = Math.max(0.65, scale - 0.15)), size();
+    else if (ms < 17.5 && scale < 1) (scale = Math.min(1, scale + 0.1)), (hold = 4), size();
+  }
+
+  function render(focus, dist, glow = 0.2) {
+    adapt(performance.now());
+    if (frame++ % Q.every === 0) {
+      aim(focus, dist);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (!Q.post) return void (renderer.setRenderTarget(null), renderer.render(scene, camera));
+    renderer.setRenderTarget(main);
+    renderer.render(scene, camera);
+    const P = camera.projectionMatrix.elements, u = U(aoPass);
+    u.px.value.set(1 / main.width, 1 / main.height);
+    u.proj.value.set(1 / P[0], 1 / P[5], 0, 0);
+    u.range.value.set(camera.near, camera.far);
+    draw(aoPass, ao[0]);
+    U(blur).tMap.value = ao[0].texture, U(blur).dir.value.set(1 / ao[0].width, 0), draw(blur, ao[1]);
+    U(blur).tMap.value = ao[1].texture, U(blur).dir.value.set(0, 1 / ao[0].height), draw(blur, ao[0]);
+    glows.forEach((t, i) => {
+      const from = i ? glows[i - 1] : main;
+      U(down).tMap.value = from.texture, U(down).px.value.set(1 / from.width, 1 / from.height), U(down).first.value = i ? 0 : 1;
+      draw(down, t);
+    });
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    for (let i = GLOWS - 1; i > 0; i--) (U(up).tMap.value = glows[i].texture), U(up).px.value.set(1 / glows[i].width, 1 / glows[i].height), draw(up, glows[i - 1]);
+    renderer.autoClear = auto;
+    U(final).glow.value = glow;
+    U(final).toneMappingExposure.value = renderer.toneMappingExposure;
+    draw(final, null);
+  }
+
+  function setLevel(name) {
+    level = levelOf(name);
+    Q = LEVELS[level];
+    scale = 1, tried = null, hold = 2, since = count = frame = 0; // frame = 0 : les ombres sont refaites tout de suite
+    sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    size();
+  }
+  setLevel(level);
+  return {
+    render,
+    resize: (a, b) => ((w = a), (h = b), size()),
+    setLevel(name) {
+      setLevel(name);
+      localStorage.setItem(KEY, level);
+    },
+    get level() {
+      return level;
+    },
+    /** 0, 1 ou 2 : ce que le décor peut se permettre (herbe, laine…). */
+    get detail() {
+      return Q.detail;
+    },
+    get scale() {
+      return scale;
+    },
+  };
+}

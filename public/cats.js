@@ -1,63 +1,53 @@
 // Les chats : un par bâtiment, d'autres dans les rues, sur la promenade et près des mosquées.
 // Ils marchent, s'assoient, font leur toilette et dorment. Tous tiennent en cinq objets « instanciés ».
 import * as THREE from "three";
+import { fur } from "./beasts.js";
+import { GAITS, footAt, reachLeg } from "./gait.js";
+import { ball, loft, rod, weld } from "./shapes.js";
 
 const COATS = [0xd98a44, 0x8d8a83, 0x2b2a2c, 0xf4efe4, 0xc9a273, 0x6a5342, 0xe6b98a, 0x55565a];
 const EYES = [0x9dbb4e, 0xd9a93f, 0x7fb08a];
 const SCALE = 1.5; // un peu plus gros que nature, pour rester visible d'en haut
 
-/** Réunit des formes ; paint(x, y, z) = teinte (1 = couleur du pelage, moins = rayure). */
-function join(parts) {
-  const pos = [], nor = [], col = [];
-  for (const [geo, paint] of parts) {
-    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position;
-    pos.push(...p.array);
-    nor.push(...g.attributes.normal.array);
-    for (let i = 0; i < p.count; i++) {
-      const k = typeof paint === "function" ? paint(p.getX(i), p.getY(i), p.getZ(i)) : paint;
-      col.push(...(Array.isArray(k) ? k : [k, k, k]));
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  return out;
-}
-const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 18, 14).scale(sx, sy, sz).translate(x, y, z);
-const stripes = (x, y, z) => (y > -0.02 && Math.sin(z * 58) > 0.45 ? 0.68 : 1);
+const hex = (h) => new THREE.Color(h), tone = (k) => new THREE.Color(k, k, k), bare = (parts) => weld(parts.map(([g, p]) => (g.deleteAttribute("uv"), [g, p])));
+/** Rayures du dos, plus pâles vers le ventre. */
+const tabby = (rows) => (t, a) => tone((Math.sin(a) > -0.15 && Math.sin(t * rows + Math.cos(a * 2) * 0.7) > 0.5 ? 0.66 : 1) * (1 + 0.14 * Math.max(0, -Math.sin(a))));
 
 // Le chat regarde vers -z. Origine du corps : le bassin.
-const HIP = 0.27, BACK = 0.17; // hauteur et recul du bassin
-const bodyGeo = () => join([[ball(0.125, 0, 0, -0.17, 0.82, 0.92, 2.15), stripes], [ball(0.118, 0, 0.005, -0.33, 0.9, 1, 1), stripes], [ball(0.12, 0, 0, 0, 0.95, 1, 1.05), stripes]]);
-const ear = (side) => new THREE.ConeGeometry(0.045, 0.1, 5).rotateZ(-side * 0.22).translate(side * 0.066, 0.115, 0.0);
-const headGeo = () => join([
-  [ball(0.112, 0, 0.02, -0.03, 1, 0.92, 0.95), (x, y) => (y > 0.06 && Math.abs(Math.sin(x * 60)) > 0.7 ? 0.7 : 1)],
-  [ball(0.05, 0, -0.022, -0.125, 1.25, 0.8, 0.8), 1.18],
-  [ear(-1), 0.86], [ear(1), 0.86],
+const HIP = 0.27, BACK = 0.17, BONES = [0.128, 0.125]; // hauteur et recul du bassin ; longueurs des pattes
+const bodyGeo = () => bare([[loft([[0, 0.02, 0.12, 0.02, 0.025], [0, 0.005, 0.085, 0.078, 0.085], [0, 0, 0, 0.1, 0.112], [0, -0.008, -0.14, 0.094, 0.106], [0, -0.002, -0.28, 0.092, 0.106], [0, 0.015, -0.38, 0.082, 0.094], [0, 0.06, -0.45, 0.066, 0.07], [0, 0.09, -0.48, 0.04, 0.04]], { seg: 18, steps: 6, color: tabby(48) }), null]]);
+const ear = (s) => [[loft([[s * 0.062, 0.075, 0.005, 0.042, 0.02], [s * 0.07, 0.11, 0, 0.034, 0.014], [s * 0.078, 0.15, -0.002, 0.016, 0.008], [s * 0.081, 0.17, -0.002, 0.003, 0.003]], { seg: 10, steps: 3 }), tone(0.88)], [loft([[s * 0.063, 0.085, -0.016, 0.026, 0.006], [s * 0.071, 0.115, -0.012, 0.019, 0.005], [s * 0.078, 0.145, -0.008, 0.006, 0.003]], { seg: 8, steps: 3 }), new THREE.Color(1, 0.66, 0.62)]];
+const headGeo = () => bare([
+  [loft([[0, 0.02, 0.075, 0.02, 0.02], [0, 0.026, 0.045, 0.078, 0.075], [0, 0.026, -0.015, 0.108, 0.094], [0, 0.014, -0.075, 0.1, 0.082], [0, -0.002, -0.115, 0.066, 0.055], [0, -0.008, -0.135, 0.02, 0.02]], { seg: 20, steps: 5, color: (t, a) => tone(Math.sin(a) > 0.45 && Math.abs(Math.cos(a * 1) * 5 % 1) > 0.62 && t < 0.72 ? 0.68 : 1) }), null],
+  [ball(0.034, -0.026, -0.018, -0.128, 1, 0.82, 0.8, 12), tone(1.2)], [ball(0.034, 0.026, -0.018, -0.128, 1, 0.82, 0.8, 12), tone(1.2)], [ball(0.026, 0, -0.042, -0.112, 1, 0.7, 0.9, 10), tone(1.16)], [ball(0.0115, 0, 0.0, -0.157, 1.3, 0.8, 0.8, 10), new THREE.Color(1.05, 0.5, 0.52)], [rod(0.0018, 0.0018, 0, -0.016, -0.156, 0.018, 4), tone(0.2)], ...ear(-1), ...ear(1),
+  ...[-1, 1].flatMap((s) => [-0.12, 0.05, 0.22].map((r, k) => [rod(0.0011, 0.0004, 0, 0.055, 0, 0.11, 4).rotateZ(-s * (Math.PI / 2 - r)).rotateY(s * 0.3).translate(s * 0.045, -0.014 - k * 0.006, -0.138), tone(1.5)])),
 ]);
-const faceGeo = () => join([
-  [ball(0.022, -0.045, 0.035, -0.125, 1, 1.05, 0.6), 1], [ball(0.022, 0.045, 0.035, -0.125, 1, 1.05, 0.6), 1],
-  [ball(0.011, -0.046, 0.035, -0.138, 0.6, 1.5, 0.6), 0.04], [ball(0.011, 0.046, 0.035, -0.138, 0.6, 1.5, 0.6), 0.04],
-  [ball(0.011, 0, -0.008, -0.166, 1.3, 0.8, 0.8), [1.1, 0.55, 0.62]],
+const faceGeo = () => bare([
+  ...[-1, 1].flatMap((s) => [[ball(0.031, 0, 0, 0, 1, 1.06, 0.6, 16), 0xffffff], [ball(0.0155, 0, 0, -0.0135, 0.6, 1.5, 0.45, 12), hex(0x0c0a08)], [ball(0.0058, 0.008, 0.012, -0.0195, 1, 1, 0.5, 7), tone(2.6)]]
+    .map(([g, k]) => [g.rotateX(0.16).rotateY(-s * 0.52).translate(s * 0.051, 0.037, -0.112), k])),
 ]);
-const legGeo = () => join([[new THREE.CylinderGeometry(0.036, 0.028, 0.2, 8).translate(0, -0.1, 0), 1], [ball(0.036, 0, -0.205, -0.014, 0.95, 0.72, 1.3), 1.1]]);
-const tailGeo = () => join([[new THREE.CapsuleGeometry(0.026, 0.13, 3, 8).rotateX(Math.PI / 2).translate(0, 0, 0.07), (x, y, z) => (Math.sin(z * 90) > 0.5 ? 0.68 : 1)]]);
-const LEGS = [[-0.062, -0.36], [0.062, -0.36], [-0.066, 0.0], [0.066, 0.0]];
+const legGeos = () => ({
+  fore: bare([[loft([[0, 0.05, 0.005, 0.03, 0.05], [0, 0, 0, 0.042, 0.056], [0, -0.07, 0, 0.032, 0.038], [0, -0.125, 0, 0.026, 0.029], [0, -0.14, 0, 0.012, 0.014]], { seg: 12, steps: 4, color: tabby(14) }), null]]),
+  hind: bare([[loft([[0, 0.07, -0.005, 0.034, 0.075], [0, 0.01, -0.005, 0.05, 0.084], [0, -0.06, 0, 0.037, 0.055], [0, -0.125, 0, 0.025, 0.031], [0, -0.14, 0, 0.012, 0.015]], { seg: 12, steps: 4, color: tabby(14) }), null]]),
+  low: bare([[loft([[0, 0.014, 0, 0.014, 0.016], [0, 0, 0, 0.026, 0.029], [0, -0.06, 0, 0.021, 0.022], [0, -0.1, -0.002, 0.024, 0.026], [0, -0.122, -0.012, 0.022, 0.03]], { seg: 12, steps: 3 }), null], ...[-0.014, 0.001, 0.016].map((x) => [ball(0.0125, x, -0.112, -0.034, 0.9, 0.85, 1.25, 8), tone(1.14)])]),
+});
+const tailGeo = () => bare([[loft([[0, 0, -0.018, 0.012, 0.012], [0, 0, 0, 0.027, 0.027], [0, 0, 0.05, 0.0265, 0.0265], [0, 0, 0.09, 0.025, 0.025], [0, 0, 0.114, 0.012, 0.012]], { seg: 12, steps: 4, color: (t) => tone(Math.sin(t * 13) > 0.35 ? 0.68 : 1) }), null]]);
+const LEGS = [[-0.058, -0.355], [0.058, -0.355], [-0.062, 0.0], [0.062, 0.0]];
 
 const POSES = {
-  //       y hauteur du bassin, pitch buste redressé, front/rear angle des pattes, fold pattes repliées, head, tail
-  stand: { y: 0, pitch: 0, front: 0, rear: 0, fold: 0, nod: 0, yaw: 0, tail: 0.75, curl: 0.35, wrap: 0, paw: 0 },
-  sit: { y: -0.13, pitch: 0.72, front: 0, rear: 1.25, fold: 0, nod: 0.62, yaw: 0, tail: -0.62, curl: 0.3, wrap: 0.75, paw: 0 },
-  groom: { y: -0.13, pitch: 0.62, front: 0, rear: 1.25, fold: 0, nod: 0.05, yaw: 0.25, tail: -0.62, curl: 0.3, wrap: 0.6, paw: 1 },
-  loaf: { y: -0.155, pitch: 0.06, front: 1.3, rear: 1.4, fold: 1, nod: 0.05, yaw: 0, tail: -0.45, curl: 0.22, wrap: 0.95, paw: 0 },
-  sleep: { y: -0.165, pitch: -0.04, front: 1.35, rear: 1.45, fold: 1, nod: -0.5, yaw: 0.7, tail: -0.45, curl: 0.22, wrap: 1.1, paw: 0 },
+  // y bassin, pitch buste redressé, fore/hind pied par rapport à l'aplomb debout, knee sens du genou arrière
+  stand: { y: 0, pitch: 0, fore: 0, hind: 0.015, knee: -1, nod: 0, yaw: 0, tail: 0.75, curl: 0.35, wrap: 0, paw: 0 },
+  sit: { y: -0.148, pitch: 0.55, fore: 0.05, hind: -0.13, knee: 1, nod: 0.45, yaw: 0, tail: -0.5, curl: 0.24, wrap: 0.75, paw: 0 },
+  groom: { y: -0.148, pitch: 0.5, fore: 0.05, hind: -0.13, knee: 1, nod: 0.05, yaw: 0.25, tail: -0.46, curl: 0.24, wrap: 0.6, paw: 1 },
+  loaf: { y: -0.158, pitch: 0.06, fore: -0.03, hind: -0.13, knee: 1, nod: 0.05, yaw: 0, tail: -0.36, curl: 0.18, wrap: 0.95, paw: 0 },
+  sleep: { y: -0.166, pitch: -0.04, fore: -0.06, hind: -0.14, knee: 1, nod: -0.5, yaw: 0.7, tail: -0.36, curl: 0.18, wrap: 1.1, paw: 0 },
 };
+const STRIDE = 0.4; // distance d'un tour de pas
 const KEYS = Object.keys(POSES.stand);
 
 /** max = nombre de chats au plus. */
 export function createCats(max = 48) {
-  const root = new THREE.Group(), fur = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 });
+  const root = new THREE.Group(), coat = fur(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), { stretch: [7, 7, 2.2], depth: 0.003, shade: 0.3 });
   const im = (geo, m, n) => {
     const o = new THREE.InstancedMesh(geo, m, n);
     o.castShadow = o.receiveShadow = true;
@@ -67,9 +57,9 @@ export function createCats(max = 48) {
     root.add(o);
     return o;
   };
-  const bodies = im(bodyGeo(), fur, max), heads = im(headGeo(), fur, max), faces = im(faceGeo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 }), max);
-  const legs = im(legGeo(), fur, max * 4), tails = im(tailGeo(), fur, max * 3);
-  const parts = [[bodies, 1], [heads, 1], [faces, 1], [legs, 4], [tails, 3]];
+  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 }), max);
+  const shape = legGeos(), fores = im(shape.fore, coat, max * 2), hinds = im(shape.hind, coat, max * 2), lows = im(shape.low, coat, max * 4), tails = im(tailGeo(), coat, max * 5);
+  const parts = [[bodies, 1], [heads, 1], [faces, 1], [fores, 2], [hinds, 2], [lows, 4], [tails, 5]];
   const color = new THREE.Color();
   let seed = 71;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -89,14 +79,14 @@ export function createCats(max = 48) {
     cats.forEach((c, i) => {
       color.setHex(COATS[c.coat % COATS.length]);
       bodies.setColorAt(i, color), heads.setColorAt(i, color);
-      for (let n = 0; n < 4; n++) legs.setColorAt(i * 4 + n, color);
-      for (let n = 0; n < 3; n++) tails.setColorAt(i * 3 + n, color);
+      for (let n = 0; n < 4; n++) lows.setColorAt(i * 4 + n, color), (n < 2 ? fores : hinds).setColorAt(i * 2 + (n % 2), color);
+      for (let n = 0; n < 5; n++) tails.setColorAt(i * 5 + n, color);
       faces.setColorAt(i, color.setHex(EYES[c.coat % EYES.length]));
     });
     for (const [o, n] of parts) (o.count = cats.length * n), o.instanceColor && (o.instanceColor.needsUpdate = true);
   }
 
-  const base = new THREE.Matrix4(), body = new THREE.Matrix4(), part = new THREE.Matrix4(), out = new THREE.Matrix4(), chain = new THREE.Matrix4();
+  const lerp = THREE.MathUtils.lerp, frame = new THREE.Matrix4(), base = new THREE.Matrix4(), body = new THREE.Matrix4(), part = new THREE.Matrix4(), out = new THREE.Matrix4(), chain = new THREE.Matrix4();
   const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), dir = new THREE.Vector3(), v = new THREE.Vector3();
   const local = (x, y, z, rx, ry, rz, s = 1) => part.compose(pos.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, "YXZ")), typeof s === "number" ? scl.setScalar(s) : scl.set(...s));
   let last = null;
@@ -134,7 +124,7 @@ export function createCats(max = 48) {
         }
       }
       c.speed += (want - c.speed) * (1 - Math.exp(-dt * 5));
-      c.step += c.speed * dt * 7.5;
+      c.step += (c.speed * dt * Math.PI * 2) / (STRIDE * c.k);
       const goal = POSES[c.mode === "walk" ? "stand" : c.mode], k = 1 - Math.exp(-dt * 4), P = c.p;
       for (const key of KEYS) P[key] += (goal[key] - P[key]) * k;
 
@@ -145,28 +135,29 @@ export function createCats(max = 48) {
       // Tête : regarde autour, ou descend vers la patte pendant la toilette.
       const lick = P.paw * (0.5 + 0.5 * Math.sin(t * 6 + c.phase));
       const look = (c.mode === "sit" || c.mode === "stand" ? Math.sin(t * 0.5 + c.phase * 2) * 0.65 : 0) + P.yaw;
-      out.multiplyMatrices(body, local(0, 0.115, -0.44, -P.nod - lick * 0.45 - P.paw * 0.5, look, 0));
+      out.multiplyMatrices(body, local(0, 0.125, -0.475, -P.nod - lick * 0.45 - P.paw * 0.5, look, 0));
       heads.setMatrixAt(i, out);
       // Les yeux se ferment en clignant et pendant le sommeil.
       const shut = c.mode === "sleep" || (c.mode === "loaf" && Math.sin(t * 0.3 + c.phase) > 0) || (t + c.phase) % 4.7 < 0.14;
       faces.setMatrixAt(i, chain.multiplyMatrices(out, local(0, shut ? 0.03 : 0, 0, 0, 0, 0, [1, shut ? 0.12 : 1, 1])));
+      frame.compose(pos.set(0, HIP + P.y + breath, BACK), q.setFromEuler(e.set(P.pitch, 0, Math.sin(c.step) * 0.03 * go, "YXZ")), scl.setScalar(1));
       LEGS.forEach(([lx, lz], n) => {
-        const front = n < 2, swing = Math.sin(c.step + (n === 0 || n === 3 ? 0 : Math.PI)) * 0.6 * go;
-        v.set(lx, -0.05, lz).applyMatrix4(chain.copy(body)); // attache de la patte, dans le monde
-        const raise = n === 1 ? P.paw : 0;
-        const angle = (front ? P.front : P.rear) + swing + raise * (1.75 + 0.25 * Math.sin(t * 6 + c.phase));
-        // De l'attache jusqu'au sol, quelle que soit la posture.
-        const high = Math.max(0.03, (v.y - c.pos.y) / c.k), bent = front ? P.front : P.rear;
-        const len = raise > 0.3 ? 0.75 : bent > 0.8 ? 0.62 : Math.min(1.7, high / 0.232);
-        legs.setMatrixAt(i * 4 + n, part.compose(v, q.setFromEuler(e.set(angle, c.a, 0, "YXZ")), scl.set(c.k, c.k * len, c.k)));
+        const front = n < 2, [fz, fy] = go > 0.02 ? footAt(c.step / (Math.PI * 2) + GAITS.marche.phase[n], STRIDE * go, 0.05 * go, GAITS.marche.duty) : [0, 0], raise = n === 1 ? P.paw : 0;
+        v.set(lx, -0.045, lz).applyMatrix4(frame); // attache de la patte ; le pied, lui, reste au sol
+        const z = lerp(BACK + lz + (front ? P.fore : P.hind) + fz - v.z, -0.12, raise), y = lerp(fy + 0.004 - v.y, 0.035 + 0.03 * Math.sin(t * 6 + c.phase), raise);
+        const [up, down] = reachLeg(z, y, ...BONES, front ? -1 : P.knee), long = Math.min(1.12, Math.max(1, Math.hypot(z, y) / (BONES[0] + BONES[1])));
+        out.multiplyMatrices(base, local(v.x, v.y, v.z, up, 0, 0, [1, long, 1]));
+        (front ? fores : hinds).setMatrixAt(i * 2 + (n % 2), out);
+        // La patte du bas garde le pied à plat.
+        lows.setMatrixAt(i * 4 + n, chain.multiplyMatrices(out, local(0, -BONES[0], 0, down, 0, 0)));
       });
       // Queue en trois segments : dressée en marchant, enroulée autour des pattes une fois assis.
       const still = 1 - Math.min(1, P.wrap); // une queue posée au sol ne fait que balayer
       chain.multiplyMatrices(body, local(0, 0.045, 0.1, -P.pitch, 0, 0));
       chain.multiply(local(0, 0, 0, -P.tail - Math.sin(t * 1.3 + c.phase) * 0.12 * still, P.wrap * 0.75 + Math.sin(t * 1.1 + c.phase) * 0.2, 0));
-      for (let n = 0; n < 3; n++) {
-        tails.setMatrixAt(i * 3 + n, chain);
-        if (n < 2) chain.multiply(local(0, 0, 0.15, -P.curl, P.wrap * 0.85 + Math.sin(t * 1.6 + c.phase + n) * 0.22, 0, 0.92));
+      for (let n = 0; n < 5; n++) {
+        tails.setMatrixAt(i * 5 + n, chain);
+        if (n < 4) chain.multiply(local(0, 0, 0.09, -P.curl * 0.5, P.wrap * 0.44 + Math.sin(t * 1.6 + c.phase + n * 0.6) * 0.12, 0, 0.95));
       }
     });
     for (const [o] of parts) o.instanceMatrix.needsUpdate = true;
@@ -178,7 +169,7 @@ export function createCats(max = 48) {
     tick,
     /** Positions actuelles, pour les tests et les raccourcis. */
     get list() {
-      return cats.map((c) => ({ id: c.home.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, mode: c.mode }));
+      return cats.map((c) => ({ id: c.home.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, a: c.a, mode: c.mode }));
     },
   };
 }

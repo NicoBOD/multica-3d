@@ -1,10 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
+import { THREE } from "./three.mjs";
 
-const three = new URL("../public/vendor/three/three.module.min.js", import.meta.url).href;
-register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, next) { return s === "three" ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c); }`));
-const THREE = await import(three);
 const { HIDDEN_LAYER, bake, skin } = await import("../public/batch.js");
 
 const cube = (color, x, extra = {}) => {
@@ -74,4 +71,26 @@ test("une articulation portée par un objet (les yeux sur la tête) suit toujour
   scene.updateMatrixWorld(true);
   const p = new THREE.Vector3().setFromMatrixPosition(eye.matrixWorld);
   assert.deepEqual([p.x, p.y, p.z], [10, 2, -0.5]);
+});
+
+test("les objets fusionnés sortent de l'arbre, mais les clics et le nettoyage les retrouvent", async () => {
+  const { reach, release } = await import("../public/batch.js");
+  const g = new THREE.Group(), desk = new THREE.Group(), top = cube(0xaa7744, 3), leg = cube(0x333333, 3), live = cube(0x00ff00, 9);
+  desk.userData.isDesk = true;
+  desk.add(top, leg);
+  live.userData.live = true;
+  g.add(cube(0xff0000, 0), cube(0x00ffff, 1), desk, live);
+  bake(g);
+  let n = 0;
+  g.traverse(() => n++);
+  assert.equal(n, 3); // le groupe, le bloc et ce qui bouge
+  g.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(3, 0, 10), new THREE.Vector3(0, 0, -1));
+  ray.layers.enable(HIDDEN_LAYER);
+  const hit = ray.intersectObjects(reach(g), true).find((h) => h.object.parent?.userData.isDesk);
+  assert.ok(hit, "le bureau reste cliquable");
+  let freed = 0;
+  top.geometry.addEventListener("dispose", () => freed++);
+  release([g], new THREE.Group());
+  assert.equal(freed, 1);
 });

@@ -22,6 +22,7 @@
 - **La météo** : soleil, nuages, brume ou pluie, au choix dans les réglages.
 - **Un étage à votre goût** : chaque pièce se déplace à la souris. Voir plus bas.
 - **Trois décors** : toit-terrasse, front de mer, ou sans décor pour les machines modestes.
+- **Un monde vivant autour** : montagnes, mer, rue animée, passants et animaux. Voir plus bas.
 - **Des chats** : un dans chaque bâtiment, d’autres dans la rue, sur la promenade et devant les mosquées. Ils flânent, font leur toilette et dorment.
 - **Un mode muslim**, à activer dans les réglages : voir plus bas.
 
@@ -49,6 +50,30 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 | Une journée en accéléré | Une réunion filmée | Le tableau mural |
 | --- | --- | --- |
 | ![Le bureau pendant la lecture d’une journée](docs/journee.jpg) | ![La caméra sur l’agent qui parle](docs/reunion-filmee.jpg) | ![Objectifs, réponses attendues et tickets en cours](docs/tableau.jpg) |
+
+## Le monde autour du bureau
+
+- **La rue** : les passants marchent, s’assoient et traversent au feu vert. Taxis, voitures, bus et calèches ralentissent, freinent et les laissent passer.
+- **Les personnages** clignent des yeux, parlent, se servent de leurs mains, et leurs vêtements suivent leurs gestes.
+- **Les animaux** : chats, mouettes et chevaux, avec une démarche propre à chacun.
+- **Le paysage** : une chaîne de montagnes enneigées, une plage aux vagues qui se brisent, des arbres et de l’herbe qui bougent avec le vent.
+- **Le ciel** suit l’heure : nuages, coucher de soleil, étoiles. La lune a la forme qu’elle a ce jour-là dans le calendrier hégirien. Le soir, les réverbères, les phares et les fenêtres s’allument.
+
+| La rue | La plage |
+| --- | --- |
+| ![Passants, voitures et calèche le long de la promenade](docs/rue.jpg) | ![Vagues, barques et parasols au coucher du soleil](docs/plage.jpg) |
+
+Tout ce décor est dessiné par le code, sauf les immeubles du mode normal.
+
+### Qualité de l’image
+
+Le réglage se trouve dans ⚙️ :
+
+| | Pour qui |
+| --- | --- |
+| **Légère** | Une machine modeste : image simple, ombres moins fines, sans herbe ni ombre des passants |
+| **Belle** (par défaut) | La plupart des ordinateurs. La finesse baisse toute seule si l’affichage ralentit |
+| **Maximale** | Une bonne carte graphique : image et ombres les plus fines, herbe plus dense |
 
 ## Se déplacer
 
@@ -92,7 +117,8 @@ Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent au
 - **Les agents** portent une barbe ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche. On y choisit aussi la tenue : qamis, djellaba, burnous, robe ou caftan, avec une calotte ou un turban.
 - **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
 - **Des exemplaires du Coran** sont rangés dans la bibliothèque et ouverts sur des pupitres. Entre deux prières, chacun lit à son rythme, sur un pupitre ou le livre en main.
-- **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit. Un berger garde son troupeau de moutons à côté du bureau.
+- **Le décor** devient une médina au pied de l’Atlas : mosquées, minarets, coupoles, arcades, palmiers dattiers et villages en terre. Un berger garde son troupeau de moutons à côté du bureau.
+- **Dans la rue**, les passants portent djellabas et hijabs, en famille ou entre amis.
 - **L’intérieur** est uni, avec quelques oliviers en jarre. Le salon de thé a ses banquettes et son comptoir en bois, et des lanternes s’allument le soir. Le zellige reste en petites touches : mihrab, fontaine et bassin d’ablutions.
 - **L’interface** passe au beige et au vert.
 - **Autour du bureau**, il y a aussi un souk, une caravane et un jardin : voir plus bas.
@@ -162,9 +188,13 @@ npm run traduction
 
 | Le jardin des tâches réussies | Le cercle de science |
 | --- | --- |
-| ![Une plate-bande fleurie par jour, autour d’une fontaine](docs/mode-muslim-jardin.jpg) | ![Des agents assis autour d’un enseignant](docs/mode-muslim-cercle.jpg) |
+| ![Une plate-bande fleurie par jour, autour d’une fontaine](docs/mode-muslim-jardin.jpg) | ![Des agents du cercle de science, livres ouverts sur leur pupitre](docs/mode-muslim-cercle.jpg) |
 
 ### D’autres images
+
+| La rue, en mode muslim | L’Atlas au coucher du soleil |
+| --- | --- |
+| ![Familles, calèche et taxi devant le bureau](docs/mode-muslim-rue.jpg) | ![Le bureau devant les montagnes](docs/mode-muslim-soir.jpg) |
 
 | La médina, le soir | Le troupeau |
 | --- | --- |
@@ -267,7 +297,8 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Bureau sur deux rangées autour d’un patio, pièces déplaçables, visite à pied et barre des lieux.
 - Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
-- Décor regroupé : environ cinq fois moins d’objets à dessiner à chaque image.
+- Monde extérieur redessiné : montagnes, ciel, mer, végétation, rue, véhicules, passants et animaux.
+- Décor regroupé et trois niveaux de qualité, pour un affichage plus fluide.
 - Liste « À toi de jouer », notifications, visites des agents, journée revue, réunions filmées, consommation, tableau mural et météo.
 - Arrêt automatique facultatif quand plus personne ne regarde.
 

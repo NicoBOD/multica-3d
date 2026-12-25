@@ -1,12 +1,14 @@
 // Le pâturage du mode muslim : un troupeau de moutons, son berger, un puits et une tente.
-// Le troupeau tient en trois objets « instanciés » (laine, têtes, pattes) : il coûte presque rien.
+// Le troupeau tient en quelques objets « instanciés », communs à toutes les bêtes (voir beasts.js).
 import * as THREE from "three";
-import { join } from "./batch.js";
+import { createBeasts } from "./beasts.js";
+import { single } from "./plants.js";
 import { SOLE } from "./poses.js";
 import { animate, buildPerson } from "./avatar.js";
 
 const COUNT = 26;
 const LAMBS = 5; // les derniers sont des agneaux
+const RAMS = 3; // les premiers sont des béliers
 const RX = 36, RZ = 21; // demi-axes du pré
 const SCALE = 1.25;
 const WELL = { x: -15, z: -5, r: 3.4 }, TENT = { x: 20, z: -10, r: 5.4 };
@@ -19,29 +21,6 @@ const solid = (geo, m) => {
   return o;
 };
 
-const puff = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.IcosahedronGeometry(r, 1).scale(sx, sy, sz).translate(x, y, z);
-const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 12, 9).scale(sx, sy, sz).translate(x, y, z);
-
-// Le mouton regarde vers -z, comme les agents.
-const WOOL = 0xffffff, FACE = 0x4b4038, EYE = 0xf3ead7;
-const woolGeo = () => join([
-  [puff(0.46, 0, 0.88, 0.02, 0.95, 0.9, 1.35), WOOL],
-  ...[[-0.24, 1.12, -0.34], [0.24, 1.12, -0.34], [0, 1.24, -0.12], [-0.27, 1.1, 0.05], [0.27, 1.1, 0.05], [0, 1.23, 0.24], [-0.24, 1.06, 0.4], [0.24, 1.06, 0.4], [-0.33, 0.82, -0.2], [0.33, 0.82, -0.2], [-0.33, 0.8, 0.24], [0.33, 0.8, 0.24], [0, 0.95, -0.52], [0, 0.95, 0.56]].map(([x, y, z], i) => [puff(0.22 + (i % 3) * 0.02, x, y, z), WOOL]),
-  [puff(0.1, 0, 0.98, 0.78, 0.8, 1.2, 0.8), WOOL],
-]);
-/** Tête, articulée au garrot. */
-const headGeo = () => join([
-  [ball(0.17, 0, 0.1, -0.2, 0.85, 1.05, 1.05), FACE],
-  [ball(0.12, 0, 0.02, -0.38, 0.85, 0.85, 1.05), FACE],
-  [ball(0.1, -0.2, 0.13, -0.13, 1.25, 0.4, 0.6), FACE],
-  [ball(0.1, 0.2, 0.13, -0.13, 1.25, 0.4, 0.6), FACE],
-  [ball(0.03, -0.12, 0.15, -0.31), EYE],
-  [ball(0.03, 0.12, 0.15, -0.31), EYE],
-  [puff(0.13, 0, 0.27, -0.12, 1.05, 0.7, 0.95), 0xf1e8d6],
-  [puff(0.2, 0, 0.02, 0.0, 0.9, 0.9, 1), 0xf1e8d6],
-]);
-const legGeo = () => join([[new THREE.CylinderGeometry(0.06, 0.05, 0.46, 7).translate(0, -0.23, 0), FACE], [new THREE.CylinderGeometry(0.055, 0.06, 0.08, 7).translate(0, -0.5, 0), 0x2a221c]]);
-const LEGS = [[-0.2, -0.3], [0.2, -0.3], [-0.2, 0.36], [0.2, 0.36]];
 const TONES = [0xf6f0e2, 0xefe6d2, 0xfaf6ec, 0xe9ddc6, 0xf3ecdc, 0xf6f0e2, 0xd9c4a2, 0xf1e9d8, 0x6f5a48];
 
 /** Herbe : un disque aux bords fondus, avec des touffes et quelques fleurs. */
@@ -121,12 +100,7 @@ function tent() {
 }
 
 /** Olivier : tronc noueux et houppier argenté. */
-function olive(k = 1) {
-  const g = new THREE.Group(), leaf = [mat(0x8a9c68), mat(0x7b8f5c), mat(0x99a878)];
-  g.add(at(solid(new THREE.CylinderGeometry(0.28 * k, 0.5 * k, 2.6 * k, 8), mat(0x85705a)), 0, 1.3 * k, 0));
-  for (const [i, [x, y, z, r]] of [[0, 3.8, 0, 1.5], [1.2, 3.3, 0.3, 1.1], [-1.2, 3.4, -0.2, 1.15], [0.2, 3.3, 1.1, 1], [-0.1, 3.5, -1.1, 1.05], [0.4, 4.6, -0.2, 0.95]].entries()) g.add(at(solid(new THREE.IcosahedronGeometry(r * k, 2), leaf[i % 3]), x * k, y * k, z * k));
-  return g;
-}
+const olive = (k) => { const o = single("olive", 5 + Math.round(k * 10)); o.scale.setScalar(k * 1.15); return o; };
 
 export function createFlock() {
   const root = new THREE.Group(), still = new THREE.Group();
@@ -150,23 +124,14 @@ export function createFlock() {
   root.add(stones);
 
   // Troupeau.
-  const paint = mat(0xffffff, { vertexColors: true });
-  const wool = new THREE.InstancedMesh(woolGeo(), mat(0xffffff, { vertexColors: true, roughness: 1 }), COUNT);
-  const heads = new THREE.InstancedMesh(headGeo(), paint, COUNT);
-  const legs = new THREE.InstancedMesh(legGeo(), paint, COUNT * 4);
-  for (const im of [wool, heads, legs]) {
-    im.castShadow = im.receiveShadow = true;
-    im.frustumCulled = false;
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    root.add(im);
-  }
+  const herd = createBeasts(root, "sheep", COUNT, { rams: RAMS });
   let s = 17;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const inside = (x, z, k = 0.82) => (x / (RX * k)) ** 2 + (z / (RZ * k)) ** 2 <= 1;
   const sheep = Array.from({ length: COUNT }, (_, i) => {
     const a = rnd() * 7, r = Math.sqrt(rnd()) * 12;
-    wool.setColorAt(i, color.setHex(TONES[i % TONES.length]));
-    return { x: Math.cos(a) * r * 1.4, z: 5 + Math.sin(a) * r * 0.7, a: rnd() * 6.28, mode: "graze", until: rnd() * 9, tx: 0, tz: 0, down: 1, lie: 0, step: 0, phase: rnd() * 9, k: SCALE * (i >= COUNT - LAMBS ? 0.56 : 0.92 + rnd() * 0.18) };
+    herd.setColor(i, TONES[i % TONES.length]);
+    return { x: Math.cos(a) * r * 1.4, z: 5 + Math.sin(a) * r * 0.7, a: rnd() * 6.28, mode: "graze", until: rnd() * 9, tx: 0, tz: 0, down: 1, lie: 0, step: 0, go: 0, phase: rnd() * 9, k: SCALE * (i >= COUNT - LAMBS ? 0.56 : 0.92 + rnd() * 0.18) };
   });
 
   // Berger.
@@ -180,7 +145,7 @@ export function createFlock() {
   const walk = { x: 7, z: 11, a: 0, tx: 7, tz: 11, until: 6 };
 
   const turn = (o, to, k) => (o.a += Math.atan2(Math.sin(to - o.a), Math.cos(to - o.a)) * k);
-  const body = new THREE.Matrix4(), part = new THREE.Matrix4();
+  const body = new THREE.Matrix4();
   let last = null, guests = []; // guests = bêtes de la caravane de passage, dans le repère du pré
   function tick(t) {
     const dt = last === null ? 0.016 : Math.min(0.1, Math.max(0, t - last));
@@ -226,22 +191,18 @@ export function createFlock() {
         const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz) || 1;
         if (d < b.r) (o.x = b.x + (dx / d) * b.r), (o.z = b.z + (dz / d) * b.r);
       }
-      o.step += speed * dt * 5.2;
+      o.step += (speed * dt) / (herd.stride * o.k);
       const ease = 1 - Math.exp(-dt * 3);
+      o.go += (Math.min(1, speed / 0.9) - o.go) * (1 - Math.exp(-dt * 6));
       o.down += ((o.mode === "graze" ? 1 : o.mode === "rest" ? 0.1 : 0) - o.down) * ease;
       o.lie += ((o.mode === "rest" ? 1 : 0) - o.lie) * ease;
-      const y = -0.4 * o.lie + (speed > 0.5 ? Math.abs(Math.sin(o.step)) * 0.04 : 0);
-      body.compose(pos.set(o.x, y * o.k, o.z), q.setFromEuler(e.set(0, o.a, 0)), scl.setScalar(o.k));
-      wool.setMatrixAt(i, body);
-      const chew = o.mode === "graze" ? Math.sin(t * 5 + o.phase) * 0.05 : 0;
-      const side = o.mode === "look" ? Math.sin(t * 0.8 + o.phase) * 0.7 : 0;
-      heads.setMatrixAt(i, m.multiplyMatrices(body, part.compose(pos.set(0, 1.08 - o.down * 0.16, -0.62 - o.down * 0.04), q.setFromEuler(e.set(-1.05 * o.down + chew, side, 0, "YXZ")), scl.setScalar(1))));
-      LEGS.forEach(([lx, lz], n) => {
-        const swing = speed ? Math.sin(o.step + (n === 0 || n === 3 ? 0 : Math.PI)) * (speed > 0.5 ? 0.45 : 0.15) : 0;
-        legs.setMatrixAt(i * 4 + n, m.multiplyMatrices(body, part.compose(pos.set(lx, 0.55, lz), q.setFromEuler(e.set(swing + o.lie * (lz < 0 ? 1.3 : -1.3), 0, 0)), scl.setScalar(1))));
+      const beat = o.step * Math.PI * 2, chew = o.mode === "graze" ? Math.sin(t * 5 + o.phase) * 0.04 : 0, side = o.mode === "look" ? Math.sin(t * 0.8 + o.phase) * 0.7 : o.mode === "graze" ? Math.sin(t * 0.5 + o.phase) * 0.25 : 0;
+      herd.draw(i, body.compose(pos.set(o.x, 0.01, o.z), q.setFromEuler(e.set(0, o.a, 0)), scl.setScalar(o.k)), {
+        cycle: o.step, go: o.go, stride: herd.stride, y: -0.012 - 0.33 * o.lie + Math.cos(beat * 2) * 0.012 * o.go, roll: Math.sin(beat) * 0.03 * o.go, pitch: -0.05 * o.down, fold: o.lie,
+        neck: [-1.22 * o.down + chew + Math.sin(beat * 2) * 0.05 * o.go, side], drop: 0.1 * o.down, tail: [0, Math.sin(t * 7 + o.phase) * 0.3 * Math.max(0, Math.sin(t * 0.6 + o.phase * 4))],
       });
     });
-    wool.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = true;
+    herd.flush();
 
     // Le berger suit de loin.
     const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz), moving = d > 0.3;

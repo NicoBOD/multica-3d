@@ -19,6 +19,8 @@ const REST = {
   y: 0, z: 0, lean: 0, roll: 0, twist: 0, nod: 0, turn: 0, tilt: 0,
   hl: 0, kl: 0, hr: 0, kr: 0, foot: 0, splay: 0,
   lx: -0.43, ly: 0.05, lz: -0.05, rx: 0.43, ry: 0.05, rz: -0.05, finger: 0, book: 0, page: 0, tea: 0, pour: 0,
+  palm: 1, flat: 0, // paume vers le bas (1) ou vers le ciel (-1) ; main posée à plat (1)
+  cl: 0, cr: 0, // main gauche, main droite posée en travers du corps, paume contre soi
 };
 export const KEYS = Object.keys(REST);
 export const newPose = () => ({ ...REST });
@@ -45,7 +47,7 @@ const full = (p) => set({}, p);
 
 // ---------------- Prière ----------------
 
-const SEATED = { y: -0.5, z: 0, lean: 0.1, nod: 0.3, hl: 1.2, kl: 2.74, hr: 1.2, kr: 2.74, foot: 1.35, splay: 0.06 };
+const SEATED = { y: -0.5, z: 0, lean: 0.1, nod: 0.3, hl: 1.2, kl: 2.74, hr: 1.2, kr: 2.74, foot: 1.35, splay: 0.06, flat: 1 };
 
 /** Positions de la prière. Les noms servent aussi aux tests. */
 export const PRAYER = {
@@ -53,19 +55,19 @@ export const PRAYER = {
   // Mains levées à hauteur des oreilles.
   takbir: full(hands({ nod: 0.12 }, 0.5, 1.02, -0.14)),
   // Main droite posée sur la gauche, regard vers le lieu de prosternation.
-  qiyam: full({ nod: 0.42, lx: 0.05, ly: 0.37, lz: -0.37, rx: -0.03, ry: 0.42, rz: -0.41 }),
+  qiyam: full({ nod: 0.42, lx: 0.03, ly: 0.37, lz: -0.335, rx: 0, ry: 0.41, rz: -0.385, cl: 1, cr: 1 }),
   // Dos à l'horizontale, mains sur les genoux.
   inclinaison: full(handsAt({ lean: 1.45, z: 0.14, nod: -0.05 }, 0.17, 0.46, -0.1)),
   redressement: full({ nod: 0.2 }),
   agenouille: full(handsAt({ y: -0.27, z: -0.3, lean: 0.75, nod: 0.3, hl: 0.1, kl: 1.67, hr: 0.1, kr: 1.67, foot: 1.1 }, 0.3, 0.42, -0.85)),
   // Front, mains, genoux et pieds au sol.
-  prosternation: full(handsAt({ y: -0.265, z: -0.38, lean: 1.64, nod: 0.36, hl: 0.06, kl: 1.6, hr: 0.06, kr: 1.6, foot: 0.95 }, 0.42, 0.03, -1.2)),
+  prosternation: full(handsAt({ y: -0.265, z: -0.38, lean: 1.64, nod: 0.36, hl: 0.06, kl: 1.6, hr: 0.06, kr: 1.6, foot: 0.95, flat: 1 }, 0.42, 0.03, -1.2)),
   assise: full(handsAt(SEATED, 0.19, 0.35, -0.38)),
   tachahoud: full({ ...handsAt(SEATED, 0.19, 0.35, -0.38), finger: 1 }),
   salamDroite: full({ ...handsAt(SEATED, 0.19, 0.35, -0.38), nod: 0.08, turn: -1.15 }),
   salamGauche: full({ ...handsAt(SEATED, 0.19, 0.35, -0.38), nod: 0.08, turn: 1.15 }),
   // Invocation : mains ouvertes levées vers le ciel.
-  doua: full(hands({ ...SEATED, lean: -0.04, nod: -0.34 }, 0.21, 0.98, -0.46)),
+  doua: full(hands({ ...SEATED, lean: -0.04, nod: -0.34, palm: -1, flat: 0 }, 0.21, 0.98, -0.46)),
 };
 
 // [position, secondes pour y arriver, secondes tenues]
@@ -254,7 +256,7 @@ const ACTS = {
   /** Bloqué : bras croisés ou main au menton, secoue la tête. */
   meeting(out, t, s) {
     const chin = ease(Math.sin(t * 0.35 + s) * 2 + 0.5);
-    set(out, { hl: 0.05, hr: -0.04, lean: 0.04 });
+    set(out, { hl: 0.05, hr: -0.04, lean: 0.04, cl: 1, cr: 1 - chin });
     out.lx = 0.14;
     out.ly = 0.3;
     out.lz = -0.37;
@@ -333,7 +335,7 @@ const ACTS = {
     out.turn = (along - 0.5) * 0.16;
     const flip = { x: lerp(-0.17, 0.17, out.page), up: Math.sin(out.page * Math.PI) * 0.13 };
     if (held) {
-      Object.assign(out, { lx: -0.17, ly: 0.29, lz: -0.43, rx: 0.17, ry: 0.29, rz: -0.43 });
+      Object.assign(out, { lx: -0.17, ly: 0.29, lz: -0.43, rx: 0.17, ry: 0.29, rz: -0.43, palm: -1, flat: 0 });
       const to = { rx: flip.x, ry: 0.36 + flip.up, rz: -0.44 };
       for (const k in to) out[k] = lerp(out[k], to[k], turning);
       return;
@@ -500,9 +502,10 @@ export function wavePose(out, t, turn = 0) {
 }
 /** Salut avec la main sur le cœur (mode muslim). */
 export function heartPose(out, t, turn = 0) {
-  out.rx = -0.06;
+  out.rx = -0.02;
   out.ry = 0.46;
-  out.rz = -0.38;
+  out.rz = -0.35;
+  out.cr = 1, out.flat = 0;
   out.turn = turn;
   out.nod = 0.12 + Math.max(0, Math.sin(t * 2.4)) * 0.1;
   return out;

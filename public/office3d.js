@@ -7,18 +7,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { createRio } from "./rio.js";
+import { createRender } from "./render.js";
 import { createNavigation } from "./navigate.js";
 import { LOCALE, TZ } from "./locale.js";
 import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
 import { animate, buildPerson, hueOf } from "./avatar.js";
 import { icon } from "./icons.js";
-import { HIDDEN_LAYER, bake, release } from "./batch.js";
+import { HIDDEN_LAYER, bake, reach, release } from "./batch.js";
 import { assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, dressOf, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray, towerFacade } from "./muslim.js";
 import { drawPlain, floorStyle, gallery, olive, partition, salonRug, wallStyle } from "./decor.js";
 import { interior, setInterior } from "./interior.js";
@@ -26,6 +22,7 @@ import { banquette, hangingLantern, teaCounter, woodFrame } from "./salon.js";
 import { kit, kitHeight, loading as modelsLoading, makeRobot, tintFurniture } from "./models.js";
 import { BASIN_HALF, TABLE_HALF, TAPS, ablutionBasin, bigLantern, feastTable, garland, garlandPole } from "./feast.js";
 import { createCats, stroll } from "./cats.js";
+import { single } from "./plants.js";
 import { createFollow } from "./follow.js";
 import { chatterOn, createChatter } from "./chatter.js";
 import { SKIES } from "./weather.js";
@@ -313,16 +310,9 @@ const inks = () => (isMuslim()
 
 /** Petit arbre rond en bac. */
 function pottedTree(k = 1) {
-  const g = new THREE.Group(), leaf = isMuslim() ? [0x7d9460, 0x8ea46e, 0x6e8655] : [0x4d8a4f, 0x5c9a5b, 0x427a45];
+  const g = new THREE.Group(), crown = single(isMuslim() ? "olive" : "tree", 6);
   g.add(at(box(1.3 * k, 0.8 * k, 1.3 * k, mat(tones().pot)), 0, 0.4 * k, 0), at(box(1.15 * k, 0.04, 1.15 * k, mat(0x4e3b2c), { cast: false }), 0, 0.81 * k, 0));
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * k, 0.11 * k, 1.5 * k, 8), mat(0x7a6248));
-  trunk.castShadow = true;
-  g.add(at(trunk, 0, 1.5 * k, 0));
-  for (const [i, [x, y, z, r]] of [[0, 2.55, 0, 0.8], [0.5, 2.3, 0.2, 0.55], [-0.48, 2.35, -0.15, 0.58], [0.05, 2.95, -0.2, 0.52], [-0.1, 2.2, 0.5, 0.46]].entries()) {
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r * k, 2), mat(leaf[i % 3], { roughness: 0.95 }));
-    c.castShadow = true;
-    g.add(at(c, x * k, y * k, z * k));
-  }
+  crown.scale.setScalar(k * (isMuslim() ? 0.78 : 0.5)), g.add(at(crown, 0, 0.8 * k, 0));
   return g;
 }
 /** Banc de jardin, assise face au patio. */
@@ -370,15 +360,10 @@ function plant(scale = 1) {
   return g;
 }
 
-/** Árvore de copa arredondada (cachos de esferas). */
+/** Arbre du parc. */
 function tree() {
-  const g = new THREE.Group();
-  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.4, 8), mat(0x6d4c41)), 0, 1.2, 0));
-  for (const [x, y, z, r, c] of [[0, 3.2, 0, 1.3, 1], [0.8, 2.8, 0.3, 0.95, 0], [-0.7, 2.9, -0.2, 1, 3], [0.1, 3.9, 0.1, 0.9, 4], [-0.2, 2.7, 0.8, 0.85, 2]]) {
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(LEAF[c], { roughness: 0.8 }));
-    crown.castShadow = true;
-    g.add(at(crown, x, y, z));
-  }
+  const g = single("tree", 2);
+  g.scale.setScalar(0.8);
   return g;
 }
 
@@ -461,6 +446,7 @@ function signTexture(lines) {
 // ---------------- Avatares ----------------
 
 const HIT_BOX = new THREE.BoxGeometry(0.95, 1.2, 1.9);
+let RING = null; // anneau d'état au sol, le même pour tous les agents
 function buildAvatar(agent) {
   const muslim = isMuslim() ? dressOf(agent) : null;
   const av = buildPerson(agent, muslim);
@@ -473,7 +459,7 @@ function buildAvatar(agent) {
   g.add(tag);
   g.userData.agentId = agent.id;
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xcdb98f, transparent: true, opacity: 0.55, depthWrite: false });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 32), ringMat);
+  const ring = new THREE.Mesh((RING ??= new THREE.RingGeometry(0.45, 0.6, 32)), ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02 - SOLE;
   g.add(ring);
@@ -528,9 +514,8 @@ const POD = 4.6; // espaço de cada quiosque de tarefa agendada
 
 export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
   host.appendChild(renderer.domElement);
   const css = new CSS2DRenderer();
   Object.assign(css.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -549,8 +534,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   scene.add(hemi, ambient);
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.7);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0005;
+  sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
   const rites = createRites(); // heures de prière et temps forts (mode muslim)
   let rite = isMuslim() ? rites.state() : null; // l'instant présent, relu à chaque image
@@ -560,30 +545,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.45;
-  // Bloom: luzes da cidade, letreiros e monitores brilham (qualidade alta).
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.2, 0.45, 0.93);
-  const gtao = new GTAOPass(scene, camera, 256, 256);
-  gtao.blendIntensity = 0.75;
-  gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 1.5, scale: 1 });
-  composer.addPass(gtao);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  let quality = localStorage.getItem("painel-qualidade") ?? "alta";
-  function applyQuality() {
-    const high = quality === "alta";
-    renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 2) : 1);
-    sun.shadow.mapSize.set(high ? 4096 : 2048, high ? 4096 : 2048);
-    if (sun.shadow.map) {
-      sun.shadow.map.dispose();
-      sun.shadow.map = null;
-    }
-    bloom.enabled = high;
-    gtao.enabled = high;
-    resize?.();
-  }
-  let shadowSpan = 60;
+  let skyStamp = null, skyMap = null;
+  const view = createRender(renderer, scene, camera, sun); // qualité, ombres, halo (voir render.js)
+  rio.setDetail(view.detail);
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
   THEME = themeOf(themeName);
   host.dataset.theme = themeName;
@@ -787,11 +751,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const part of [...walls.exterior, ...walls.roof]) {
         if (part.userData.live) continue;
         part.visible = true;
-        bake(part);
+        bake(part, { rough: 0.25 });
         part.userData.live = true;
       }
-      bake(site);
-      bake(tower);
+      bake(site, { rough: 0.2 });
+      bake(tower, { rough: 0.25 });
       sites.push({ key: it.g.key, name: it.g.name ?? "Siège", p: it.p, ox: it.ox, oz: it.oz, group: site, tower });
     });
     layout = sites[0]?.p ?? plan({ agents: [], machines: [] });
@@ -802,11 +766,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         }
       : { x0: -40, x1: 40, z0: -30, z1: 30 };
     if (focusKey && !sites.some((s) => s.key === focusKey)) focusKey = null;
-    // Sombra cobrindo todos os prédios.
-    shadowSpan = Math.max(bounds.x1 - bounds.x0 + 80, bounds.z1 - bounds.z0) * 0.6 + 25;
-    sun.target.position.set((bounds.x0 + bounds.x1) / 2, ELEV * 0.6, (bounds.z0 + bounds.z1) / 2);
-    Object.assign(sun.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan, near: 1, far: shadowSpan * 6 });
-    sun.shadow.camera.updateProjectionMatrix();
     annexKey = "";
     buildAnnex();
     rio.setMasks([
@@ -835,7 +794,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       };
     });
     if (THEME.city) {
-      const ground = (x, z) => rio.groundAt(x, z) + (z > 51 && z < 60 ? 0.1 : 0.03);
+      const ground = (x, z) => rio.groundAt(x, z) + 0.03;
       const ok = (x, z) => (z < 38.5 || z > 51.2) && z < 66 && !siteAt(x, z, 1.5) && rio.canWalk(x, z); // jamais sur la route
       const outside = [[-34, 55], [-12, 57.5], [9, 54], [31, 57], [58, 55], [-66, 56], [44, 36], [-48, 35], [72, 30], [-82, 24], [96, 34]];
       if (isMuslim()) {
@@ -1356,7 +1315,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
 
     // Árvores na praça da torre (o resto da orla vem de rio.js).
-    for (let z = 6; z < p.D; z += 12) tower.add(at(tree(), -10, 0, z));
+    if (THEME.city) for (let z = 6; z < p.D; z += 12) tower.add(at(tree(), -10, 0, z));
 
     // Nome do prédio sobre a fachada, visível de dentro também.
     if (name) {
@@ -1448,6 +1407,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     if (annex) {
       annex.group.traverse((o) => o.userData.isLabel && o.element.remove());
       scene.remove(annex.group);
+      rio.cityMats.splice(rio.cityMats.indexOf(annex.light), 1);
+      const old = annex.group;
+      annex = null;
+      release([old], scene);
       walls.exterior = walls.exterior.filter((w) => !w.userData.annex);
       walls.roof = walls.roof.filter((w) => !w.userData.annex);
     }
@@ -1462,7 +1425,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const trim = mat(tones().trim);
     const tex = rio.windowTextures(Math.max(2, Math.round(w / 3.2)), 7, 0.5, 31);
     const fm = new THREE.MeshStandardMaterial({ map: tex.map, emissiveMap: tex.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 });
-    rio.cityMats.push([fm, 1.1]);
+    const light = [fm, 1.1];
+    rio.cityMats.push(light);
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, ELEV - 5, d), [fm, fm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
     shaft.position.set(w / 2, 5 + (ELEV - 5) / 2, d / 2);
     shaft.castShadow = shaft.receiveShadow = true;
@@ -1545,13 +1509,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       drawPod(pod, s);
       return pod;
     });
-    annex = { group: g, x0, w, d, pods };
+    annex = { group: g, x0, w, d, pods, light };
     // Sombra cobrindo as duas torres.
     const right = x0 + w;
-    shadowSpan = Math.max(right + layout.W / 2, layout.D) * 0.62 + 25;
-    sun.target.position.set((right - layout.W / 2) / 2, ELEV * 0.6, 0);
-    Object.assign(sun.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan, far: shadowSpan * 6 });
-    sun.shadow.camera.updateProjectionMatrix();
     rio.refresh();
     applyMode();
   }
@@ -2228,8 +2188,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const r = renderer.domElement.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     const targets = [...avatars.values()].map((a) => a.g);
-    for (const s of sites) targets.push(s.group);
-    if (annex) targets.push(annex.group);
+    for (const s of sites) targets.push(...reach(s.group));
+    if (annex) targets.push(...reach(annex.group));
     // L'agent annoncé au survol est celui qu'on ouvre, même s'il est penché ou prosterné.
     const over = agentUnder(e.clientX, e.clientY);
     for (const hit of raycaster.intersectObjects(targets, true)) {
@@ -2401,15 +2361,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function resize() {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
-    renderer.setSize(w, h);
-    composer.setSize(w, h);
+    view.resize(w, h);
     css.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(host);
   resize();
-  applyQuality();
 
   // Etiquetas: as mais importantes ficam; as que colidiriam somem (voltam ao passar o mouse
   // no agente ou ao aproximar a câmera, quando passam a caber).
@@ -2613,6 +2571,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       riteSig = sig;
       if (data && before) update(data);
       rio.setClock(rites.hour);
+      rio.setMoon(rite.hijri.d); // le croissant suit le calendrier hégirien
       onRite(rite);
     }
     rio.jumua?.tick(t, rite);
@@ -2655,6 +2614,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       }
     }
     scene.environmentIntensity = 0.12 + (1 - rio.palette.city) * 0.33;
+    // Les voitures reflètent le ciel du moment, refait quand il a changé.
+    if (rio.skyStamp !== skyStamp) {
+      skyStamp = rio.skyStamp;
+      const next = rio.reflection(pmrem);
+      for (const m of rio.shiny) m.envMap = next.texture;
+      skyMap?.dispose();
+      skyMap = next;
+    }
     // Quiosques: anel pulsa quando a próxima execução está a menos de 30 min.
     if (annex) {
       const now = Date.now();
@@ -2666,7 +2633,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       }
     }
     for (const f of fountains) f.userData.tick(t);
-    if (sun.userData.dir) sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir, shadowSpan * 2.5);
     let seed = 0;
     for (const av of avatars.values()) {
       seed += 1.7;
@@ -2762,10 +2728,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const l of roomLabels) l.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || l.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13);
       declutter();
     }
-    if (bloom.enabled) {
-      bloom.strength = 0.1 + rio.palette.city * 0.28;
-      composer.render();
-    } else renderer.render(scene, camera);
+    view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28);
     css.render(scene, camera);
   });
 
@@ -2903,6 +2866,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       host.dataset.theme = themeName;
       update.key = null;
       if (data) update(data);
+      if (place && !places().some((x) => x.id === place)) setMode("interior"); // la plage n'existe pas sans décor
+      else onPlace();
     },
     get theme() {
       return themeName;
@@ -2916,6 +2881,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       mosqueSeats.clear();
       rio.setWorld(on ? "islam" : "rio");
       rio.setClock(on ? rites.hour : null);
+      if (!on) rio.setMoon(null);
       hemi.color.set(isMuslim() ? 0xfbf3e2 : 0xf0f3f2);
       if (scene.background?.isColor) scene.background.set(isMuslim() ? 0xe6dcc6 : 0xdfe3e0);
       matOf.clear();
@@ -2953,12 +2919,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (!paused) last = clock.getElapsedTime(); // sem salto de animação ao voltar
     },
     setQuality(q) {
-      quality = q;
-      localStorage.setItem("painel-qualidade", q);
-      applyQuality();
+      view.setLevel(q);
+      rio.setDetail(view.detail);
     },
     get quality() {
-      return quality;
+      return view.level;
     },
     /** ids = Set de agentes visíveis (ou null); single = escritório único. */
     setFilter(ids, single) {

@@ -126,7 +126,7 @@ function lightBook(held, cover) {
   const key = `${held}:${cover}`;
   if (!models.has(key)) {
     const parts = [];
-    bake(held ? openBook(0.16, cover) : rehal(cover)).traverse((o) => o.isMesh && o.layers.isEnabled(0) && parts.push(o));
+    bake(held ? openBook(0.16, cover) : rehal(cover), { rough: 0 }).traverse((o) => o.isMesh && o.layers.isEnabled(0) && parts.push(o));
     models.set(key, parts);
   }
   const g = new THREE.Group();

@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { circlePlaces } from "./circle.js";
 import { createJumua } from "./jumua.js";
-import { sew, turban } from "./tailor.js";
+import { beardShape, capShape, drapeShape, hairShape, hijabShape } from "./features.js";
+import { placket, sew, turban } from "./tailor.js";
 import { clothesOf } from "./wardrobe.js";
 
 export const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
@@ -74,78 +75,40 @@ export const dressOf = (agent) => clothesOf(agent, wearOf(agent));
 // ---------------- Tenues ----------------
 
 const QAMIS = [0xf4f1ea, 0xe9dfc8, 0xd2cbbb, 0xc9d3b8, 0xb9c8b0, 0xd8c3a0, 0x6b6a58, 0x3f5a48];
-const BEARDS = [0x15110e, 0x2b1b0e, 0x3d2817, 0x0f0f0f, 0x77736d];
+const BEARDS = [0x1d1713, 0x2b1b0e, 0x3d2817, 0x1a1512, 0x77736d];
 const G = {
-  beard: lazy(() => new THREE.SphereGeometry(0.287, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.235)),
-  long: lazy(() => new THREE.SphereGeometry(0.14, 18, 14)),
-  stache: lazy(() => new THREE.CapsuleGeometry(0.017, 0.085, 3, 8)),
-  kufi: lazy(() => new THREE.CylinderGeometry(0.205, 0.262, 0.14, 28)),
-  kufiTop: lazy(() => new THREE.SphereGeometry(0.205, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)),
-  kufiBand: lazy(() => new THREE.TorusGeometry(0.262, 0.012, 6, 32)),
-  hood: lazy(() => new THREE.SphereGeometry(0.31, 32, 20, 0, Math.PI * 2, Math.PI * 0.275, Math.PI * 0.725)),
-  hem: lazy(() => new THREE.TorusGeometry(0.31 * Math.sin(Math.PI * 0.275), 0.017, 8, 36)),
-  // Voile qui retombe sur les épaules et la poitrine.
-  drape: lazy(() => new THREE.LatheGeometry([[0.17, 0.9], [0.26, 0.82], [0.37, 0.72], [0.44, 0.6], [0.45, 0.48], [0.43, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 28)),
+  short: lazy(() => beardShape(0)), mid: lazy(() => beardShape(0.07)), long: lazy(() => beardShape(0.15)),
+  hair: lazy(() => hairShape("court")), nape: lazy(() => hairShape("nuque")), cap: lazy(capShape), band: lazy(() => new THREE.TorusGeometry(0.288, 0.0075, 6, 40)),
+  veil: lazy(() => hijabShape(true)), drape: lazy(drapeShape),
 };
 
 /** Habille un personnage de avatar.js : dress = { wear, outfit, hat }, h = nombre de 0 à 1 propre à l'agent. */
 export function dressMuslim(av, dress, h) {
   const { wear, hat = "kufi" } = dress;
   const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
+  const tinted = (color) => mat(color, { roughness: 0.95, vertexColors: true });
   if (wear === "hijab") {
-    const robe = new THREE.Color().setHSL(h, 0.32, 0.3);
-    const cloth = mat(new THREE.Color().setHSL(h, 0.42, 0.66), { roughness: 0.95, side: THREE.DoubleSide });
-    const trim = mat(new THREE.Color().setHSL(h, 0.42, 0.5), { roughness: 0.95 });
-    av.color = robe;
-    av.hair.visible = false;
-    const hood = mesh(G.hood(), cloth);
-    hood.rotation.x = -Math.PI / 2 - 0.06;
-    const hem = mesh(G.hem(), trim, false);
-    hem.position.set(0, 0.31 * Math.cos(Math.PI * 0.275), 0);
-    hem.rotation.x = Math.PI / 2;
-    hood.add(hem);
-    av.head.add(hood);
-    const drape = mesh(G.drape(), cloth);
-    drape.scale.z = 0.86;
-    av.torso.add(drape);
+    av.color = new THREE.Color().setHSL(h, 0.32, 0.3);
+    const cloth = tinted(new THREE.Color().setHSL(h, 0.42, 0.66));
+    av.head.add(mesh(G.veil(), cloth));
+    av.torso.add(mesh(G.drape(), cloth));
     sew(av, dress, pick);
   } else {
     av.color = new THREE.Color(pick(QAMIS, 0.29));
-    const beardMat = mat(pick(BEARDS, 0.53), { roughness: 1 });
+    const beardMat = tinted(pick(BEARDS, 0.53));
     av.hairMat.color.copy(beardMat.color);
-    const beard = mesh(G.beard(), beardMat);
-    beard.rotation.x = -2.32;
-    beard.scale.set(1.04, 1.03, 1);
-    av.head.add(beard);
-    const style = Math.floor(h * 991) % 3;
-    if (style) {
-      // Barbe plus longue pour deux personnages sur trois.
-      const long = mesh(G.long(), beardMat);
-      at(long, 0, style === 1 ? -0.27 : -0.24, -0.15);
-      long.rotation.x = -0.2;
-      long.scale.set(1, style === 1 ? 1.25 : 0.85, 0.72);
-      av.head.add(long);
-    }
-    const stache = at(mesh(G.stache(), beardMat, false), 0, -0.045, -0.272);
-    stache.rotation.z = Math.PI / 2;
-    av.head.add(stache);
-    av.smile.position.set(0, -0.075, -0.292);
-    av.smile.scale.setScalar(0.75);
+    // Barbe plus ou moins longue selon le personnage.
+    av.head.add(mesh([G.short, G.mid, G.long][Math.floor(h * 991) % 3](), beardMat));
+    av.head.add(mesh(hat === "nue" ? G.hair() : G.nape(), av.hairMat));
     if (hat === "turban") turban(av, pick);
     if (hat === "kufi") {
-      const cap = mat(pick([0xfbfaf5, 0xf0e6d0, 0x2d4a3e, 0x3b2f2a], 0.81), { roughness: 0.95 });
-      const kufi = at(mesh(G.kufi(), cap), 0, 0.2, 0.015);
-      kufi.rotation.x = 0.1;
-      const top = at(mesh(G.kufiTop(), cap), 0, 0.07, 0);
-      top.scale.y = 0.28;
-      const band = at(mesh(G.kufiBand(), GOLD(), false), 0, -0.05, 0);
-      band.rotation.x = Math.PI / 2;
-      kufi.add(top, band);
-      av.head.add(kufi);
+      av.head.add(mesh(G.cap(), tinted(pick([0xfbfaf5, 0xf0e6d0, 0x2d4a3e, 0x3b2f2a], 0.81))));
+      const band = at(mesh(G.band(), GOLD(), false), 0, 0.128, 0.022);
+      band.rotation.x = Math.PI / 2 + 0.16;
+      av.head.add(band);
     }
     // Patte de boutonnage du qamis.
-    const trim = mat(av.color.clone().multiplyScalar(0.72), { roughness: 0.9 });
-    if (!sew(av, dress, pick)) av.torso.add(at(box(0.05, 0.3, 0.02, trim, false), 0, 0.46, -0.295));
+    if (!sew(av, dress, pick)) placket(av, mat(av.color.clone().multiplyScalar(0.72), { roughness: 0.9 }));
   }
   av.bodyMat.color.copy(av.color);
 }
@@ -772,13 +735,6 @@ export function createMedina({ spots, lights, masked }) {
   summit.rotation.y = 0.5;
   root.add(summit);
 
-  const moonMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0, fog: false, depthWrite: false });
-  const moon = new THREE.Mesh(crescentGeo(), moonMat);
-  moon.position.set(165, 370, -1200);
-  moon.scale.setScalar(46);
-  moon.rotation.z = -0.9;
-  root.add(moon);
-
   const jumua = createJumua();
   jumua.root.userData.live = true;
   grand.add(jumua.root);
@@ -823,11 +779,6 @@ export function createMedina({ spots, lights, masked }) {
         put(cups, i, show && i % 3 === 1, p.x, h, p.z, r, r * 1.1, r);
       });
       for (const im of [houses, attic, cups]) im.instanceMatrix.needsUpdate = true;
-    },
-    /** night = 0 le jour, 1 la nuit. */
-    setNight(night) {
-      moonMat.opacity = Math.max(0, night * 1.2 - 0.2);
-      moon.visible = moonMat.opacity > 0.02;
     },
   };
 }

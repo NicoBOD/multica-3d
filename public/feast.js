@@ -98,7 +98,7 @@ export function feastTable(kind = "ramadan") {
   if (couscous) {
     const meal = new THREE.Group();
     for (const x of [-0.93, 0.93]) meal.add(at(couscousPlate(), x, top, 0));
-    bake(meal);
+    bake(meal, { rough: 0.25 });
     meal.userData.live = true;
     meal.visible = false;
     g.add(meal);

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { interior } from "./interior.js";
 import { at, box, mat, mesh } from "./muslim.js";
+import { single } from "./plants.js";
 
 const every = (kind) => Object.fromEntries(["deck", "work", "workOff", "copa", "reception", "conf", "pend", "off", "dorm", "patio"].map((k) => [k, kind]));
 /** rug = tapis des salles ; salon = grand tapis [fond, liseré] ; seat = [banquette, coussin, coussin]. */
@@ -45,7 +46,7 @@ function plaster(x, base) {
   x.fillStyle = base;
   x.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 26; i++) {
-    const cx = rnd() * 256, cy = rnd() * 256, r = 40 + rnd() * 70, tint = rnd() > 0.5 ? "rgba(255,250,235,.1)" : "rgba(120,90,50,.07)";
+    const cx = rnd() * 256, cy = rnd() * 256, r = 40 + rnd() * 70, tint = rnd() > 0.5 ? "rgba(255,250,235,.05)" : "rgba(120,90,50,.03)";
     for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
       const g = x.createRadialGradient(cx + dx, cy + dy, 0, cx + dx, cy + dy, r);
       g.addColorStop(0, tint);
@@ -172,7 +173,7 @@ const lattice = () => once("lattice", () => {
   t.anisotropy = 8;
   return new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.7 });
 });
-export function latticePanel(w, h, cell = 0.62) {
+function latticePanel(w, h, cell = 0.62) {
   const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, nx = Math.max(1, Math.round(w / cell)), ny = Math.max(1, Math.round(h / cell));
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * nx, uv.getY(i) * ny);
   return mesh(g, lattice(), false);
@@ -242,14 +243,13 @@ export function gallery(len, H) {
 
 // ---------------- Oliviers : peu de plantes, mais belles ----------------
 const JAR = [[0, 0], [0.3, 0], [0.46, 0.28], [0.5, 0.5], [0.42, 0.74], [0.36, 0.82], [0.41, 0.88], [0.34, 0.88], [0.3, 0.8], [0, 0.8]];
-const LEAF = [0x7f9068, 0x8d9d76, 0x6f825b];
-const CROWN = [[0, 2.35, 0, 0.55], [0.38, 2.15, 0.12, 0.4], [-0.36, 2.2, -0.1, 0.42], [0.04, 2.62, -0.12, 0.38], [-0.08, 2.05, 0.36, 0.34]];
 /** Olivier dans sa jarre. */
 export function olive(k = 1) {
   const g = new THREE.Group();
   g.add(mesh(once("jar", () => new THREE.LatheGeometry(JAR.map(([a, b]) => new THREE.Vector2(a, b)), 24)), paint(floorStyle().pot, { roughness: 0.7 })));
-  g.add(at(mesh(once("trunk", () => new THREE.CylinderGeometry(0.05, 0.08, 1.2, 7)), paint(0x7a6650)), 0, 1.35, 0));
-  CROWN.forEach(([x, y, z, r], i) => g.add(at(mesh(once(`crown${r}`, () => new THREE.IcosahedronGeometry(r, 2)), paint(LEAF[i % 3], { roughness: 1 })), x, y, z)));
+  const tree = single("olive", 8);
+  tree.scale.setScalar(0.6), tree.position.y = 0.78;
+  g.add(tree);
   g.scale.setScalar(k);
   return g;
 }
