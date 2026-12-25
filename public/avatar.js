@@ -4,6 +4,7 @@ import { OUTFITS, outfitTexture, sleeveColor } from "./looks.js";
 import { BAREFOOT, ON_SEAT, RIG, actPose, ease, heartPose, mixPose, newPose, sitOn, walkPose, wavePose } from "./poses.js";
 import { dressMuslim } from "./muslim.js";
 import { readingSet } from "./quran.js";
+import { teaSet } from "./teapot.js";
 import { skin } from "./batch.js";
 import { robeSkirt, skirtTop } from "./robe.js";
 
@@ -44,7 +45,7 @@ const mesh = (geo, m, cast = true) => {
   return o;
 };
 
-/** Construit un humain. muslim = { wear: "barbe" | "hijab" } ou null. */
+/** Construit un humain. muslim = { wear: "barbe" | "hijab", outfit, hat } (voir wardrobe.js) ou null. */
 export function buildPerson(agent, muslim) {
   const h = hueOf(agent.name);
   const hue = new THREE.Color().setHSL(h, 0.55, 0.55);
@@ -114,7 +115,7 @@ export function buildPerson(agent, muslim) {
   head.add(...eyes, smile);
 
   const av = { person, torso, neck, head, hair, smile, body, legs, skirt, arms, finger, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
-  if (muslim) dressMuslim(av, muslim.wear, h);
+  if (muslim) dressMuslim(av, muslim, h);
   // Une seule pièce à dessiner par personnage, qui suit ces articulations.
   av.skin = skin(person, [person, torso, neck, ...legs.flatMap((l) => [l.hip, l.knee, l.foot, l.shoe, l.sock]), ...arms.flatMap((a) => [a.shoulder, a.elbow]), ...eyes, finger, ...(skirt ? [skirt] : [])]);
   Object.assign(av, { cur: newPose(), from: newPose(), goal: newPose(), kind: null, since: 0, blend: 0.4 });
@@ -169,10 +170,14 @@ function apply(av, p) {
   show(av.finger, p.finger > 0.6);
   if (p.book > 0.01) av.reading ??= readingSet(av, av.held, Math.floor(av.hue * 97));
   av.reading?.show(ease(p.book), p.page);
+  if (p.tea > 0.01) av.tea ??= teaSet(av);
+  av.tea?.show(p);
 }
 
 /** Montre ou cache un détail du personnage (réduit à presque rien plutôt que retiré). */
 const show = (o, on) => o.scale.setScalar(on ? 1 : 0.001);
+
+const BOOKS = new Set(["quran", "teach", "study"]); // gestes faits avec un livre
 
 /**
  * Anime le personnage. kind = geste ("walk", "desk", "pray"…). Chaque changement de geste
@@ -191,7 +196,7 @@ export function animate(av, kind, t, seed, { talking = false, greet = null, cloc
   }
   const g = av.goal;
   if (kind === "walk") walkPose(g, t, seed, av.robe);
-  else actPose(g, kind, clock, seed, kind === "quran" ? av.held : rakaas ?? talking);
+  else actPose(g, kind, clock, seed, BOOKS.has(kind) ? av.held : rakaas ?? talking);
   if (seat != null && ON_SEAT.has(kind)) sitOn(g, kind, seat, av.robe);
   const wave = ease(greet ? 1 : 0);
   av.wave = (av.wave ?? 0) + (wave - (av.wave ?? 0)) * 0.18;

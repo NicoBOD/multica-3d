@@ -50,6 +50,7 @@
           <button type="button" id="muslim-room" class="wide" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
           <hr />
           <label class="set-row switch-row" id="notify-row"><span>Notifications<small id="notify-note"></small></span><input type="checkbox" id="notify" class="switch" role="switch" /></label>
+          <label class="set-row switch-row" id="remind-row" hidden><span>Rappel de prière<small id="remind-note"></small></span><input type="checkbox" id="remind" class="switch" role="switch" /></label>
           <label class="set-row"><span>Agents qui viennent te voir</span><select id="visits" title="Quand un agent a fini, ou quand il attend ta réponse"></select></label>
           <label class="set-row switch-row"><span>Bavardages<small>Saluts en se croisant, discussions autour du thé</small></span><input type="checkbox" id="chatter" class="switch" role="switch" /></label>
           <label class="set-row"><span>Heure de la scène</span><select id="clock-mode"><option value="live">En direct</option><option value="6.4">Lever du soleil</option><option value="12">Midi</option><option value="17.9">Coucher du soleil</option><option value="21">Nuit</option></select></label>
@@ -83,6 +84,7 @@
         <div id="multica" hidden></div>
         <div id="history" hidden></div>
         <div id="prayer" hidden></div>
+        <section id="garden" aria-label="Jardin des tâches réussies" hidden></section>
         <section id="replay" class="deck" aria-label="Journée revue en accéléré" hidden></section>
         <section id="film" class="deck" aria-label="Réunion filmée" hidden></section>
         <div id="follow-bar" role="status" hidden></div>

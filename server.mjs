@@ -16,7 +16,7 @@ import { createActions, hashPassword, redactSecrets } from "./actions.mjs";
 import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
 import { createManage } from "./manage.mjs";
-import { createDemoCli, demoMeetings } from "./demo.mjs";
+import { createDemoCli, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
@@ -25,8 +25,12 @@ import { readOpenRead } from "./config.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
 import { createUsage } from "./usage.mjs";
+import { createGarden } from "./garden.mjs";
 import { loadPrices } from "./prices.mjs";
 import { createWeather } from "./weather.mjs";
+import { createReminder } from "./reminder.mjs";
+import { createTranslation } from "./verses.mjs";
+import { addPlace } from "./public/prayer.js";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
@@ -58,7 +62,9 @@ function brand(body, file) {
 }
 const LOGIN_PAGE = fileURLToPath(new URL("./login.html", import.meta.url));
 const ROBOTS = "noindex, nofollow, noarchive, nosnippet, noimageindex";
-const LOOK_FILE = process.env.LOOK_FILE ?? fileURLToPath(new URL("./data/looks.json", import.meta.url));
+// La démonstration a ses propres fichiers : elle ne touche jamais à ceux du vrai bureau.
+const dataFile = (name, env, demo = DEMO) => process.env[env] ?? fileURLToPath(new URL(`./data/${demo ? "demo-" : ""}${name}`, import.meta.url));
+const LOOK_FILE = dataFile("looks.json", "LOOK_FILE");
 // Visual (uniforme, pele, cabelo) por agente, escolhido no painel.
 const looks = {
   map: {}, // cada instalação guarda o seu em data/looks.json
@@ -77,8 +83,8 @@ const looks = {
     await writeFile(LOOK_FILE, JSON.stringify(this.map, null, 1));
   },
 };
-const MEETING_FILE = process.env.MEETING_FILE ?? fileURLToPath(new URL("./data/meetings.json", import.meta.url));
-const ACK_FILE = process.env.ACK_FILE ?? fileURLToPath(new URL("./data/acks.json", import.meta.url));
+const MEETING_FILE = dataFile("meetings.json", "MEETING_FILE");
+const ACK_FILE = dataFile("acks.json", "ACK_FILE");
 
 // Falhas "arquivadas" pelo painel. O Multica não tem como arquivar uma run,
 // então o painel guarda quais falhas já foram vistas/tratadas.
@@ -378,7 +384,6 @@ async function buildSnapshot() {
 }
 
 const statuses = createStatuses({ multica });
-const dataFile = (name, env) => process.env[env] ?? fileURLToPath(new URL(`./data/${name}`, import.meta.url));
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
 const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE });
 let forceTodo = false;
@@ -387,7 +392,12 @@ const notifier = createNotifier({
   url: process.env.PUBLIC_URL ?? `http://localhost:${PORT}`,
 });
 await notifier.load();
-const usage = createUsage({ multica, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60 });
+addPlace(PRAYER);
+const reminder = createReminder({ file: dataFile("reminder.json", "REMINDER_FILE"), notifier, city: PRAYER?.name, tz: TIMEZONE });
+await reminder.load();
+reminder.start();
+const translation = createTranslation({ file: dataFile("traduction-fr.json", "TRANSLATION_FILE", false) });
+const usage = createUsage({ multica, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60, onChange: () => tend() });
 await usage.load();
 usage.start(() => snapshot?.agents.map((a) => a.id) ?? []);
 /** Une journée à revoir : ses exécutions, avec le nom des tickets. */
@@ -435,7 +445,7 @@ async function poll() {
       lastError = null;
       // Primeira leitura pronta: aquece o Histórico para abrir sem espera.
       if (firstLoad) {
-        today.refresh(next.agents.map((a) => a.id)).then(broadcast, () => {});
+        today.refresh(next.agents.map((a) => a.id)).then(tend).then(broadcast, () => {});
         setTimeout(() => history.warm(), 5000);
       }
       broadcast();
@@ -457,7 +467,19 @@ async function poll() {
 
 // Execuções de hoje por agente: relê a cada 5 min e avisa os navegadores.
 const today = createToday({ multica, tz: TIMEZONE });
-setInterval(() => snapshot && today.refresh(snapshot.agents.map((a) => a.id)).then(broadcast, () => {}), 5 * 60_000).unref();
+setInterval(() => snapshot && today.refresh(snapshot.agents.map((a) => a.id)).then(tend).then(broadcast, () => {}), 5 * 60_000).unref();
+// Jardin des tâches réussies : il pousse dès qu'un agent réussit une tâche.
+const garden = createGarden({ today, usage: DEMO ? null : usage, file: DEMO ? null : dataFile("garden.json", "GARDEN_FILE"), initial: DEMO ? demoGarden(today.dayOf(Date.now())) : {} });
+await garden.load();
+/** Relit le jardin et prévient les navigateurs s'il a poussé. */
+function tend() {
+  if (garden.gather()) broadcast();
+}
+const ending = new Map(); // agent → relecture prévue
+function harvest(id) {
+  clearTimeout(ending.get(id));
+  ending.set(id, setTimeout(() => (ending.delete(id), today.reread(id).then(tend, () => {})), 2500));
+}
 const changedAt = new Map(); // agentId → quando a leitura rápida viu o status mudar
 
 // ---------- tempo real ----------
@@ -465,7 +487,7 @@ const changedAt = new Map(); // agentId → quando a leitura rápida viu o statu
 const clients = new Set();
 function officeBody() {
   return snapshot
-    ? { ...snapshot, meetings: meetings.active(), todo: todo.summary(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id) })) }
+    ? { ...snapshot, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id) })) }
     : { error: lastError ?? "chargement" };
 }
 let lastSent = "";
@@ -487,10 +509,12 @@ setInterval(() => {
 // les pages encore ouvertes : sans cela, elles se reconnecteraient et le rallumeraient aussitôt.
 let lastVisit = Date.now();
 if (IDLE_EXIT_MINUTES) {
-  const stop = (why) => {
+  const stop = async (why) => {
     console.log(`Bureau arrêté : ${why}.`);
     for (const res of clients) res.write("event: stopped\ndata: {}\n\n");
-    setTimeout(() => process.exit(0), 150);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await Promise.all([wait(150), Promise.race([garden.saved(), wait(2000)])]); // le jardin finit de s'écrire
+    process.exit(0);
   };
   for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));
   setInterval(() => {
@@ -555,6 +579,7 @@ async function fastPoll() {
           if (a.state !== "working") return a;
           // Parou: volta ao estado de base (pendência > desligado > ocioso) e conta a execução de hoje.
           today.finished(a.id);
+          harvest(a.id);
           const offline = snapshot.machines.find((m) => m.name === a.machine)?.online === false;
           return { ...a, state: a.blocked.length ? "blocked" : offline ? "offline" : "idle", work: [] };
         });
@@ -612,7 +637,7 @@ function onScheduleStart(scheduleId) {
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE });
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [todo, notifier, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
@@ -683,6 +708,16 @@ createServer(async (req, res) => {
     clients.add(res);
     req.on("close", () => clients.delete(res));
     return;
+  }
+  if (url.pathname === "/api/verses" && req.method === "GET") {
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    return res.end(JSON.stringify(await translation.read()));
+  }
+  // Des nombres déjà présents dans /api/office pour le mois en cours : même accès.
+  if (url.pathname === "/api/garden" && req.method === "GET") {
+    const [status, body] = garden.answer(url.searchParams.get("month"));
+    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+    return res.end(JSON.stringify(body));
   }
   if (await handleActions(req, res, url)) return;
   const rel = normalize(url.pathname === "/" ? "index.html" : url.pathname.slice(1));

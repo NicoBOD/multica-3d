@@ -76,11 +76,12 @@ Quelques commandes restent au terminal : connexion du compte, installation, arr�
 
 Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent aussitôt, sans rien modifier dans Multica.
 
-- **Les agents** portent une barbe et un qamis, ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche.
+- **Les agents** portent une barbe ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche. On y choisit aussi la tenue : qamis, djellaba, burnous, robe ou caftan, avec une calotte ou un turban.
 - **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
 - **Des exemplaires du Coran** sont rangés dans la bibliothèque et ouverts sur des pupitres. Entre deux prières, chacun lit à son rythme, sur un pupitre ou le livre en main.
 - **Le décor** devient une médina : mosquées, minarets, coupoles, arcades, zellige, palmiers, et un croissant de lune la nuit. Un berger garde son troupeau de moutons à côté du bureau.
 - **L’interface** passe au beige et au vert.
+- **Autour du bureau**, il y a aussi un souk, une caravane et un jardin : voir plus bas.
 
 ### Les heures de prière
 
@@ -89,9 +90,13 @@ Une pastille en haut de la scène annonce la prochaine prière et la date hégir
 - **Entre deux prières**, la salle mêle lecture du Coran, invocations et prière individuelle. Un réglage permet de choisir une seule de ces occupations.
 - **À chaque prière**, les agents disponibles passent par la fontaine d’ablutions du patio, puis rejoignent la salle. Ceux qui travaillent continuent leur tâche.
 - **Le vendredi**, ils vont à la grande mosquée : sermon de l’imam sur le minbar, puis prière avec les fidèles du quartier.
+- **Après la prière du vendredi**, un couscous est servi dans le patio, et un agent verse le thé en levant haut la théière. Pas de repas ni de thé en journée pendant le Ramadan.
+- **Entre Maghrib et Icha**, un cercle de science réunit les agents disponibles autour d’un enseignant, livres ouverts.
 - **Pendant le Ramadan**, des lanternes éclairent le patio et une table d’iftar se remplit au coucher du soleil. Les deux Aïds ont leurs décorations et leur prière du matin.
 - **Quand un agent commence une tâche**, il dit « Bismillah » ; quand il la réussit, « Alhamdoulillah ».
-- **« Voir tout de suite »** rejoue une prière, un vendredi, une rupture du jeûne ou un matin d’Aïd à n’importe quelle heure.
+- **« Voir tout de suite »** rejoue une prière, un vendredi, un couscous, un cercle de science, une rupture du jeûne ou un matin d’Aïd à n’importe quelle heure.
+- **Un rappel** peut vous prévenir 5 à 30 minutes avant les prières de votre choix. Il arrive sur l’ordinateur si `DESKTOP_NOTIFY=1`, sinon dans la page.
+- **Le calendrier hégirien** montre un mois à la fois, avec le Ramadan, les deux Aïds, Arafat, Achoura et les jours blancs. Ses dates sont calculées, à un jour près.
 - **L’appel à la prière** est coupé par défaut. Une fois activé, il joue une courte phrase de flûte, ou l’enregistrement que vous choisissez sur votre ordinateur.
 
 Les heures de prière sont calculées dans le navigateur, sans aucun service externe. Elles peuvent différer d’une ou deux minutes de celles de votre mosquée, et la date hégirienne dépend de l’annonce de votre pays : un réglage permet de la décaler d’un ou deux jours.
@@ -106,6 +111,34 @@ PRAYER_CITY="Brest" PRAYER_LAT=48.39 PRAYER_LON=-4.49 PRAYER_TZ=Europe/Paris PRA
 | --- | --- |
 | ![Agents sur leurs tapis, entre deux prières](docs/mode-muslim.jpg) | ![Trois agents lisent, sur un pupitre ou livre en main](docs/mode-muslim-coran.jpg) |
 
+### Le verset du jour
+
+Un cadre de la salle de prière montre un verset différent chaque jour, avec sa référence. Un clic l’ouvre en grand.
+
+Le texte arabe est celui de [Tanzil](https://tanzil.net), copié sans modification. Chaque verset a été comparé mot par mot avec le Tafsir as-Saadi publié sur [shamela.ws](https://shamela.ws/book/42).
+
+La traduction française de Muhammad Hamidullah est protégée par le droit d’auteur : elle n’est pas dans ce dépôt. Pour l’afficher chez vous, téléchargez-la une fois :
+
+```bash
+npm run traduction
+```
+
+### Le souk, la caravane et le jardin
+
+- **Le souk** : douze étals entre deux portes, des épices aux tapis, avec un potier, un dinandier, une tisserande et des passants. Il se visite à pied.
+- **La caravane** : cinq dromadaires et deux chevaux traversent la médina, boivent au puits près des moutons, puis repartent.
+- **Le jardin andalou** : une plate-bande par jour du mois, où les tâches réussies poussent. Une fleur vaut une tâche, un rosier 10, un oranger 50, un palmier 250. Un clic donne le détail d’un jour, et les mois passés restent consultables.
+
+| Le souk | La caravane au puits |
+| --- | --- |
+| ![Une rue d’étals sous des toiles rayées](docs/mode-muslim-souk.jpg) | ![Dromadaires et moutons près du puits](docs/mode-muslim-caravane.jpg) |
+
+| Le jardin des tâches réussies | Le cercle de science |
+| --- | --- |
+| ![Une plate-bande fleurie par jour, autour d’une fontaine](docs/mode-muslim-jardin.jpg) | ![Des agents assis autour d’un enseignant](docs/mode-muslim-cercle.jpg) |
+
+### D’autres images
+
 | La médina, le soir | Le troupeau |
 | --- | --- |
 | ![Médina de nuit](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
@@ -114,7 +147,7 @@ PRAYER_CITY="Brest" PRAYER_LAT=48.39 PRAYER_LON=-4.49 PRAYER_TZ=Europe/Paris PRA
 | --- | --- | --- |
 | ![Agents à la fontaine d’ablutions](docs/mode-muslim-ablutions.jpg) | ![Sermon à la grande mosquée](docs/mode-muslim-vendredi.jpg) | ![Table d’iftar dans le patio](docs/mode-muslim-iftar.jpg) |
 
-Ces choix sont gardés par le navigateur : chaque personne qui ouvre le bureau peut avoir le sien.
+Ces choix sont gardés par le navigateur : chaque personne qui ouvre le bureau peut avoir le sien. Seuls le rappel sur l’ordinateur et le jardin sont communs, et gardés dans `data/`.
 
 ## Essayer sans Multica
 
@@ -186,9 +219,10 @@ Tout le site demande alors une connexion.
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
+| `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |
 
-**La météo réelle est le seul appel vers un site externe**, et elle est coupée par défaut. Si quelqu’un la choisit dans les réglages, le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
+**La météo réelle est le seul appel vers un site externe pendant que le bureau tourne**, et elle est coupée par défaut. Si quelqu’un la choisit dans les réglages, le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
 
 Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Légère » dans les réglages ⚙️.
 
@@ -202,7 +236,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - three.js fourni avec le projet : la page n’appelle plus aucun site externe.
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
 - Masquage des numéros de téléphone au format français.
-- Personnages articulés aux gestes plus naturels, chats, et mode muslim avec ses heures de prière.
+- Personnages articulés aux gestes plus naturels, chats, et mode muslim : heures de prière, verset du jour, souk, caravane et jardin.
 - Bureau sur deux rangées autour d’un patio, visite à pied et barre des lieux.
 - Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
@@ -216,6 +250,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
+- `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
 - `public/` contient l’interface, en JavaScript simple avec three.js.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 
@@ -229,5 +264,5 @@ Les commentaires du code d’origine sont restés en portugais, pour pouvoir rep
 
 - Projet d’origine : [agent-office-3d](https://github.com/cspgabriel/agent-office-3d), Gabriel Salles et contributeurs.
 - Code sous [licence MIT](LICENSE).
-- Mobilier et ville en 3D : [Kenney](https://kenney.nl) (CC0). Robot : RobotExpressive, Tomás Laulhé / Quaternius (CC0). Icônes : [Lucide](https://lucide.dev) (ISC). Détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Mobilier et ville en 3D : [Kenney](https://kenney.nl) (CC0). Robot : RobotExpressive, Tomás Laulhé / Quaternius (CC0). Icônes : [Lucide](https://lucide.dev) (ISC). Texte du Coran : [Tanzil](https://tanzil.net) (CC BY 3.0, sans modification). Détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Multica est une marque de ses propriétaires. Ce projet n’est affilié ni à Multica ni à Anthropic.

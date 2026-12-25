@@ -1,6 +1,7 @@
 // Le pâturage du mode muslim : un troupeau de moutons, son berger, un puits et une tente.
 // Le troupeau tient en trois objets « instanciés » (laine, têtes, pattes) : il coûte presque rien.
 import * as THREE from "three";
+import { join } from "./batch.js";
 import { SOLE } from "./poses.js";
 import { animate, buildPerson } from "./avatar.js";
 
@@ -18,23 +19,6 @@ const solid = (geo, m) => {
   return o;
 };
 
-/** Réunit des formes en une seule, chacune avec sa couleur. */
-function join(parts) {
-  const pos = [], nor = [], col = [], c = new THREE.Color();
-  for (const [geo, color] of parts) {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    g.computeVertexNormals();
-    pos.push(...g.attributes.position.array);
-    nor.push(...g.attributes.normal.array);
-    c.setHex(color);
-    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  return out;
-}
 const puff = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.IcosahedronGeometry(r, 1).scale(sx, sy, sz).translate(x, y, z);
 const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 12, 9).scale(sx, sy, sz).translate(x, y, z);
 
@@ -186,7 +170,7 @@ export function createFlock() {
   });
 
   // Berger.
-  const man = buildPerson({ id: "berger", name: "Berger du troupeau" }, { wear: "barbe" });
+  const man = buildPerson({ id: "berger", name: "Berger du troupeau" }, { wear: "barbe", outfit: "djellaba", hat: "turban" });
   const shepherd = new THREE.Group();
   shepherd.add(man.person, man.skin);
   const staff = at(solid(new THREE.CylinderGeometry(0.035, 0.045, 2.3, 6), mat(0x7a5a3c)), 0.5, 1.15, -0.22);
@@ -197,7 +181,7 @@ export function createFlock() {
 
   const turn = (o, to, k) => (o.a += Math.atan2(Math.sin(to - o.a), Math.cos(to - o.a)) * k);
   const body = new THREE.Matrix4(), part = new THREE.Matrix4();
-  let last = null;
+  let last = null, guests = []; // guests = bêtes de la caravane de passage, dans le repère du pré
   function tick(t) {
     const dt = last === null ? 0.016 : Math.min(0.1, Math.max(0, t - last));
     last = t;
@@ -238,7 +222,7 @@ export function createFlock() {
           (o.x += dx * push), (o.z += dz * push), (p.x -= dx * push), (p.z -= dz * push);
         }
       }
-      for (const b of [WELL, TENT, { ...walk, r: 1.5 }]) {
+      for (const b of [WELL, TENT, { ...walk, r: 1.5 }, ...guests]) {
         const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz) || 1;
         if (d < b.r) (o.x = b.x + (dx / d) * b.r), (o.z = b.z + (dz / d) * b.r);
       }
@@ -280,7 +264,8 @@ export function createFlock() {
     root,
     still,
     tick,
-    radius: { x: RX, z: RZ },
+    /** Les moutons s'écartent devant la caravane. list = [{ x, z, r }] dans le monde. */
+    setGuests: (list) => (guests = list.map((b) => ({ x: b.x - root.position.x, z: b.z - root.position.z, r: b.r }))),
     /** Le pré et ses abords : ni arbres ni maisons ici. */
     has: (x, z, pad = 0) => ((x - root.position.x) / (RX + 3 + pad)) ** 2 + ((z - root.position.z) / (RZ + 3 + pad)) ** 2 < 1,
   };

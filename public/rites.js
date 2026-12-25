@@ -55,12 +55,14 @@ export const PREVIEWS = {
   priere: { label: "Une prière", icon: "mosque", hour: null, prayer: FOUR, steps: [["wudu", 54], ["prayer", salat(4).length + 22]] },
   vendredi: { label: "Prière du vendredi", icon: "users", hour: 12.4, prayer: { id: "dhuhr", label: "Prière du vendredi", rakaa: 2, friday: true }, steps: [["khutba", 60], ["prayer", salat(2).length + 16]] },
   iftar: { label: "Rupture du jeûne", icon: "sunset", hour: 17.75, season: "ramadan", prayer: MAGHRIB, steps: [["iftar", 60], ["wudu", 48], ["prayer", salat(3).length + 14], ["repas", 60]] },
+  couscous: { label: "Couscous du vendredi", icon: "soup", hour: 13.1, prayer: null, steps: [["couscous", 90]] },
+  cercle: { label: "Cercle de science", icon: "book-open", hour: 18.7, prayer: null, steps: [["cercle", 90]] },
   aid: { label: "Matin de l’Aïd", icon: "star", hour: 8.2, season: "fitr", prayer: { id: "aid", label: "Prière de l’Aïd", rakaa: 2 }, steps: [["prayer", salat(2).length + 30], ["khutba", 50]] },
 };
 
-const WHERE = { wudu: "ablutions", iftar: "table", repas: "table", tarawih: "salle" };
+const WHERE = { wudu: "ablutions", iftar: "table", repas: "table", couscous: "table", tarawih: "salle", cercle: "cercle" };
 /** Ce que font les agents, en quelques mots. */
-export const PHASES = { wudu: "Ablutions", iftar: "Rupture du jeûne", khutba: "Sermon à la grande mosquée", prayer: "Prière en cours", repas: "Repas d’iftar", tarawih: "Prière de tarawih" };
+export const PHASES = { wudu: "Ablutions", iftar: "Rupture du jeûne", khutba: "Sermon à la grande mosquée", prayer: "Prière en cours", repas: "Repas d’iftar", tarawih: "Prière de tarawih", couscous: "Couscous du vendredi", cercle: "Cercle de science" };
 
 /** clock = heure actuelle en ms (remplacée dans les tests). */
 export function createRites({ clock = Date.now } = {}) {
@@ -93,6 +95,11 @@ export function createRites({ clock = Date.now } = {}) {
     const s = { ...cache, elapsed: cache.phase ? (now - cache.since) / 1000 : 0, len: cache.phase ? (cache.until - cache.since) / 1000 : 0, preview: null };
     const p = previewState(now);
     if (p) Object.assign(s, p, { decor: PREVIEWS[p.preview].season ?? s.decor });
+    // Tables dressées dans le patio : couscous le vendredi, sinon selon le calendrier.
+    s.table = s.phase === "couscous" || (s.friday && !s.season && !(p && PREVIEWS[p.preview].season)) ? "couscous" : s.decor;
+    // Pas de thé servi en journée pendant le ramadan : on jeûne.
+    s.tea = s.season !== "ramadan" && s.decor !== "ramadan";
+    s.serving = s.phase === "couscous" && s.elapsed > s.len * 0.45; // le thé suit le plat
     s.where = !s.phase ? null : WHERE[s.phase] ?? (s.prayer.friday || s.prayer.id === "aid" ? "mosquee" : "salle");
     // Aux ablutions, on passe par groupes. Un aperçu n'en montre qu'un : les autres ont déjà fait les leurs.
     s.turn = s.preview ? s.len - 14 : 42;
@@ -120,7 +127,7 @@ export function createRites({ clock = Date.now } = {}) {
     },
     /** Change quand les agents doivent changer de place. */
     signature(s = state()) {
-      return [s.phase, s.preview, s.prayer?.id, s.phase === "wudu" ? Math.floor(s.elapsed / s.turn) : "", s.decor].join("|");
+      return [s.phase, s.preview, s.prayer?.id, s.phase === "wudu" ? Math.floor(s.elapsed / s.turn) : s.serving, s.decor, s.table].join("|");
     },
     /** Heure du décor : celle du soleil dans la ville choisie, ou celle de l'aperçu. */
     hour() {

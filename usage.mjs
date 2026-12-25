@@ -2,17 +2,19 @@
 // ticket : on relit les exécutions des tickets actifs du mois, doucement et en arrière-plan, et on
 // garde le résultat dans data/usage.json pour ne relire ensuite que ce qui a changé.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { estimate } from "./prices.mjs";
+import { writeJson } from "./store.mjs";
+import { OK, dayIn } from "./today.mjs";
 
 const TICKS = 1e10; // unité de cost_usd_ticks : dix milliards pour un dollar
 const DONE = new Set(["completed", "failed", "cancelled", "succeeded", "done", "error"]);
+const VERSION = 2; // 2 : chaque ligne dit si l'exécution a réussi (k)
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const zero = () => ({ runs: 0, unmetered: 0, tokens: 0, in: 0, out: 0, cache: 0, cost: 0, priced: 0 });
 
 export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, now = () => Date.now(), lanes = 2, everyMs = 10 * 60_000, pauseMs = 60, onChange = () => {} }) {
-  const dayOf = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: tz });
+  const dayOf = dayIn(tz);
   const monthOf = (d) => dayOf(d).slice(0, 7);
   let month = monthOf(now());
   let seen = {}; // ticket → { at: marque de la dernière lecture, rows: [...] }
@@ -22,18 +24,18 @@ export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, n
     try {
       const raw = JSON.parse(await readFile(file, "utf8"));
       if (raw.month === month) (seen = raw.issues ?? {}), (readAt = raw.readAt ?? null);
+      // Ancien fichier : on garde les coûts à l'écran, et tout est relu à la prochaine lecture.
+      if (raw.v !== VERSION) for (const it of Object.values(seen)) it.at = "";
     } catch {}
   }
   async function save() {
-    if (!file) return;
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify({ month, readAt, issues: seen }));
+    if (file) await writeJson(file, { v: VERSION, month, readAt, issues: seen });
   }
 
   /** Une ligne par exécution terminée ce mois-ci : [agent, jour, modèles…]. */
   function rowsOf(runs) {
     return runs.filter((r) => r.agent_id && DONE.has(r.status)).map((r) => ({ r, day: dayOf(r.completed_at ?? r.created_at) })).filter(({ day }) => day.startsWith(month)).map(({ r, day }) => ({
-      a: r.agent_id, d: day,
+      a: r.agent_id, d: day, ...(OK.has(r.status) ? { k: 1 } : {}),
       u: (Array.isArray(r.usage) ? r.usage : []).map((x) => ({
         model: String(x.model ?? "").slice(0, 80), in: num(x.input_tokens), out: num(x.output_tokens), read: num(x.cache_read_tokens), write: num(x.cache_write_tokens),
         ...(num(x.cost_usd_ticks) > 0 ? { cost: num(x.cost_usd_ticks) / TICKS } : {}),
@@ -122,9 +124,16 @@ export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, n
     return { month, today, readAt, reading: Boolean(reading), left, agents, days, models, all };
   }
 
+  /** Exécutions réussies par jour (AAAA-MM-JJ → nombre), pour le jardin. */
+  function successes() {
+    const out = {};
+    for (const { rows } of Object.values(seen)) for (const r of rows) if (r.k) out[r.d] = (out[r.d] ?? 0) + 1;
+    return out;
+  }
+
   let idsOf = () => []; // les agents du bureau
   return {
-    load, refresh, report, rowsOf,
+    load, refresh, report, rowsOf, successes,
     start: (ids) => {
       idsOf = ids;
       const tick = () => refresh(ids());

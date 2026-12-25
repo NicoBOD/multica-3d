@@ -45,7 +45,7 @@ export function createNotifier({ enabled = false, file, url = "http://localhost:
   }
 
   return {
-    load, send,
+    load, send, enabled,
     get on() {
       return enabled && on;
     },

@@ -128,11 +128,14 @@ export function seasonOf(h) {
 // ---------------- Déroulement ----------------
 
 /** Durées, en minutes à partir de l'appel. */
-export const PACE = { wudu: 6, prayer: 12, iftar: 4, repas: 30, khutba: 14, tarawih: 25 };
+export const PACE = { wudu: 6, prayer: 12, iftar: 4, repas: 30, khutba: 14, tarawih: 25, couscous: 25 };
+/** Cercle de science : il s'arrête un peu avant icha, et n'a pas lieu s'il reste trop peu de temps. */
+const CIRCLE = { least: 15, before: 5 };
 
 /**
  * Où en est-on ? { prayer, phase, since, until, rakaa, friday, season } ou phase null entre deux prières.
- * phase : "wudu" (appel et ablutions), "iftar", "khutba", "prayer", "repas", "tarawih".
+ * phase : "wudu" (appel et ablutions), "iftar", "khutba", "prayer", "repas", "tarawih", "couscous" (après la
+ * prière du vendredi) ou "cercle" (entre maghrib et icha : ce n'est pas une prière, prayer reste null).
  */
 export function moment(t, place, { shift = defaultShift(place), season: forced = null } = {}) {
   const day = civil(t, place.tz), times = prayerTimes(day, place), h = hijri(day, shift);
@@ -142,22 +145,28 @@ export function moment(t, place, { shift = defaultShift(place), season: forced =
     if (forced || h.d === 1 || (h.m === 12 && h.d === 10)) list.splice(1, 0, { id: "aid", label: "Prière de l’Aïd", rakaa: 2, at: times.sunrise + 30 * MIN });
   }
   const friday = day.dow === 5;
+  // L'été au nord, Icha tombe vers minuit : celle de la veille reste à venir, ou en cours.
+  const eve = localHour(t, place.tz) < 4 ? civil(t - DAY / 2, place.tz) : null, late = eve && prayerTimes(eve, place).isha;
+  const isha = { ...PRAYERS.find((p) => p.id === "isha"), at: late }, night = late && t < late + 60 * MIN ? [isha] : [];
   for (const p of list) if (p.id === "dhuhr" && friday) Object.assign(p, { label: "Prière du vendredi", rakaa: 2, friday: true });
   const out = { day, times, hijri: h, season, friday, list, prayer: null, phase: null, since: 0, until: 0 };
-  for (const p of list) {
+  for (const p of [...night, ...list]) {
     if (!p.at) continue;
     let s = p.at;
     for (const [phase, len] of phasesOf(p, season)) {
       const e = s + len * MIN;
-      if (t >= s && t < e) return Object.assign(out, { prayer: p, phase, since: s, until: e, next: nextOf(t, list, place) });
+      if (t >= s && t < e) return Object.assign(out, { prayer: p, phase, since: s, until: e, next: nextOf(t, [...night, ...list], place) });
       s = e;
     }
+    const end = p.id === "maghrib" && times.isha ? times.isha - CIRCLE.before * MIN : 0;
+    if (t >= s && t < end && end - s >= CIRCLE.least * MIN) Object.assign(out, { phase: "cercle", since: s, until: end });
   }
-  return Object.assign(out, { next: nextOf(t, list, place) });
+  return Object.assign(out, { next: nextOf(t, [...night, ...list], place) });
 }
 /** Étapes d'une prière : [phase, minutes]. */
 export function phasesOf(p, season) {
-  if (p.friday) return [["wudu", PACE.wudu], ["khutba", PACE.khutba], ["prayer", PACE.prayer]];
+  // Le couscous suit la prière du vendredi ; pas pendant le jeûne, ni à l'Aïd qui a déjà ses tables.
+  if (p.friday) return [["wudu", PACE.wudu], ["khutba", PACE.khutba], ["prayer", PACE.prayer], ...(season ? [] : [["couscous", PACE.couscous]])];
   if (p.id === "aid") return [["wudu", PACE.wudu], ["prayer", PACE.prayer], ["khutba", PACE.khutba]]; // à l'Aïd, le sermon suit la prière
   const steps = [["wudu", PACE.wudu], ["prayer", PACE.prayer]];
   if (season === "ramadan" && p.id === "maghrib") return [["iftar", PACE.iftar], ...steps, ["repas", PACE.repas]];

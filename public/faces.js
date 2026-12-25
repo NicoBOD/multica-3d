@@ -2,7 +2,7 @@
 // les listes et les fiches. face(agent) renvoie le <img> à insérer ; l'image arrive juste après.
 import * as THREE from "three";
 import { animate, buildPerson, hueOf } from "./avatar.js";
-import { isMuslim, wearOf } from "./muslim.js";
+import { dressOf, isMuslim } from "./muslim.js";
 import { loading, makeRobot } from "./models.js";
 
 const SIZE = 112;
@@ -12,7 +12,7 @@ const queue = [];
 let studio = null, timer = null;
 
 const robots = () => !isMuslim() && localStorage.getItem("painel-avatar") === "robo";
-const looksLike = (a) => [a.name, JSON.stringify(a.look ?? {}), isMuslim() ? wearOf(a) : robots() ? "robot" : ""].join("|");
+const looksLike = (a) => [a.name, JSON.stringify(a.look ?? {}), isMuslim() ? Object.values(dressOf(a)).join() : robots() ? "robot" : ""].join("|");
 
 export function face(agent, cls = "") {
   if (!agent) return `<span class="face ${cls}"></span>`;
@@ -53,7 +53,7 @@ async function work() {
       if (robot) g.add(robot.scene);
     }
     if (!g.children.length) {
-      av = buildPerson(agent, isMuslim() ? { wear: wearOf(agent) } : null);
+      av = buildPerson(agent, isMuslim() ? dressOf(agent) : null);
       animate(av, "idle", 1, 0);
       g.add(av.person, av.skin);
     }

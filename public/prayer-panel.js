@@ -1,9 +1,13 @@
 // Mode muslim : pastille « prochaine prière » au-dessus de la scène, et son panneau (heures du jour,
 // date hégirienne, scènes à voir tout de suite, ville, décorations, appel à la prière).
+import { api } from "./agent-panel.js";
 import { icon } from "./icons.js";
 import { LOCALE, TZ, tzOffset } from "./locale.js";
-import { PLACES, civil, hijri, hijriText, seasonOf } from "./prayer.js";
+import { PLACES, PRAYERS, civil, hijri, hijriText, seasonOf } from "./prayer.js";
+import { canSee } from "./readonly.js";
+import { MINUTES, IDS, cleanReminder, reminderAt } from "./reminder.js";
 import { PHASES, PREVIEWS, settings } from "./rites.js";
+import { today as verseToday } from "./verse.js";
 
 const DAY = 86_400_000;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -24,8 +28,8 @@ function nextRamadan(now, place, shift) {
   return null;
 }
 
-export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {} }) {
-  const rites = office.rites, sound = createCall();
+export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {}, onVerse = () => {}, onCalendar = () => {}, onReminder = () => {}, getAuth = () => null }) {
+  const rites = office.rites, sound = createCall(), remind = createReminders({ getAuth, toast, onChange: () => (sync(), onReminder(remind.conf)) });
   let open = false, own = false, sig = "";
   el.innerHTML = `<button type="button" class="pr-pill" aria-expanded="false" aria-controls="prayer-panel"></button>
     <button type="button" class="pr-see" hidden>${icon("eye")}<span>Voir</span></button>
@@ -33,9 +37,12 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
   const pill = el.querySelector(".pr-pill"), see = el.querySelector(".pr-see"), box = el.querySelector(".pr-panel");
 
   function drawPill(s) {
-    const now = Date.now(), n = s.next, name = s.prayer?.label;
-    const html = s.phase
-      ? `${icon(s.where === "ablutions" ? "droplets" : s.where === "table" ? "sunset" : "mosque")}<b>${esc(name)}</b><span>${esc(PHASES[s.phase])}</span>`
+    const now = Date.now(), n = s.next, soon = s.preview ? "Aperçu" : `${esc(n.label)} dans ${until(n.at - now)}`;
+    const own = { couscous: "soup", cercle: "book-open" }[s.phase]; // pas une prière : on dit aussi quand vient la prochaine
+    const html = own
+      ? `${icon(own)}<b>${esc(PHASES[s.phase])}</b><span>${soon}</span>`
+      : s.phase
+      ? `${icon(s.where === "ablutions" ? "droplets" : s.where === "table" ? "sunset" : "mosque")}<b>${esc(s.prayer.label)}</b><span>${esc(PHASES[s.phase])}</span>`
       : `${icon("mosque")}<b>${esc(n.label)} ${clock(n.at, s.place.tz)}</b><span>dans ${until(n.at - now)}</span><span class="pr-hijri">${esc(hijriText(s.hijri))}</span>`;
     if (pill.dataset.html !== html) (pill.innerHTML = html), (pill.dataset.html = html);
     pill.classList.toggle("now", Boolean(s.phase));
@@ -49,7 +56,7 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     const ramadan = nextRamadan(now, place, shift), feast = { ramadan: "Ramadan moubarak", fitr: "Aïd moubarak", adha: "Aïd moubarak" }[s.season];
     const gap = (tzOffset(tz, now) - tzOffset(TZ, now)) / 3_600_000;
     const row = (p) => {
-      const current = !s.preview && s.prayer?.id === p.id, next = !s.phase && s.next.at === p.at, past = p.at < now && !current;
+      const current = !s.preview && s.prayer?.id === p.id, next = (!s.phase || s.phase === "cercle") && s.next.at === p.at, past = p.at < now && !current;
       return `<li class="${current ? "current" : next ? "next" : past ? "past" : ""}">${icon(CLOCK_ICON[p.id] ?? "clock")}<span>${esc(p.label)}</span><time>${clock(p.at, tz)}</time></li>`;
     };
     const groups = [["Maroc", (p) => /Casablanca|El_Aaiun/.test(p.tz)], ["France", (p) => p.tz === "Europe/Paris"], ["Ailleurs", () => true]], left = new Set(PLACES);
@@ -62,8 +69,11 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     box.innerHTML = `
       <header><div><h2>${esc(hijriText(s.hijri))}</h2><p>${esc(feast ?? greg)}${ramadan ? `<br />Ramadan dans ${ramadan.days} jour${ramadan.days > 1 ? "s" : ""}, vers le ${esc(ramadan.date)}` : ""}</p></div>
         <button type="button" class="icon-btn" data-close aria-label="Fermer">${icon("x")}</button></header>
+      <div class="pr-shows pr-more"><button type="button" data-calendar>${icon("calendar-days")}<span>Calendrier hégirien</span></button><button type="button" data-verse title="${esc(verseToday().ref)}">${icon("book-open")}<span>Verset du jour</span></button></div>
       <ol class="pr-times">${s.list.filter((p) => p.at).map(row).join("")}</ol>
       <p class="pr-note">Heures de ${esc(place.name)}${gap ? ` (${Math.abs(gap)} h de ${gap < 0 ? "moins" : "plus"} que l’horloge du bureau)` : ""}, calculées sur ton ordinateur. Elles peuvent différer d’une ou deux minutes de celles de ta mosquée.</p>
+      <h3>Rappel</h3>
+      ${remind.html(option)}
       <h3>Voir tout de suite</h3>
       <div class="pr-shows">${Object.entries(PREVIEWS).map(([id, p]) => `<button type="button" data-show="${id}" aria-pressed="${s.preview === id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`).join("")}</div>
       ${s.preview ? `<button type="button" class="wide" data-show="">${icon("undo-2")} Revenir à l’heure réelle</button>` : ""}
@@ -80,8 +90,14 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     if (el.hidden) return;
     const s = rites.state();
     drawPill(s);
-    const next = JSON.stringify([s.phase, s.preview, s.next.at, s.hijri, settings.place.name, settings.shift, settings.between, settings.decor, settings.sound, own]);
-    if (open && next !== sig) (sig = next), draw(s);
+    const next = JSON.stringify([s.phase, s.preview, s.next.at, s.hijri, settings.place.name, settings.shift, settings.between, settings.decor, settings.sound, own, remind.conf, verseToday().ref]);
+    if (!open || next === sig) return;
+    sig = next;
+    // Le panneau est redessiné : le contrôle utilisé garde la main, au clavier aussi.
+    const at = box.contains(document.activeElement) ? document.activeElement : null, d = at?.dataset ?? {};
+    const key = Object.keys(d).map((k) => `[data-${k}="${d[k]}"]`).join("") + (d.remind === "prayer" ? `[value="${at.value}"]` : "");
+    draw(s);
+    if (key) box.querySelector(key)?.focus({ preventScroll: true });
   }
   function toggle(on = !open) {
     open = on;
@@ -109,12 +125,15 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     if (!b) return;
     if ("close" in b.dataset) toggle(false), pill.focus();
     else if ("show" in b.dataset) show(b.dataset.show);
+    else if ("calendar" in b.dataset) onCalendar();
+    else if ("verse" in b.dataset) onVerse();
     else if ("listen" in b.dataset) sound.play();
     else if ("pick" in b.dataset) box.querySelector("input[type=file]").click();
     else if ("drop" in b.dataset) sound.forget().then(() => ((own = false), sync()));
   });
   box.addEventListener("change", (e) => {
     const { set } = e.target.dataset;
+    if (remind.change(e.target, box)) return;
     if (e.target.type === "file") {
       const f = e.target.files[0];
       if (f) sound.keep(f).then(() => ((own = true), sync(), sound.play()), () => toast("Ce fichier n’a pas pu être gardé."));
@@ -127,16 +146,24 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     } else if (set) settings[set] = set === "shift" ? Number(e.target.value) : e.target.value;
     office.refreshRites();
     sync();
+    if (set === "place" || set === "shift") remind.moved();
     if (set === "place") onPlace(); // la météo réelle suit la ville choisie
   });
   addEventListener("keydown", (e) => e.key === "Escape" && open && !document.querySelector("dialog[open]") && toggle(false));
   sound.has().then((yes) => ((own = yes), sync()));
   setInterval(sync, 1000);
+  setInterval(() => el.hidden || remind.check(), 15_000);
 
   return {
     sync,
     show,
     open: () => (onShow(), toggle(true)),
+    /** Relit le réglage du rappel (après une connexion). */
+    reload: () => remind.load(),
+    get reminder() {
+      return remind.conf;
+    },
+    stopReminder: () => remind.stop(),
     setVisible(on) {
       el.hidden = !on;
       if (!on) toggle(false), sound.stop();
@@ -151,6 +178,76 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
       localStorage.setItem("painel-priere-annonce", key);
       toast(`C’est l’heure : ${s.prayer.label}.`);
       if (settings.sound) sound.play();
+    },
+  };
+}
+
+// ---------------- Rappel avant la prière ----------------
+
+/** Réglage du rappel : gardé par le serveur s'il peut prévenir l'ordinateur, sinon par ce navigateur. */
+function createReminders({ getAuth, toast, onChange }) {
+  const KEY = "painel-priere-rappel";
+  let server = null, busy = false;
+  let conf = cleanReminder(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {});
+
+  async function load() {
+    server = null;
+    if (canSee(getAuth())) {
+      const r = await api("/api/reminder").catch(() => null);
+      // Sans connexion possible, un rappel coupé sur l'ordinateur ne pourrait jamais être activé : la page prévient.
+      if (r?.available && (r.on || getAuth()?.auth)) (server = r), (conf = cleanReminder(r));
+      else conf = cleanReminder(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {});
+    }
+    onChange();
+  }
+  async function save(next, spoken = null) {
+    const before = conf;
+    conf = cleanReminder(next);
+    onChange();
+    if (!server) return localStorage.setItem(KEY, JSON.stringify(conf)), spoken && toast(spoken);
+    busy = true;
+    try {
+      server = await api("/api/reminder", { ...conf, place: settings.place.name, shift: settings.shift });
+      if (spoken) toast(spoken);
+    } catch (e) {
+      conf = before;
+      toast(`Réglage impossible : ${e.message}`, false);
+    }
+    busy = false;
+    onChange();
+  }
+  return {
+    load,
+    stop: () => save({ ...conf, on: false }, "Rappel de prière coupé."),
+    get conf() {
+      return { ...conf, server: server && [server.notify], locked: Boolean(server) && !getAuth()?.auth };
+    },
+    /** La ville ou la date hégirienne a changé : l'ordinateur doit le savoir. */
+    moved: () => server && conf.on && getAuth()?.auth && save(conf),
+    /** Sans notification de l'ordinateur : un message dans la page, une seule fois même avec plusieurs onglets. */
+    check() {
+      if (server || busy) return;
+      const r = reminderAt(Date.now(), conf, settings.place, settings.shift);
+      if (!r || localStorage.getItem(`${KEY}-dit`) === r.key) return;
+      localStorage.setItem(`${KEY}-dit`, r.key);
+      toast(`${r.title}. ${r.body}`);
+      if (document.visibilityState !== "visible" && globalThis.isSecureContext && globalThis.Notification?.permission === "granted") new Notification(r.title, { body: r.body, icon: "/brand/logo.svg", tag: "multica-3d-priere" });
+    },
+    html(option) {
+      const locked = Boolean(server) && !getAuth()?.auth, off = locked ? " disabled" : "";
+      const note = locked ? "Connecte-toi pour changer ce réglage" : server && !server.notify ? "Les notifications sont coupées dans Réglages" : server ? "Notification sur ton PC, si le bureau est allumé" : "Message dans cette page, tant qu’elle est ouverte";
+      return `<label class="set-row switch-row"><span>Me prévenir avant la prière<small>${note}</small></span><input type="checkbox" class="switch" role="switch" data-remind="on"${conf.on ? " checked" : ""}${off} /></label>
+        <div class="pr-remind"${conf.on ? "" : " hidden"}><label class="set-row"><span>Combien de temps avant</span><select data-remind="minutes"${off}>${MINUTES.map((n) => option(n, `${n} minutes`, n === conf.minutes)).join("")}</select></label>
+        <fieldset${off}><legend>Pour quelles prières</legend>${PRAYERS.map((p) => `<label><input type="checkbox" data-remind="prayer" value="${p.id}"${conf.prayers.includes(p.id) ? " checked" : ""} /><span>${esc(p.label)}</span></label>`).join("")}</fieldset></div>`;
+    },
+    /** Un contrôle du rappel a changé. Renvoie true si c'était l'un d'eux. */
+    change(input, box) {
+      const what = input.dataset.remind;
+      if (!what) return false;
+      if (what === "on") save({ ...conf, on: input.checked, prayers: conf.prayers.length ? conf.prayers : IDS }, input.checked ? `Rappel activé, ${conf.minutes} minutes avant.` : "Rappel coupé.");
+      if (what === "minutes") save({ ...conf, minutes: Number(input.value) });
+      if (what === "prayer") save({ ...conf, prayers: [...box.querySelectorAll('[data-remind="prayer"]:checked')].map((c) => c.value) });
+      return true;
     },
   };
 }

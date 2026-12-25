@@ -2,7 +2,10 @@
 // Règles suivies ici : tout le monde prie dans la même direction (le mihrab), les rangs de
 // femmes sont derrière ceux des hommes, aucun texte sacré au sol ni sur les tapis.
 import * as THREE from "three";
+import { circlePlaces } from "./circle.js";
 import { createJumua } from "./jumua.js";
+import { sew, turban } from "./tailor.js";
+import { clothesOf } from "./wardrobe.js";
 
 export const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 export const at = (o, x, y, z) => (o.position.set(x, y, z), o);
@@ -65,6 +68,9 @@ export function setWear(agentId, wear) {
   localStorage.setItem("painel-muslim-agents", JSON.stringify({ ...choices(), [agentId]: wear }));
 }
 
+/** Tout ce que porte un agent : { wear, outfit, hat }. */
+export const dressOf = (agent) => clothesOf(agent, wearOf(agent));
+
 // ---------------- Tenues ----------------
 
 const QAMIS = [0xf4f1ea, 0xe9dfc8, 0xd2cbbb, 0xc9d3b8, 0xb9c8b0, 0xd8c3a0, 0x6b6a58, 0x3f5a48];
@@ -82,14 +88,15 @@ const G = {
   drape: lazy(() => new THREE.LatheGeometry([[0.17, 0.9], [0.26, 0.82], [0.37, 0.72], [0.44, 0.6], [0.45, 0.48], [0.43, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 28)),
 };
 
-/** Habille un personnage de avatar.js. h = nombre de 0 à 1 propre à l'agent. */
-export function dressMuslim(av, wear, h) {
+/** Habille un personnage de avatar.js : dress = { wear, outfit, hat }, h = nombre de 0 à 1 propre à l'agent. */
+export function dressMuslim(av, dress, h) {
+  const { wear, hat = "kufi" } = dress;
   const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
   if (wear === "hijab") {
-    const dress = new THREE.Color().setHSL(h, 0.32, 0.3);
+    const robe = new THREE.Color().setHSL(h, 0.32, 0.3);
     const cloth = mat(new THREE.Color().setHSL(h, 0.42, 0.66), { roughness: 0.95, side: THREE.DoubleSide });
     const trim = mat(new THREE.Color().setHSL(h, 0.42, 0.5), { roughness: 0.95 });
-    av.color = dress;
+    av.color = robe;
     av.hair.visible = false;
     const hood = mesh(G.hood(), cloth);
     hood.rotation.x = -Math.PI / 2 - 0.06;
@@ -101,6 +108,7 @@ export function dressMuslim(av, wear, h) {
     const drape = mesh(G.drape(), cloth);
     drape.scale.z = 0.86;
     av.torso.add(drape);
+    sew(av, dress, pick);
   } else {
     av.color = new THREE.Color(pick(QAMIS, 0.29));
     const beardMat = mat(pick(BEARDS, 0.53), { roughness: 1 });
@@ -123,7 +131,8 @@ export function dressMuslim(av, wear, h) {
     av.head.add(stache);
     av.smile.position.set(0, -0.075, -0.292);
     av.smile.scale.setScalar(0.75);
-    if (Math.floor(h * 983) % 4) {
+    if (hat === "turban") turban(av, pick);
+    if (hat === "kufi") {
       const cap = mat(pick([0xfbfaf5, 0xf0e6d0, 0x2d4a3e, 0x3b2f2a], 0.81), { roughness: 0.95 });
       const kufi = at(mesh(G.kufi(), cap), 0, 0.2, 0.015);
       kufi.rotation.x = 0.1;
@@ -136,7 +145,7 @@ export function dressMuslim(av, wear, h) {
     }
     // Patte de boutonnage du qamis.
     const trim = mat(av.color.clone().multiplyScalar(0.72), { roughness: 0.9 });
-    av.torso.add(at(box(0.05, 0.3, 0.02, trim, false), 0, 0.46, -0.295));
+    if (!sew(av, dress, pick)) av.torso.add(at(box(0.05, 0.3, 0.02, trim, false), 0, 0.46, -0.295));
   }
   av.bodyMat.color.copy(av.color);
 }
@@ -507,6 +516,10 @@ export function buildPrayerRoom(L, g) {
     const cols = Array.from({ length: L.per }, (_, c) => c).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || b - a);
     for (const c of cols) put(L.w / 2 + (c - mid) * RUG_DX, FIRST_ROW + r * ROW_DZ, { zone: r < L.menRows ? "barbe" : "hijab", row: r, lag: 0.45 + r * 0.12 + ((c * 7 + r * 3) % 5) * 0.07 });
   }
+  // Places du cercle de science : on y va par l'allée latérale, comme aux tapis.
+  const { teacher, places } = circlePlaces({ w: L.w, end: FIRST_ROW + (L.menRows - 1) * ROW_DZ + 0.7, n: L.menRows * L.per });
+  const seat = (s, kind) => ({ ...s, x: L.x + s.x, z: L.z + s.z, kind, path: [[aisle, L.d + 0.6], [aisle, s.z]].map(([px, pz]) => [L.x + px, L.z + pz]) });
+  L.circle = { teacher: seat(teacher, "teach"), places: places.map((s) => seat(s, "study")) };
   g.add(at(shoeRack(), 0.5, 0.12, L.d - 1.1));
   g.add(at(lanternPost(0), 0.55, 0.1, 1.5), at(lanternPost(1), L.w - 0.55, 0.1, 1.5));
   return spots;

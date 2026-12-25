@@ -2,7 +2,7 @@
 // Les livres ne sont jamais posés au sol, et les pages n'imitent aucune écriture : de simples lignes.
 import * as THREE from "three";
 import { bake } from "./batch.js";
-import { GOLD, at, box, crescent, lazy, mat, mesh, zelligeBandMat } from "./muslim.js";
+import { CREAM, GOLD, at, box, crescent, lazy, mat, mesh, zelligeBandMat } from "./muslim.js";
 import { SOLE } from "./poses.js";
 
 const COVERS = [0x1f5a41, 0x14402f, 0x6d1f2a, 0x24423f, 0x3a2a1c].map((c) => lazy(() => mat(c, { roughness: 0.55 })));
@@ -156,4 +156,27 @@ export function readingSet(av, held, i = 0) {
       turn(page);
     },
   };
+}
+
+/**
+ * Le verset du jour, encadré sur un pan de mur à côté de la bibliothèque, jamais devant ceux qui prient.
+ * Renvoie { group, board } ; board = { canvas, tex }, dessiné par verse.js.
+ */
+export function verseWall(L) {
+  const g = new THREE.Group(), z0 = 4.4, w = Math.min(3.3, Math.max(1.9, L.d - 0.35 - z0)), H = 3, bw = w - 0.3, bh = bw / 1.42;
+  g.position.set(0.12, 0.16, z0 + w / 2);
+  g.rotation.y = Math.PI / 2;
+  g.add(at(box(w, H, 0.16, mat(CREAM)), 0, H / 2, 0), at(box(w + 0.12, 0.12, 0.26, GOLD()), 0, H, 0), at(box(w, 0.42, 0.18, zelligeBandMat(), false), 0, 0.21, 0.005));
+  g.add(at(box(w, 0.04, 0.2, GOLD(), false), 0, 0.44, 0));
+  const y = Math.min(H - bh / 2 - 0.22, 1.72);
+  g.add(at(box(bw + 0.16, bh + 0.16, 0.06, DARK()), 0, y, 0.1), at(box(bw + 0.06, bh + 0.06, 0.07, GOLD(), false), 0, y, 0.105));
+  const canvas = document.createElement("canvas");
+  canvas.width = 1420, canvas.height = 1000;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const page = at(mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.28, roughness: 0.9 }), false), 0, y, 0.146);
+  page.userData.live = page.userData.isVerse = true;
+  g.add(page);
+  return { group: g, board: { mesh: page, canvas, tex, sig: "" } };
 }

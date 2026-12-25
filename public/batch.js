@@ -168,3 +168,21 @@ export function skin(root, bones) {
   };
   return mesh;
 }
+
+/** Réunit des formes en une seule, chacune avec sa couleur. */
+export function join(parts) {
+  const pos = [], nor = [], col = [], c = new THREE.Color();
+  for (const [geo, color] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.computeVertexNormals();
+    pos.push(...g.attributes.position.array);
+    nor.push(...g.attributes.normal.array);
+    c.setHex(color);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}

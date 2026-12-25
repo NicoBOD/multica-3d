@@ -56,9 +56,9 @@ test("prière de 2, 3 ou 4 rakaas : deux prosternations par rakaa, un seul salut
 
 test("les gestes du mode muslim restent fluides et à portée de bras", () => {
   const a = newPose(), b = newPose();
-  for (const kind of ["dhikr", "quran", "listen", "sermon", "wash", "eat"]) for (let t = 0; t < 80; t += 1 / 30) {
-    actPose(a, kind, t, 1.3);
-    actPose(b, kind, t + 1 / 30, 1.3);
+  for (const kind of ["dhikr", "quran", "teach", "study", "listen", "sermon", "wash", "eat", "serve"]) for (const held of [false, true]) for (let t = 0; t < 120; t += 1 / 30) {
+    actPose(a, kind, t, 1.3, held);
+    actPose(b, kind, t + 1 / 30, 1.3, held);
     for (const k of KEYS) assert.ok(Number.isFinite(a[k]) && (SWITCH.has(k) || Math.abs(a[k] - b[k]) < 0.2), `${kind}, ${k} à ${t.toFixed(1)} s`);
   }
 });
@@ -70,7 +70,7 @@ test("personne ne passe à travers le sol, debout, à genoux ou prosterné", () 
     for (const [part, y] of Object.entries(lowest(p))) if (part !== "genou" && !(part === "pieds" && what.startsWith("pray"))) assert.ok(y > -SOLE - 0.045, `${what} : ${part} à ${y.toFixed(2)}`);
   };
   for (const [name, pose] of Object.entries(PRAYER)) Object.assign(p, pose), check(name);
-  for (const kind of ["pray", "dhikr", "quran", "listen", "chat", "meeting", "dua", "sermon"]) for (let t = 0; t < 90; t += 0.5) actPose(p, kind, t, 0.7), check(`${kind} à ${t} s`);
+  for (const kind of ["pray", "dhikr", "quran", "teach", "study", "serve", "listen", "chat", "meeting", "dua", "sermon"]) for (let t = 0; t < 90; t += 0.5) actPose(p, kind, t, 0.7), check(`${kind} à ${t} s`);
 });
 
 test("assis : le bassin repose sur le siège, les cuisses ne s'y enfoncent pas et les pieds touchent le sol", () => {
@@ -97,6 +97,21 @@ test("entre deux prières, la salle mêle lecture, invocations et prière, sans 
   assert.deepEqual(BETWEEN[0], "varie");
   const now = Array.from({ length: 9 }, (_, i) => waiting("varie", 1000, (i * 1.7 * 0.618) % 1).act);
   assert.ok(new Set(now).size >= 2, "tout le monde ne fait pas la même chose en même temps");
+});
+
+test("à table et au service du thé : la main droite mange, boit et tient la théière", () => {
+  const p = newPose();
+  let highest = 0, poured = 0;
+  for (let t = 0; t < 90; t += 0.1) {
+    actPose(p, "eat", t, 0.6);
+    assert.ok(p.ly < 0.4, "la main gauche reste en bas");
+    highest = Math.max(highest, p.ry);
+    actPose(p, "serve", t, 0.6);
+    assert.equal(p.tea, 1);
+    if (p.pour > 0.9) poured = Math.max(poured, p.ry - p.ly);
+  }
+  assert.ok(highest > 0.8 && poured > 0.7, "le thé est versé de haut");
+  assert.equal(actPose(p, "chat", 3, 0.4).tea, 0);
 });
 
 test("la page se tourne de gauche à droite et le livre reste présent pendant toute la lecture", () => {

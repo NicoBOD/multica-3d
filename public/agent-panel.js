@@ -1,6 +1,7 @@
 import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { isMuslim, setWear, wearOf } from "./muslim.js";
+import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
 import { renderChats, renderConfig, renderConversation, renderLook } from "./agent-extra.js";
 import { LOCALE, TZ } from "./locale.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
@@ -79,14 +80,33 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     }
   });
 
-  function renderHead() {
+  head.addEventListener("change", (e) => {
+    const { clothes } = e.target.dataset;
+    if (!clothes) return;
+    setClothes(agentId, wearOf(getAgent(agentId)), clothes, e.target.value);
+    renderHead(true);
+    head.querySelector(`[data-clothes="${clothes}"]`)?.focus();
+    onWear();
+  });
+
+  /** Barbe ou hijab, puis la tenue et la coiffe. */
+  function clothesRow(a) {
+    const wear = wearOf(a), c = choiceOf(a.id, wear);
+    const pick = (part, label, list) => `<label>${label}<select data-clothes="${part}">${[["auto", "Au hasard"], ...list].map(([k, l]) => `<option value="${k}"${c[part] === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+    return `<div class="wear" role="group" aria-label="Barbe ou hijab">${[["barbe", "Barbe"], ["hijab", "Hijab"]].map(([k, l]) => `<button type="button" data-act="wear" data-wear="${k}" aria-pressed="${wear === k}">${l}</button>`).join("")}</div>
+      <div class="clothes">${pick("outfit", "Tenue", OUTFITS[wear])}${wear === "barbe" ? pick("hat", "Coiffe", HATS) : ""}</div>`;
+  }
+
+  let drawn = "";
+  /** L'en-tête suit l'agent en direct, sans jamais fermer une liste que l'on est en train d'utiliser. */
+  function renderHead(force = false) {
     const a = getAgent(agentId);
-    if (!a) return;
-    head.innerHTML = `
+    if (!a || (!force && document.activeElement?.matches("select") && head.contains(document.activeElement))) return;
+    const html = `
       <h2>${face(a, "big")}<span>${esc(a.name)}</span></h2>
       <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
       <div class="meta">${a.today?.runs ? `<b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ${a.today.ok} terminée${a.today.ok > 1 ? "s" : ""}${a.today.failed ? ` · ${a.today.failed} en échec` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · ${a.review} en revue` : ""}</div>
-      ${isMuslim() ? `<div class="wear" role="group" aria-label="Barbe ou hijab">${[["barbe", "Barbe"], ["hijab", "Hijab"]].map(([k, l]) => `<button type="button" data-act="wear" data-wear="${k}" aria-pressed="${wearOf(a) === k}">${l}</button>`).join("")}</div>` : ""}
+      ${isMuslim() ? clothesRow(a) : ""}
       ${usageLine(agentId)}
       <div class="head-actions">
         <button type="button" data-act="follow" title="La caméra accompagne cet agent partout">${icon("locate-fixed")} Suivre</button>
@@ -103,6 +123,11 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
             <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("ban")} Annuler</button></div>` : ""}</div>`)
         .join("")}` : ""}
       ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}`;
+    if (html === drawn) return;
+    const at = head.contains(document.activeElement) ? document.activeElement : null; // le bouton utilisé garde la main
+    const key = at && Object.entries(at.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("");
+    (head.innerHTML = html), (drawn = html);
+    if (key) head.querySelector(key)?.focus({ preventScroll: true });
   }
 
   /** Botões para uma execução que falhou: resolver a issue ou arquivar a falha. */
@@ -446,7 +471,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         cleanup = () => {};
         return clearInterval(poller);
       }
-      renderHead();
+      renderHead(true);
       renderBody();
     },
     /** A cada atualização do escritório: só o resumo, para não apagar formulários. */

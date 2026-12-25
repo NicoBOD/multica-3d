@@ -19,7 +19,7 @@ export function hello(muslim, a, b, hour = 10) {
  * Tout ce que a et b peuvent se dire en ce moment, en suites de répliques (a parle en premier).
  * agents = tous les agents ; sky = temps qu'il fait ; next = { label, minutes } prochaine prière.
  */
-export function talks({ a, b, agents = [], meetings = [], muslim = false, sky = null, next = null }) {
+export function talks({ a, b, agents = [], meetings = [], muslim = false, tea = true, sky = null, next = null }) {
   const out = [], ok = a.today?.ok ?? 0, failed = a.today?.failed ?? 0;
   if (ok) out.push([`J’ai terminé ${many(ok, "exécution")} aujourd’hui.`, muslim ? "Macha Allah !" : "Beau travail !", "Et toi ?", b.today?.ok ? `${many(b.today.ok, "exécution")} pour moi.` : "Rien de terminé pour l’instant."]);
   if (failed) out.push([`J’ai eu ${many(failed, "échec")} aujourd’hui.`, muslim ? "Ça ira mieux au prochain essai, in cha Allah." : "Ça ira mieux au prochain essai."]);
@@ -32,13 +32,13 @@ export function talks({ a, b, agents = [], meetings = [], muslim = false, sky = 
   if (["pluie", "averse", "orage"].includes(sky)) out.push(["Tu entends la pluie ?", muslim ? "Oui, alhamdoulillah." : "Oui, on est bien ici."]);
   if (sky === "brume") out.push(["On ne voit plus la mer.", "Ça se lèvera."]);
   out.push(
-    muslim ? ["Encore un peu de thé à la menthe ?", "Avec plaisir, barak Allahou fik."] : ["Encore un peu de thé ?", "Avec plaisir, merci."],
+    ...(tea ? [muslim ? ["Encore un peu de thé à la menthe ?", "Avec plaisir, barak Allahou fik."] : ["Encore un peu de thé ?", "Avec plaisir, merci."]] : []), // pas pendant le jeûne
     ["On est bien, ici.", muslim ? "Alhamdoulillah." : "Oui, ça fait du bien."],
   );
   return out;
 }
 
-const TEA = new Set(["chat", "sofa", "eat"]);
+const TEA = new Set(["chat", "sofa", "eat", "serve"]);
 const REACH = 2.4; // on se salue à cette distance
 const PAIR = 300, SELF = 25; // secondes avant de resaluer la même personne, ou de reparler
 

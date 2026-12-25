@@ -10,7 +10,7 @@ const READING = [
   ...["login", "steps", "reload", "agent", "wear", "follow", "eyes", "usage"].map((k) => `[data-act="${k}"]`),
   ...["close", "steps", "agent", "run-reload", "reload"].map((k) => `[data-m="${k}"]`),
   ...["login", "more", "reload", "unfind", "unselect"].map((k) => `[data-h="${k}"]`),
-  ...["close", "list", "new", "suggest", "copy", "download"].map((k) => `[data-x="${k}"]`), "[data-watch]", "[data-minutes]",
+  ...["close", "list", "new", "suggest", "copy", "download"].map((k) => `[data-x="${k}"]`), "[data-watch]", "[data-minutes]", "[data-clothes]",
   ...["close", "login", "agent", "open", "schedule", "more", "later", "now", "toggle-later"].map((k) => `[data-td="${k}"]`),
 ].join(",");
 

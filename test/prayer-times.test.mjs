@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { METHODS, PLACES, addPlace, civil, defaultPlace, defaultShift, hijri, hijriText, localHour, moment, placeNamed, prayerTimes, sceneHour, seasonOf } from "../public/prayer.js";
-import { createRites, PREVIEWS } from "../public/rites.js";
+import { createRites, PREVIEWS, settings } from "../public/rites.js";
 import { tzOffset } from "../public/locale.js";
 import { readPrayer } from "../config.mjs";
 
@@ -47,6 +47,9 @@ test("le vendredi : ablutions, sermon puis prière de deux rakaas à la mosquée
   assert.equal(civil(t, p.tz).dow, 5);
   assert.equal(moment(t - 1000, p).phase, null);
   assert.deepEqual([1, 8, 22].map((m) => moment(t + m * 60_000, p).phase), ["wudu", "khutba", "prayer"]);
+  assert.equal(moment(t + 40 * 60_000, p).phase, "couscous", "on partage le couscous après la prière");
+  assert.equal(moment(t + 70 * 60_000, p).phase, null);
+  for (const season of ["ramadan", "fitr", "adha"]) assert.notEqual(moment(t + 40 * 60_000, p, { season }).phase, "couscous", season);
   assert.equal(moment(t, p).prayer.rakaa, 2);
   assert.equal(moment(t - 1000, p).next.label, "Prière du vendredi");
 });
@@ -55,6 +58,44 @@ test("ramadan : on rompt le jeûne, on prie, puis on mange ; tarawih après icha
   const p = placeNamed("Paris"), day = { y: 2027, m: 2, d: 20 }, t = prayerTimes(day, p), opt = { season: "ramadan" };
   assert.deepEqual([1, 6, 15, 30].map((m) => moment(t.maghrib + m * 60_000, p, opt).phase), ["iftar", "wudu", "prayer", "repas"]);
   assert.equal(moment(t.isha + 25 * 60_000, p, opt).phase, "tarawih");
+});
+
+test("cercle de science : de la fin de maghrib jusqu'à peu avant icha, sauf s'il reste trop peu de temps", () => {
+  const p = placeNamed("Paris");
+  const t = prayerTimes({ y: 2026, m: 12, d: 22 }, p), at = (x) => moment(x, p);
+  assert.equal(at(t.maghrib + 17 * 60_000).phase, "prayer");
+  const s = at(t.maghrib + 19 * 60_000);
+  assert.deepEqual([s.phase, s.prayer, s.next.id, s.until], ["cercle", null, "isha", t.isha - 5 * 60_000]);
+  assert.equal(at(t.isha - 4 * 60_000).phase, null, "chacun se prépare pour icha");
+  assert.equal(at(t.isha + 60_000).phase, "wudu");
+  // Ramadan : le repas d'iftar prend presque tout ce temps.
+  const r = prayerTimes({ y: 2027, m: 2, d: 20 }, p);
+  assert.equal(moment(r.maghrib + 54 * 60_000, p, { season: "ramadan" }).phase, null);
+  for (const place of PLACES) for (let m = 1; m <= 12; m++) {
+    const day = { y: 2027, m, d: 15 }, t = prayerTimes(day, place);
+    if (!t.isha) continue;
+    for (let k = 0; k < t.isha - t.maghrib; k += 60_000) {
+      const s = moment(t.maghrib + k, place);
+      if (s.phase === "cercle") assert.ok(s.until - s.since >= 15 * 60_000 && s.until <= t.isha - 5 * 60_000, `${place.name}, mois ${m}`);
+    }
+  }
+});
+
+test("tables et thé : couscous le vendredi, rien à boire en journée pendant le ramadan", () => {
+  const p = placeNamed("Paris"), noon = (y, m, d) => Date.UTC(y, m - 1, d, 10);
+  const at = (t) => createRites({ clock: () => t }).state();
+  settings.place = "Paris";
+  settings.shift = 0;
+  assert.deepEqual([at(noon(2026, 12, 25)), at(noon(2026, 12, 24)), at(noon(2027, 2, 19))].map((s) => [s.table, s.tea]), [["couscous", true], [null, true], ["ramadan", false]]);
+  let now = prayerTimes({ y: 2026, m: 12, d: 25 }, p).dhuhr + 34 * 60_000;
+  const r = createRites({ clock: () => now }), a = r.signature();
+  assert.equal(r.state().where, "table");
+  assert.equal(r.state().serving, false);
+  now += 15 * 60_000;
+  assert.equal(r.state().serving, true, "le thé est servi après le plat");
+  assert.notEqual(r.signature(), a);
+  r.show("cercle");
+  assert.deepEqual([r.state().where, r.state().prayer], ["cercle", null]);
 });
 
 test("après icha, la prochaine prière est le fajr du lendemain", () => {

@@ -1,6 +1,7 @@
 // Décors des temps de prière et de fête (mode muslim) : fontaine d'ablutions, tables d'iftar
 // et guirlandes de ramadan ou de l'Aïd. Chaque objet donne aussi ses places assises.
 import * as THREE from "three";
+import { bake } from "./batch.js";
 import { CREAM, GOLD, at, box, crescent, lantern, lazy, mat, mesh, teaTray, zelligeBandMat } from "./muslim.js";
 
 // ---------------- Fontaine d'ablutions ----------------
@@ -59,7 +60,8 @@ const dish = {
 };
 /**
  * Table basse et ses coussins : dattes, lait, harira, chebakia et pain pour l'iftar, ou pâtisseries
- * et thé le jour de l'Aïd. userData.seats comme pour la fontaine.
+ * et thé le jour de l'Aïd, ou grands plats de couscous le vendredi (userData.dish, montrés pendant le repas).
+ * userData.seats comme pour la fontaine ; userData.serve = place de qui sert le thé, au bout de la table.
  */
 export function feastTable(kind = "ramadan") {
   const g = new THREE.Group(), L = TABLE_HALF * 2, wood = mat(0x7a4a26, { roughness: 0.5 }), cloth = mat(kind === "ramadan" ? 0xf3ead7 : 0xfaf5e8, { roughness: 0.95 });
@@ -69,26 +71,69 @@ export function feastTable(kind = "ramadan") {
   const top = 0.455, seats = [];
   const white = mat(0xf7f2e6, { roughness: 0.35 }), honey = mat(0xc9822e, { roughness: 0.35 }), date = mat(0x4a2413, { roughness: 0.45 }), harira = mat(0xb5532a, { roughness: 0.4 }), crust = mat(0xd3a262, { roughness: 0.9 }), milk = mat(0xfdfbf4, { roughness: 0.3 });
   const put = (o, x, z, y = 0) => (g.add(at(o, x, top + y, z)), o);
+  const couscous = kind === "couscous";
   for (let c = 0; c < 3; c++) {
     const x = (c - 1) * 1.32;
     for (const side of [-1, 1]) {
       seats.push({ x, z: side * 1.22, rot: side > 0 ? 0 : Math.PI, side, sit: 0.22 });
       const pillow = at(mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.2, 18), mat([0x2f6b4e, 0xc9973a, 0x9a4a34][(c + (side > 0 ? 1 : 0)) % 3], { roughness: 1 })), x, 0.12, side * 1.24);
       g.add(pillow);
+      if (couscous) {
+        put(mesh(dish.glass(), milk), x + (c === 1 ? 0.3 : 0.52 * (c - 1)), side * 0.4, 0.065); // lben
+        continue;
+      }
       if (kind === "ramadan") put(mesh(dish.bowl(), white), x, side * 0.36, 0.045), put(mesh(dish.soup(), harira, false), x, side * 0.36, 0.088);
       else put(mesh(dish.plate(), white), x, side * 0.36, 0.015), put(mesh(dish.horn(), crust), x - 0.03, side * 0.36, 0.05).rotation.set(-Math.PI / 2, 0, c), put(mesh(dish.horn(), crust), x + 0.05, side * 0.36 + 0.05, 0.05).rotation.set(-Math.PI / 2, 0, c + 2);
       put(mesh(dish.glass(), kind === "ramadan" ? milk : mat(0xa86a1e, { roughness: 0.2 })), x + 0.24, side * 0.34, 0.065);
     }
     // Au milieu : un plat à partager devant chacun.
     if (c === 1) put(teaTray(), 0, 0, 0.02);
-    else {
+    else if (!couscous) {
       put(mesh(dish.plate(), GOLD()), x, 0, 0.015);
       if (c === 0) for (let i = 0; i < 9; i++) put(mesh(dish.date(), date), x + Math.cos(i * 2.4) * 0.028 * i ** 0.72, Math.sin(i * 2.4) * 0.028 * i ** 0.72, 0.05 + (i < 3 ? 0.03 : 0)).rotation.y = i;
       else for (let i = 0; i < 6; i++) put(mesh(dish.sweet(), honey), x + Math.cos(i * 1.05) * 0.1, Math.sin(i * 1.05) * 0.1, 0.06).rotation.set(1.3, 0, i);
       put(mesh(dish.bread(), crust), x + (c === 0 ? 0.5 : -0.5), 0.02, 0.025);
     }
   }
+  if (couscous) {
+    const meal = new THREE.Group();
+    for (const x of [-0.93, 0.93]) meal.add(at(couscousPlate(), x, top, 0));
+    bake(meal);
+    meal.userData.live = true;
+    meal.visible = false;
+    g.add(meal);
+    g.userData.dish = meal;
+  }
   g.userData.seats = seats;
+  g.userData.serve = { x: TABLE_HALF + 0.42, z: 0, rot: Math.PI / 2, side: 1 };
+  return g;
+}
+/** Grand plat en terre : la semoule en dôme, les légumes posés en étoile et les pois chiches. */
+function couscousPlate() {
+  const g = new THREE.Group(), clay = mat(0xa8552d, { roughness: 0.7 }), R = 0.36, H = 0.2;
+  g.add(at(mesh(new THREE.CylinderGeometry(0.44, 0.3, 0.08, 28), clay), 0, 0.04, 0));
+  const rim = at(mesh(new THREE.TorusGeometry(0.43, 0.022, 8, 32), mat(0xf0e2c4, { roughness: 0.5 })), 0, 0.082, 0);
+  rim.rotation.x = Math.PI / 2;
+  const grain = at(mesh(new THREE.SphereGeometry(R, 26, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xe3bd68, { roughness: 1 })), 0, 0.07, 0);
+  grain.scale.y = H / R;
+  g.add(rim, grain);
+  const long = new THREE.CapsuleGeometry(0.026, 0.13, 3, 8), cube = new THREE.BoxGeometry(0.075, 0.06, 0.1), ball = new THREE.SphereGeometry(0.048, 10, 8), pea = new THREE.SphereGeometry(0.015, 6, 5);
+  const KINDS = [[long, 0xe0701e], [long, 0x5d8a3a], [cube, 0xe59a2c], [long, 0xe0701e], [ball, 0xf1ead8], [long, 0x5d8a3a], [cube, 0xe59a2c], [ball, 0x9cbf6a]].map(([geo, c]) => [geo, mat(c, { roughness: 0.6 })]);
+  const lay = (o, polar, turn, up) => {
+    const flat = Math.sin(polar) * R;
+    at(o, Math.cos(turn) * flat, 0.07 + Math.cos(polar) * H + up, Math.sin(turn) * flat);
+    o.rotation.set(0, -turn, 0);
+    return o;
+  };
+  KINDS.forEach(([geo, m], i) => {
+    const o = lay(mesh(geo, m), 0.68, (i * Math.PI) / 4, 0.016);
+    if (geo === long) o.rotateZ(Math.PI / 2 - 0.42); // couché sur la pente
+    else if (geo === cube) o.rotateZ(-0.42);
+    g.add(o);
+  });
+  const chick = mat(0xd9b777, { roughness: 0.7 }), meat = mat(0x6e4023, { roughness: 0.8 });
+  for (let i = 0; i < 14; i++) g.add(lay(mesh(pea, chick, false), 0.95 + (i % 3) * 0.14, i * 2.4, 0.008));
+  for (let i = 0; i < 3; i++) g.add(lay(mesh(ball, meat), 0.16, i * 2.1, 0.012));
   return g;
 }
 

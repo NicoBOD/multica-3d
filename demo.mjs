@@ -237,3 +237,18 @@ export function createDemoCli() {
     throw Object.assign(new Error("Mode démonstration : les actions qui modifient des données sont désactivées."), { status: 403, stderr: "" });
   };
 }
+
+/** Jardin de démonstration : ce mois-ci jusqu'à aujourd'hui (AAAA-MM-JJ), et les deux mois d'avant. */
+export function demoGarden(today) {
+  const months = {};
+  for (let back = 0; back < 3; back++) {
+    const first = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - back, 1)), m = first.toISOString().slice(0, 7), days = (months[m] = {});
+    const end = back ? new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate() : Number(today.slice(8)) - 1;
+    for (let d = 1; d <= end; d++) {
+      const dow = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), d)).getUTCDay(), wave = (Math.sin(d * 12.9898 + back * 7.3) * 43758.5453) % 1;
+      const n = Math.round((dow === 0 ? 6 : dow === 6 ? 24 : 70) * (0.45 + Math.abs(wave) * 1.5) * (back ? 0.7 : 1)) + (d % 11 === 7 ? 260 : 0);
+      if (n) days[d] = n;
+    }
+  }
+  return months;
+}

@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server.mjs",
     "hash": "node server.mjs --hash-password",
+    "traduction": "node scripts/traduction.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {

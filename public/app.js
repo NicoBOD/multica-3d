@@ -16,6 +16,9 @@ import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
 import { LOCALE, TZ } from "./locale.js";
 import { createPrayerPanel } from "./prayer-panel.js";
+import { createVerse, loadFrench } from "./verse.js";
+import { createCalendar } from "./calendar.js";
+import { createGardenCard } from "./garden-card.js";
 import { setStatuses } from "./statuses.js";
 import { createNotices, createTodoPanel, saysOf } from "./todo.js";
 import { createUsage, costOf, short } from "./usage.js";
@@ -80,6 +83,11 @@ const office = createOffice($("#scene"), {
   onSelectSchedule: (id) => selectSchedule(id),
   onBoard: () => setView("agenda"),
   onMural: () => mural.open(),
+  onVerse: () => verse.open(),
+  onBed: (day) => {
+    garden.show(true);
+    garden.pick(day);
+  },
   onConf: () => meetings.open({ list: (data?.meetings ?? []).length > 0 }),
   onSpot: (info) => openSpotMenu(info),
   onPlace: () => syncPlaces(),
@@ -88,6 +96,7 @@ const office = createOffice($("#scene"), {
   onFollow: (s) => renderFollow(s),
 });
 let unified = false;
+let garden = null; // fiche du jardin (mode muslim), créée plus bas
 let prayer = null; // heures de prière (mode muslim), créé plus bas
 let usage = null; // consommation, créée plus bas
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
@@ -119,16 +128,22 @@ tickClock();
 function syncPlaces() {
   if (typeof office === "undefined") return; // premier rendu, avant la fin de createOffice
   const list = office.places(), el = $("#places");
-  const html = [false, true]
-    .map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`).join(""))
-    .filter(Boolean)
-    .concat(`<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button>`)
-    .join('<span class="sep"></span>');
+  const [inside, outside] = [false, true].map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`));
+  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button>`, sep = '<span class="sep"></span>';
+  // Beaucoup de lieux dehors (mode muslim) : deux rangées, dedans puis dehors.
+  const two = outside.length > 3;
+  el.classList.toggle("two", two);
+  const html = two
+    ? `<div class="row" role="group" aria-label="Dans le bureau">${inside.join("")}</div><div class="row" role="group" aria-label="Dehors">${outside.join("")}${sep}${replay}</div>`
+    : [inside.join(""), outside.join(""), replay].filter(Boolean).join(sep);
   if (el.dataset.html !== html) {
     el.innerHTML = html;
     el.dataset.html = html;
   }
   for (const b of el.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.place === office.place));
+  // Petit écran : la barre défile jusqu'au lieu choisi.
+  if (el.dataset.at !== String(office.place)) (el.dataset.at = office.place), el.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  garden?.show(office.place === "jardin");
   $("#nav-pad").classList.toggle("walking", office.walking);
   const w = $("#walk-btn");
   w.setAttribute("aria-pressed", String(office.walking));
@@ -335,6 +350,7 @@ const panel = createAgentPanel($("#detail"), {
     explore.authChanged();
     todo.authChanged();
     notices.sync();
+    prayer?.reload();
     usage?.load(true);
   },
   onChanged: (_id, info) => {
@@ -764,6 +780,7 @@ function apply(json) {
   $("#error").hidden = true;
   office.update(data);
   office.setSchedules(data.schedules);
+  garden?.update(data.garden);
   renderCampusOptions();
   if (before && !before.stale) for (const v of finished(before.agents, data.agents)) office.visit(v);
   const unread = feed.onData(data, Boolean(before?.stale || json.stale));
@@ -846,9 +863,19 @@ function syncMuslim() {
   // Les robots ne savent pas prier : ce mode montre toujours des humains.
   if (selectedId) panel.refresh();
   prayer?.setVisible(on);
+  if (on) loadFrench();
+  syncReminder();
   $("#avatar-style").disabled = on;
   $("#avatar-style").title = on ? "Le mode muslim montre toujours des humains" : "";
 }
+/** Hors du mode muslim, le rappel de l'ordinateur continue : on peut le couper d'ici. */
+function syncReminder(conf = prayer?.reminder) {
+  $("#remind-row").hidden = isMuslim() || !conf?.server || !conf.on;
+  $("#remind").checked = Boolean(conf?.on);
+  $("#remind").disabled = Boolean(conf?.locked);
+  $("#remind-note").textContent = conf?.locked ? "Connecte-toi pour changer ce réglage" : `Notification ${conf?.minutes} minutes avant`;
+}
+$("#remind").addEventListener("change", () => prayer.stopReminder());
 function switchMuslim(on) {
   office.setMuslim(on);
   syncMuslim();
@@ -868,7 +895,18 @@ $("#muslim-wear").addEventListener("change", (e) => {
   renderSide();
 });
 $("#muslim-room").addEventListener("click", showPrayerRoom);
-prayer = createPrayerPanel($("#prayer"), { office, toast, onShow: () => setView("3d"), onPlace: () => forecast.sync() });
+const verse = createVerse({ onChange: () => office.refreshVerses() }), calendar = createCalendar();
+garden = createGardenCard($("#garden"), { onShow: (g) => office.setGarden(g), onError: (m) => toast(m, false) });
+if (liveData) garden.update(liveData.garden);
+prayer = createPrayerPanel($("#prayer"), {
+  office, toast,
+  onShow: () => setView("3d"),
+  onPlace: () => (forecast.sync(), office.refreshVerses()),
+  onVerse: () => verse.open(),
+  onCalendar: () => calendar.open(),
+  onReminder: (conf) => syncReminder(conf),
+  getAuth: () => panel.auth,
+});
 /** Ouvre le mode muslim si besoin, puis joue une scène ou montre les heures. */
 function showRite(id) {
   if (!isMuslim()) switchMuslim(true);
@@ -926,6 +964,8 @@ const palette = createPalette({
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
     { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
     { icon: "clock", label: "Heures de prière et date hégirienne", run: () => showRite() },
+    { icon: "calendar-days", label: "Calendrier hégirien : fêtes et jours de jeûne", run: () => calendar.open() },
+    { icon: "book-open", label: "Verset du jour", run: () => verse.open() },
     { icon: "mosque", label: "Voir une prière tout de suite", run: () => showRite("priere") },
     { icon: "users", label: "Voir la prière du vendredi", run: () => showRite("vendredi") },
     { icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },

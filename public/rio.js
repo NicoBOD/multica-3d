@@ -11,6 +11,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TZ } from "./locale.js";
 import { createMedina, drawFloor } from "./muslim.js";
 import { bake } from "./batch.js";
+import { createCaravan, trackRibbon } from "./caravan.js";
+import { createTrack, inLot, lotsOf } from "./lots.js";
+import { createSouk } from "./souk.js";
+import { createGardenScene } from "./garden.js";
 import { createFlock } from "./flock.js";
 
 const lerp = THREE.MathUtils.lerp;
@@ -209,16 +213,34 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const hidden = new THREE.Vector3(0, -50, 0);
   const zero = new THREE.Vector3(0.0001, 0.0001, 0.0001);
   let masks = [];
-  let flock = null; // troupeau et pâturage (mode muslim)
+  let flock = null, souk = null, caravan = null, track = null, lots = null, path = null, garden = null, harvest = null; // pré, souk, caravane et jardin (mode muslim)
   let medina = null; // ville islamique (mode muslim), construite à la première activation
   let islam = false;
   const nearOffice = (x, z, pad = 4) => masks.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
-  const masked = (x, z, pad = 4) => nearOffice(x, z, pad) || Boolean(islam && (medina?.inRects(x, z, pad) || flock?.has(x, z, pad)));
-  /** Pose le pré derrière le bâtiment, à droite : visible du bureau comme de la plage. */
-  function placeFlock() {
+  const masked = (x, z, pad = 4) => nearOffice(x, z, pad) || Boolean(islam && (medina?.inRects(x, z, pad) || outdoors(x, z, pad)));
+  // Ce que voit la caméra, pour ne pas dessiner (ni animer) un lieu qui est derrière elle.
+  const view = new THREE.Frustum(), viewM = new THREE.Matrix4(), bulb = new THREE.Sphere();
+  let frame = 0, looking = false;
+  function lookFrom(camera) {
+    looking = Boolean(camera);
+    if (camera) view.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  }
+  const seen = (x, z, r) => !looking || view.intersectsSphere(bulb.set(viewAt.set(x, 3, z), r));
+  const viewAt = new THREE.Vector3();
+  /** Le pré, le souk, le jardin et la piste de la caravane : ni arbres ni maisons. */
+  const outdoors = (x, z, pad = 0) => Boolean(flock && ((lots.open && (flock.has(x, z, pad) || track.has(x, z, pad))) || inLot(lots.souk, x, z, pad) || inLot(lots.garden, x, z, pad)));
+  /** Pose le pré, le souk et la piste autour de nos bâtiments (plan dans lots.js). */
+  function placeLots() {
     if (!flock) return;
-    const back = Math.min(-20, ...masks.filter((r) => r.x1 > 22 && r.x0 < 96).map((r) => r.z0));
-    flock.root.position.set(60, 0, Math.max(-140, back - flock.radius.z - 3));
+    lots = lotsOf(masks);
+    track = createTrack(lots.track);
+    flock.root.position.set(lots.flock.x, 0, lots.flock.z);
+    souk.root.position.set(lots.souk.x, 0, lots.souk.z);
+    garden.root.position.set(lots.garden.x, 0, lots.garden.z);
+    caravan.setTrack(track);
+    path.geometry.dispose();
+    path.geometry = trackRibbon(track);
+    path.visible = flock.root.visible = caravan.root.visible = islam && lots.open;
   }
   function placeTrees() {
     treeSpots.forEach(([x, z, k], i) => {
@@ -717,14 +739,24 @@ export function createRio(scene, { hemi, sun, ambient }) {
       flock = createFlock();
       bake(flock.still);
       root.add(flock.root);
-      medina = createMedina({ spots, lights: cityMats, masked: (x, z, pad) => nearOffice(x, z, pad) || flock.has(x, z, pad) });
+      souk = createSouk(cityMats);
+      bake(souk.still);
+      caravan = createCaravan();
+      garden = createGardenScene();
+      bake(garden.still);
+      if (harvest) garden.set(harvest);
+      path = new THREE.Mesh(new THREE.BufferGeometry(), mat(0xcdbb8c, { roughness: 1 }));
+      path.receiveShadow = true;
+      root.add(souk.root, caravan.root, garden.root, path);
+      placeLots();
+      medina = createMedina({ spots, lights: cityMats, masked: (x, z, pad) => nearOffice(x, z, pad) || outdoors(x, z, pad) });
       bake(medina.root);
       root.add(medina.root);
       const tiles = canvasTexture(256, 256, (x) => drawFloor("zellige", x), [100, 1.5]);
       promenadeIslam = new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.7 });
     }
-    if (medina) medina.root.visible = flock.root.visible = islam;
-    placeFlock();
+    if (medina) for (const o of [medina.root, souk.root, garden.root]) o.visible = islam;
+    placeLots();
     tintNature();
     if (islam) medina.place();
     cable.visible = !islam;
@@ -802,7 +834,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     /** Tira árvores e prédios da cidade de dentro dos retângulos {x0,x1,z0,z1} (onde ficam os nossos prédios). */
     setMasks(rects) {
       masks = rects;
-      placeFlock();
+      placeLots();
       placeTrees();
       placeCity();
       if (islam) medina.place();
@@ -850,22 +882,50 @@ export function createRio(scene, { hemi, sun, ambient }) {
     canWalk(x, z) {
       if (z < -172) return false;
       if (islam && medina.inRects(x, z, 0)) return medina.canWalk(x, z);
+      if (islam && inLot(lots.souk, x, z)) return souk.free(x - lots.souk.x, z - lots.souk.z);
+      if (islam && inLot(lots.garden, x, z)) return garden.free(x - lots.garden.x, z - lots.garden.z);
       const pad = islam ? 0.6 : 5.6;
       return !spots.some((p) => !masked(p.x, p.z, 10) && Math.abs(p.x - x) < (p.w * 1.15) / 2 + pad && Math.abs(p.z - z) < (p.d * 1.15) / 2 + pad);
     },
     groundAt: (x, z) => (z > 59 ? -0.1 - (z - 59) * 0.05 : islam ? medina.groundAt(x, z) : 0),
     /** Centre du pré aux moutons (mode muslim), sinon null. */
     get pasture() {
-      return islam && flock ? flock.root.position : null;
+      return islam && flock && lots.open ? flock.root.position : null;
     },
-    tick(t, dt = 0.016) {
+    /** Rue du souk et caravane (mode muslim), sinon null. */
+    get souk() {
+      return islam && souk ? souk.root.position : null;
+    },
+    get garden() {
+      return islam && garden ? garden.root.position : null;
+    },
+    /** Tâches réussies du mois à faire pousser : { month, today, days }. */
+    setGarden(data) {
+      harvest = data;
+      garden?.set(data);
+    },
+    get caravan() {
+      return islam && lots?.open ? caravan : null;
+    },
+    /** camera : ce qui est hors champ ne bouge pas et n'est pas dessiné. walking : l'utilisateur visite à pied. */
+    tick(t, dt = 0.016, camera = null, walking = false) {
       const gap = Object.keys(air).reduce((m, k) => Math.max(m, Math.abs(airTo[k] - air[k])), 0);
       if (gap > 0) {
         for (const k in air) air[k] = gap < 0.004 ? airTo[k] : air[k] + (airTo[k] - air[k]) * Math.min(1, dt * 0.9);
         current = applyTime(fixedHour ?? liveHour());
       }
       tickLife(t);
-      if (islam) flock.tick(t);
+      if (islam) {
+        lookFrom(camera);
+        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d;
+        frame++;
+        const c = caravan.lead;
+        if (lots.open && (caravan.root.visible = seen(c.x, c.z, 46) || frame % 20 === 1)) caravan.tick(t);
+        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) flock.setGuests(caravan.beasts), flock.tick(t);
+        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34))) garden.tick(t);
+        // De loin, les passants du souk avancent une image sur deux.
+        if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
+      }
       foamMat.opacity = 0.35 + 0.3 * Math.sin(t * 0.9);
       foam.position.z = 85 + Math.sin(t * 0.9) * 0.8;
       for (const c of cars) {

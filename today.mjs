@@ -3,12 +3,21 @@
 // todos os agentes em segundo plano (a cada REFRESH ms, em lotes) e conta na
 // hora quando a leitura rápida vê um agente terminar uma tarefa.
 
-const OK = new Set(["completed", "succeeded", "done"]);
+export const OK = new Set(["completed", "succeeded", "done"]);
 const BAD = new Set(["failed", "error"]);
 const LIVE = new Set(["running", "dispatched"]);
 
+/** Le jour (AAAA-MM-JJ) d'une date dans un fuseau. Un seul formateur : en créer un par date bloque le serveur. */
+export function dayIn(tz) {
+  const format = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+  return (d) => {
+    const at = new Date(d);
+    return Number.isNaN(at.getTime()) ? "" : format.format(at);
+  };
+}
+
 export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit = 200, tz = "Europe/Paris", now = () => Date.now() }) {
-  const dayOf = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: tz }); // AAAA-MM-JJ
+  const dayOf = dayIn(tz);
   let day = dayOf(now());
   let byAgent = new Map(); // agentId → { runs, ok, failed, lastAt }
   let reading = null;
@@ -49,6 +58,17 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return { date, readAt, from: from && dayOf(from) >= date ? from : null, runs: out.sort((a, b) => a.start.localeCompare(b.start)) };
   }
 
+  /** Exécutions réussies par jour (AAAA-MM-JJ → nombre), pour tous les jours dont on a un souvenir. */
+  function successes() {
+    const out = {};
+    for (const { rows } of runsOf.values()) for (const r of rows) {
+      if (!r.end || !OK.has(r.status)) continue;
+      const d = dayOf(r.end);
+      out[d] = (out[d] ?? 0) + 1;
+    }
+    return out;
+  }
+
   /** Relê todos os agentes (uma leitura por vez). */
   function refresh(agentIds) {
     if (reading) return reading;
@@ -78,6 +98,15 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return reading;
   }
 
+  /** Relit un seul agent : il vient de finir, on veut savoir si c'est réussi. */
+  async function reread(id) {
+    if (reading) await reading.catch(() => {});
+    const res = await multica(["agent", "tasks", id, "--limit", String(limit)]);
+    const list = Array.isArray(res) ? res : (res.tasks ?? res.runs ?? []), c = countRuns(list);
+    if (dayOf(now()) === day && c.runs) byAgent.set(id, c);
+    runsOf.set(id, { full: list.length >= limit, rows: list.filter((r) => r.started_at ?? r.dispatched_at).map(slim) });
+  }
+
   /** A leitura rápida viu o agente terminar: conta já, sem esperar a próxima releitura. */
   function finished(agentId) {
     if (dayOf(now()) !== day) {
@@ -104,5 +133,5 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return setInterval(tick, refreshMs);
   }
 
-  return { refresh, finished, of, start, countRuns, dayRuns, dayOf };
+  return { refresh, reread, finished, of, start, countRuns, dayRuns, successes, dayOf };
 }

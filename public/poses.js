@@ -18,7 +18,7 @@ export const SOLE = 0.04;
 const REST = {
   y: 0, z: 0, lean: 0, roll: 0, twist: 0, nod: 0, turn: 0, tilt: 0,
   hl: 0, kl: 0, hr: 0, kr: 0, foot: 0, splay: 0,
-  lx: -0.43, ly: 0.05, lz: -0.05, rx: 0.43, ry: 0.05, rz: -0.05, finger: 0, book: 0, page: 0,
+  lx: -0.43, ly: 0.05, lz: -0.05, rx: 0.43, ry: 0.05, rz: -0.05, finger: 0, book: 0, page: 0, tea: 0, pour: 0,
 };
 export const KEYS = Object.keys(REST);
 export const newPose = () => ({ ...REST });
@@ -378,24 +378,73 @@ const ACTS = {
     to(step(13.2, 15.6), { lx: -0.14, ly: 1.12, lz: -0.14 + rub * 3, rx: 0.14, ry: 1.12, rz: -0.14 + rub * 3, nod: 0.12, lean: 0.12 });
     to(step(15.6, 20), { lean: 0.78, nod: 0.2, lx: -0.1 + rub, ly: 0.02, lz: -0.52, rx: 0.14 + rub, ry: 0.02, rz: -0.52 });
   },
-  /** À table pour l'iftar, assis sur un coussin : une datte, une gorgée, un mot au voisin. */
+  /** Enseigne, assis face au cercle : lit un passage, puis l'explique en regardant chacun. */
+  teach(out, t, s, held = false) {
+    ACTS.quran(out, t * 0.5, s, held);
+    const k = moment(t + s * 3, 17, 11.5, 1.1);
+    if (k <= 0) return;
+    const talk = { lean: 0.08, nod: 0.02 + Math.sin(t * 2.3) * 0.05, turn: Math.sin(t * 0.42 + s) * 0.55, rx: 0.3 + Math.sin(t * 2.1) * 0.09, ry: 0.56 + Math.sin(t * 3.2 + s) * 0.1, rz: -0.42 };
+    if (!held) Object.assign(talk, { lx: -0.27 + Math.sin(t * 1.7 + s) * 0.05, ly: 0.4 + Math.sin(t * 2.6) * 0.07, lz: -0.42 });
+    for (const key in talk) out[key] = lerp(out[key], talk[key], k);
+    if (k > 0.3) out.finger = 0;
+  },
+  /** Dans le cercle, livre ouvert : suit le texte, écoute l'enseignant et lève parfois la main. */
+  study(out, t, s, held = false) {
+    ACTS.quran(out, t * 0.4, s, held);
+    const look = moment(t + s * 11, 19, 9, 0.9);
+    if (look <= 0) return;
+    const listen = { ...PRAYER.assise, book: 1, lean: 0.06, nod: 0.03 + Math.max(0, Math.sin(t * 1.7 + s)) * 0.09, page: out.page };
+    if (held) Object.assign(listen, { lx: -0.17, ly: 0.29, lz: -0.43, rx: 0.17, ry: 0.29, rz: -0.43 });
+    const ask = moment(t + s * 11, 114, 5.5, 0.9); // une question, de temps en temps
+    listen.rx = lerp(listen.rx, 0.36, ask), listen.ry = lerp(listen.ry, 1.16, ask), listen.rz = lerp(listen.rz, -0.14, ask);
+    mixPose(out, out, listen, look);
+    if (look > 0.3) out.finger = 0;
+  },
+  /** Sert le thé à la marocaine : le verre en bas, la théière qui monte, puis le verre tendu. */
+  serve(out, t, s) {
+    const u = (((t + s * 4) % 14) + 14) % 14, span = (from, to, soft) => ease((u - from) / soft) * ease((to - u) / soft);
+    const up = span(1.3, 8, 1.7), offer = span(8.6, 13.6, 0.9);
+    set(out, { splay: 0.05, tea: 1, pour: span(0.8, 7.4, 0.4), nod: 0.3 - up * 0.14, lean: 0.03 + offer * 0.13, y: Math.sin(t * 1.2 + s) * 0.004 });
+    Object.assign(out, { lx: lerp(-0.1, -0.2, offer), ly: lerp(0.24, 0.32, offer), lz: lerp(-0.42, -0.5, offer), rx: lerp(0.32, 0.3, up), ry: lerp(0.55, 1.04, up), rz: lerp(-0.42, -0.34, up) });
+    out.turn = Math.sin(t * 0.5 + s) * 0.3 * offer;
+    out.nod -= 0.2 * offer;
+  },
+  /** Artisan du souk, assis sur son tabouret. how = "marteau" (cuivre), "tour" (poterie) ou "métier" (tissage). */
+  craft(out, t, s, how = "marteau") {
+    set(out, { ...SIT, lean: 0.2, nod: 0.34, turn: Math.sin(t * 0.4 + s) * 0.06, lx: -0.17, ly: 0.3, lz: -0.46, rx: 0.17, ry: 0.3, rz: -0.46 });
+    if (how === "marteau") {
+      const up = Math.max(0, Math.sin(t * 5.2 + s)) * (0.35 + 0.65 * moment(t + s, 9, 6.5));
+      out.ry += up * 0.32;
+      out.rz += up * 0.14;
+    } else if (how === "tour") {
+      const h = Math.sin(t * 0.9 + s) * 0.5 + 0.5;
+      out.lx = -0.13 - h * 0.03, out.rx = 0.13 + h * 0.03;
+      out.ly = out.ry = 0.22 + h * 0.16;
+    } else {
+      const k = Math.sin(t * 1.6 + s);
+      out.lx = -0.22 + k * 0.12, out.rx = 0.22 + k * 0.12;
+      out.ly = 0.42 + Math.cos(t * 3.2 + s) * 0.06, out.ry = 0.42 - Math.cos(t * 3.2 + s) * 0.06;
+      out.lz = out.rz = -0.5;
+    }
+  },
+  /** À table, assis sur un coussin : se sert, mange et boit de la main droite, dit un mot au voisin. */
   eat(out, t, s) {
     set(out, { y: -0.445, hl: 1.42, kl: 2.45, hr: 1.42, kr: 2.45, splay: 0.42, foot: 1.95, lean: 0.14, nod: 0.16 });
     Object.assign(out, { lx: -0.2, ly: 0.2, lz: -0.4, rx: 0.22, ry: 0.2, rz: -0.42 });
     const bite = moment(t + s * 5, 7.5, 2.8, 0.8), sip = moment(t + s * 9 + 3, 17, 3.2, 0.8), talk = moment(t + s * 3 + 5, 12, 3);
-    out.rx = lerp(out.rx, 0.05, bite);
-    out.ry = lerp(out.ry, 0.86, bite);
-    out.rz = lerp(out.rz, -0.4, bite);
-    out.lx = lerp(out.lx, -0.05, sip);
-    out.ly = lerp(out.ly, 0.86, sip);
-    out.lz = lerp(out.lz, -0.42, sip);
+    const to = (k, x, y, z) => ((out.rx = lerp(out.rx, x, k)), (out.ry = lerp(out.ry, y, k)), (out.rz = lerp(out.rz, z, k)));
+    const dish = moment(t + s * 5 + 2, 7.5, 2.6, 0.8);
+    out.lean += dish * 0.12;
+    to(dish, 0.14, 0.3, -0.6);
+    to(bite, 0.05, 0.86, -0.4);
+    to(sip, 0.05, 0.86, -0.42);
     out.nod = lerp(out.nod, -0.12, sip);
     out.turn = Math.sin(t * 0.3 + s * 4) * 0.5 * (1 - bite) * (1 - sip);
     out.nod += Math.sin(t * 3.6) * 0.05 * talk;
   },
 };
 /** Gestes faits sans chaussures, sur un tapis ou un coussin. */
-export const BAREFOOT = new Set(["pray", "salat", "dhikr", "quran", "listen", "eat"]);
+export const BAREFOOT = new Set(["pray", "salat", "dhikr", "quran", "teach", "study", "listen", "eat"]);
 
 /** Écrit dans `out` le geste `kind` à l'instant t. s = décalage propre au personnage ; extra = « parle » ou nombre de rakaas. */
 export function actPose(out, kind, t, s, extra = undefined) {
