@@ -44,6 +44,7 @@ export function createDemoTickets({ agents, base, catalog, start }) {
 
   const flag = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : args.find((x) => String(x).startsWith(`${name}=`))?.slice(name.length + 1));
   return {
+    named: (q) => all.filter((i) => `${i.identifier} ${i.title}`.toLowerCase().includes(q)),
     find: (id) => all.find((i) => i.id === id || i.identifier === id),
     all,
     /** La lecture paginée du tableau ; undefined pour toute autre commande. */

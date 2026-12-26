@@ -400,7 +400,8 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
 
   function show() {
     const locked = server.available && !getAuth()?.auth;
-    row.hidden = false;
+    // Au doigt, le navigateur ne montre pas de notification depuis la page : « Prévenir cet appareil » s'en charge (phone.js).
+    row.hidden = !server.available && matchMedia("(pointer: coarse)").matches;
     input.checked = server.available ? server.on : browserOn();
     input.disabled = server.available ? locked : !inBrowser || Notification.permission === "denied";
     note.textContent = locked ? "Connecte-toi pour changer ce réglage"
@@ -429,9 +430,10 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
   });
   return {
     sync,
+    pushed: false, // cet appareil reçoit déjà les notifications du bureau (phone.js) : pas deux fois la même
     /** Nouveaux points : le navigateur prévient seulement si l'ordinateur ne le fait pas déjà et que la page n'est pas devant. */
     tell(items, nameOf) {
-      if (server.available || !browserOn() || document.visibilityState === "visible") return;
+      if (server.available || this.pushed || !browserOn() || document.visibilityState === "visible") return;
       const one = items.length === 1 ? items[0] : null;
       const n = new Notification(one ? `${nameOf(one.agentId) ?? "Un agent"} ${saysOf(one.kind)}` : `${items.length} points t’attendent`, {
         body: one?.ref ? `Ticket ${one.ref}` : "Ouvre le bureau pour répondre.", icon: "/brand/logo.svg", tag: "multica-3d",

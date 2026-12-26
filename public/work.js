@@ -53,3 +53,12 @@ export function workSummary(agent) {
   if (queued) parts.push(`${queued} en file`);
   return { n: active.length, queued, text: active.length > 1 || queued ? parts.join(" · ") : "" };
 }
+
+const DONE = new Set(["completed", "succeeded", "done"]);
+export const FAILED = new Set(["failed", "error"]);
+/** Les dernières exécutions finies, la plus récente d'abord ; un ticket repris plusieurs fois n'apparaît qu'une fois. */
+export function lastDone(runs, max = 6) {
+  const seen = new Set();
+  return runs.filter((r) => r.end && (DONE.has(r.status) || FAILED.has(r.status))).sort((a, b) => b.end.localeCompare(a.end))
+    .filter((r) => !r.issue || (!seen.has(r.issue) && seen.add(r.issue))).slice(0, max);
+}

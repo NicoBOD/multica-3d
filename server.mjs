@@ -34,6 +34,8 @@ import { createFeats } from "./feats.mjs";
 import { loadPrices } from "./prices.mjs";
 import { createWeather } from "./weather.mjs";
 import { createReminder } from "./reminder.mjs";
+import { GOODBYE, PHONE_APP, manifest } from "./phone.mjs";
+import { createPush } from "./push.mjs";
 import { createTranslation } from "./verses.mjs";
 import { addPlace } from "./public/prayer.js";
 
@@ -59,6 +61,7 @@ const BRAND_LOGO = process.env.BRAND_LOGO ?? "";
 function brand(body, file) {
   if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', () => JSON.stringify(TIMEZONE)).replace("PRAYER = null", () => `PRAYER = ${JSON.stringify(PRAYER)}`), "utf8");
   if (!BRAND_NAME && !BRAND_LOGO) return body;
+  if (file.endsWith(".webmanifest")) return Buffer.from(manifest(body.toString("utf8"), { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8");
   if (!/\.(html|js)$/.test(file)) return body;
   let s = body.toString("utf8");
   if (BRAND_NAME) s = s.replaceAll("Multica 3D", BRAND_NAME).replaceAll("MULTICA 3D", BRAND_NAME.toUpperCase());
@@ -381,6 +384,12 @@ const notifier = createNotifier({
   url: process.env.PUBLIC_URL ?? `http://localhost:${PORT}`,
 });
 await notifier.load();
+// Le téléphone, par le service de notification de son navigateur : seulement pour les appareils qui l'ont activé.
+const push = createPush({
+  file: dataFile("push.json", "PUSH_FILE"), subject: process.env.PUSH_CONTACT || undefined,
+  reason: !PHONE_APP ? "Coupées sur ce serveur (PHONE_APP=0)." : DEMO ? "Pas dans la démonstration." : !process.env.ADMIN_PASSWORD_HASH ? "Il faut d’abord un mot de passe administrateur (voir le README)." : null,
+});
+await push.load();
 addPlace(PRAYER);
 const reminder = createReminder({ file: dataFile("reminder.json", "REMINDER_FILE"), notifier, city: PRAYER?.name, tz: TIMEZONE });
 await reminder.load();
@@ -441,6 +450,7 @@ async function poll() {
       // Ce qui attend une réponse : lu à part, pour ne jamais retarder l'affichage des agents.
       todo.refresh({ schedules: next.schedules, isAcked: (id) => acks.has(id), force: forceTodo }).then((fresh) => {
         notifier.tell(fresh, nameOf);
+        push.tell(fresh, nameOf);
         broadcast();
       }).catch((e) => console.error(`à toi de jouer : ${e.message}`));
       forceTodo = false;
@@ -645,7 +655,7 @@ const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
@@ -654,6 +664,7 @@ const TYPES = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".glb": "model/gltf-binary",
@@ -678,9 +689,10 @@ createServer(async (req, res) => {
     if (["/api/login", "/api/me", "/api/logout"].includes(url.pathname)) {
       if (await handleActions(req, res, url)) return;
     }
-    if (url.pathname.startsWith("/brand/") && /\.(png|jpg|svg)$/.test(url.pathname)) {
+    // Ni données ni code : l'icône et le nom, pour l'écran d'accueil d'un téléphone pas encore connecté.
+    if ((url.pathname.startsWith("/brand/") && /\.(png|jpg|svg)$/.test(url.pathname)) || url.pathname === "/manifest.webmanifest") {
       try {
-        const body = await readFile(join(PUBLIC_DIR, normalize(url.pathname.slice(1))));
+        const body = brand(await readFile(join(PUBLIC_DIR, normalize(url.pathname.slice(1)))), url.pathname);
         res.writeHead(200, { "content-type": TYPES[extname(url.pathname)], "cache-control": "public, max-age=86400" });
         return res.end(body);
       } catch {
@@ -726,6 +738,10 @@ createServer(async (req, res) => {
     const [status, body] = garden.answer(url.searchParams.get("month"));
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
     return res.end(JSON.stringify(body));
+  }
+  if (!PHONE_APP && url.pathname === "/sw.js") {
+    res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "no-store" });
+    return res.end(GOODBYE);
   }
   if (await catNames.handle(req, res, url.pathname, mayName)) return;
   if (await handleActions(req, res, url)) return;

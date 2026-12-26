@@ -11,8 +11,16 @@ export let ready = false;
 const loader = new GLTFLoader();
 const load = (url) => new Promise((ok, fail) => loader.load(url, ok, undefined, fail));
 
+/** Seul le style « Robots » s'en sert (le changer recharge la page) : sinon, un demi-méga de moins à l'ouverture. */
+const wanted = () => {
+  try {
+    return localStorage.getItem("painel-avatar") === "robo";
+  } catch {
+    return false;
+  }
+};
 export const loading = (async () => {
-  await load("/models/robot.glb").then((g) => (robot = { scene: g.scene, clips: g.animations })).catch((e) => console.warn("robot", e.message));
+  if (wanted()) await load("/models/robot.glb").then((g) => (robot = { scene: g.scene, clips: g.animations })).catch((e) => console.warn("robot", e.message));
   ready = true;
 })();
 

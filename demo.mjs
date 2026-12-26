@@ -169,6 +169,11 @@ export function createDemoCli() {
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }
+    if (a === "issue" && b === "search" && args.includes("--")) {
+      // Les tickets du tableau aussi, après ceux que le reste de la démonstration connaît.
+      const { issues: first } = catalog(args), known = new Set(first.map((i) => i.id));
+      return { issues: [...first, ...tickets.named(String(args.at(-1)).toLowerCase()).filter((i) => !known.has(i.id))] };
+    }
     const answer = tickets.answer(args) ?? catalog(args);
     if (answer !== undefined) return answer;
     const working = workingAt(NOW());
