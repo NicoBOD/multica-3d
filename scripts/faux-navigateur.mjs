@@ -96,7 +96,7 @@ export function step(dt = 1000 / 30) {
   for (const t of due) t.every && timers.push({ ...t, at: clock + t.every }), t.f(...t.args);
   const list = frames;
   frames = [];
-  for (const { f } of list) f(clock);
+  for (const { f } of list) f(performance.now());
 }
 const later = (f, ms = 0, args = [], every = 0) => (timers.push({ id: ++count_, f, at: clock + Math.max(0, ms), args, every }), count_);
 

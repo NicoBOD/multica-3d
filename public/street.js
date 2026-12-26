@@ -5,6 +5,7 @@ import { grain, noise } from "./noise.js";
 import { hash } from "./people.js";
 import { patch, shrubShape, treeShape } from "./plants.js";
 import { quarter } from "./quarters.js";
+import { finish } from "./stages.js";
 import { beachAt } from "./sea.js";
 import { ball, block, instances, rod, slab, weld } from "./shapes.js";
 /** Terrain de football de la plage. */
@@ -76,7 +77,9 @@ const ROSETTE = {
   }),
 };
 
-export function createStreet(root, cityMats) {
+export const createStreet = (...a) => finish(streetSteps(...a));
+/** La même rue, étape par étape (voir stages.js). */
+export function* streetSteps(root, cityMats) {
   const still = new THREE.Group(), live = new THREE.Group();
   root.add(still, live);
   live.userData.live = true;
@@ -106,6 +109,7 @@ export function createStreet(root, cityMats) {
   // Abaissés de trottoir devant les passages.
   for (const c of CROSSINGS) for (const z of [39.05, 51.1]) put(block(3.8, 0.06, 0.7, c.x, 0.16, z), track);
 
+  yield;
   // Promenade et place : leur dessin change avec le mode.
   const maps = {}, floor = new THREE.MeshStandardMaterial({ roughness: 0.9 }), rose = new THREE.MeshStandardMaterial({ roughness: 0.85 });
   const top = new THREE.PlaneGeometry(L, 9).rotateX(-Math.PI / 2).translate(0, 0.11, 55.5), uv = top.attributes.uv;
@@ -143,6 +147,7 @@ export function createStreet(root, cityMats) {
   const JETS = 16, EACH = 18, drops = instances(new THREE.IcosahedronGeometry(0.036, 1), plain(0xe9f7f7, { roughness: 0.1, emissive: 0xbfe6ea, emissiveIntensity: 0.25 }), JETS * EACH, { cast: false, receive: false });
   live.add(drops);
 
+  yield;
   // Lampadaires à deux lanternes, et leur halo au sol.
   const lampXs = [];
   for (let x = LAMP.from; x < 300; x += LAMP.step) lampXs.push(x);
@@ -186,6 +191,7 @@ export function createStreet(root, cityMats) {
   });
   live.add(bulbs);
 
+  yield;
   // Bacs fleuris entre les lampadaires, orangers côté ville, bancs face à la mer.
   const beds = lampXs.map((x) => x + 11).filter((x) => x < 300 && clear(x, 7) && STOPS.every((o) => Math.abs(o.x - x) > 9));
   rows(weld([[slab(8.4, 0.52, 0.95, 0.08, 0, 0.26, 0), 0xe9dec4], [block(8.1, 0.06, 0.72, 0, 0.51, 0), 0x5a4232]]), grain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.8), beds.map((x) => [x, 0.1, 51.85]));
@@ -208,6 +214,7 @@ export function createStreet(root, cityMats) {
   rows(weld(shelter), painted, busAt);
   rows(block(4.2, 1.9, 0.04, 0, 1.4, -0.72), plain(0xcfe6e4, { transparent: true, opacity: 0.32, roughness: 0.05 }), busAt, { cast: false });
 
+  yield;
   // Kiosques : comptoir en bois, auvent rayé, lumière sous le toit ; tables et parasols autour.
   const stripe = (n, a, b, make) => Array.from({ length: n }, (_, i) => [make(i), i % 2 ? a : b]);
   const wedge = (r0, r1, y0, y1, i, n, sag = 0) => {

@@ -3,6 +3,7 @@
 // l'occlusion se déduit de la profondeur, sans redessiner le décor.
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { createLadder } from "./ladder.js";
 import { createShadows } from "./shadows.js";
 
 /**
@@ -114,7 +115,7 @@ const GLOWS = 5;
  * glow = force du halo. sun = lumière principale, dont sun.userData.dir donne la direction.
  */
 export function createRender(renderer, scene, camera, sun, world) {
-  let level = savedLevel(), Q = LEVELS[level], w = 0, h = 0, scale = 1, frame = 0;
+  let level = savedLevel(), Q = LEVELS[level], w = 0, h = 0, scale = 1, frame = 0; // scale : finesse gardée par « Belle »
   const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth, generateMipmaps: false });
   const ao = [0, 1].map(() => target(THREE.HalfFloatType, THREE.LinearFilter, THREE.RGFormat));
@@ -171,29 +172,42 @@ export function createRender(renderer, scene, camera, sun, world) {
     aimed = `${span}|${i}|${j}|${k}|${dir.x}|${dir.y}|${dir.z}`;
   }
 
-  // « Belle » s'adapte : si l'affichage rame à cause de la carte graphique, l'image est un peu moins fine.
-  let since = 0, count = 0, tried = null, hold = 0;
+  // « Belle » s'adapte à la machine, marche par marche (voir ladder.js) : finesse, ombres, puis décor.
+  const ladder = createLadder();
+  let since = 0, count = 0, rest = 1, onEase = null; // rest : mesures ignorées après un changement
   function adapt(now, free) {
     if (!Q.adapt) return;
     if (!free) return void (since = count = 0); // cadence ralentie exprès : la mesure ne dirait rien
     if (!since) return void (since = now);
-    if (++count < 100) return;
+    if (++count < 90 && !(count >= 12 && now - since > 2200)) return;
     const ms = (now - since) / count;
     since = now, count = 0;
-    if (ms > 400 || hold-- > 0) return; // onglet resté en arrière-plan, ou essai récent
-    if (tried) {
-      // Moins fin mais pas plus fluide : ce n'est pas la carte graphique qui freine, on revient.
-      if (ms > tried.ms * 0.93) (scale = tried.scale), (hold = 30), size();
-      tried = null;
-    } else if (ms > 34 && scale > 0.65) (tried = { ms, scale }), (scale = Math.max(0.65, scale - 0.15)), size();
-    else if (ms < free * 1.06 && scale < 1) (scale = Math.min(1, scale + 0.1)), (hold = 4), size();
+    if (ms > 400 || rest-- > 0) return; // onglet resté en arrière-plan, ou réglage tout juste changé
+    rest = 0;
+    if (ladder.measure(ms, free)) (rest = count = since = 0), ease();
+  }
+  /** Applique les marches descendues. */
+  function ease() {
+    const before = scale, side = ladder.on("ombres") ? Math.min(2048, Q.shadow) : Q.shadow;
+    scale = 1 - (ladder.on("finesse") ? 0.18 : 0) - (ladder.on("finesse+") ? 0.17 : 0);
+    if (scale !== before) size();
+    if (sun.shadow.mapSize.x !== side) shade(side);
+    onEase?.({ passants: ladder.on("passants"), herbe: ladder.on("herbe") });
+  }
+  /** Taille des cartes d'ombres : les anciennes sont libérées. */
+  function shade(side) {
+    sun.shadow.mapSize.set(side, side);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    shadows.forget();
+    frame = 0; // les ombres sont refaites tout de suite
   }
 
   /** free = durée visée d'une image à pleine cadence, ou 0 quand la cadence est ralentie exprès. */
   function render(focus, dist, glow = 0.2, free = 1000 / 60) {
     adapt(performance.now(), free);
     // Vue immobile : les ombres suivent chaque image. Vue qui bouge vite : une image sur « every » suffit.
-    if (frame++ % Q.every === 0 || !(free || Q.lean)) {
+    if (frame++ % (ladder.on("ombres") ? Q.every * 2 : Q.every) === 0 || !(free || Q.lean)) {
       aim(focus, dist);
       shadows.refresh(aimed);
     }
@@ -228,12 +242,9 @@ export function createRender(renderer, scene, camera, sun, world) {
   function setLevel(name) {
     level = levelOf(name);
     Q = LEVELS[level];
-    scale = 1, tried = null, hold = 2, since = count = frame = 0; // frame = 0 : les ombres sont refaites tout de suite
-    sun.shadow.mapSize.set(Q.shadow, Q.shadow);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
-    shadows.forget();
-    size();
+    ladder.reset(), (rest = 2), (since = count = 0), (scale = 1);
+    size(), shade(Q.shadow);
+    onEase?.({ passants: false, herbe: false });
   }
   setLevel(level);
   return {
@@ -252,6 +263,14 @@ export function createRender(renderer, scene, camera, sun, world) {
     },
     get scale() {
       return scale;
+    },
+    /** Marches descendues par « Belle » sur cette machine (voir ladder.js). */
+    get eased() {
+      return ladder.list;
+    },
+    /** f({ passants, herbe }) : ce que le décor doit alléger pour tenir la cadence. */
+    set onEase(f) {
+      onEase = f;
     },
     /** Mode très léger : ni passants, ni véhicules, ni oiseaux. */
     get lean() {

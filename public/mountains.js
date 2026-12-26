@@ -2,6 +2,7 @@
 // Un seul relief sert aux deux modes ; seules ses couleurs changent (Atlas ocre, ou forêts vertes).
 import * as THREE from "three";
 import { fbm, grain, grid, noise, ridges } from "./noise.js";
+import { finish } from "./stages.js";
 
 const K = THREE.MathUtils, TAU = Math.PI * 2;
 /** Sommet aplani où se pose la mosquée (mode muslim). */
@@ -45,10 +46,13 @@ const LOOKS = {
   rio: { low: [0x76a058, 0x5f8c4a], mid: [0x4f7d47, 0x41693e], high: [0x8a8580, 0x6b6967], wood: 0x3f6b3c, snow: 0xf7f9fb, line: 150, green: 0.8 },
 };
 
-export function createMountains() {
+export const createMountains = () => finish(mountainSteps());
+/** Le même relief, étape par étape (voir stages.js). */
+export function* mountainSteps() {
   const root = new THREE.Group(), COLS = 300, ROWS = 92, n = (COLS + 1) * (ROWS + 1);
   const pos = new Float32Array(n * 3), idx = [];
   for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) {
+    if (!i && j && j % 18 === 0) yield;
     const a = K.lerp(FROM, TO, i / COLS), r = NEAR - 45 + (FAR - NEAR + 45) * Math.pow(j / ROWS, 1.25), k = (j * (COLS + 1) + i) * 3;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     pos[k] = x, pos[k + 1] = heightAt(x, z), pos[k + 2] = z;
@@ -62,6 +66,7 @@ export function createMountains() {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   if (geo.attributes.normal.getY(Math.floor(n / 2)) < 0) (geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + 2 - (i % 3)]))), geo.computeVertexNormals();
+  yield;
   // Creux : l'altitude comparée à celle des voisins, pour assombrir les ravins.
   const hollow = new Float32Array(n), W = COLS + 1;
   for (let i = 0; i < n; i++) {
@@ -91,6 +96,7 @@ export function createMountains() {
   const mesh = new THREE.Mesh(geo, material);
   root.add(mesh);
 
+  yield;
   // Villages : des maisons serrées sur les premières pentes, dont les fenêtres s'allument le soir.
   const homes = [];
   for (let v = 0; v < 13; v++) {

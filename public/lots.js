@@ -60,6 +60,7 @@ export function createTrack({ points, stop }) {
     const k = (d - far[lo - 1]) / (far[lo] - far[lo - 1] || 1), a = pts[lo - 1], b = pts[lo];
     return [a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k];
   };
+  const X = pts.map((p) => p.x), Z = pts.map((p) => p.z), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z);
   return {
     length,
     stop: far[pts.findIndex((p) => p.stop)],
@@ -68,10 +69,14 @@ export function createTrack({ points, stop }) {
       return { x, z, a: Math.atan2(ax - bx, az - bz) };
     },
     has(x, z, pad = 0) {
+      // Demandé pour chaque mètre carré d'herbe : on écarte d'abord ce qui est loin, morceau par morceau.
       const r = TRACK + pad;
+      if (x < x0 - r || x > x1 + r || z < z0 - r || z > z1 + r) return false;
       return pts.some((b, i) => {
         if (!i) return false;
-        const a = pts[i - 1], dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const a = pts[i - 1];
+        if ((x < a.x - r && x < b.x - r) || (x > a.x + r && x > b.x + r) || (z < a.z - r && z < b.z - r) || (z > a.z + r && z > b.z + r)) return false;
+        const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
         return Math.hypot(x - a.x - dx * k, z - a.z - dz * k) < r;
       });
     },

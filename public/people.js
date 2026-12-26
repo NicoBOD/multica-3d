@@ -6,6 +6,7 @@ import { beardShape, capShape, faceShape, fezShape, hairShape, handShape, headSh
 import { RIG } from "./poses.js";
 import { robeSkirt, skirtTop } from "./robe.js";
 import { ball, loft, slab, weld } from "./shapes.js";
+import { finish } from "./stages.js";
 import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
 const SKIN = [0xf1c9a5, 0xe0ac69, 0xc68642, 0xd9a066, 0x9a6236, 0xe8b88a];
@@ -23,7 +24,9 @@ const pick = (list, h) => list[Math.floor(h * 9973) % list.length];
 /** Qualité de l'image (0 = légère) : les gens n'y font pas d'ombre et ne sont dessinés que de près. */
 let detail = 1;
 const everyone = [];
-export const peopleReach = () => (detail ? 230 : 115);
+let eased = false; // machine à la peine : ils disparaissent aussi plus tôt
+export const peopleReach = () => (detail && !eased ? 230 : 115);
+export const easePeople = (on) => (eased = on);
 export function setPeopleDetail(d) {
   detail = d;
   for (const it of everyone) it.o.castShadow = it.cast && d > 0;
@@ -31,16 +34,23 @@ export function setPeopleDetail(d) {
 
 let shapes = null;
 /** Formes communes à tous les groupes de gens : une seule copie en mémoire. */
-const shape = () => (shapes ??= {
+const MAKERS = {
   // Buste : épaules, poitrine, taille ; la bande claire est la broderie de la djellaba.
-  robe: loft([[0, 0.02, 0, 0.27, 0.23], [0, 0.18, 0, 0.29, 0.25], [0, 0.4, 0, 0.31, 0.245], [0, 0.58, 0, 0.315, 0.215], [0, 0.7, 0, 0.2, 0.16], [0, 0.78, 0, 0.115, 0.115]], { seg: 20, steps: 3, color: (t, a) => new THREE.Color().setScalar(Math.abs(a - Math.PI * 0.5) < 0.2 || Math.abs(a - Math.PI * 1.5) < 0.2 ? 1.12 : 1) }),
-  shirt: loft([[0, -0.1, 0, 0.265, 0.2], [0, 0.05, 0, 0.268, 0.21], [0, 0.22, 0, 0.27, 0.215], [0, 0.42, 0, 0.3, 0.225], [0, 0.58, 0, 0.31, 0.205], [0, 0.69, 0, 0.2, 0.155], [0, 0.755, 0, 0.12, 0.12]], { seg: 16, steps: 3, color: (t) => new THREE.Color().setScalar(t < 0.05 || t > 0.95 ? 0.84 : 1) }),
-  skirt: robeSkirt(24, { trim: 0.1 }), pelvis: ball(0.235, 0, -0.02, 0, 1, 0.72, 0.78, 14), limb: new THREE.CapsuleGeometry(0.1, 0.2, 3, 8), neck: new THREE.CylinderGeometry(0.095, 0.11, 0.2, 10),
-  head: headShape(true), man: faceShape(false), lady: faceShape(true), left: handShape(-1), right: handShape(1), shoe: shoeShape(),
-  beard: beardShape(0.04, true), cap: capShape(), fez: fezShape(), hijab: hijabShape(), hood: hoodShape(), court: hairShape("court", true), long: hairShape("long", true), boucle: hairShape("boucle", true), chignon: hairShape("chignon", true),
-  pack: weld([[slab(0.4, 0.46, 0.2, 0.08, 0, 0.36, 0.31), 0xffffff], [slab(0.3, 0.2, 0.07, 0.04, 0, 0.27, 0.44), new THREE.Color(0.8, 0.8, 0.8)], ...[-1, 1].map((s) => [loft([[s * 0.17, 0.62, 0.2, 0.035, 0.012], [s * 0.19, 0.7, 0, 0.035, 0.012], [s * 0.19, 0.5, -0.235, 0.035, 0.012], [s * 0.18, 0.25, -0.2, 0.035, 0.012]], { seg: 5, steps: 3 }), new THREE.Color(0.75, 0.75, 0.75)])]),
-  bag: weld([[slab(0.26, 0.3, 0.1, 0.04, 0, -0.42, 0), 0xffffff], [new THREE.TorusGeometry(0.1, 0.014, 6, 14, Math.PI).translate(0, -0.27, 0), new THREE.Color(0.7, 0.7, 0.7)]]),
-});
+  robe: () => loft([[0, 0.02, 0, 0.27, 0.23], [0, 0.18, 0, 0.29, 0.25], [0, 0.4, 0, 0.31, 0.245], [0, 0.58, 0, 0.315, 0.215], [0, 0.7, 0, 0.2, 0.16], [0, 0.78, 0, 0.115, 0.115]], { seg: 20, steps: 3, color: (t, a) => new THREE.Color().setScalar(Math.abs(a - Math.PI * 0.5) < 0.2 || Math.abs(a - Math.PI * 1.5) < 0.2 ? 1.12 : 1) }),
+  shirt: () => loft([[0, -0.1, 0, 0.265, 0.2], [0, 0.05, 0, 0.268, 0.21], [0, 0.22, 0, 0.27, 0.215], [0, 0.42, 0, 0.3, 0.225], [0, 0.58, 0, 0.31, 0.205], [0, 0.69, 0, 0.2, 0.155], [0, 0.755, 0, 0.12, 0.12]], { seg: 16, steps: 3, color: (t) => new THREE.Color().setScalar(t < 0.05 || t > 0.95 ? 0.84 : 1) }),
+  skirt: () => robeSkirt(24, { trim: 0.1 }), pelvis: () => ball(0.235, 0, -0.02, 0, 1, 0.72, 0.78, 14), limb: () => new THREE.CapsuleGeometry(0.1, 0.2, 3, 8), neck: () => new THREE.CylinderGeometry(0.095, 0.11, 0.2, 10),
+  head: () => headShape(true), man: () => faceShape(false), lady: () => faceShape(true), left: () => handShape(-1), right: () => handShape(1), shoe: () => shoeShape(),
+  beard: () => beardShape(0.04, true), cap: () => capShape(), fez: () => fezShape(), hijab: () => hijabShape(), hood: () => hoodShape(), court: () => hairShape("court", true), long: () => hairShape("long", true), boucle: () => hairShape("boucle", true), chignon: () => hairShape("chignon", true),
+  pack: () => weld([[slab(0.4, 0.46, 0.2, 0.08, 0, 0.36, 0.31), 0xffffff], [slab(0.3, 0.2, 0.07, 0.04, 0, 0.27, 0.44), new THREE.Color(0.8, 0.8, 0.8)], ...[-1, 1].map((s) => [loft([[s * 0.17, 0.62, 0.2, 0.035, 0.012], [s * 0.19, 0.7, 0, 0.035, 0.012], [s * 0.19, 0.5, -0.235, 0.035, 0.012], [s * 0.18, 0.25, -0.2, 0.035, 0.012]], { seg: 5, steps: 3 }), new THREE.Color(0.75, 0.75, 0.75)])]),
+  bag: () => weld([[slab(0.26, 0.3, 0.1, 0.04, 0, -0.42, 0), 0xffffff], [new THREE.TorusGeometry(0.1, 0.014, 6, 14, Math.PI).translate(0, -0.27, 0), new THREE.Color(0.7, 0.7, 0.7)]]),
+};
+const shape = () => finish(shapeSteps());
+/** Les mêmes, une par étape (voir stages.js), avec leurs versions légères. */
+export function* shapeSteps() {
+  shapes ??= {};
+  for (const k in MAKERS) if (!shapes[k]) forms((shapes[k] = MAKERS[k]())), yield;
+  return shapes;
+}
 
 /**
  * people = [{ i, woman, child, casual, bare, hat, pack, bag }] : i règle les couleurs, casual = chemise

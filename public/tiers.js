@@ -25,6 +25,30 @@ export const setEye = (p) => (eye.copy(p), (spare = 1));
 export const farFrom = (root, m) => spot.setFromMatrixPosition(m).applyMatrix4(root.matrixWorld).distanceTo(eye);
 
 const kept = new WeakMap(); // forme → { pas : forme légère }
+/**
+ * Morceaux d'un seul tenant d'une forme (le crâne, la chevelure posée dessus, un bouton…) : simplifiés
+ * à part, ils ne se mélangent pas. Les tout petits, qui disparaîtraient, sont fondus ensemble (0).
+ */
+function piecesOf(p, n, index, total, small) {
+  const up = new Int32Array(n), same = new Map(), box = new Map(), out = new Int32Array(n);
+  const top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, fine = (v) => Math.round(v * 5000) + 65536;
+  for (let i = 0; i < n; i++) {
+    const key = (fine(p[i * 3]) * 131072 + fine(p[i * 3 + 1])) * 131072 + fine(p[i * 3 + 2]), j = same.get(key);
+    j === undefined ? same.set(key, (up[i] = i)) : (up[i] = j);
+  }
+  for (let t = 0; t < total; t += 3) {
+    const a = top(index ? index[t] : t);
+    for (let k = 1; k < 3; k++) up[top(index ? index[t + k] : t + k)] = a;
+  }
+  for (let i = 0; i < n; i++) {
+    const r = top(i), b = box.get(r) ?? box.set(r, [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity, 0]).get(r);
+    for (let k = 0; k < 3; k++) (b[k] = Math.min(b[k], p[i * 3 + k])), (b[k + 3] = Math.max(b[k + 3], p[i * 3 + k]));
+  }
+  let id = 0;
+  for (const b of box.values()) if (Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) > small) b[6] = ++id;
+  for (let i = 0; i < n; i++) out[i] = box.get(top(i))[6];
+  return out;
+}
 /** Os principal d'un point : celui qui pèse le plus. */
 const boneOf = (I, W, i) => {
   let k = i * 4;
@@ -40,11 +64,11 @@ export function lighten(geo, cell) {
   if (known.has(cell)) return known.get(cell);
   const at = geo.attributes, n = at.position.count, p = at.position.array, nor = at.normal.array, col = at.color?.array, uv = at.uv?.array, bones = at.skinIndex?.array, weights = at.skinWeight?.array, index = geo.index?.array, total = index ? index.length : n;
   const cells = new Map(), corners = new Map(), cellOf = new Int32Array(n), cornerOf = new Int32Array(n), sum = [], from = [];
-  const mean = new Float64Array(n * 9); // par coin : normale, couleur, image, nombre
+  const piece = piecesOf(p, n, index, total, cell * 2.5), mean = new Float64Array(n * 9); // par coin : normale, couleur, image, nombre
   for (let i = 0; i < n; i++) {
     const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
     // Décalage d'une demi-case : un objet centré garde un point de chaque côté, et reste symétrique.
-    const key = (Math.floor(x / cell + 0.5) + 512) * 1048576 + (Math.floor(y / cell + 0.5) + 512) * 1024 + (Math.floor(z / cell + 0.5) + 512);
+    const key = piece[i] * 1073741824 + (Math.floor(x / cell + 0.5) + 512) * 1048576 + (Math.floor(y / cell + 0.5) + 512) * 1024 + (Math.floor(z / cell + 0.5) + 512);
     let c = cells.get(key);
     if (c === undefined) cells.set(key, (c = sum.length / 4)), sum.push(0, 0, 0, 0);
     sum[c * 4] += x, sum[c * 4 + 1] += y, sum[c * 4 + 2] += z, sum[c * 4 + 3]++;
