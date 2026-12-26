@@ -474,7 +474,7 @@ const catNames = createCatNames({ file: dataFile("cats.json", "CAT_FILE"), onCha
 await catNames.load();
 /** Nommer un chat : les personnes connectées ; sans mot de passe, seulement depuis cet ordinateur (jamais à travers un proxy). */
 const mayName = (req) => DEMO || (handleActions.enabled ? handleActions.sessionOk(req)
-  : /^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"]));
+  : (/^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])) || "Ici, les chats se nomment seulement depuis l’ordinateur du bureau.");
 const changedAt = new Map(); // agentId → quando a leitura rápida viu o status mudar
 
 // ---------- tempo real ----------

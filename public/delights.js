@@ -94,29 +94,22 @@ export function createDelights(ctx) {
     const way = deskWay(s, st, c.pos, ctx.elev, c.pos.y), bed = deskPoint(st, ctx.elev, -0.93, 0, 0.17);
     const back = [...way].reverse().map((p) => p.slice(0, 3));
     back[0].push(true); // il saute du bureau
-    const ok = cats.send(id, { way: [...way, [...bed, true]], back, a: st.rot - Math.PI / 2, stay: rnd(...NAP.stay), pose: "sleep", pace: 1.9 });
-    if (ok) sleeper = { id, seat: st, owner: st.owner };
-    return ok;
+    return cats.send(id, { way: [...way, [...bed, true]], back, a: st.rot - Math.PI / 2, stay: rnd(...NAP.stay), pose: "sleep", pace: 2.4 }); // l'agent peut s'en aller : le clavier est encore chaud
   }
-  let sleeper = null;
+  function snore({ mode, pos: p, phase }) {
+    if (mode !== "sleep" || p.distanceToSquared(camera.position) > 26 * 26) return;
+    const u = (time * 0.35 + phase) % 1;
+    stickers.put("zzz", p.x + right.x * (0.15 + u * 0.25), p.y + 0.62 + u * 0.5, p.z + right.z * (0.15 + u * 0.25), 0.3, Math.min(1, u * 5, (1 - u) * 3) * 0.9);
+  }
   function tickCats(t) {
     if (t > napAt) (napAt = t + rnd(...NAP.every)), scenesOn.get() && nap();
-    if (sleeper) {
-      const av = avatars.get(sleeper.owner);
-      if (!cats.get(sleeper.id)?.errand) sleeper = null;
-      else if (!av || av.spot?.seat !== sleeper.seat || ctx.paused()) cats.recall(sleeper.id), (sleeper = null); // l'agent s'en va : le chat aussi
-    }
     for (let i = hearts.length - 1; i >= 0; i--) {
       const h = hearts[i], k = (t - h.at) / 1.9, c = cats.get(h.id);
       if (!c || k >= 1) hearts.splice(i, 1);
       else if (k > 0) stickers.put("coeur", c.pos.x + h.dx + Math.sin(k * 7 + h.dz * 20) * 0.09, c.pos.y + 0.75 + k * 1.15, c.pos.z + h.dz, h.size * Math.min(1, k * 6), Math.min(1, (1 - k) * 3), h.tilt);
     }
     // De petits « z » au-dessus des chats qui dorment, de près seulement.
-    if (camera.position.y < ctx.elev + 24) for (const c of cats.list) {
-      if (c.mode !== "sleep" || v.set(c.x, c.y + 0.9, c.z).distanceToSquared(camera.position) > 26 * 26) continue;
-      const u = (t * 0.35 + c.x) % 1;
-      stickers.put("zzz", c.x + right.x * (0.15 + u * 0.25), c.y + 0.62 + u * 0.5, c.z + right.z * (0.15 + u * 0.25), 0.3, Math.min(1, u * 5, (1 - u) * 3) * 0.9);
-    }
+    if (camera.position.y < ctx.elev + 24) cats.each(snore);
     const id = hovered ?? chosen, c = id && cats.get(id);
     plate.visible = Boolean(c);
     if (c) {
@@ -161,16 +154,23 @@ export function createDelights(ctx) {
   }
 
   // ---------- émotions au-dessus des têtes ----------
-  const ends = new Map(), seeds = new Map();
+  const ends = new Map(), seeds = new Map(), moods = new Map();
+  let moodAt = -1;
   const seedOf = (id) => seeds.get(id) ?? (seeds.set(id, ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 997) / 37), seeds.get(id));
   function tickMoods(t) {
     if (!scenesOn.get() || !ctx.inside() || !calm()) return;
-    const now = Date.now(), rite = ctx.rite(), muslim = ctx.muslim(), eye = camera.position;
+    const eye = camera.position;
+    // L'humeur se relit deux fois par seconde ; entre deux, seule l'image bouge.
+    if (Math.abs(t - moodAt) > 0.5) {
+      const now = Date.now(), rite = ctx.rite(), muslim = ctx.muslim();
+      moodAt = t, moods.clear();
+      for (const [id, av] of avatars) if (av.spot) moods.set(id, moodOf(av.agent, { now, kind: av.spot.kind, phase: rite?.phase, muslim, tea: !muslim || Boolean(rite?.tea), since: ends.get(id) }));
+    }
     for (const [id, av] of avatars) {
       if (!av.spot || !av.g.visible || av.away || av.path.length || av.greetUntil) continue; // il parle : sa bulle suffit
       const far = av.g.position.distanceTo(eye);
       if (far > 95) continue;
-      const mood = moodOf(av.agent, { now, kind: av.spot.kind, phase: rite?.phase, muslim, tea: !muslim || Boolean(rite?.tea), since: ends.get(id) });
+      const mood = moods.get(id);
       const k = mood ? pulse(mood, t, seedOf(id)) : 0;
       if (!k || far < 1.2) continue;
       const big = Math.min(2.3, Math.max(1, far / 15)), low = av.tag.position.y < 2.3 ? 1.52 : 1.86; // assis ou debout
@@ -195,6 +195,8 @@ export function createDelights(ctx) {
     /** Voir une fête tout de suite. */
     celebrate: () => party.play({ kind: "equipe", n: Math.max(100, Math.floor((ctx.data()?.agents ?? []).reduce((s, a) => s + (a.wins ?? 0), 0) / 100) * 100) }),
     claps: party.claps,
+    /** Remet la caméra sur la scène en cours. */
+    review: () => play && ctx.look(...play.scene.view()),
     /** Une surprise est-elle en cours ? */
     get playing() {
       return Boolean(play);

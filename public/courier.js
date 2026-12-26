@@ -15,14 +15,14 @@ const bare = (parts) => weld(parts.map(([g, c]) => (g.deleteAttribute("uv"), [g,
 const NIGHT = 0x33415a, CREAM = 0xfdf6e8, BEAK = 0xf39a32, GREEN = 0x2f7d5b, LEATHER = 0x9a5f35;
 /** Le manchot, debout, regard vers -z. Origine au sol. */
 const penguin = () => bare([
-  [loft([[0, 0.07, 0.02, 0.05, 0.05], [0, 0.1, 0.02, 0.22, 0.2], [0, 0.3, 0, 0.29, 0.26], [0, 0.52, 0.01, 0.255, 0.225], [0, 0.72, 0.01, 0.21, 0.195], [0, 0.9, 0, 0.225, 0.215], [0, 1.06, 0, 0.17, 0.165], [0, 1.13, 0, 0.04, 0.04]], { seg: 24, steps: 5 }), NIGHT],
-  [ball(0.24, 0, 0.36, -0.07, 0.98, 1.22, 0.9, 20), CREAM], [ball(0.105, -0.078, 0.885, -0.135, 0.98, 1.12, 0.85, 14), CREAM], [ball(0.105, 0.078, 0.885, -0.135, 0.98, 1.12, 0.85, 14), CREAM],
+  [loft([[0, 0.07, 0.02, 0.05, 0.05], [0, 0.1, 0.02, 0.25, 0.23], [0, 0.28, 0, 0.335, 0.3], [0, 0.5, 0.01, 0.295, 0.26], [0, 0.72, 0.01, 0.222, 0.205], [0, 0.9, 0, 0.225, 0.215], [0, 1.06, 0, 0.17, 0.165], [0, 1.13, 0, 0.04, 0.04]], { seg: 24, steps: 5 }), NIGHT],
+  [ball(0.27, 0, 0.35, -0.085, 1, 1.12, 0.9, 20), CREAM], [ball(0.105, -0.078, 0.885, -0.135, 0.98, 1.12, 0.85, 14), CREAM], [ball(0.105, 0.078, 0.885, -0.135, 0.98, 1.12, 0.85, 14), CREAM],
   ...[-1, 1].flatMap((s) => [[ball(0.03, s * 0.092, 0.915, -0.212, 0.85, 1.15, 0.6, 12), 0x1b1a1f], [ball(0.0105, s * 0.092 + 0.01, 0.928, -0.231, 1, 1, 0.6, 8), 0xffffff], [ball(0.032, s * 0.148, 0.845, -0.192, 1, 0.62, 0.5, 10), 0xf6a5a0]]),
   [loft([[0, 0.862, -0.2, 0.055, 0.03], [0, 0.862, -0.25, 0.046, 0.026], [0, 0.85, -0.3, 0.022, 0.014], [0, 0.846, -0.315, 0.005, 0.005]], { seg: 12, steps: 3 }), BEAK],
   [loft([[0, 0.2, 0.2, 0.09, 0.05], [0, 0.13, 0.31, 0.07, 0.03], [0, 0.1, 0.37, 0.015, 0.01]], { seg: 10, steps: 3 }), NIGHT],
   // Casquette de facteur, un peu de travers, et sacoche.
   ...[[rod(0.215, 0.185, 0, 1.075, 0, 0.09, 24), GREEN], [ball(0.216, 0, 1.115, 0, 1, 0.36, 1, 20), GREEN], [rod(0.19, 0.19, 0, 1.036, 0, 0.035, 24), 0xe9c15a], [ball(0.17, 0, 1.03, -0.145, 1.02, 0.12, 0.85, 16), 0x24303f], [ball(0.032, 0, 1.095, -0.205, 1, 1, 0.5, 10), 0xe9c15a]].map(([g, c]) => [g.translate(0, -1.04, 0).rotateZ(-0.1).rotateX(0.05).translate(0, 1.045, 0.012), c]),
-  [new THREE.TorusGeometry(0.31, 0.02, 6, 34).scale(0.95, 1.1, 0.82).rotateZ(0.62).rotateX(0.05).translate(0.02, 0.47, 0), LEATHER], [slab(0.09, 0.2, 0.25, 0.03, 0.33, 0.28, 0.02), LEATHER], [block(0.1, 0.085, 0.27, 0.332, 0.345, 0.02), 0x7d4a28], [ball(0.018, 0.385, 0.31, 0.02, 0.6, 1, 1, 8), 0xe9c15a],
+  [new THREE.TorusGeometry(0.335, 0.02, 6, 34).scale(0.95, 1.1, 0.82).rotateZ(0.62).rotateX(0.05).translate(0.02, 0.47, 0), LEATHER], [slab(0.09, 0.2, 0.25, 0.03, 0.365, 0.28, 0.02), LEATHER], [block(0.1, 0.085, 0.27, 0.367, 0.345, 0.02), 0x7d4a28], [ball(0.018, 0.42, 0.31, 0.02, 0.6, 1, 1, 8), 0xe9c15a],
 ]);
 /** Aile droite, pendue à l'épaule ; la gauche est son miroir. */
 const wing = (s) => bare([[loft([[0, 0.03, 0, 0.03, 0.05], [s * 0.02, -0.06, 0, 0.032, 0.085], [s * 0.035, -0.22, 0.005, 0.026, 0.08], [s * 0.03, -0.34, 0.01, 0.018, 0.05], [s * 0.025, -0.39, 0.01, 0.006, 0.01]], { seg: 12, steps: 4 }), NIGHT]]);
@@ -203,7 +203,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
       birds.body.setMatrixAt(o.slot, base);
       // Ailes tendues sous le colis, puis qui battent la mesure.
       const flap = o.step === "ici" && o.given ? 0.7 + Math.sin(o.age * 18) * 0.5 : 0.16 + Math.abs(s) * 0.16 * go;
-      joint(birds.left, o.slot, -0.225, 0.62, -0.02, carry ? 1.35 : 0, carry ? 0.12 : 0, carry ? -0.08 : -flap), joint(birds.right, o.slot, 0.225, 0.62, -0.02, carry ? 1.35 : 0, carry ? -0.12 : 0, carry ? 0.08 : flap);
+      joint(birds.left, o.slot, -0.245, 0.62, -0.02, carry ? 1.35 : 0, carry ? 0.12 : 0, carry ? -0.08 : -flap), joint(birds.right, o.slot, 0.245, 0.62, -0.02, carry ? 1.35 : 0, carry ? -0.12 : 0, carry ? 0.08 : flap);
       for (const f of [0, 1]) {
         const step = Math.sin(o.beat + f * Math.PI);
         joint(birds.feet, o.slot * 2 + f, (f ? 0.1 : -0.1), Math.max(0, Math.cos(o.beat + f * Math.PI)) * 0.06 * go, -step * 0.1 * go - 0.02, Math.max(0, -step) * 0.3 * go, f ? -0.16 : 0.16, 0);
@@ -211,7 +211,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
       const plate = plates[o.slot];
       plate.visible = carry && Boolean(o.ref) && size > 1;
       if (carry) {
-        const hold = pos.set(0, 0.5 + s * 0.012 * go, -0.42).applyMatrix4(base);
+        const hold = pos.set(0, 0.5 + s * 0.012 * go, -0.45).applyMatrix4(base);
         o.gift ? o.gift(hold.x, hold.y - 0.03, hold.z, o.a, size / 1.18) : put(o.ref, hold.x, hold.y, hold.z, o.a, 0, size / 1.18);
         plate.position.set(p.x, p.y + 1.62, p.z);
         if (plate.element.dataset.ref !== o.ref) (plate.element.dataset.ref = o.ref ?? ""), (plate.element.innerHTML = `${icon("package")}<span></span>`), (plate.element.lastChild.textContent = o.ref ?? "");
@@ -343,7 +343,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
     /** Où en sont les livraisons, pour les essais. */
     state: () => ({
       trips: trips.map((o) => ({ ref: o.ref, step: o.step, given: Boolean(o.given), at: { ...o.way.at(o.d) } })), hops: hops.map((o) => ({ ref: o.ref, step: o.step, at: o.way && { ...o.way.at(o.d) } })),
-      camel: camel?.trip ? { step: camel.trip.step, at: { ...(camel.trip.step === "retour" ? camel.trip.go : camel.trip.come).at(camel.trip.d) } } : null, parcels: boxes?.count ?? 0,
+      camel: camel?.trip ? { step: camel.trip.step, at: { ...(camel.trip.step === "retour" ? camel.trip.go : camel.trip.come).at(camel.trip.d) } } : null, parcels: boxes?.count ?? 0, desks: [...last.values()],
     }),
     get active() {
       return trips.length + hops.length + (camel?.trip ? 1 : 0);

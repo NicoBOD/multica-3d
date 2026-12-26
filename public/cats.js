@@ -198,6 +198,8 @@ export function createCats(max = 48) {
     tick,
     /** Un chat par son nom de lieu (id) : { pos, a, k, mode, coat… }, à lire seulement. */
     get: (id) => cats.find((c) => c.home.id === id) ?? null,
+    /** Tous les chats, tels quels, sans rien copier. */
+    each: (f) => cats.forEach(f),
     /** Caresse : il s'arrête, se tourne vers a et ronronne ; ensuite, il reprend ce qu'il faisait. */
     pet(id, t, a) {
       const c = cats.find((c) => c.home.id === id);

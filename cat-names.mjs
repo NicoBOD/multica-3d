@@ -34,14 +34,15 @@ export function createCatNames({ file = null, initial = {}, onChange = () => {} 
     all: () => names,
     set,
     saved: () => saving,
-    /** POST /api/cats { id, name }. may(req) : cette personne peut-elle écrire ? */
+    /** POST /api/cats { id, name }. may(req) : true si cette personne peut écrire, sinon la raison. */
     async handle(req, res, path, may) {
       if (path !== "/api/cats") return false;
       const send = (status, out) => (res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }), res.end(JSON.stringify(out)), true);
       if (req.method === "GET") return send(200, { names });
       if (req.method !== "POST") return send(405, { error: "Méthode refusée." });
       if (req.headers["x-painel"] !== "1") return send(403, { error: "Requête refusée." });
-      if (!may(req)) return send(401, { error: "Connecte-toi pour nommer un chat." });
+      const ok = may(req);
+      if (ok !== true) return send(401, { error: ok || "Connecte-toi pour nommer un chat." });
       try {
         const { id, name } = await body(req);
         return send(...set(id, name));

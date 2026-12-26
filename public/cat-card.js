@@ -50,7 +50,7 @@ export function createCatCard({ getName, names, muslim, pet, onChoose, mayWrite,
       toast(name ? `Il s’appelle ${name}.` : "Ce chat n’a plus de nom.");
       close();
     } catch (err) {
-      toast(err.status === 401 ? "Connecte-toi pour nommer un chat." : err.message, false);
+      toast(err.message, false);
     }
   });
   document.addEventListener("keydown", (e) => e.key === "Escape" && close());
