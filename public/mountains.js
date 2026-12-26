@@ -58,7 +58,7 @@ function cottage(tiled) {
 export const createMountains = () => finish(mountainSteps());
 /** Le même relief, étape par étape (voir stages.js). */
 export function* mountainSteps() {
-  const root = new THREE.Group(), COLS = 300, ROWS = 92, n = (COLS + 1) * (ROWS + 1);
+  const root = new THREE.Group(), COLS = 284, ROWS = 88, n = (COLS + 1) * (ROWS + 1);
   const pos = new Float32Array(n * 3), idx = [];
   for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) {
     if (!i && j && j % 18 === 0) yield;

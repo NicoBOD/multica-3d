@@ -8,7 +8,6 @@ import * as THREE from "three";
 import { grain } from "./noise.js";
 import { createMason } from "./masonry.js";
 import { slabs } from "./paving.js";
-import { savedLevel } from "./render.js";
 import { PALETTES, canvasTex, khatam, lit, zellige } from "./muslim.js";
 
 /** Hauteur de l'esplanade ; elle sert aussi à la prière du vendredi (voir jumua.js). */
@@ -163,15 +162,16 @@ const sheet = (glow, size) => canvasTex(size, size, (x) => {
 });
 /** Légère et Très légère : une image quatre fois plus petite. */
 const sizeOf = (level) => (level === "eco" || level === "legere" ? 512 : 1024);
-let made = null, floor = null;
+let made = null, floor = null, quality = "belle";
 const skin = () => (made ??= dye());
 function dye() {
-  const size = sizeOf(savedLevel()), m = grain(new THREE.MeshStandardMaterial({ map: sheet(false, size), emissiveMap: sheet(true, 512), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85, vertexColors: true }), 0.5);
+  const size = sizeOf(quality), m = grain(new THREE.MeshStandardMaterial({ map: sheet(false, size), emissiveMap: sheet(true, 512), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85, vertexColors: true }), 0.5);
   m.userData.size = size;
   return m;
 }
-/** La qualité a changé : l'image est redessinée à sa taille, et l'ancienne rendue. */
+/** Qualité choisie : elle règle la taille de l'image. Si l'image existe déjà, elle est redessinée et l'ancienne rendue. */
 export function setMosqueLevel(level) {
+  quality = level;
   const m = made, size = sizeOf(level);
   if (!m || m.userData.size === size) return;
   m.map.dispose(), (m.map = sheet(false, size)), (m.userData.size = size);

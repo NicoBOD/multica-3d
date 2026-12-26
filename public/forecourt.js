@@ -72,6 +72,6 @@ export function solar(x0, x1, z, y) {
     m.paint(0x8f979d).quad([a, y, c], [b, y, c], [b, y + 1.6, c], [a, y + 1.6, c], [0, 0, -1]);
   }
   const o = new THREE.Mesh(m.build(), ground("solaire", () => new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.2, vertexColors: true })));
-  o.castShadow = o.receiveShadow = true;
+  o.receiveShadow = true;
   return o;
 }

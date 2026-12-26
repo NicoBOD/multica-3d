@@ -504,6 +504,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let skyStamp = null, skyMap = null;
   const world = createWorld(scene, sun), rings = createGang(scene, { fade: true }); // positions, étiquettes et tri des ombres (voir world.js)
   const view = createRender(renderer, scene, camera, sun, world); // qualité, ombres, halo (voir render.js)
+  setMosqueLevel(view.level);
   rio.setDetail(view.detail, view.lean), (view.onEase = rio.setEase);
   glowLevel();
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";

@@ -38,12 +38,13 @@ const K = THREE.MathUtils, WHITE = new THREE.Color(0xffffff), NIGHT = new THREE.
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 const place = (mesh, x, y, z) => (mesh.position.set(x, y, z), mesh);
 
-/** Gare du téléphérique : un quai couvert et le pylône qui tient le câble en p. */
-function cableStation(p, color) {
-  const parts = [[block(9, 9, 7, 0, -4.4, 0), 0xb9b3a6], [block(8, 0.3, 6.4, 0, 3.3, 0), color], [block(6.6, 0.3, 5, 0, 3.6, 0), color], [block(0.7, 5.6, 0.7, 0, 1.2, 0), 0x59605f], [block(2.6, 0.5, 0.5, 0, 0, 0), 0x59605f]];
-  for (const x of [-3.5, 3.5]) for (const z of [-2.7, 2.7]) parts.push([block(0.35, 3.3, 0.35, x, 1.6, z), 0xe9e2d4]);
-  const o = new THREE.Mesh(weld(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
-  return o.position.copy(p), o;
+/** Les deux gares du téléphérique, d'une seule pièce : un quai couvert et le pylône qui tient le câble. */
+function cableStations(points) {
+  const parts = points.flatMap(({ x, y, z }, i) => {
+    const color = i ? 0x8a5a3a : 0xb5523a, put = (w, h, d, a, b, c, k) => [block(w, h, d, x + a, y + b, z + c), k];
+    return [put(9, 9, 7, 0, -4.4, 0, 0xb9b3a6), put(8, 0.3, 6.4, 0, 3.3, 0, color), put(6.6, 0.3, 5, 0, 3.6, 0, color), put(0.7, 5.6, 0.7, 0, 1.2, 0, 0x59605f), put(2.6, 0.5, 0.5, 0, 0, 0, 0x59605f), ...[-3.5, 3.5].flatMap((a) => [-2.7, 2.7].map((c) => put(0.35, 3.3, 0.35, a, 1.6, c, 0xe9e2d4)))];
+  });
+  return new THREE.Mesh(weld(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
 }
 /** Hora atual no Rio, com fração (ex.: 18.5 = 18h30). */
 export function rioHour(date = new Date()) {
@@ -359,7 +360,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   const stations = [new THREE.Vector3(-10, 4, -176), new THREE.Vector3(74, heightAt(74, -505) + 9, -505)];
   cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(stations), new THREE.LineBasicMaterial({ color: 0x222222 }));
   root.add(cable);
-  cable.add(...stations.map((p, i) => cableStation(p, i ? 0x8a5a3a : 0xb5523a))), townWalls.push(...cable.children.map((o) => o.material));
+  cable.add(cableStations(stations)), townWalls.push(cable.children[0].material);
   const cabinMat = mat(0xd84315, { emissive: 0xff7043, emissiveIntensity: 0 });
   cityMats.push([cabinMat, 1.2]);
   const cabins = [0, 1].map((leg) => {
