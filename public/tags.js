@@ -105,7 +105,7 @@ export function placeTags(list, { faceOf, far = false, tiny = false, names = fal
     const visit = c.contains("visit"), keep = agent && (visit || c.contains("selected") || c.contains("hl"));
     // Une réplique s'ajoute au-dessus du visage : la place dépend de la phrase.
     const say = agent && c.contains("greet") ? e.dataset.greet : null, sig = `${far}${keep}${say}`;
-    if (!e._size || e._sig !== sig) e._sig = sig, stale.push(e), c.remove("hush"), setForm(e, say && !keep ? "pin" : "full");
+    if (!e._size?.[0] || e._sig !== sig) e._sig = sig, stale.push(e), c.remove("hush"), setForm(e, say && !keep ? "pin" : "full");
     const pr = !agent ? (c.contains("building") ? 95 : c.contains("alarm") ? 65 : 90) : c.contains("hl") ? 120 : visit ? 110 : keep ? 100 : say ? 80 : URGENCY[e.dataset.state] ?? 20;
     items.push({ e, o, agent, keep, rise: visit, says: say && !keep, pr, pinned: far && !names });
   }
