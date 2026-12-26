@@ -4,6 +4,7 @@
 .drop > button, .topbar > button { position: relative; padding: 5px 10px; }
 #new-btn { background: var(--bar-text); color: var(--bar); }
 #new-btn:hover, #new-btn[aria-expanded="true"] { background: var(--bar-muted); color: var(--bar); }
+#todo-btn { z-index: 1; } /* son nombre passe devant le bouton voisin */
 #ask-btn[aria-pressed="true"] { background: #f0c659; color: #2b2208; }
 .views button { padding: 5px 13px; }
 
@@ -39,7 +40,8 @@
 .tip span { display: block; }
 .tip em { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgb(255 255 255 / 0.22); color: #f3d68b; font-style: normal; }
 @keyframes tip-in { from { opacity: 0; } }
-.ask-bar { position: fixed; inset: 60px auto auto 50%; translate: -50% 0; z-index: 89; margin: 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 16px); padding: 8px 8px 8px 14px; border: 0; border-radius: var(--radius); background: #f0c659; color: #2b2208; font-size: var(--sm); line-height: 1.35; box-shadow: var(--shadow); }
+.ask-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 7px 12px; background: #f0c659; color: #2b2208; font-size: var(--sm); line-height: 1.35; }
+dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: -50% 0; width: max-content; max-width: calc(100vw - 16px); border-radius: var(--radius); box-shadow: var(--shadow); }
 .ask-bar[hidden] { display: none; }
 .ask-bar button { flex: none; border-color: #2b2208; background: transparent; color: inherit; }
 .ask-bar button:hover { background: rgb(43 34 8 / 0.12); }
@@ -55,7 +57,6 @@
   .topbar > button, .drop > button, .settings > summary, .views button { flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 3px 8px; font-size: 0.6875rem; line-height: 1.25; }
   .topbar > button .i, .drop > button .i, .settings > summary .i, .views button .i { width: 20px; height: 20px; }
   .topbar .count-badge { position: absolute; top: 1px; left: calc(50% + 6px); min-width: 16px; padding: 0 4px; font-size: 0.6875rem; line-height: 16px; }
-  .ask-bar { top: 66px; }
 }
 .topbar .short { display: none; }
 @media (max-width: 900px) { .topbar .long { display: none; } .topbar .short { display: inline; } }

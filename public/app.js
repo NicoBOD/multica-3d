@@ -979,7 +979,7 @@ home = createHome($("#home"), {
   onHistory: () => setView("history"),
   onAsk: (text, done) => {
     const [first, ...rest] = text.split("\n"), short = first.length <= 200 && !rest.join("").trim();
-    create({ action: "issue-create" }, { title: short ? first : first.slice(0, 200).replace(/\s+\S*$/, ""), ...(short ? {} : { description: text }) }, done);
+    create({ action: "issue-create" }, { title: first.length <= 200 ? first : first.slice(0, 200).replace(/\s+\S*$/, ""), ...(short ? {} : { description: text }) }, done);
   },
   muslim: isMuslim,
   install: () => phone.installCard(),

@@ -142,7 +142,7 @@ export const TIPS = {
   envoyer: t("Envoyer", "Publie ton message sur le ticket, dans Multica.", { note: "Selon le ticket, un agent peut se remettre au travail. La ligne au-dessus le dit." }),
   reponse: t("Répondre", "Ta réponse s’ajoute au ticket.", { note: "L’agent qui attendait repart." }),
   plustard: t("Plus tard", "Range ce point et te le ressort au moment choisi.", { keys: "H" }),
-  cestfait: t("C’est fait", "Retire ce point de ta liste. Le ticket ne change pas.", { keys: "E" }),
+  cestfait: t("C’est réglé", "Retire ce point de ta liste. Le ticket ne change pas.", { keys: "E" }),
   valider: t("Valider", "Dit que le travail te convient et fait avancer le ticket."),
   yeux: t("Par ses yeux", "Regarde le bureau depuis la place de l’agent."),
   nouvelletache: t("Nouvelle tâche planifiée", "Écris la consigne, choisis l’agent et l’horaire.", { note: "Chaque départ consomme, même si tu n’es pas là." }),

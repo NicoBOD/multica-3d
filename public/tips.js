@@ -32,23 +32,29 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
   let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, closedAt = 0, asking = false;
   const ready = () => (data ? Promise.resolve(data) : load().then((m) => (data = m)));
 
+  /** Une fenêtre ouverte éteint tout ce qui est dehors : la bulle et le bandeau y entrent avec elle. */
+  const room = () => [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body;
   function draw(t) {
     if (!bubble) {
       bubble = Object.assign(document.createElement("div"), { id: "tip", className: "tip" });
       bubble.setAttribute("role", "tooltip");
-      bubble.popover = "manual"; // au-dessus de tout, même d'une fenêtre ouverte
-      document.body.append(bubble);
+      bubble.popover = "manual"; // au-dessus de tout
       // La bulle reste lisible quand la souris passe dessus.
       bubble.addEventListener("pointerenter", () => clearTimeout(timer));
       bubble.addEventListener("pointerleave", () => asking || hide());
     }
+    if (bubble.parentElement !== room()) room().append(bubble);
     bubble.innerHTML = `${t.name ? `<b>${esc(t.name)}${t.keys ? `<kbd>${esc(t.keys)}</kbd>` : ""}</b>` : ""}<span>${esc(t.text)}</span>${t.note ? `<em>${esc(t.note)}</em>` : ""}`;
   }
   function place(el) {
     const r = el.getBoundingClientRect(), b = bubble.getBoundingClientRect(), W = innerWidth, H = innerHeight, gap = 8;
     // Un grand cadre (la scène) : la bulle se pose en bas, sans chercher un bord.
     if (r.height > H * 0.5) return (bubble.style.left = `${(W - b.width) / 2}px`), void (bubble.style.top = `${H - b.height - 90}px`);
-    const under = r.bottom + gap + b.height <= H - 4, y = under ? r.bottom + gap : Math.max(4, r.top - gap - b.height);
+    let under = r.bottom + gap;
+    // Elle ne couvre pas « Arrêter ».
+    const stop = asking ? bar.getBoundingClientRect() : null;
+    if (stop && under < stop.bottom && under + b.height > stop.top) under = r.bottom <= stop.top ? stop.bottom + gap : under;
+    const y = under + b.height <= H - 4 ? under : Math.max(4, r.top - gap - b.height);
     bubble.style.left = `${Math.round(Math.min(Math.max(6, r.left + r.width / 2 - b.width / 2), W - b.width - 6))}px`;
     bubble.style.top = `${Math.round(y)}px`;
   }
@@ -106,8 +112,7 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     if (el === over || (bubble && bubble.contains(e.target))) return;
     over = el;
     clearTimeout(timer);
-    if (shown && !shown.el.contains(e.target)) timer = setTimeout(hide, 120); // le temps d'atteindre la bulle
-    if (!el || e.buttons) return;
+    if (!el || e.buttons) return void (shown && !shown.el.contains(e.target) && (timer = setTimeout(hide, 120))); // le temps d'atteindre la bulle
     timer = setTimeout(() => (shown && !shown.el.contains(el) && hide(), offer(el, () => over === el && el.isConnected)), shown || Date.now() - closedAt < WARM ? 90 : WAIT);
   }, { passive: true });
   document.addEventListener("pointerdown", (e) => asking || bubble?.contains(e.target) || ((over = e.target.closest?.(ACTS)), hide()), { capture: true, passive: true });
@@ -151,13 +156,12 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     if (!bar) {
       bar = Object.assign(document.createElement("div"), { className: "ask-bar", hidden: true });
       bar.setAttribute("role", "status");
-      bar.popover = "manual";
-      document.body.append(bar);
       bar.addEventListener("click", (e) => e.target.closest("button") && ask(false));
     }
     bar.hidden = !on;
     bar.innerHTML = on ? `<span><b>Explique-moi est activé.</b> Touche un élément : son rôle s’affiche, rien ne se lance.</span><button type="button">Arrêter</button>` : "";
-    on ? bar.showPopover?.() : bar.hidePopover?.();
+    // Il prend sa place sous la barre du haut, sans rien cacher ; dans une fenêtre, il se pose en haut.
+    if (on) room() === document.body ? document.querySelector("main").before(bar) : room().append(bar);
     // Sur la fenêtre, avant tout le reste de la page.
     const wire = on ? "addEventListener" : "removeEventListener";
     for (const type of ["click", "pointerup"]) window[wire](type, explain, true);
