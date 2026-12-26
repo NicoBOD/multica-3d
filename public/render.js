@@ -9,16 +9,19 @@ import { createShadows } from "./shadows.js";
 import { setLens } from "./tiers.js";
 
 /**
- * ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images
+ * compact = couleurs sur quatre octets par point au lieu de huit (voir COMPACT) ; ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images
  * quand la vue bouge ; fps = images par seconde selon l'usage (voir pace.js) ; lean = rue vide et
  * ombres mobiles moins souvent refaites.
  */
 export const LEVELS = {
-  eco: { label: "Très légère", ratio: 1, samples: 2, post: false, shadow: 1024, every: 4, lean: true, detail: 0, fps: { active: 30, calm: 15, away: 5, asleep: 1 } },
-  legere: { label: "Légère", ratio: 1, post: false, shadow: 2048, every: 3, detail: 0, fps: { active: 60, calm: 20, away: 10, asleep: 4 } },
-  belle: { label: "Belle", ratio: 1.5, post: true, shadow: 3072, every: 2, detail: 1, adapt: true, fps: { active: 60, calm: 30, away: 12, asleep: 5 } },
+  eco: { label: "Très légère", compact: true, ratio: 1, samples: 2, post: false, shadow: 1024, every: 4, lean: true, detail: 0, fps: { active: 30, calm: 15, away: 5, asleep: 1 } },
+  legere: { label: "Légère", compact: true, ratio: 1, post: false, shadow: 2048, every: 3, detail: 0, fps: { active: 60, calm: 20, away: 10, asleep: 4 } },
+  belle: { label: "Belle", compact: true, ratio: 1.5, post: true, shadow: 3072, every: 2, detail: 1, adapt: true, fps: { active: 60, calm: 20, away: 12, asleep: 5 } },
   maximale: { label: "Maximale", ratio: 2, post: true, shadow: 4096, every: 1, detail: 2, fps: { active: 240, calm: 60, away: 30, asleep: 15 } },
 };
+// L'image de travail et les halos gardent des lumières plus vives que l'écran, mais jamais de transparence : trois
+// nombres à virgule de 11, 11 et 10 bits suffisent. La carte graphique lit et écrit deux fois moins.
+const COMPACT = { format: THREE.RGBFormat, internalFormat: "R11F_G11F_B10F" }, FULL = { format: THREE.RGBAFormat, internalFormat: null };
 const KEY = "painel-qualidade";
 /** Réglage enregistré ; « alta » et « leve » sont les noms d'avant. */
 export const levelOf = (v) => (LEVELS[v] ? v : v === "leve" ? "legere" : "belle");
@@ -157,6 +160,8 @@ export function createRender(renderer, scene, camera, sun, world) {
     if (!w) return;
     renderer.setSize(w, h);
     if (main.samples !== (Q.samples ?? 4)) main.dispose(), (main.samples = Q.samples ?? 4);
+    const colors = Q.compact && renderer.extensions.has("EXT_color_buffer_float") ? COMPACT : FULL;
+    if (main.texture.format !== colors.format) for (const t of [main, ...glows]) t.dispose(), Object.assign(t.texture, colors);
     const W = Math.max(4, Math.round(w * ratio)), H = Math.max(4, Math.round(h * ratio));
     main.resolveDepthBuffer = Q.post; // seuls les creux et l'effet maquette relisent la profondeur
     main.setSize(W, H), setLens(H);

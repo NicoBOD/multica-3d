@@ -1,41 +1,49 @@
 // Rythme des lectures de Multica : chaque lecture lance un programme, alors on lit souvent quand
 // quelqu'un regarde, et presque plus quand il n'y a personne.
 
+const IDLE_MS = 10_000; // une page est ouverte, mais personne n'y touche depuis longtemps
 const WITHOUT_STREAM = 75_000; // une page sans flux en direct redemande l'état ; au-delà, elle est partie
 
 /**
  * Attente avant la prochaine lecture, en ms. Personne ne regarde : une lecture légère toutes les restMs, de
  * quoi garder les notifications, le jardin et les fêtes. full : la lecture complète (légère si light) ; fast : le
- * simple état des agents, null = arrêtée. direct : Multica prévient tout seul, on ne lit plus que par sécurité.
+ * simple état des agents, null = arrêtée. idle : une page est ouverte, sans un geste depuis dix minutes. direct : Multica prévient tout seul, on ne lit plus que par sécurité.
  */
-export function plan({ watched = true, direct = false, boosted = false, failures = 0 } = {}, { fullMs = 30_000, fastMs = 2000, restMs = 60_000 } = {}) {
+export function plan({ watched = true, idle = false, direct = false, boosted = false, failures = 0 } = {}, { fullMs = 30_000, fastMs = 2000, restMs = 60_000 } = {}) {
   if (failures) { // Multica ne répond plus : on réessaie sans le bousculer
     const again = Math.min(15_000, 2000 * 2 ** Math.min(failures, 4));
     return { light: !watched, full: 15_000, fast: watched ? Math.max(again, Math.min(fastMs, 15_000)) : null };
   }
   if (!watched) return { light: true, full: restMs, fast: boosted ? 1500 : null };
   if (boosted) return { light: false, full: fullMs, fast: 1500 };
-  return direct ? { light: false, full: Math.max(120_000, fullMs), fast: Math.max(30_000, fastMs) } : { light: false, full: fullMs, fast: fastMs };
+  if (direct) return { light: false, full: Math.max(120_000, fullMs), fast: Math.max(30_000, fastMs) };
+  return { light: false, full: fullMs, fast: idle ? Math.max(IDLE_MS, fastMs) : fastMs };
 }
 
-/** Qui regarde ? Une page ouverte compte, sauf si elle dit être cachée depuis longtemps (calm). */
+/**
+ * Qui regarde ? Une page ouverte compte, sauf si elle dit être cachée depuis longtemps (calm). Une page que
+ * personne ne touche (idle) compte encore, mais ne demande pas de lire aussi souvent.
+ */
 export function createPresence({ now = () => Date.now() } = {}) {
-  const pages = new Map(); // page → true si elle est au calme
+  const pages = new Map(); // page → 0 cachée, 1 affichée sans personne, 2 quelqu'un est là
   let seenAt = -Infinity;
-  const watched = () => [...pages.values()].some((calm) => !calm) || now() - seenAt < WITHOUT_STREAM;
-  /** Rend « vrai » si le bureau se reposait : il faut le réveiller. */
+  const level = () => (now() - seenAt < WITHOUT_STREAM ? 2 : Math.max(0, ...pages.values()));
+  /** Rend « vrai » si l'attention remonte (première page, ou premier geste après une absence) : il faut tout relire. */
   const arrive = (note) => {
-    const rested = !watched();
+    const before = level();
     note();
-    return rested && watched();
+    return level() > before;
   };
   return {
-    join: (page, { calm = false } = {}) => arrive(() => pages.set(page, calm)),
+    join: (page, { calm = false, idle = false } = {}) => arrive(() => pages.set(page, calm ? 0 : idle ? 1 : 2)),
     leave: (page) => pages.delete(page),
     /** Une page sans flux en direct vient de lire l'état. */
     seen: () => arrive(() => (seenAt = now())),
     get watched() {
-      return watched();
+      return level() > 0;
+    },
+    get idle() {
+      return level() === 1;
     },
     get pages() {
       return pages.size;
