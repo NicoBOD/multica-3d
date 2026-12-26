@@ -2,7 +2,7 @@
 
 **Un bureau 3D en direct pour vos agents IA.** Chaque agent de votre espace de travail [Multica](https://multica.ai) devient l’occupant d’un bureau en toit-terrasse, face à la mer. Il rejoint son poste quand il commence une tâche, passe en salle de pause quand il est disponible, se réunit avec d’autres agents et patiente dans une salle à part quand il est bloqué.
 
-![Le bureau vu de l’intérieur](docs/bureau.jpg)
+![Le bureau vu d’en haut, un soir d’hiver](docs/bureau.jpg)
 
 > Version française d’[agent-office-3d](https://github.com/cspgabriel/agent-office-3d), créé par Gabriel Salles sous licence MIT. Projet indépendant, **non affilié à Multica**.
 >
@@ -10,21 +10,25 @@
 
 ## Ce que vous voyez
 
-- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes par défaut.
+- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes, ou [suivi en direct](#suivre-et-discuter-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
+- **De loin, des visages ; de près, des noms** : chaque agent porte une pastille avec son portrait, cerclée de vert s’il travaille et de rouge s’il est bloqué. En approchant, son nom et son travail apparaissent. Les tableaux font de même : trois gros chiffres de loin, la liste de près.
 - **Un tableau Kanban** de tous les tickets, à déplacer d’une colonne à l’autre. Voir plus bas.
+- **La fiche complète d’un ticket** : discussion, fichiers, sous-tickets, propriétés et travail des agents. Voir plus bas.
+- **Une recherche** (Ctrl+K) dans tout l’espace de travail. Voir plus bas.
 - **Les menus « Multica »** : tickets, projets, agents, documents et tout le reste, sans quitter le bureau. Voir plus bas.
 - **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle. Voir plus bas pour les regarder et en tirer un compte rendu.
 - **« À toi de jouer »** : une seule liste de ce qui attend votre réponse. Voir plus bas.
 - **Le tableau mural** : objectifs, blocages et tickets en cours, affichés dans l’espace de travail. Un clic l’ouvre en grand.
 - **La vie du bureau** : les agents se saluent en se croisant et bavardent autour du thé. Ce qu’ils disent du travail vient des vraies données.
 - **La météo** : soleil, nuages, brume ou pluie, au choix dans les réglages.
+- **Les saisons** : arbres en fleurs au printemps, feuilles rousses en automne, sommets enneigés et un peu de neige dans le parc en hiver. Elles suivent la date, ou restent sur celle que vous choisissez.
+- **Une lumière qui suit la journée** : le soleil entre par les baies, et ses taches s’allongent le soir. À la nuit tombée, une lampe s’allume là où un agent est installé.
 - **Un étage à votre goût** : chaque pièce se déplace à la souris. Voir plus bas.
 - **Trois décors** : toit-terrasse, front de mer, ou sans décor pour les machines modestes.
 - **Un monde vivant autour** : montagnes, mer, rue animée, passants et animaux. Voir plus bas.
-- **Des chats** : un dans chaque bâtiment, d’autres dans la rue, sur la promenade et devant les mosquées. Ils flânent, font leur toilette et dorment.
 - **Un mode muslim**, à activer dans les réglages : voir plus bas.
 
 | Façade | Réunion | Historique |
@@ -33,13 +37,35 @@
 
 Toutes ces images viennent du mode démonstration : les agents et les tâches sont fictifs.
 
+## Les petites vies du bureau
+
+- **Des chats** : un dans chaque bâtiment, d’autres dans la rue, sur la promenade et devant les mosquées. Un clic les caresse, et une petite fiche permet de leur donner un nom, le même pour tous ceux qui regardent le bureau. De temps en temps, l’un d’eux vient dormir au bord d’un clavier.
+- **Le ticket livré en main propre** : à chaque nouveau travail, un petit manchot facteur apporte un colis au bureau de l’agent, avec la référence du ticket. Le colis y reste tant que le travail dure.
+- **L’humeur de l’équipe** : une ampoule quand un agent s’y met, une goutte de sueur quand il a beaucoup à faire, un point d’interrogation quand il est bloqué. Tout vient de son vrai état.
+- **Un objet par métier** : loupe pour l’auditeur, palette pour le designer, casque pour l’accueil… Il est deviné d’après le nom et la description de l’agent. Vous pouvez en choisir un autre, ou aucun, dans l’onglet « Tenue » de sa fiche.
+- **Des bureaux qui racontent une histoire** : à 10, 50 puis 250 tâches réussies, chaque agent gagne un souvenir sur son bureau.
+- **Les grandes étapes se fêtent** : toutes les 100 tâches réussies de l’équipe, et à chaque projet terminé.
+- **La surprise du jour** : une petite scène tirée de la date, la même pour tous. Elle passe une fois par jour, sans bouger la caméra.
+
+| Un chat qu’on vient de caresser | Des colis, des plantes et des casques aux postes |
+| --- | --- |
+| ![Un chat assis au bord d’un clavier, entouré de cœurs](docs/chat.jpg) | ![Quatre agents à leur poste, vus de près](docs/postes.jpg) |
+
+Dans les réglages ⚙️ :
+
+- **Petites scènes** et **Surprise du jour** se coupent séparément. Ctrl+K permet de les revoir tout de suite.
+- **Sons du bureau** (coupés au départ) : claviers feutrés, vagues, fontaines, oiseaux, et la rumeur du souk en mode muslim. Pas de musique. Plus vous vous approchez, plus on les entend. Ils se taisent pendant la prière et l’appel, et s’arrêtent quand l’onglet est caché.
+- **Effet maquette** (coupé au départ) : un léger flou devant et derrière donne au bureau l’air d’une miniature.
+
 ## Savoir quand un agent a besoin de vous
 
-- **« À toi de jouer »** (touche T) réunit les questions des agents, les tickets à décider, bloqués ou à relire, et les tâches en échec. Vous pouvez répondre sur place, ou remettre à plus tard.
+- **« À toi de jouer »** (touche T) réunit les questions des agents, les tickets à décider, bloqués ou à relire, et les tâches en échec. Un point après l’autre : répondez, réglez ou reportez, et le suivant s’ouvre. Un report ou un archivage se retrouve dans la boîte de réception de Multica quand le point en vient ; sinon, le bureau s’en souvient. Tout se fait au clavier : `J`/`K` pour passer d’un point à l’autre, `R` répondre, `E` réglé, `H` plus tard, `Z` annuler.
 - **Les agents viennent vous voir** : quand l’un d’eux a fini ou attend une réponse, il marche jusqu’à la terrasse et vous dit pourquoi. Un clic ouvre le ticket. Un réglage limite ces visites aux demandes, ou les coupe.
 - **Les notifications du PC** vous préviennent même si la page est derrière une autre fenêtre. Sur Linux, ajoutez `DESKTOP_NOTIFY=1` : le serveur les envoie avec `notify-send`, tant qu’il est allumé. Ailleurs, le navigateur s’en charge quand la page est ouverte sur `localhost` ou en HTTPS.
+- **Sur votre téléphone**, une notification peut arriver même quand le bureau n’est pas ouvert : voir [plus bas](#sur-votre-téléphone).
+- **Si Multica ne répond plus**, un bandeau le dit, avec la durée, la raison et un bouton pour réessayer. L’écran garde le dernier état connu.
 
-![La liste « À toi de jouer », à côté du bureau](docs/a-toi-de-jouer.jpg)
+![La liste « À toi de jouer », une question ouverte](docs/a-toi-de-jouer.jpg)
 
 ## Suivre, revoir, compter
 
@@ -64,7 +90,7 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 | --- | --- |
 | ![Passants, voitures et calèche le long de la promenade](docs/rue.jpg) | ![Vagues, barques et parasols au coucher du soleil](docs/plage.jpg) |
 
-Tout ce décor est dessiné par le code, sauf les immeubles du mode normal.
+Tout ce décor est dessiné par le code, mobilier compris, sauf les immeubles du mode normal.
 
 ### Qualité de l’image
 
@@ -74,8 +100,12 @@ Le réglage se trouve dans ⚙️ :
 | --- | --- |
 | **Très légère** | Un vieux PC, ou un bureau laissé ouvert toute la journée : rue sans passants ni véhicules, image plus simple et moins souvent refaite |
 | **Légère** | Une machine modeste : image simple, ombres moins fines, sans herbe ni ombre des passants |
-| **Belle** (par défaut) | La plupart des ordinateurs. La finesse baisse toute seule si l’affichage ralentit |
+| **Belle** (par défaut) | La plupart des ordinateurs. Elle s’adapte toute seule à la machine |
 | **Maximale** | Une bonne carte graphique : image et ombres les plus fines, herbe plus dense, toujours fluide. C’est elle qui consomme le plus |
+
+En qualité « Belle », votre réglage ne change pas, mais le bureau s’allège si l’affichage rame : d’abord un peu de finesse, puis les ombres, puis les passants, puis l’herbe. Tout revient quand la machine respire.
+
+Ce qui est loin est toujours dessiné plus simplement, et ce qui est derrière vous ne l’est pas du tout. À l’ouverture, le bureau et les agents apparaissent d’abord, puis la ville et les montagnes se posent autour.
 
 Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 30 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Dans un onglet caché ou en vue « Liste », la 3D est en pause.
 
@@ -85,6 +115,15 @@ Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Bel
 - **À la souris** : glisser pour avancer, clic droit et glisser pour tourner, molette pour s’approcher, double-clic pour aller à un endroit précis.
 - **Au clavier** : flèches ou ZQSD.
 - **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, Échap pour en sortir.
+- **Avec votre personnage** : pendant la visite à pied, le bouton « De dos » (ou la touche Y) montre votre personnage au lieu de regarder par ses yeux. Sa fiche règle le prénom, la silhouette, les cheveux et la tenue, avec qamis, djellaba, burnous ou hijab en mode muslim. Les agents que vous croisez vous saluent par votre prénom. Cette fiche reste dans votre navigateur.
+
+## Prendre une photo ou une vidéo
+
+Le bouton **« Photo »** de la barre du bas (ou la touche C) met le bureau au format vertical, carré ou paysage. Cadrez à la souris, choisissez l’heure, puis gardez une image, ou une vidéo de dix secondes où la caméra tourne lentement.
+
+- **Rien de privé à l’image** : un seul interrupteur masque les noms et les tickets, sur les étiquettes, les écrans, les colis, les tableaux et les enseignes.
+- **En mode muslim**, un cadre en zellige peut entourer l’image.
+- **La vidéo** est en MP4 si votre navigateur sait l’enregistrer, sinon en WebM. Rien n’est envoyé sur Internet : les fichiers vont dans vos téléchargements.
 
 ## Aménager le bureau
 
@@ -97,6 +136,31 @@ Le bouton **« Aménager »** de la barre du bas (ou la touche P) ouvre la fenê
 ![La fenêtre « Aménagement », à côté du bureau](docs/amenagement.jpg)
 
 Chaque navigateur garde son propre aménagement. Quand une rangée devient trop longue, elle passe à la ligne.
+
+## Rechercher
+
+`Ctrl+K` cherche partout : agents, actions du bureau, tickets (jusque dans les commentaires), documents et projets. Champ vide, vos derniers éléments ouverts sont en tête.
+
+![La recherche, avec des tickets et leurs extraits](docs/recherche.jpg)
+
+## La fiche d’un ticket
+
+Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la description, la discussion, les sous-tickets, les propriétés et le travail des agents. Cliquez sur le titre, la description ou une propriété pour les modifier. Après un changement, « Annuler » reste proposé pendant 8 secondes. Avant de lancer ou d’arrêter un agent, le bureau vous pose la question.
+
+![La fiche d’un ticket : discussion, propriétés et agent au travail](docs/ticket.jpg)
+
+- **Répondre** : tapez « @ » pour appeler un agent, une équipe ou une personne. La fiche indique qui va se mettre au travail avant l’envoi. Si l’envoi échoue, votre texte reste, même après un rechargement de la page.
+- **Joindre** : collez, glissez ou choisissez jusqu’à 5 fichiers de 10 Mo. Les images s’affichent dans la fiche, les autres fichiers se téléchargent.
+- **Suivre un agent** : l’onglet « En direct » montre ses étapes. « Glisser une consigne » lui transmet un message sans l’arrêter.
+- **Partager** : « Copier le lien » donne l’adresse du ticket, par exemple `#t=ABC-123`.
+
+| Touche | Dans la fiche d’un ticket |
+| --- | --- |
+| `S` `A` `P` | Statut, responsable, priorité |
+| `R` `C` | Répondre au dernier message, écrire un nouveau message |
+| `G` `E` | Glisser une consigne, suivre les exécutions |
+| `Z` | Annuler la dernière action |
+| `Ctrl` + `Entrée`, `Échap`, `?` | Envoyer, fermer, voir les raccourcis |
 
 ## Le tableau Kanban
 
@@ -130,7 +194,7 @@ Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archive
 
 Toutes les commandes de la CLI 0.17.1 y sont, sauf deux groupes, chacun avec sa rubrique et ses raisons :
 
-- **À faire dans le terminal** : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers.
+- **À faire dans le terminal** : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers isolés (dans la fiche d’un ticket, ils se joignent directement).
 - **Seulement dans Multica** : ce que la CLI ne sait pas faire, comme les réglages de notification, les services reliés, les droits des membres ou l’abonnement.
 
 Un test compare la liste des commandes de la CLI à celle du bureau : une commande oubliée le fait échouer.
@@ -146,6 +210,8 @@ Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent au
 - **Dans la rue**, les passants portent djellabas et hijabs, en famille ou entre amis.
 - **L’intérieur** est uni, avec quelques oliviers en jarre. Le salon de thé a ses banquettes et son comptoir en bois, et des lanternes s’allument le soir. Le zellige reste en petites touches : mihrab, fontaine et bassin d’ablutions.
 - **L’interface** passe au beige et au vert.
+- **Les petites scènes** changent aussi : un jeune dromadaire dépose les colis devant l’accueil, les souvenirs deviennent une théière, une lanterne et une calligraphie, et les étapes se fêtent avec des lanternes et des dattes, sans confettis. Marchand de dattes, faucon ou enfant au cerf-volant passent en surprise du jour. Rien de tout cela pendant la prière.
+- **Les saisons** : les amandiers fleurissent en fin d’hiver et la neige se pose sur l’Atlas.
 - **Autour du bureau**, il y a aussi un souk, une caravane et un jardin : voir plus bas.
 
 ### Quatre styles d’intérieur
@@ -243,6 +309,8 @@ DEMO=1 npm start
 
 Ouvrez ensuite <http://127.0.0.1:3050>. Sous Windows (PowerShell), la dernière ligne devient `$env:DEMO=1; npm start`.
 
+Ajoutez `DEMO_WRITE=1` pour essayer aussi d’écrire dans les tickets : rien n’est enregistré.
+
 ## L’utiliser avec votre espace de travail
 
 1. Installez la [CLI Multica](https://multica.ai) et connectez-vous avec `multica login`.
@@ -270,6 +338,31 @@ npm start
 
 Tout le site demande alors une connexion.
 
+### Suivre et discuter en direct
+
+En option, le bureau peut écouter Multica au lieu de le relire : un agent qui commence ou finit bouge aussitôt, et les notifications partent tout de suite. Vous pouvez aussi **discuter avec un agent sans créer de ticket** : bouton « Discuter » sur sa fiche, ou Ctrl+K. La réponse s’écrit sous vos yeux, et vous pouvez l’arrêter.
+
+1. Dans Multica, ouvrez **Paramètres → Accès développeur → Jetons API** et créez un jeton. Il commence par `mul_` et ne s’affiche qu’une fois.
+2. Donnez-le au bureau par la variable `MULTICA_TOKEN`, dans un fichier lisible par vous seul (celui de `EnvironmentFile`, par exemple). Ajoutez `MULTICA_URL` si la commande `multica` ne connaît pas l’adresse de votre serveur.
+3. Redémarrez le bureau. La dernière ligne des réglages ⚙️ dit « suivi en direct », ou ce qui manque.
+
+Ce jeton agit en votre nom, dans tous vos espaces de travail. Il reste sur le serveur du bureau : il n’arrive jamais dans la page ni dans les journaux. **Toute personne qui a le mot de passe du bureau peut lire vos discussions avec les agents et y répondre**, alors que Multica les réserve à vous seul. Pour revenir en arrière, retirez la variable, redémarrez, puis supprimez le jeton dans Multica.
+
+L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions marchent, et l’état reste relu toutes les 2 secondes.
+
+### Sur votre téléphone
+
+Le bureau s’ouvre sur un accueil sans 3D : ce qui vous attend, les agents au travail, les dernières activités et la recherche. Un bouton mène à la 3D.
+
+![L’accueil, une fiche de ticket et « À toi de jouer » sur un téléphone](docs/telephone.jpg)
+
+L’icône sur l’écran d’accueil et les notifications demandent une adresse HTTPS et un mot de passe administrateur.
+
+1. **Donnez une adresse HTTPS privée au bureau.** Le plus simple est [Tailscale](https://tailscale.com) : installez-le sur l’ordinateur du bureau et sur le téléphone, avec le même compte, puis lancez `tailscale serve --bg 3050`. La commande affiche l’adresse, visible de vos seuls appareils. Avec votre propre nom de domaine, partez de `deploy/Caddyfile.example`.
+2. **Ouvrez cette adresse sur le téléphone** et connectez-vous. Si `ALLOWED_HOSTS` est défini, ajoutez-y ce nom.
+3. **Ajoutez l’icône** : « Installer » sur Android ; sur iPhone, dans Safari, « Partager » puis « Sur l’écran d’accueil ».
+4. **Activez les notifications** : Réglages, « Prévenir cet appareil ». Sur iPhone, ouvrez d’abord le bureau par son icône.
+
 ### À savoir avant d’exposer le bureau
 
 - Le bureau agit **avec le compte Multica connecté sur la machine**. Toute personne qui a le mot de passe agit donc en votre nom.
@@ -286,7 +379,10 @@ Tout le site demande alors une connexion.
 | `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
 | `MULTICA_BIN` | `multica` | Chemin de la CLI |
 | `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
+| `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct et les discussions |
+| `MULTICA_URL` | celle de la CLI | Adresse du serveur Multica, utile seulement avec `MULTICA_TOKEN` |
 | `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` | Délai entre deux lectures complètes / deux lectures de l’état |
+| `REST_SECONDS` | `60` | Délai entre deux lectures légères quand aucune page n’est ouverte |
 | `ADMIN_PASSWORD_HASH` | aucun | Empreinte du mot de passe ; active la connexion et les actions |
 | `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement |
 | `SESSION_SECRET` | aléatoire à chaque démarrage | Clé des sessions ; à fixer pour rester connecté après un redémarrage |
@@ -302,9 +398,16 @@ Tout le site demande alors une connexion.
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
+| `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, clés et appareils des notifications, gardés sur la machine |
+| `PHONE_APP` | activé | `0` retire l’application et les notifications de tous les appareils |
+| `PUSH_CONTACT` | adresse du dépôt | Contact donné au service de notification (`mailto:…` ou `https://…`) |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |
+| `DEMO_WRITE` | aucun | `1` = en démonstration, permettre d’écrire dans les tickets (rien n’est enregistré) |
 
-**La météo réelle est le seul appel vers un site externe pendant que le bureau tourne**, et elle est coupée par défaut. Si quelqu’un la choisit dans les réglages, le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
+**Deux options seulement appellent un site externe pendant que le bureau tourne**, et elles sont coupées par défaut :
+
+- **La météo réelle** : le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
+- **Les notifications sur téléphone** : le serveur appelle le service de votre navigateur (Google, Mozilla, Apple ou Microsoft). Le message est chiffré et ne contient ni nom ni ticket, sauf si vous le demandez. Ce service voit qu’un message passe, et quand.
 
 Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Très légère » dans les réglages ⚙️.
 
@@ -327,22 +430,37 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Décor regroupé, cadence qui s’adapte à l’usage et quatre niveaux de qualité, pour ménager la machine.
 - Liste « À toi de jouer », notifications, visites des agents, journée revue, réunions filmées, consommation, tableau mural et météo.
 - Arrêt automatique facultatif quand plus personne ne regarde.
+- Fiche complète des tickets, avec fichiers, mentions, travail en direct, clavier et « Annuler ».
+- Recherche dans les tickets, les documents et les projets.
+- Écoute de Multica en direct et discussions sans ticket, en option.
+- Accueil sans 3D, icône et notifications pour le téléphone.
+- Mobilier dessiné par le code, visages variés, saisons, lumière des pièces.
+- Coursier, chats à caresser, souvenirs, fêtes, surprise du jour, sons, photo et vidéo.
+- Formes plus simples de loin, fichiers compressés et gardés par le navigateur, écrans chargés à la demande, lectures au repos sans page ouverte.
 
 ## Comment ça marche
 
 - `server.mjs` lit l’espace de travail avec la CLI `multica`, masque les adresses e-mail et les numéros de téléphone, puis envoie les changements au navigateur.
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `cli.mjs` appelle la commande `multica`, sans passer par un shell.
+- `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `composer.js` et `find.js`.
+- `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers.
+- `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions.
+- `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
+- `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.
 - `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
-- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets.
+- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 
 ```bash
-npm test   # la CLI est simulée, aucun compte nécessaire
+npm test         # la CLI est simulée, aucun compte nécessaire
+npm run banc     # compte ce qui est dessiné dans chaque vue, sans navigateur
 ```
+
+Les essais refusent une nouveauté qui dépasse les plafonds de `scripts/banc.mjs`. Pour savoir d’où vient le poids d’une vue : `npm run banc -- --mode=muslim --views=souk --who=15`.
 
 Les commentaires du code d’origine sont restés en portugais, pour pouvoir reprendre facilement les nouveautés du projet d’origine.
 
@@ -350,5 +468,5 @@ Les commentaires du code d’origine sont restés en portugais, pour pouvoir rep
 
 - Projet d’origine : [agent-office-3d](https://github.com/cspgabriel/agent-office-3d), Gabriel Salles et contributeurs.
 - Code sous [licence MIT](LICENSE).
-- Mobilier et ville en 3D : [Kenney](https://kenney.nl) (CC0). Robot : RobotExpressive, Tomás Laulhé / Quaternius (CC0). Icônes : [Lucide](https://lucide.dev) (ISC). Texte du Coran : [Tanzil](https://tanzil.net) (CC BY 3.0, sans modification). Détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Ville en 3D : [Kenney](https://kenney.nl) (CC0) ; mobilier dessiné par le code. Robot : RobotExpressive, Tomás Laulhé / Quaternius (CC0). Icônes : [Lucide](https://lucide.dev) (ISC). Texte du Coran : [Tanzil](https://tanzil.net) (CC BY 3.0, sans modification). Détails dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Multica est une marque de ses propriétaires. Ce projet n’est affilié ni à Multica ni à Anthropic.
