@@ -3,6 +3,13 @@
 import * as THREE from "three";
 import { MOVING, STILL } from "./world.js";
 
+// Une ombre n'a besoin que d'une profondeur. three la range dans une image en couleurs, à côté d'une vraie
+// carte de profondeur ; ici on lit directement cette dernière, et l'image n'existe plus : trois fois
+// moins de mémoire (2 octets par point au lieu de 6, pour chacune des deux cartes).
+const CHUNK = "shadowmap_pars_fragment", PACKED = "unpackRGBAToDepth( texture2D( depths, uv ) )";
+const direct = THREE.ShaderChunk[CHUNK].includes(PACKED);
+if (direct) THREE.ShaderChunk[CHUNK] = THREE.ShaderChunk[CHUNK].replace(PACKED, "texture2D( depths, uv ).r");
+
 /** sun = lumière à ombres ; world = voir world.js. */
 export function createShadows(renderer, sun, world) {
   const map = renderer.shadowMap, draw = map.render, eye = new THREE.Camera(), { state, properties } = renderer, gl = renderer.getContext();
@@ -10,13 +17,25 @@ export function createShadows(renderer, sun, world) {
   let due = false, key = "", kept = null, before = null;
   map.autoUpdate = false;
 
-  /** Carte d'ombres. Sa profondeur ne sert qu'à trier : 16 bits suffisent, pour deux fois moins de mémoire. */
-  const sheet = (size) => new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedShortType) });
+  const inside = (target) => properties.get(target);
+  /** Carte d'ombres : une profondeur sur 16 bits (un centimètre près), sans image à côté. */
+  function sheet(size) {
+    const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, depth = new THREE.DepthTexture(size, size, THREE.UnsignedShortType);
+    if (!direct) return new THREE.WebGLRenderTarget(size, size, { ...near, depthTexture: depth }); // autre version de three : comme avant
+    const target = new THREE.WebGLRenderTarget(size, size, { ...near, format: THREE.RedFormat, depthTexture: depth });
+    renderer.initRenderTarget(target);
+    const image = inside(target.texture);
+    state.bindFramebuffer(gl.FRAMEBUFFER, inside(target).__webglFramebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.deleteTexture(image.__webglTexture);
+    Object.defineProperty(target, "texture", { value: depth }); // ce que les matières liront
+    return target;
+  }
   const copy = (from, to) => {
-    const size = from.width, buffer = (t) => properties.get(t).__webglFramebuffer;
-    state.bindFramebuffer(gl.READ_FRAMEBUFFER, buffer(from));
-    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buffer(to));
-    gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    const size = from.width;
+    state.bindFramebuffer(gl.READ_FRAMEBUFFER, inside(from).__webglFramebuffer);
+    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, inside(to).__webglFramebuffer);
+    gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, direct ? gl.DEPTH_BUFFER_BIT : gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
   };
   /** Dessine les ombres des calques demandés ; over = au lieu d'effacer d'abord. */
   function pass(lights, scene, layers, over) {
