@@ -1,0 +1,105 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createHealth, reasonOf, readVersion, versionIn } from "../health.mjs";
+import { message, since, status } from "../public/health.js";
+import { launch, until } from "./serveur.mjs";
+
+test("raisons : des mots simples, jamais la commande lancée", () => {
+  const failed = (stderr) => Object.assign(new Error("Command failed: multica agent list --secret abc"), { cmd: "multica agent list", stderr });
+  assert.match(reasonOf(Object.assign(new Error("spawn multica ENOENT"), { code: "ENOENT" })), /introuvable/);
+  assert.match(reasonOf(Object.assign(new Error("x"), { killed: true })), /trop de temps/);
+  assert.match(reasonOf(failed("Error: Get \"http://localhost:8080\": dial tcp: connect: connection refused")), /injoignable/);
+  assert.match(reasonOf(failed("not authenticated; run 'multica login'")), /multica login/);
+  assert.match(reasonOf(failed("server returned 503")), /panne/);
+  assert.match(reasonOf(new Error("JSON invalide renvoyé par multica agent list")), /illisible/);
+  assert.equal(reasonOf(failed("autre chose abc")), "La lecture de Multica a échoué.");
+});
+
+test("un raté isolé ne se dit pas ; une vraie panne si, puis elle s'efface", () => {
+  let t = 1_000_000, told = 0;
+  const h = createHealth({ now: () => t, onChange: () => told++ });
+  h.ok();
+  h.fail(new Error("boum"));
+  assert.equal(h.of().ok, true);
+  t += 25_000;
+  h.fail(new Error("boum"));
+  assert.deepEqual([h.of().ok, h.of().since, told], [false, new Date(1_000_000).toISOString(), 1]);
+  h.fail(new Error("boum"));
+  assert.equal(told, 1, "la même raison n'est pas répétée");
+  h.ok();
+  assert.deepEqual([h.of().ok, h.of().since, h.of().error, told], [true, null, null, 2]);
+});
+
+test("version : comparée à celle qui a été vérifiée", async () => {
+  assert.equal(versionIn("multica 0.17.1 (commit: abc, built: 2026)"), "0.17.1");
+  assert.equal(versionIn("multica dev (commit: unknown)"), null);
+  assert.equal(await readVersion(async () => ({ version: "v0.18.0" })), "0.18.0");
+  assert.equal(await readVersion(async (_a, o) => (o ? "multica 0.16.2" : Promise.reject(new Error("unknown flag")))), "0.16.2");
+  const h = createHealth({ tested: "0.17.1" });
+  h.knows("0.17.1");
+  assert.equal(h.of().warning, null);
+  h.knows("0.17.4");
+  assert.match(h.of().warning, /0\.17\.4.*0\.17\.1/);
+});
+
+test("bandeau : qui ne répond plus, depuis quand, et la version une seule fois", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z"), ago = (min) => new Date(now - min * 60_000).toISOString();
+  assert.deepEqual([since(ago(0.5), now), since(ago(2), now), since(ago(65), now), since(ago(60 * 72), now), since(null, now)], ["", "depuis 2 min", "depuis 1 h 05", "depuis 3 jours", ""]);
+  const down = { ok: false, since: ago(2), error: "Le serveur de Multica est injoignable.", version: "0.17.1" };
+  assert.equal(message({ health: down }, now).title, "Multica ne répond plus depuis 2 min");
+  assert.match(message({ health: down }, now).text, /injoignable\. L’écran montre le dernier état connu/);
+  assert.equal(message({ health: { ...down, since: null } }, now).text, "Le serveur de Multica est injoignable.");
+  assert.equal(message({ health: down, lostAt: now - 3 * 60_000 }, now).title, "Le bureau ne répond plus depuis 3 min");
+  assert.equal(message({ lostAt: now - 3000 }, now), null, "un redémarrage ne se dit pas");
+  const changed = { ok: true, version: "0.18.0", warning: "Multica est en version 0.18.0." };
+  assert.equal(message({ health: changed }, now).note, true);
+  assert.equal(message({ health: changed, seen: "0.18.0" }, now), null);
+});
+
+test("réglages : la version, et comment Multica est suivi", () => {
+  assert.equal(status({ health: { version: "0.17.1" }, link: { state: "on" } }), "Multica 0.17.1, suivi en direct.");
+  assert.equal(status({ health: { version: "0.17.1" }, link: { state: "off", note: "" }, pollSeconds: 20 }), "Multica 0.17.1, relu toutes les 20 secondes.");
+  assert.match(status({ link: { state: "refused", note: "Multica refuse le jeton." } }), /En direct : non\. Multica refuse le jeton\./);
+});
+
+test("vraie coupure : les pages l'apprennent, avec la raison, puis le retour", async () => {
+  const s = await launch(31732, { FAST_SECONDS: "1" });
+  try {
+    writeFileSync(join(s.dir, "version"), "0.17.4");
+    const page = await s.page();
+    await until(() => page.got.some((m) => m.data.agents));
+    const cut = Date.now();
+    writeFileSync(join(s.dir, "panne"), "Error: Get \"http://10.0.0.8:8080/api/agents\": dial tcp 10.0.0.8:8080: connect: connection refused");
+    const bad = await until(() => page.got.find((m) => m.data.health && !m.data.health.ok), 45_000, 200);
+    assert.match(bad.data.health.error, /injoignable/);
+    assert.ok(Math.abs(Date.parse(bad.data.health.since) - cut) < 5000, "l'heure de la dernière bonne lecture");
+    assert.ok(bad.data.agents.length, "l'ancien état reste là");
+    const office = await s.json("/api/office");
+    assert.equal(office.json.health.ok, false);
+    assert.doesNotMatch(office.body.toString(), /10\.0\.0\.8|dial tcp/, "aucun détail technique dans la page");
+    rmSync(join(s.dir, "panne"));
+    const again = await s.json("/api/office?now=1");
+    assert.equal(again.json.health.ok, true);
+    await until(() => page.got.at(-1).data.health?.ok);
+    page.close();
+  } finally {
+    await s.stop();
+  }
+});
+
+test("coupure dès le départ : une réponse 503 qui dit pourquoi", async () => {
+  const s = await launch(31733, { MULTICA_BIN: "/nulle/part/multica" });
+  try {
+    const page = await s.page();
+    const told = await until(() => page.got.find((m) => m.name === "health" && !m.data.ok));
+    assert.match(told.data.error, /introuvable/);
+    const r = await s.json("/api/office");
+    assert.equal(r.status, 503);
+    assert.match(r.json.error, /introuvable/);
+    page.close();
+  } finally {
+    await s.stop();
+  }
+});

@@ -1,0 +1,11 @@
+/* La liaison avec Multica : le bandeau « ne répond plus », et la bulle de discussion. */
+#health {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100% - 28px));
+  padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--sm);
+}
+#health[hidden] { display: none; }
+#health > .i { flex: none; width: 20px; height: 20px; color: var(--bad); }
+#health.note > .i { color: var(--muted); }
+#health p { margin: 1px 0 0; color: var(--muted); font-size: var(--xs); line-height: 1.4; }
+#health button { flex: none; }
+@media (max-width: 560px) { #health { left: 14px; right: 14px; width: auto; max-width: none; transform: none; } }

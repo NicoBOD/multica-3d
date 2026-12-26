@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="/furnish.css" />
     <link rel="stylesheet" href="/delights.css" />
     <link rel="stylesheet" href="/photo.css" />
+    <link rel="stylesheet" href="/link.css" />
     <script type="importmap">
       {
         "imports": {
@@ -74,6 +75,7 @@
           <label class="set-row"><span>Qualité</span><select id="quality" aria-describedby="quality-help"><option value="eco">Très légère</option><option value="legere">Légère</option><option value="belle">Belle</option><option value="maximale">Maximale</option></select></label>
           <p class="set-help" id="quality-help"></p>
           <label class="set-row switch-row"><span>Effet maquette<small>Flou léger devant et derrière, en Belle et Maximale</small></span><input type="checkbox" id="miniature" class="switch" role="switch" /></label>
+          <p class="set-help" id="multica-link"></p>
           <p class="credits">Immeubles : Kenney (CC0). Robot : Quaternius (CC0). Icônes : Lucide.</p>
         </div>
       </details>
@@ -146,6 +148,7 @@
         <div id="sched-detail" class="drawer" hidden></div>
         <aside id="issue-detail" class="issue-detail" hidden></aside>
         <div id="error" role="status" hidden></div>
+        <div id="health" role="status" hidden></div>
       </section>
     </main>
     <script type="module" src="/app.js"></script>

@@ -37,6 +37,7 @@ import { scenesOn, surpriseOn } from "./delights.js";
 import { createPhoto } from "./photo.js";
 import { createMePanel } from "./me-panel.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
+import { createHealth, status as linkStatus } from "./health.js";
 
 const STATES = {
   working: { label: "Au travail", group: "Au travail" },
@@ -820,28 +821,35 @@ let refreshTimer = null;
 function refreshNow() {
   setTimeout(refresh, 400);
 }
-async function refresh() {
+async function refresh(now = false) {
   clearTimeout(refreshTimer);
   if (stopped) return;
   let wait = 20;
   try {
-    const res = await fetch("/api/office", { cache: "no-store" });
+    // Sans flux en direct, cette page dit qu'elle regarde (watch) : le serveur garde son rythme normal.
+    const res = await fetch(`/api/office${now === true ? "?now=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error);
-    wait = json.pollSeconds;
-    apply(json);
-  } catch (e) {
-    $("#error").hidden = false;
-    $("#error").textContent = `Pas de données de Multica : ${e.message}`;
+    if (res.ok) (wait = json.pollSeconds), apply(json);
+    else if (json.health) health.update(json.health);
+    else {
+      $("#error").hidden = false;
+      $("#error").textContent = res.status === 401 ? "Ta connexion a expiré. Recharge la page pour te reconnecter." : `Le bureau a refusé la lecture : ${json.error ?? res.status}`;
+    }
+  } catch {
+    health.lost();
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
+  clearTimeout(refreshTimer);
   refreshTimer = setTimeout(refresh, (live ? 60 : wait) * 1000);
 }
+// Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
+const health = createHealth($("#health"), { retry: () => refresh(true) });
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
-let live = false;
+let live = false, stream = null, calm = false;
 function connectLive() {
-  if (!window.EventSource) return;
-  const es = new EventSource("/api/events");
+  if (!window.EventSource || stopped) return;
+  stream?.close();
+  const es = (stream = new EventSource(`/api/events${calm ? "?calm=1" : ""}`));
   es.onopen = () => (live = true);
   es.onmessage = (ev) => {
     try {
@@ -849,6 +857,9 @@ function connectLive() {
       if (!json.error) apply(json);
     } catch {}
   };
+  es.addEventListener("health", (ev) => health.update(JSON.parse(ev.data)));
+  // Ce qui vient de changer dans Multica, pour l'écran qui le montre (voir direct.mjs).
+  es.addEventListener("direct", (ev) => window.dispatchEvent(new CustomEvent("multica:direct", { detail: JSON.parse(ev.data) })));
   es.addEventListener("stopped", () => {
     stopped = true;
     es.close();
@@ -857,11 +868,21 @@ function connectLive() {
     $("#error").textContent = "Le bureau est arrêté. Recharge la page pour le rallumer.";
   });
   es.onerror = () => {
+    if (es !== stream) return;
+    // Le flux est coupé : une lecture tout de suite dit si c'est le bureau qui ne répond plus.
+    if (live || health.lostAt) clearTimeout(refreshTimer), (refreshTimer = setTimeout(refresh, 1000));
     live = false;
     // Sessão expirada: para de tentar (a próxima consulta mostra o login).
     if (es.readyState === EventSource.CLOSED) setTimeout(connectLive, 10_000);
   };
 }
+// Page cachée depuis 5 minutes : le serveur continue de la prévenir, mais lit Multica bien moins souvent.
+let hiding = null;
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(hiding);
+  if (document.hidden) hiding = setTimeout(() => ((calm = true), connectLive()), 5 * 60_000);
+  else if (calm) (calm = false), connectLive();
+});
 function apply(json) {
   const before = liveData;
   liveData = json;
@@ -872,6 +893,8 @@ function apply(json) {
   for (const g of data.agents ?? []) for (const w of g.work ?? []) if (w.now) w.now = w.now.replace(/^[^\p{L}\p{N}«"'(\[]+/u, "");
   setStatuses(data.statuses);
   $("#error").hidden = true;
+  health.update(data.health);
+  $("#multica-link").textContent = linkStatus(data);
   office.update(data);
   furnish?.sync();
   office.setSchedules(data.schedules);
@@ -902,6 +925,7 @@ function apply(json) {
 function keepLive(json) {
   json.schedules ??= [];
   json.stale = true; // au retour, on n'annonce pas ce qui s'est passé entre-temps
+  health.update(json.health);
   setStatuses(json.statuses);
 }
 syncPlaces();

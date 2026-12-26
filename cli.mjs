@@ -1,13 +1,30 @@
 // Appel de la commande « multica » : la réponse en JSON, sans shell.
 import { execFile } from "node:child_process";
 
-/** Certaines commandes (delete) n'acceptent pas --output : { json: false } rend alors le texte brut. */
-export const createCli = ({ bin = "multica", workspace = "" } = {}) => (args, { json = true } = {}) =>
+/**
+ * Certaines commandes (delete) n'acceptent pas --output : { json: false } rend alors le texte brut.
+ * MULTICA_TOKEN sert à l'écoute en direct ; la commande le prendrait à la place de sa propre connexion, et
+ * un jeton expiré couperait tout le bureau. Elle ne le reçoit donc que si elle n'est pas connectée elle-même.
+ */
+export function createCli({ bin = "multica", workspace = "", token = "", env = process.env } = {}) {
+  const { MULTICA_TOKEN, ...own } = env;
+  let borrowed = false;
+  return async (args, options) => {
+    try {
+      return await run(bin, workspace, borrowed ? { ...own, MULTICA_TOKEN: token } : own, args, options);
+    } catch (e) {
+      if (!token || borrowed || !/not (?:authenticated|logged in)|multica login/i.test(e.stderr ?? "")) throw e;
+      borrowed = true;
+      return run(bin, workspace, { ...own, MULTICA_TOKEN: token }, args, options);
+    }
+  };
+}
+const run = (bin, workspace, env, args, { json = true } = {}) =>
   new Promise((resolve, reject) => {
     execFile(
       bin,
       [...(workspace ? ["--workspace-id", workspace] : []), ...(json ? [...args, "--output", "json"] : args)],
-      { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, windowsHide: true },
+      { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, windowsHide: true, env },
       (err, stdout, stderr) => {
         // stdout aussi : un lot refusé en partie écrit le détail par ticket, puis sort en erreur.
         if (err) return reject(Object.assign(err, { stderr, stdout }));
