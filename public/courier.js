@@ -341,6 +341,8 @@ export function createCourier(ctx, { stickers, calm, on }) {
       hatch(), trips.push({ gift, face, onGive, slot: slot(), way: trail(points), d: 0, step: "aller", age: 0, a: null, beat: 0 });
       return true;
     },
+    /** Y a-t-il un colis posé sur le bureau de cet agent ? */
+    holds: (id) => parcels.on(id).length > 0,
     /** Où en sont les livraisons, pour les essais. */
     state: () => ({
       trips: trips.map((o) => ({ ref: o.ref, step: o.step, given: Boolean(o.given), at: { ...o.way.at(o.d) } })), hops: hops.map((o) => ({ ref: o.ref, step: o.step, at: o.way && { ...o.way.at(o.d) } })),

@@ -1305,7 +1305,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         bed.add(tag);
         el.addEventListener("click", () => bed.userData.schedId && onSelectSchedule(bed.userData.schedId));
         dg.add(bed);
-        dormBeds.push({ bed, blanket, head, clock, el, idx: i });
+        dormBeds.push({ bed, blanket, head, clock, el, tag, idx: i });
       }
       drawBeds = createTwins(dg, dormBeds.map((b) => b.bed)); // les lits sont dessinés ensemble
       updateDorm();
@@ -2774,6 +2774,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       glowing.light(lit, Math.min(1, t - lastDeclutter));
       lastDeclutter = t;
       for (const l of roomLabels) l.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || l.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13);
+      for (const b of dormBeds) b.tag.visible = !inside || b.tag.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13; // à pied, on ne lit pas les réveils à travers les murs
       declutter(), watchBoards();
     }
     glowing.flush();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SPOTS, TOP, deskPoint, deskWay } from "../public/desk.js";
+import { SPOTS, TOP, deskPoint, deskWay, leftOf } from "../public/desk.js";
 import { plan } from "../public/floorplan.js";
 import { trail } from "../public/trail.js";
 
@@ -13,6 +13,13 @@ test("les objets d'un poste suivent le côté de la table, et ne se marchent pas
   // Deux postes voisins sont à deux mètres l'un de l'autre.
   for (const [i, a] of near.entries()) for (const [j, b] of near.entries()) for (const dx of [0, 2]) if (i !== j || dx) assert.ok(Math.hypot(a[0] - b[0] - dx, a[1] - b[1]) > 0.27, `${i} et ${j}`);
   for (const [x, z] of near) assert.ok(Math.abs(x) <= 1 && Math.abs(z) < 0.45 && !(Math.abs(x) < 0.5 && z < -0.2), "sur le plateau, pas derrière l'écran");
+});
+
+test("le voisin de gauche dépend du côté de la table", () => {
+  const near = [0, 2, 4].map((x) => ({ rot: 0, pos: V(x, 26.1, 5) })), far = [0, 2, 4].map((x) => ({ rot: Math.PI, pos: V(x, 26.1, 2) })), all = [...near, ...far];
+  assert.equal(leftOf(near[1], all), near[0]);
+  assert.equal(leftOf(far[1], all), far[2], "en face, la gauche est de l'autre côté");
+  assert.equal(leftOf(near[0], all), null), assert.equal(leftOf(far[2], all), null);
 });
 
 test("le chemin jusqu'à un poste passe par la porte et finit à côté de la chaise", () => {

@@ -16,14 +16,15 @@ const pot = lazy(() => {
   g.add(body, spout, handle, at(mesh(new THREE.ConeGeometry(0.066, 0.11, 12), silver()), -0.17, 0.15, 0));
   return g;
 });
+const cup = lazy(() => new THREE.CylinderGeometry(0.042, 0.033, 0.11, 10)), rim = lazy(() => new THREE.CylinderGeometry(0.044, 0.042, 0.012, 10)), pour = lazy(() => new THREE.CylinderGeometry(0.008, 0.006, 1, 6)); // les mêmes formes pour tous
 const TIP = new THREE.Vector3(-0.39, 0.095, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Créé au premier service. show(p) suit la position p (voir poses.js) : p.tea = présence, p.pour = le thé coule. */
 export function teaSet(av) {
   const g = new THREE.Group(), jug = pot().clone();
-  const glass = new THREE.Group(), stream = mesh(new THREE.CylinderGeometry(0.008, 0.006, 1, 6), tea(), false);
-  glass.add(mesh(new THREE.CylinderGeometry(0.042, 0.033, 0.11, 10), tea()), at(mesh(new THREE.CylinderGeometry(0.044, 0.042, 0.012, 10), mat(0xd9a93f), false), 0, 0.055, 0));
+  const glass = new THREE.Group(), stream = mesh(pour(), tea(), false);
+  glass.add(mesh(cup(), tea()), at(mesh(rim(), mat(0xd9a93f), false), 0, 0.055, 0));
   g.add(jug, glass, stream);
   av.torso.add(g);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();

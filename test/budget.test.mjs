@@ -23,3 +23,7 @@ for (const mode of Object.keys(BUDGETS)) test(`la scène reste légère, mode ${
 test("le tour du bureau se fait sans erreur", { concurrency: true, timeout: 120_000 }, async () => {
   await assert.doesNotReject(run(process.execPath, [fileURLToPath(new URL("tour.mjs", import.meta.url))]).catch((e) => { throw new Error(e.stderr || e.message); }));
 });
+
+test("quelqu’un de pressé ne casse rien, et la mémoire graphique ne grossit pas", { concurrency: true, timeout: 240_000 }, async () => {
+  await assert.doesNotReject(run(process.execPath, [fileURLToPath(new URL("bousculade.mjs", import.meta.url))]).catch((e) => { throw new Error(e.stderr || e.message); }));
+});
