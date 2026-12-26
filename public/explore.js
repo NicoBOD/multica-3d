@@ -1,5 +1,5 @@
-// Vue « Multica » : un menu par rubrique, une liste, une fiche et ses actions.
-// Les menus, les champs et les droits viennent du serveur (/api/catalog, voir catalog.mjs) :
+// Les rubriques de Multica : une liste, une fiche et ses actions. On y vient par les cinq entrées (entries.js).
+// Les rubriques, les champs et les droits viennent du serveur (/api/catalog, voir catalog.mjs) :
 // cette page ne fait que les dessiner.
 import { api } from "./agent-panel.js";
 import { setPlace } from "./extras.js";
@@ -42,7 +42,7 @@ function fromWall(v) {
 }
 const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
-export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView }) {
+export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView, onSection = () => {} }) {
   let catalog = null, error = null;
   let section = null, itemId = null, tab = null;
   let list = null, detail = null, tabView = null;
@@ -54,8 +54,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   let dirty = false; // une action lancée d'ailleurs (le tableau) a pu changer ce qui est affiché ici
   const options = new Map();
 
-  el.innerHTML = `<nav class="x-nav" aria-label="Rubriques de Multica"></nav><section class="x-list" aria-label="Liste"></section><section class="x-detail" aria-label="Détail" aria-live="polite"></section>`;
-  const [nav, listEl, detailEl] = el.children;
+  el.innerHTML = `<section class="x-list" aria-label="Liste"></section><section class="x-detail" aria-label="Détail" aria-live="polite"></section>`;
+  const [listEl, detailEl] = el.children;
   const dlg = document.createElement("dialog");
   dlg.className = "x-dlg";
   document.body.appendChild(dlg);
@@ -102,7 +102,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const label = d.label ?? a.label;
     const full = fullLabel(d.action, label);
     const off = catalog.canAct ? (full === label ? "" : ` aria-label="${esc(full)}"`) : ` disabled title="${esc(catalog.reason)}"`;
-    return `<button type="button" class="${a.tone ?? ""}${small ? " x-small" : ""}" data-do="${n}"${off}>${icon(a.icon)}<span>${esc(label)}</span></button>`;
+    return `<button type="button" class="${a.tone ?? ""}${small ? " x-small" : ""}" data-do="${n}" data-tip="do:${d.action}"${off}>${icon(a.icon)}<span>${esc(label)}</span></button>`;
   }
   const menu = (items, label, html, owner) => (items.length ? `<details class="x-menu"><summary${html ? "" : ` aria-label="${esc(label)}" title="${esc(label)}"`}>${html || icon("ellipsis")}</summary><div class="x-pop">${items.map((d) => button(d, { owner })).join("")}${catalog.canAct ? "" : `<p class="x-why">${icon("lock")} ${esc(catalog.reason)}</p>`}</div></details>` : "");
   const rowActions = (r) => (!r.do?.length ? "" : r.do.length === 1 ? button(r.do[0], { small: true, owner: r }) : menu(r.do, "Actions", "", r));
@@ -110,20 +110,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   /** Redessiner une colonne ne doit pas faire perdre sa place à qui navigue au clavier. */
   function keepFocus(root, draw) {
     const at = root.contains(document.activeElement) ? document.activeElement : null;
-    const key = at && ["section", "item", "page", "xtab", "reloadItem"].find((k) => k in at.dataset);
+    const key = at && ["item", "page", "xtab", "reloadItem"].find((k) => k in at.dataset);
     const value = key && at.dataset[key];
     draw();
     if (key && !at.isConnected) [...root.querySelectorAll(`[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`)].find((x) => x.dataset[key] === value)?.focus({ preventScroll: true });
-  }
-
-  // ---------- menus de gauche ----------
-
-  const renderNav = () => keepFocus(nav, drawNav);
-  function drawNav() {
-    const groups = [...new Set(catalog.sections.map((s) => s.group))];
-    nav.innerHTML = groups.map((g) => `<h2>${esc(g)}</h2><ul>${catalog.sections.filter((s) => s.group === g)
-      .map((s) => `<li><button type="button" data-section="${s.id}"${s === section ? ' aria-current="page"' : ""}>${icon(s.icon)}<span>${esc(s.label)}</span></button></li>`).join("")}</ul>`).join("");
-    nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }
 
   // ---------- liste ----------
@@ -268,7 +258,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
 
   function terminalPage() {
-    return `<header class="x-dhead"><h2>À faire dans le terminal</h2><p class="muted">Tout le reste de Multica se trouve dans les menus de gauche. Voici ce qui n’y est pas, et pourquoi.</p></header>
+    return `<header class="x-dhead"><h2>À faire dans le terminal</h2><p class="muted">Tout le reste de Multica se trouve dans ce bureau. Voici ce qui n’y est pas, et pourquoi.</p></header>
       <ul class="x-term">${catalog.terminal.map((t) => `<li><h3>${esc(t.label)}</h3><p>${esc(t.why)}</p><p class="x-cmds">${t.commands.map((c) => `<code>${esc(c)}</code>`).join("")}</p></li>`).join("")}</ul>
       <p class="muted">Pour la liste complète des options d’une commande, ajoute <code>--help</code> à la fin.</p>`;
   }
@@ -303,7 +293,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         <div class="x-actions">${acts.slice(0, 3).map((x) => button(x, { owner: d })).join("")}${menu(acts.slice(3), "Autres actions", `<span>Autres actions</span>${icon("chevron-down")}`, d)}${toBoard}${sheet}<button type="button" class="icon-btn" data-reload-item title="Actualiser" aria-label="Actualiser cette fiche">${icon("refresh-cw")}</button></div>
         ${lockLine()}
       </header>
-      ${(section.tabs?.length ?? 0) > 1 && !d.alone ? `<div class="tabs x-tabs" role="tablist" aria-label="${esc(d.title)}">${section.tabs.map((x) => `<button type="button" role="tab" data-xtab="${x.id}" aria-selected="${x === t}" tabindex="${x === t ? 0 : -1}"${x.sheet ? ' title="S’ouvre dans la fiche rapide"' : ""}>${esc(x.label)}${x.sheet ? icon("panel-left") : ""}</button>`).join("")}</div>` : ""}
+      ${(section.tabs?.length ?? 0) > 1 && !d.alone ? `<div class="tabs x-tabs" role="tablist" aria-label="${esc(d.title)}">${section.tabs.map((x) => `<button type="button" role="tab" data-xtab="${x.id}" data-tip="tab:${x.id}" aria-selected="${x === t}" tabindex="${x === t ? 0 : -1}"${x.sheet ? ' title="S’ouvre dans la fiche rapide"' : ""}>${esc(x.label)}${x.sheet ? icon("panel-left") : ""}</button>`).join("")}</div>` : ""}
       <div class="x-body" ${section.tabs ? 'role="tabpanel"' : ""}>${
         !body ? `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(3)}</div>`
         : body.error ? `<div class="x-empty"><p class="error">${esc(body.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`
@@ -368,6 +358,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const s = sectionOf(sid) ?? section ?? catalog.sections[0];
     const changed = s !== section;
     section = s;
+    onSection(s.id);
     if (s.pages) {
       itemId = null;
       tab = s.pages.find((p) => p.id === id)?.id ?? s.pages[0].id;
@@ -378,7 +369,6 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     setPlace(path(s.id, s.pages ? tab : itemId, !s.pages && tab !== s.tabs?.[0].id ? tab : null));
     if (changed) {
       shown = [];
-      renderNav();
       list = null;
       el.classList.toggle("no-list", paper(s));
       if (s.pages) renderPages();
@@ -402,7 +392,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   const renderPages = () => keepFocus(listEl, drawPages);
   function drawPages() {
     renderListHead();
-    listEl.querySelector(".x-rows").innerHTML = `<ul>${section.pages.map((p) => `<li><button type="button" class="x-row" data-page="${p.id}"${p.id === tab ? ' aria-current="true"' : ""}>${icon(p.icon)}<span class="x-main"><span class="x-name">${esc(p.label)}</span></span></button></li>`).join("")}</ul>`;
+    listEl.querySelector(".x-rows").innerHTML = `<ul>${section.pages.map((p) => `<li><button type="button" class="x-row" data-page="${p.id}" data-tip="${p.id === "mcp" ? "mcppartages" : `tab:${p.id}`}"${p.id === tab ? ' aria-current="true"' : ""}>${icon(p.icon)}<span class="x-main"><span class="x-name">${esc(p.label)}</span></span></button></li>`).join("")}</ul>`;
   }
 
   // ---------- formulaires ----------
@@ -742,7 +732,6 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
     const s = b.dataset;
-    if (s.section) return go(s.section);
     if (s.item) return go(`${section.id}/${encodeURIComponent(s.item)}`, { focus: true });
     if (s.page) return go(`${section.id}/${s.page}`);
     if (s.go) return go(s.go, { focus: true });
@@ -793,10 +782,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     countFilters();
     loadList();
   });
-  // Au clavier : flèches dans les menus, les listes et les onglets.
+  // Au clavier : flèches dans les listes et les onglets.
   el.addEventListener("keydown", (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    const from = e.target.closest?.(e.key === "ArrowDown" || e.key === "ArrowUp" ? ".x-row, .x-nav button" : "[data-xtab]");
+    const from = e.target.closest?.(e.key === "ArrowDown" || e.key === "ArrowUp" ? ".x-row" : "[data-xtab]");
     if (e.key === "Escape" && el.querySelector(".x-menu[open]")) {
       const m = el.querySelector(".x-menu[open]");
       m.open = false;
@@ -804,7 +793,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       return e.stopPropagation();
     }
     if (!step || !from) return;
-    const group = [...(from.matches("[data-xtab]") ? from.parentElement : from.closest(".x-nav, .x-rows")).querySelectorAll(from.matches("[data-xtab]") ? "[data-xtab]" : ".x-row, .x-nav button")];
+    const group = [...(from.matches("[data-xtab]") ? from.parentElement : from.closest(".x-rows")).querySelectorAll(from.matches("[data-xtab]") ? "[data-xtab]" : ".x-row")];
     group[(group.indexOf(from) + step + group.length) % group.length].focus();
     e.preventDefault();
   });

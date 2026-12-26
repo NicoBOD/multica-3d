@@ -28,6 +28,10 @@ import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
 import { createDismiss } from "./dismiss.js";
+import { ENTRIES, MAKE, pageOf } from "./entries.js";
+import { createEntries } from "./entries-bar.js";
+import { createMenu } from "./menu.js";
+import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { later, lazy, only, preload } from "./lazy.js";
 
@@ -129,6 +133,7 @@ let board = null; // tableau des tickets, créé plus bas
 let sounds = null; // sons du bureau, créés plus bas
 let photo = null; // mode photo et vidéo, créé plus bas
 let home = null, phone = null; // accueil sans 3D et application du téléphone, créés plus bas
+let bar = null, section = null; // barre des entrées, et rubrique de Multica ouverte
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
@@ -165,42 +170,39 @@ showSeason(SEASONS[urlSeason] ? urlSeason : savedSeason());
 $("#season").addEventListener("change", (e) => (saveSeason(e.target.value), showSeason(e.target.value)));
 
 // ---------- lieux et déplacements ----------
-/** Barre des lieux : un clic et on y est. Se met à jour quand le bureau ou le mode change. */
+/** Barre du bureau : les lieux dans un menu, puis ce qu'on peut faire sur place. Suit le bureau et le mode. */
 function syncPlaces() {
   if (typeof office === "undefined") return; // premier rendu, avant la fin de createOffice
-  const list = office.places(), el = $("#places");
-  const [inside, outside] = [false, true].map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`));
-  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button><button type="button" data-furnish aria-pressed="${Boolean(furnish?.open)}" title="Façade, enseigne, sol, séparations et place des pièces (P)">${icon("armchair")}<span>Aménager</span></button><button type="button" data-photo title="Photo ou vidéo du bureau (C)">${icon("camera")}<span>Photo</span></button>`, sep = '<span class="sep"></span>';
-  // Beaucoup de lieux dehors (mode muslim) : deux rangées, dedans puis dehors.
-  const two = outside.length > 3;
-  el.classList.toggle("two", two);
-  const html = two
-    ? `<div class="row" role="group" aria-label="Dans le bureau">${inside.join("")}</div><div class="row" role="group" aria-label="Dehors">${outside.join("")}${sep}${replay}</div>`
-    : [inside.join(""), outside.join(""), replay].filter(Boolean).join(sep);
-  if (el.dataset.html !== html) {
-    el.innerHTML = html;
-    el.dataset.html = html;
-  }
-  for (const b of el.querySelectorAll("[data-place]")) b.setAttribute("aria-pressed", String(b.dataset.place === office.place));
-  // Petit écran : la barre défile jusqu'au lieu choisi.
-  if (el.dataset.at !== String(office.place)) (el.dataset.at = office.place), el.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  $("[data-furnish]").setAttribute("aria-pressed", String(Boolean(furnish?.open)));
   garden?.show(office.place === "jardin");
   photo?.sync();
   $("#nav-pad").classList.toggle("walking", office.walking);
+  $("#behind-btn").hidden = $("#me-btn").hidden = !office.walking;
   const w = $("#walk-btn");
   w.setAttribute("aria-pressed", String(office.walking));
   w.querySelector("span").textContent = office.walking ? "Quitter la visite" : "Visiter à pied";
   $("#nav-help").dataset.mode = office.walking ? "walk" : "orbit";
   $("#behind-btn").setAttribute("aria-pressed", String(office.behind));
 }
+const lieux = createMenu($("#lieux-btn"), $("#lieux"), {
+  draw() {
+    const list = office.places(), row = (p) => `<button type="button" data-place="${p.id}"${p.id === office.place ? ' aria-current="true"' : ""}>${icon(p.icon)}<span>${esc(p.id === "tout" ? "Tout le bureau" : p.label)}</span></button>`;
+    return [["Dans le bureau", list.filter((p) => !p.outside)], ["Dehors", list.filter((p) => p.outside)]].filter(([, l]) => l.length).map(([name, l]) => `<h3>${name}</h3><div class="menu-grid">${l.map(row).join("")}</div>`).join("");
+  },
+  onPick: (b) => office.goTo(b.dataset.place),
+});
+// Les flèches de déplacement : fermées au départ, le choix est gardé.
+let padOn = localStorage.getItem("painel-fleches") === "1";
+function syncPad() {
+  $("#nav-pad").hidden = view !== "3d" || !padOn;
+  $("#pad-btn").setAttribute("aria-expanded", String(padOn));
+}
+$("#pad-btn").addEventListener("click", () => ((padOn = !padOn), localStorage.setItem("painel-fleches", padOn ? "1" : "0"), padOn || toggleHelp(false), syncPad()));
 function goPlace(id) {
   setView("3d");
   office.goTo(id);
 }
 $("#places").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-place]");
-  if (b) office.goTo(b.dataset.place);
-  if (e.target.closest("[data-replay]")) openReplay();
   if (e.target.closest("[data-furnish]")) furnish.toggle();
   if (e.target.closest("[data-photo]")) photo.open();
 });
@@ -230,21 +232,22 @@ function toggleHelp(on = $("#nav-help").hidden) {
 }
 $("#nav-help-btn").addEventListener("click", () => toggleHelp());
 $("#nav-help").addEventListener("click", (e) => e.target.closest("button") && toggleHelp(false));
-if (localStorage.getItem("painel-aide-3d") !== "vue") toggleHelp(true);
+/** La première fois qu'on voit la 3D : les gestes de cet appareil. */
+const firstHelp = () => localStorage.getItem("painel-aide-3d") !== "vue" && toggleHelp(true);
 
 // La liste des agents se replie pour laisser toute la place au bureau.
 const narrow = window.matchMedia("(max-width: 820px)");
 function nameToggle() {
   const shown = !furnish?.open && !document.body.classList.contains("no-side");
-  $("#side-toggle").setAttribute("aria-expanded", String(shown));
-  $("#side-toggle").title = shown ? "Masquer la liste des agents" : "Afficher la liste des agents";
+  for (const b of document.querySelectorAll('[data-side-toggle], [data-tool="list"]')) b.setAttribute("aria-expanded", String(shown));
 }
 function setSidebar(open, remember = true) {
   document.body.classList.toggle("no-side", !open);
   nameToggle();
   if (remember) localStorage.setItem("painel-liste", open ? "1" : "0");
 }
-$("#side-toggle").addEventListener("click", () => (furnish.open ? (furnish.close(), setSidebar(true)) : setSidebar(document.body.classList.contains("no-side"))));
+const toggleSide = () => (furnish.open ? (furnish.close(), setSidebar(true)) : setSidebar(document.body.classList.contains("no-side")));
+$("[data-side-toggle]").addEventListener("click", toggleSide);
 // Sur une fenêtre étroite, la liste recouvre le bureau : elle commence repliée.
 const autoSidebar = () => setSidebar(!narrow.matches && localStorage.getItem("painel-liste") !== "0", false);
 narrow.addEventListener("change", autoSidebar);
@@ -267,14 +270,17 @@ function setView(v, place) {
   if (v !== "3d") replay?.close(), film?.close(), furnish?.close(), photo?.close(), office.unfollow();
   view = v;
   document.body.dataset.view = v;
-  for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
+  // La liste de gauche suit l'écran : les tâches planifiées dans l'agenda, les agents ailleurs.
+  if (side !== (v === "agenda" ? "schedules" : "agents")) setSide(v === "agenda" ? "schedules" : "agents");
   $("#scene").hidden = v !== "3d";
   $("#home").hidden = v !== "home";
   v === "home" ? home?.show() : home?.hide();
   todo.watch(v === "home");
   office.setPaused(v !== "3d");
   sounds?.sync();
-  $("#places").hidden = $("#nav-pad").hidden = v !== "3d";
+  $("#places").hidden = v !== "3d";
+  if (v === "3d") firstHelp();
+  lieux.close(), syncPad();
   $("#prayer").classList.toggle("off", v !== "3d");
   $("#grid2d").hidden = v !== "2d";
   $("#agenda").hidden = v !== "agenda";
@@ -285,27 +291,24 @@ function setView(v, place) {
   if (v === "multica") explore.show(place);
   else if (hashApplied) writeHash({ agent: selectedId, building: office.campus.mode !== "sede" ? campusValue() : null, view });
   if (v === "history") historyView.load();
-  if (v === "agenda" && side !== "schedules") setSide("schedules");
+  bar?.sync(pageOf(v, place ?? section)), nameToggle();
   syncPlaces();
   renderMain();
 }
-$("#views").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-view]");
-  if (b) setView(b.dataset.view);
-});
+/** « board » ou « multica/projets » : une page des entrées (voir entries.js). */
+function openPage(page) {
+  const [v, place] = page.split("/");
+  setView(v, place);
+}
 
 function setSide(s) {
   side = s;
-  for (const b of document.querySelectorAll(".side-tabs button")) b.setAttribute("aria-selected", String(b.dataset.side === s));
+  $("#side-name").textContent = s === "agents" ? "Agents" : "Tâches planifiées";
   $("#agent-list").hidden = s !== "agents";
   $("#schedule-list").hidden = s !== "schedules";
   $("#search").placeholder = s === "agents" ? "Chercher un agent ou un ticket…" : "Chercher une tâche ou un agent…";
   renderSide();
 }
-document.querySelector(".side-tabs").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-side]");
-  if (b) setSide(b.dataset.side);
-});
 
 // ---------- barra lateral ----------
 function visible(a, byState = true) {
@@ -316,8 +319,6 @@ function visible(a, byState = true) {
 }
 
 function renderStats() {
-  $("#count-agents").textContent = data.agents.length;
-  $("#count-schedules").textContent = data.schedules?.length ?? 0;
   const worked = data.agents.filter((a) => a.today?.runs);
   const runs = worked.reduce((t, a) => t + a.today.runs, 0);
   $("#today").textContent = worked.length ? `${data.replay ? "À cette heure" : "Aujourd’hui"} : ${runs} exécution${runs > 1 ? "s" : ""}${data.replay ? ` terminée${runs > 1 ? "s" : ""}` : ""} par ${worked.length} agent${worked.length > 1 ? "s" : ""}` : data.replay ? "Rien de terminé à cette heure" : "Rien d’exécuté aujourd’hui";
@@ -334,7 +335,7 @@ function renderFilters() {
   const opts = agents ? [["all", "Tous"], ...Object.entries(STATES).map(([k, v]) => [k, v.label])] : SCHED_FILTERS;
   $("#filters").innerHTML =
     `<div class="segmented">${opts
-      .map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${cur === k}" title="${l}" aria-label="${l} : ${cnt(k)}">${agents && k !== "all" ? `<i class="dot ${k}"></i>` : l} ${cnt(k)}</button>`)
+      .map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${cur === k}" title="${k === "all" ? (agents ? "Tous les agents" : "Toutes les tâches") : `${l} : ${cnt(k)}. Un clic ne montre que ${agents ? "ces agents" : "ces tâches"}`}." aria-label="${l} : ${cnt(k)}">${agents && k !== "all" ? `<i class="dot ${k}"></i>` : l} ${cnt(k)}</button>`)
       .join("")}</div>` +
     (agents
       ? `<label class="check-line" title="Réunit les agents filtrés dans un seul open space"><input type="checkbox" data-unified ${unified ? "checked" : ""} /> Tous les agents dans un même open space</label>`
@@ -357,6 +358,7 @@ function agentRow(a) {
 
 function renderSide() {
   if (!data) return;
+  $("#side-count").textContent = side === "agents" ? data.agents.length : data.schedules.length;
   renderFilters();
   if (side === "schedules") {
     schedUi.renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id });
@@ -404,7 +406,7 @@ const panel = createAgentPanel($("#detail"), {
   onAuthChange: (auth) => {
     const b = $("#auth");
     b.hidden = !auth.enabled;
-    b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} ${auth.auth ? "Déconnexion" : "Connexion"}`;
+    b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} <span class="lbl">${auth.auth ? '<span class="long">Déconnexion</span><span class="short">Quitter</span>' : "Connexion"}</span>`;
     sched?.authChanged();
     if (view === "history") historyView?.load();
     explore.authChanged();
@@ -502,7 +504,6 @@ $("#theme").onchange = (e) => {
   office.setTheme(e.target.value);
   toast(`Décor : ${e.target.selectedOptions[0].textContent}`);
 };
-$("#meet-btn").onclick = () => meetings.open({ list: (data?.meetings ?? []).length > 0 });
 
 const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer($("#sched-detail"), {
   getData: () => data,
@@ -538,6 +539,7 @@ const explore = lazy(() => import("./explore.js"), (m) => m.createExplore($("#mu
   onIssue: (id, tab) => issueDrawer.open(id, tab),
   onRun: (r) => issueDrawer.openRun(r),
   onNewSchedule: () => createSchedule(),
+  onSection: (id) => ((section = id), view === "multica" && bar?.sync(pageOf(view, id))),
   onBoard: (id) => (setView("board"), board.openProject(id)),
   onBoardView: (id) => (setView("board"), board.openView(id)),
   onChanged: () => (refreshNow(), board?.reload()),
@@ -936,8 +938,7 @@ function apply(json) {
   office.delights.ended(ends);
   for (const v of ends) office.visit(v);
   const unread = feed.onData(data, Boolean(before?.stale || json.stale));
-  $("#feed-count").hidden = !unread || !$("#feed").hidden;
-  $("#feed-count").textContent = unread;
+  bar?.badge("feed", $("#feed").hidden ? unread : 0);
   applyHashOnce();
   applyOfficeFilter();
   renderStats();
@@ -950,9 +951,7 @@ function apply(json) {
   todo.onData();
   home?.update();
   mural.refresh();
-  const nm = (data.meetings ?? []).length;
-  $("#meet-count").hidden = !nm;
-  $("#meet-count").textContent = nm;
+  bar?.badge("meet", (data.meetings ?? []).length);
 }
 /** Pendant une journée revue, le direct continue en coulisse : seuls les compteurs du haut bougent. */
 function keepLive(json) {
@@ -978,6 +977,10 @@ home = createHome($("#home"), {
   onSearch: () => palette.open(),
   onOffice: () => setView("3d"),
   onHistory: () => setView("history"),
+  onAsk: (text, done) => {
+    const [first, ...rest] = text.split("\n"), short = first.length <= 200 && !rest.join("").trim();
+    create({ action: "issue-create" }, { title: short ? first : first.slice(0, 200).replace(/\s+\S*$/, ""), ...(short ? {} : { description: text }) }, done);
+  },
   muslim: isMuslim,
   install: () => phone.installCard(),
 });
@@ -1101,7 +1104,7 @@ furnish = lazy(() => import("./furnish.js"), (m) => m.createFurnish($("#furnish"
     }
     syncPlaces();
     nameToggle();
-    if (!on && inside) $("[data-furnish]")?.focus({ preventScroll: true });
+    if (!on && inside) $("#places [data-furnish]")?.focus({ preventScroll: true });
   },
 }), { open: false, close: nop, sync: nop }, { onError });
 $("#furnish-btn").addEventListener("click", () => {
@@ -1151,14 +1154,46 @@ const feed = createFeed($("#feed"), {
   onSchedule: (id) => selectSchedule(id),
   toast: (...a) => issueDrawer.isOpen || toast(...a), // pendant la lecture d’un ticket, le compteur suffit
 });
-$("#feed-btn").addEventListener("click", () => {
-  feed.toggle();
-  $("#feed-count").hidden = true;
+
+// ---------- cinq entrées, menu « Créer », explications ----------
+const newMeeting = (list = false) => meetings.open({ list });
+bar = createEntries($("#views"), $("#subnav"), {
+  open: openPage,
+  tools: {
+    list: () => toggleSide(),
+    feed: () => (feed.toggle(), bar.badge("feed", 0)),
+    usage: () => usage.open(),
+    replay: () => openReplay(),
+    chat: () => chat.show(),
+    meet: () => newMeeting((data?.meetings ?? []).length > 0),
+  },
 });
+const make = createMenu($("#new-btn"), $("#new-menu"), {
+  draw: () => MAKE.map((m) => `<button type="button" data-make="${m.id}" data-tip="${m.tip}">${icon(m.icon)}<span>${m.label}${m.note ? `<small>${m.note}</small>` : ""}</span></button>`).join(""),
+  onPick: (b) => create(MAKE.find((m) => m.id === b.dataset.make)),
+});
+function create({ id, action }, given = {}, onDone = () => {}) {
+  if (id === "chat") return chat.show();
+  if (id === "meet") return newMeeting();
+  if (id === "schedule") return createSchedule();
+  // La page affichée se relit : ce qu'on vient de créer s'y montre.
+  return explore.act({ action, with: given }, { onDone: () => (onDone(), refreshNow(), board.reload(), view === "multica" && explore.show()) });
+}
+$("#set-multica").innerHTML = ENTRIES.find((e) => e.aside).pages.map(([p, label, ic]) => `<button type="button" data-goto="${p}" data-tip="page:${p}">${icon(ic)}<span>${label}</span>${icon("chevron-right")}</button>`).join("");
+$("#set-multica").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-goto]");
+  if (b) ($(".settings").open = false), openPage(b.dataset.goto);
+});
+const tips = createTips({ button: $("#ask-btn"), here: () => `page:${bar.page}` });
+$("#tip-mode").innerHTML = Object.entries(TIP_MODES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+$("#tip-mode").value = tipMode();
+$("#tip-mode").addEventListener("change", (e) => setTipMode(e.target.value));
 
 // ---------- cliquer ailleurs ferme le menu ouvert ----------
 createDismiss([
   { inside: "#todo, #todo-btn, #issue-detail, .tk-pop", isOpen: () => todo.isOpen, close: () => todo.close() }, // un ticket ouvert depuis la liste y ramène
+  { inside: "#new-menu, #new-btn", isOpen: () => make.isOpen, close: () => make.close() },
+  { inside: "#lieux, #lieux-btn", isOpen: () => lieux.isOpen, close: () => lieux.close() },
   { inside: "#feed, #feed-btn", isOpen: () => !$("#feed").hidden, close: () => ($("#feed").hidden = true) },
   { inside: ".settings", isOpen: () => $(".settings").open, close: () => ($(".settings").open = false) },
 ]);
@@ -1222,10 +1257,10 @@ const palette = createPalette({
     { icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
     { icon: "volume-2", label: "Activer ou couper les sons du bureau", run: () => (sounds.set(!soundsOn()), syncSounds(), toast(soundsOn() ? "Sons du bureau activés." : "Sons du bureau coupés.")) },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
-    { icon: "house", label: "Accueil sans 3D : ce qui t’attend, qui travaille", run: () => setView("home") },
+    { icon: "house", label: "Accueil : ce qui t’attend, qui travaille", run: () => setView("home") },
     { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
-    { icon: "list", label: "Ouvrir la liste", run: () => setView("2d") },
+    { icon: "list", label: "Qui fait quoi : tous les agents en une page", run: () => setView("2d") },
     { icon: "plus", label: "Nouvelle tâche planifiée", run: () => createSchedule() },
     { icon: "activity", label: "Ouvrir le fil en direct", run: () => feed.open() },
     { icon: "moon-star", label: "Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
@@ -1283,10 +1318,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === "v" && view === "3d") return office.walk(!office.walking);
   if (k === "y" && office.walking) return office.setBehind(!office.behind);
-  if (k === "1") return setView("3d");
-  if (k === "2") return setView("2d");
-  if (k === "3") return setView("agenda");
-  if (k === "4") return setView("multica");
+  const entry = ENTRIES.filter((x) => !x.aside)[Number(k) - 1];
+  if (entry) return bar.go(entry.id);
+  if (k === "n") return e.preventDefault(), $("#new-btn").focus(), make.open();
   if (k === "k") return setView("board");
   if (["m", "b"].includes(k)) {
     setView("3d");
@@ -1299,7 +1333,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "t") return todo.toggle();
   if (k === "r") return replay.active ? replay.close() : openReplay();
   if (k === " " && replay.active && at?.tagName !== "BUTTON" && !["checkbox", "radio"].includes(at?.type)) return e.preventDefault(), replay.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied (Y : de dos ou par tes yeux), P aménager, C photo, T à toi de jouer, R revoir la journée, F fil");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 Accueil, 2 Bureau, 3 Travail, 4 Agents, 5 Automatismes, N créer, F1 explique-moi, K tableau des tickets, M façade, B bureau, V visite à pied (Y : de dos ou par tes yeux), P aménager, C photo, T à toi de jouer, R revoir la journée, F fil");
 });
 
 /** Depuis une notification : #t=1 ouvre la liste, #t=<point> ouvre ce point, prêt à répondre. */
@@ -1415,7 +1449,8 @@ createBack({
   back: () => (sheet() ? sheet().querySelector(".close")?.click() : setView("home")),
 });
 
-// Tout est prêt : l'accueil peut s'afficher.
+// Tout est prêt : l'écran d'ouverture peut s'afficher.
+if (view === "3d") document.body.dataset.view = "3d", bar.sync("3d"), syncPad(), firstHelp();
 if (view === "home") {
   setView("home");
   // Ces modes lisent la scène dès leur ouverture : ils la font venir d'abord.

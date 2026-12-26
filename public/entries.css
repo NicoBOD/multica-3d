@@ -1,0 +1,80 @@
+/* La barre du haut (cinq entrées, outils), les pages de l'entrée ouverte, les petits menus et les explications.
+   Chaque bouton garde son nom : quand la place manque, le nom passe sous l'icône au lieu de disparaître. */
+.drop { position: relative; }
+.drop > button, .topbar > button { position: relative; padding: 5px 10px; }
+#new-btn { background: var(--bar-text); color: var(--bar); }
+#new-btn:hover, #new-btn[aria-expanded="true"] { background: var(--bar-muted); color: var(--bar); }
+#ask-btn[aria-pressed="true"] { background: #f0c659; color: #2b2208; }
+.views button { padding: 5px 13px; }
+
+/* Pages de l'entrée ouverte */
+.subnav { flex: none; position: relative; z-index: 21; display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; background: var(--panel); border-bottom: 1px solid var(--line); }
+.subnav::-webkit-scrollbar { display: none; }
+.sub-name { flex: none; font-size: var(--sm); font-weight: 600; }
+.sub-pages, .sub-tools { display: flex; flex: none; gap: 2px; }
+.sub-pages { flex: 1 0 auto; }
+.subnav button { min-height: 34px; padding: 4px 11px; border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap; }
+.subnav button:hover { background: var(--panel-2); color: var(--text); }
+.subnav button[aria-current] { background: var(--soft); color: var(--text); font-weight: 600; }
+.subnav button[aria-current] .i { color: var(--accent); }
+.sub-tools { padding-left: 12px; border-left: 1px solid var(--line); }
+.subnav .count-badge { background: var(--accent); color: var(--on-accent); }
+
+/* Petits menus : Créer, Lieux */
+.menu { display: grid; gap: 2px; padding: 8px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.menu button { justify-content: flex-start; gap: 11px; min-height: 38px; padding: 6px 10px; border-color: transparent; background: transparent; text-align: left; }
+.menu button:hover, .menu button:focus-visible { background: var(--soft); }
+.menu button[aria-current] { background: var(--soft); font-weight: 600; }
+.menu .i { width: 18px; height: 18px; color: var(--accent); }
+.menu small { display: block; color: var(--muted); font-size: var(--xs); font-weight: 400; }
+.menu h3 { padding: 6px 10px 2px; color: var(--muted); font-size: var(--xs); font-weight: 600; }
+.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+#new-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 46; width: 300px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 76px); }
+
+/* Explications */
+.tip { position: fixed; inset: auto; margin: 0; z-index: 90; display: none; max-width: min(300px, calc(100vw - 12px)); padding: 9px 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); line-height: 1.45; box-shadow: var(--shadow); overflow: visible; }
+.tip.on { display: block; animation: tip-in 120ms ease-out; }
+.tip b { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 2px; font-weight: 600; }
+.tip kbd { flex: none; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / 0.18); font-size: 0.6875rem; line-height: 18px; opacity: 1; }
+.tip span { display: block; }
+.tip em { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgb(255 255 255 / 0.22); color: #f3d68b; font-style: normal; }
+@keyframes tip-in { from { opacity: 0; } }
+.ask-bar { position: fixed; inset: 60px auto auto 50%; translate: -50% 0; z-index: 89; margin: 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 16px); padding: 8px 8px 8px 14px; border: 0; border-radius: var(--radius); background: #f0c659; color: #2b2208; font-size: var(--sm); line-height: 1.35; box-shadow: var(--shadow); }
+.ask-bar[hidden] { display: none; }
+.ask-bar button { flex: none; border-color: #2b2208; background: transparent; color: inherit; }
+.ask-bar button:hover { background: rgb(43 34 8 / 0.12); }
+.asking, .asking :is(button, summary, label, input, select, textarea, a, canvas) { cursor: help !important; }
+.asking [data-tip]:hover, .tip-lit { outline: 2px solid #c8921f; outline-offset: 1px; }
+
+/* ---------- place qui manque ---------- */
+@media (max-width: 1480px) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
+/* Le nom sous l'icône, partout dans la barre. */
+@media (max-width: 1290px) {
+  .topbar { gap: 2px; height: 58px; }
+  [data-world="islam"] .topbar { height: 68px; }
+  .topbar > button, .drop > button, .settings > summary, .views button { flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 3px 8px; font-size: 0.6875rem; line-height: 1.25; }
+  .topbar > button .i, .drop > button .i, .settings > summary .i, .views button .i { width: 20px; height: 20px; }
+  .topbar .count-badge { position: absolute; top: 1px; left: calc(50% + 6px); min-width: 16px; padding: 0 4px; font-size: 0.6875rem; line-height: 16px; }
+  .ask-bar { top: 66px; }
+}
+.topbar .short { display: none; }
+@media (max-width: 900px) { .topbar .long { display: none; } .topbar .short { display: inline; } }
+@media (max-width: 720px) { .brand { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
+@media (max-width: 560px) {
+  /* Les outils en haut, les entrées en bas, sous le pouce. */
+  .topbar { justify-content: space-between; height: auto; padding: max(4px, env(safe-area-inset-top)) 6px 4px; }
+  [data-world="islam"] .topbar { height: auto; padding-bottom: 14px; }
+  .topbar .spacer { display: none; }
+  .topbar > button, .drop, .settings { flex: 1 1 0; min-width: 0; }
+  .topbar > button, .drop > button, .settings > summary { padding: 3px 1px; }
+  .drop > button { width: 100%; }
+  .topbar .lbl { overflow: hidden; max-width: 100%; text-overflow: ellipsis; font-size: 0.625rem; }
+  .views button { flex: 1; gap: 2px; min-width: 0; min-height: 48px; padding: 2px 0; border-radius: 10px; }
+  .topbar .views span { max-width: 100%; overflow: hidden; font-size: 0.625rem; line-height: 1.2; }
+  .views button .i { width: 21px; height: 21px; }
+  .views button[aria-current] { background: var(--bar-2); color: var(--bar-text); }
+  .subnav { gap: 8px; min-height: 48px; padding: 0 8px; }
+  .drop { position: static; }
+  #new-menu { position: fixed; inset: auto 0 var(--tabs); width: auto; max-width: none; max-height: 76dvh; padding: 12px 10px 14px; border-radius: 16px 16px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tip.on { animation: none; } }

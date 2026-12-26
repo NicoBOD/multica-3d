@@ -1,22 +1,12 @@
-/* Vue « Multica » : menus, liste et fiche. Mêmes couleurs et mêmes tailles que styles.css. */
-#multica { position: absolute; inset: 0; display: grid; grid-template-columns: 216px minmax(300px, 380px) minmax(0, 1fr); background: var(--bg); }
+/* Rubriques de Multica : liste et fiche. Mêmes couleurs et mêmes tailles que styles.css. */
+#multica { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); background: var(--bg); }
 #multica > * { min-width: 0; min-height: 0; overflow-y: auto; }
-#multica.no-list { grid-template-columns: 216px 0 minmax(0, 1fr); }
+#multica.no-list { grid-template-columns: 0 minmax(0, 1fr); }
 /* Cette vue a ses propres listes : la colonne des agents laisse la place. */
-body[data-view="multica"] #side, body[data-view="multica"] #side-toggle { display: none; }
+body[data-view="multica"] #side { display: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* Menus */
-.x-nav { padding: 14px 10px 24px; background: var(--panel-2); border-right: 1px solid var(--line); }
-.x-nav h2 { margin: 16px 10px 4px; color: var(--muted); font-size: var(--xs); font-weight: 600; }
-.x-nav h2:first-child { margin-top: 2px; }
-.x-nav ul, .x-rows ul, .x-items, .x-term { list-style: none; margin: 0; padding: 0; }
-.x-nav button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 34px; padding: 5px 10px; background: transparent; border-color: transparent; font-size: var(--sm); text-align: left; }
-.x-nav .i { flex: none; color: var(--muted); }
-.x-nav button:hover { background: var(--soft); }
-.x-nav [aria-current] { background: var(--accent); color: var(--on-accent); }
-.x-nav [aria-current]:hover { background: var(--accent-hover); }
-.x-nav [aria-current] .i { color: inherit; }
+.x-rows ul, .x-items, .x-term { list-style: none; margin: 0; padding: 0; }
 
 /* Liste */
 .x-list { background: var(--panel); border-right: 1px solid var(--line); }
@@ -187,9 +177,9 @@ dialog.x-dlg { width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: 
 /* Lecture seule dans les autres panneaux */
 [data-locked]::after { content: attr(data-locked); display: block; margin-top: 16px; padding: 8px 11px; border-radius: 9px; background: var(--panel-2); color: var(--muted); font-size: var(--xs); }
 
-/* Fenêtre étroite : la liste et la fiche se remplacent, puis les menus passent au-dessus. */
-@media (max-width: 1080px) {
-  #multica, #multica.no-list { grid-template-columns: 200px minmax(0, 1fr); }
+/* Fenêtre étroite : la liste et la fiche se remplacent, une à la fois. */
+@media (max-width: 860px) {
+  #multica, #multica.no-list { grid-template-columns: minmax(0, 1fr); }
   #multica .x-detail { display: none; }
   #multica.open .x-list { display: none; }
   #multica.open .x-detail { display: block; }
@@ -198,11 +188,6 @@ dialog.x-dlg { width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: 
   #multica.no-list .x-back { display: none; }
 }
 @media (max-width: 700px) {
-  #multica, #multica.no-list { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .x-nav { display: flex; gap: 4px; padding: 8px; overflow: auto hidden; border-right: 0; border-bottom: 1px solid var(--line); }
-  .x-nav h2 { display: none; }
-  .x-nav ul { display: flex; gap: 4px; }
-  .x-nav button { width: max-content; white-space: nowrap; }
   .x-detail { padding: 16px 16px 40px; }
   dl.x-facts { grid-template-columns: 112px 1fr; }
   .x-bars { grid-template-columns: minmax(80px, 130px) 1fr max-content; }

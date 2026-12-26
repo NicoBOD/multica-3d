@@ -11,11 +11,12 @@ import { FAILED, activeWork, lastDone, workTitle } from "./work.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const some = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
-export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIssue, onRun, onSearch, onOffice, onHistory, muslim, install }) {
+export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIssue, onRun, onSearch, onOffice, onHistory, onAsk, muslim, install }) {
   let shown = false, wait = { items: [], ready: false, error: "" };
   let day = null, readAt = 0, reading = false, sig = {};
   el.innerHTML = `<div class="hm"><header class="hm-hello"><h2></h2><p></p></header>
     <button type="button" class="hm-search" data-hm="search">${icon("search")}<span>Chercher un ticket, un agent…</span></button>
+    <form class="hm-ask"><label for="hm-ask">Que veux-tu faire ?</label><div><textarea id="hm-ask" rows="1" maxlength="60000" placeholder="Écris ta demande avec tes mots…"></textarea><button type="submit" class="primary" disabled>${icon("send")}<span>Confier</span></button></div></form>
     <section class="hm-todo" aria-label="À toi de jouer"></section><section class="hm-work" aria-label="Au travail"></section>
     <section class="hm-done" aria-label="Dernières activités"></section>
     <section class="hm-more"><button type="button" class="wide hm-3d" data-hm="office">${icon("box")}<span><b>Ouvrir le bureau en 3D</b><small>Plus lourd : mieux vaut être en Wi-Fi</small></span>${icon("chevron-right")}</button><div class="hm-install"></div></section></div>`;
@@ -82,6 +83,17 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
     reading = false;
     draw();
   }
+
+  // La demande : gardée tant qu'elle n'est pas devenue un ticket.
+  const form = $(".hm-ask"), field = form.querySelector("textarea"), go = form.querySelector("button");
+  const fit = () => ((go.disabled = !field.value.trim()), (field.style.height = "auto"), (field.style.height = `${Math.min(field.scrollHeight + 2, 220)}px`));
+  field.addEventListener("input", fit);
+  field.addEventListener("keydown", (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), form.requestSubmit()));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = field.value.trim();
+    if (text) onAsk(text, () => field.value.trim() === text && ((field.value = ""), fit()));
+  });
 
   el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-hm]");
