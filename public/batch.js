@@ -5,6 +5,7 @@
 // (qui cherchent le bureau, l'agent…) continuent donc de fonctionner comme avant.
 import * as THREE from "three";
 import { grain } from "./noise.js";
+import { roomLight } from "./roomlight.js";
 
 /** Calque des objets remplacés par un bloc. À activer dans le Raycaster. */
 export const HIDDEN_LAYER = 1;
@@ -22,7 +23,7 @@ function plainMaterial(m, rough = 0) {
   // Pierre, enduit, bois : du grain de près (jamais sur ce qui bouge, car il suit la position dans le monde).
   if (o.roughness <= 0.7 || o.transparent || o.metalness >= 0.2) rough = 0;
   const key = JSON.stringify(o) + rough, make = () => new THREE.MeshStandardMaterial({ ...o, vertexColors: true });
-  if (!plainCache.has(key)) plainCache.set(key, rough ? grain(make(), rough) : make());
+  if (!plainCache.has(key)) plainCache.set(key, roomLight(rough ? grain(make(), rough) : make()));
   return plainCache.get(key);
 }
 
@@ -211,12 +212,12 @@ export function skin(root, bones) {
   const textured = parts.filter((p) => p.material.map), plain = parts.filter((p) => !p.material.map);
   const place = (m) => m.matrixWorld;
   const geo = merge([...plain, ...textured], place, { color: true, uv: textured.length > 0, bone: boneOf, tint: true });
-  const materials = [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })];
+  const materials = [roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }))];
   if (textured.length) {
     const count = (list) => list.reduce((s, p) => s + p.count, 0);
     geo.addGroup(0, count(plain), 0);
     geo.addGroup(count(plain), count(textured), 1);
-    materials.push(new THREE.MeshStandardMaterial({ map: textured[0].material.map, vertexColors: true, roughness: 0.8 }));
+    materials.push(roomLight(new THREE.MeshStandardMaterial({ map: textured[0].material.map, vertexColors: true, roughness: 0.8 })));
   }
   shed(geo);
   const mesh = new THREE.SkinnedMesh(geo, textured.length ? materials : materials[0]);

@@ -14,6 +14,7 @@ import { createGang, createTwins } from "./gang.js";
 import { createWorld } from "./world.js";
 import * as cozy from "./cozy.js";
 import { createLabels } from "./labels.js";
+import { createRoomLight, roomLight } from "./roomlight.js";
 import { placeTags, remeasure } from "./tags.js";
 import { face } from "./faces.js";
 import { createNavigation } from "./navigate.js";
@@ -251,7 +252,7 @@ function floorTex(kind, rx, rz) {
     }
   } else {
     // carpete: cor base + pontilhado
-    const base = { gray: [112, 114, 110], slate: [70, 74, 72], moss: [84, 98, 86], clay: [142, 88, 68] }[kind] ?? [90, 90, 90];
+    const base = { gray: [112, 114, 110], slate: [108, 118, 113], moss: [84, 98, 86], clay: [142, 88, 68] }[kind] ?? [90, 90, 90];
     x.fillStyle = `rgb(${base.join(",")})`;
     x.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 2600; i++) {
@@ -478,6 +479,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let riteSig = "";
   const rio = createRio(scene, { hemi, sun, ambient });
   rio.cityMats.push([lampGlow, 1.1]);
+  const glowing = createRoomLight(); // soleil des baies et lampes du soir (voir roomlight.js)
+  const glowLevel = () => glowing.setLevel(view.level === "eco" ? 0 : view.level === "legere" ? 1 : 2);
   // Reflexos realistas no vidro e no metal (mapa de ambiente).
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -486,6 +489,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const world = createWorld(scene, sun), rings = createGang(scene, { fade: true }); // positions, étiquettes et tri des ombres (voir world.js)
   const view = createRender(renderer, scene, camera, sun, world); // qualité, ombres, halo (voir render.js)
   rio.setDetail(view.detail, view.lean);
+  glowLevel();
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
   THEME = themeOf(themeName);
   host.dataset.theme = themeName;
@@ -694,6 +698,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         part.userData.live = true;
       }
       bake(site, { rough: 0.2 });
+      site.traverse((o) => o.isMesh && o.layers.isEnabled(0) && [o.material].flat().forEach(roomLight));
       bake(tower, { rough: 0.25 });
       sites.push({ key: it.g.key, name: it.g.name ?? "Siège", p: it.p, ox: it.ox, oz: it.oz, group: site, tower });
     });
@@ -712,6 +717,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       ...(annex ? [{ x0: annex.x0 - 4, x1: annex.x0 + annex.w + 6, z0: -annex.d / 2 - 6, z1: annex.d / 2 + 16 }] : []),
     ]);
     rio.refresh();
+    glowing.setFloors(sites.map((s) => {
+      const x0 = s.ox - s.p.W / 2, z0 = s.oz - s.p.D / 2, open = isMuslim() ? { bay: 4.6, gap: 0.55, low: 0.85, high: 4.1 } : { bay: 3.2, gap: 0.12, low: 0.4, high: 4.95 };
+      return { x0, z0, x1: x0 + s.p.W, z1: z0 + s.p.D, y: ELEV + 0.16, ...open, lamps: s.p.lamps.map((l) => ({ ...l, x: x0 + l.x, z: z0 + l.z })) };
+    }));
     const dry = sites.flatMap((s) => s.p.rows.map((r) => ({ x0: s.ox - s.p.W / 2, x1: s.ox + s.p.W / 2, z0: s.oz - s.p.D / 2 + r.z0, z1: s.oz - s.p.D / 2 + r.z1 })));
     rain.setRooms(dry.length > 20 ? sites.map((s) => ({ x0: s.ox - s.p.W / 2, x1: s.ox + s.p.W / 2, z0: s.oz - s.p.D / 2, z1: s.oz + s.p.D / 2 })) : dry, ELEV + WALL_H);
     placeCats();
@@ -798,7 +807,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       }
       if (o.i % 2) g.add(at(gardenBench(), o.x, 0.05, 0.2));
       else g.add(at(pottedTree(), o.x, 0.05, 0));
-      if (muslim && !feast && !table && free(o.x + o.side * 2.6, 0.4) && !nearBasin(o.x + o.side * 2.6)) g.add(at(lanternPost(o.i), o.x + o.side * 2.6, 0.05, 0));
+      if (muslim && !feast && !table && free(o.x + o.side * 2.6, 0.4) && !nearBasin(o.x + o.side * 2.6)) g.add(at(lanternPost(o.i), o.x + o.side * 2.6, 0.05, 0)), p.lamps.push({ x: o.x + o.side * 2.6, z: z0, r: 3.4, a: 0.55 });
     }
     if (feast) {
       const kind = feast === "ramadan" ? "ramadan" : "aid", H = 4.3, edge = deep / 2 - 0.12, xs = [];
@@ -825,6 +834,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     site.position.set(ox - p.W / 2, ELEV, oz - p.D / 2);
     site.userData.siteOffset = { ox, oz };
     scene.add(site);
+    p.lamps = []; // lampes allumées tous les soirs : { x, z, r, a }
     const add = (o) => (site.add(o), o);
     const here = site;
     /** Étiquette posée devant une salle ; un clic rapproche la vue. */
@@ -884,7 +894,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const [x, z] of [[2, 2], [p.W - 2, 2], [2, p.D - 2], [p.W - 2, p.D - 2]]) add(at(olive(1.35), x, 0.1, z));
       // Terrasse : lanternes sur pied, et un minaret à chaque angle arrière de la tour.
       const posts = [];
-      for (let x = 7, i = 0; x < p.W - 3; x += 9, i++) add(at(lanternPost(i), x, 0.1, p.D - 0.5)), posts.push(x);
+      for (let x = 7, i = 0; x < p.W - 3; x += 9, i++) add(at(lanternPost(i), x, 0.1, p.D - 0.5)), posts.push(x), p.lamps.push({ x, z: p.D - 0.7, r: 3.2, a: 0.55 });
       const feast = rite?.decor;
       if (feast) for (let i = 1; i < posts.length; i++) add(garland([posts[i - 1], 1.85, p.D - 0.5], [posts[i], 1.85, p.D - 0.5], feast === "ramadan" ? "ramadan" : "aid", 0.35));
       for (const x of [-4.6, p.W + 4.6]) tower.add(at(minaret(ELEV + 24, 4.4, rio.cityMats), x, 0, 1.5));
@@ -1042,6 +1052,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         pg.add(quranCorner(L));
         const frame = verseWall(L);
         pg.add(frame.group);
+        for (const k of [0.25, 0.5, 0.75]) p.lamps.push({ x: L.x + L.w * k, z: L.z + L.d * 0.35, r: 5.2, a: 0.42 });
         verses.push(frame.board);
         drawVerse(frame.board);
         const pl = roomLabel(ic, title, L, cls, hint);
@@ -1057,12 +1068,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       } else if (L.kind !== "lounge") {
         // Descanso: estante, luminárias e tapete; sem cozinha.
         for (const x of [1.7, L.w - 1.7]) lg.add(at(cozy.bookshelf(1.9, 1.75), x, 0.16, 0.45));
-        for (const x of [3.2, L.w - 3.2]) lg.add(at(cozy.floorLamp(1.9, lampGlow), x, 0.16, 0.6));
+        for (const x of [3.2, L.w - 3.2]) lg.add(at(cozy.floorLamp(1.9, lampGlow), x, 0.16, 0.6)), p.lamps.push({ x: L.x + x, z: L.z + 0.6, r: 3.2, a: 0.8 });
         lg.add(at(cozy.rug(L.w - 2.4, L.d - 3.2, tones().lounge, 0xa8987b, 1.1), L.w / 2, 0.165, L.d / 2 + 0.3));
       } else {
         // Coin café : comptoir, machine, réfrigérateur rétro et tabourets.
         const len = Math.max(3, L.w - 6.2), cx = 2.6 + len / 2;
         lg.add(at(cozy.counter(len, 1.12), cx, 0.16, 0.75), at(cozy.coffeeMachine(), 3.2, 1.28, 0.68), at(cozy.fridge(), L.w - 2, 0.16, 0.72), at(cozy.bookshelf(1.3, 1.75), 1.55, 0.16, 0.45));
+        p.lamps.push({ x: L.x + cx, z: L.z + 1.1, r: 4.4, a: 0.6 });
         for (let i = 0; i < 4; i++) lg.add(at(cozy.cup(tones().mugs[i]), 4.1 + (i % 2) * 0.2, 1.28, i < 2 ? 0.55 : 0.75));
         lg.add(at(cozy.pottedPlant(0.32, 1, tones().pots[1]), 2.6 + len - 0.5, 1.28, 0.65));
         for (const x of [-1, 0, 1]) lg.add(at(cozy.stool(0.72, tones().sofas[Math.abs(x)]), cx + x * 1.15, 0.16, 1.75));
@@ -1076,7 +1088,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const cx = L.w / 2 + ((s % L.cols) - (L.cols - 1) / 2) * dx;
         const cz = L.d / 2 + 0.2 + (Math.floor(s / L.cols) - (lines - 1) / 2) * dz;
         const sofaSet = s % 2 === 0;
-        if (isMuslim()) lg.add(at(hangingLantern(rio.cityMats), cx, 0.1, cz));
+        if (isMuslim()) lg.add(at(hangingLantern(rio.cityMats), cx, 0.1, cz)), p.lamps.push({ x: L.x + cx, z: L.z + cz, r: 3.6, a: 0.7 });
         if (sofaSet) {
           lg.add(at(cozy.lowTable(1.5, 0.84, 0.34, isMuslim() ? tones().wood : cozy.WOOD), cx, 0.16, cz));
           if (rite?.tea) {
@@ -1120,6 +1132,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     rg.add(at(plant(1.4), 1, 0.1, 1), at(plant(1.4), R.w - 1, 0.1, 1));
     if (isMuslim()) rg.add(at(olive(1), R.w - 1.2, 0.16, 1.2), at(salonRug(7.5, 4.4), R.w / 2, 0.1575, R.d / 2 + 1.8), at(banquette(3, SOFA.top), 2.2, 0.1, R.d - 2.2), at(hangingLantern(rio.cityMats, 3.1), R.w / 2, 0.1, R.d / 2 + 1.4));
     else rg.add(at(sofa(tones().sofas[1], 2.6), 2.3, 0.16, R.d - 2.4));
+    p.lamps.push({ x: R.x + R.w / 2, z: R.z + R.d / 2 - 0.6, r: 4.6, a: 0.55 });
     rg.add(roomLabel("concierge-bell", "Accueil", R));
 
     // Sala de pendências (bloqueados) em volta da mesa.
@@ -1136,7 +1149,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       for (const dx of [-1.6, 1.6]) cg.add(at(cozy.cup(tones().mugs[dx < 0 ? 0 : 2]), tcx + dx, 1.04, tcz + dx * 0.2));
       if (!isMuslim()) cg.add(at(cozy.pottedPlant(0.22, 1, tones().pots[0]), tcx, 1.04, tcz));
       cg.add(at(plant(1.2), 0.8, 0.1, C.d - 0.8), at(plant(1.2), C.w - 0.8, 0.1, C.d - 0.8));
-      if (isMuslim()) for (const dx of [-1.6, 1.6]) cg.add(at(hangingLantern(rio.cityMats, 2.9), tcx + dx, 0.1, tcz));
+      if (isMuslim()) for (const dx of [-1.6, 1.6]) cg.add(at(hangingLantern(rio.cityMats, 2.9), tcx + dx, 0.1, tcz)), p.lamps.push({ x: C.x + tcx + dx, z: C.z + tcz, r: 4, a: 0.45 });
       C.board = makeBoard(5.6, 3.15);
       cg.add(at(C.board.mesh, tcx, 2.35, 0.3));
       C.board.sig = "";
@@ -1200,6 +1213,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       roomWalls(dg, Dm);
       // luz noturna (abajur azul) e tapete
       dg.add(at(cozy.rug(Dm.w - 1.5, Dm.d - 2.6, isMuslim() ? 0xeadfc4 : 0xe9e0cc, tones().chair.cloth, 1), Dm.w / 2, 0.165, Dm.d / 2 + 0.2));
+      p.lamps.push({ x: Dm.x + Dm.w / 2, z: Dm.z + 1.5, r: 5, a: 0.25 });
       dg.add(roomLabel("bed-double", `Dortoir <b>${Dm.n}</b>`, Dm, "dorm", "Prochaines tâches planifiées : chacun dort jusqu’à son réveil"));
       for (let i = 0; i < Dm.n; i++) {
         const bx = Dm.w / 2 - 0.2 + ((i % Dm.cols) - (Dm.cols - 1) / 2) * BED_DX, bz = Dm.d / 2 + (Math.floor(i / Dm.cols) - (Math.ceil(Dm.n / Dm.cols) - 1) / 2) * BED_DZ;
@@ -2483,6 +2497,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   const clock = new THREE.Clock();
   let last = 0;
+  const lit = [];
   const seenFrom = new THREE.Vector3(), seenTo = new THREE.Quaternion();
   /** La caméra a bougé depuis la dernière image : on affiche alors à pleine cadence. */
   const moving = () => camera.position.distanceToSquared(seenFrom) > 1e-6 || 1 - Math.abs(camera.quaternion.dot(seenTo)) > 1e-9;
@@ -2626,11 +2641,17 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       av.tag.visible = mode !== "facade" && place !== "tableau" && !film && !(follow.state?.eyes && follow.state.id === av.agent?.id) && (!inside || av.g.position.distanceToSquared(camera.position) < 22 * 22);
       av.tag.position.set(0, av.robot ? 2.35 : sitting ? 2.2 : 2.45, 0);
     }
+    glowing.setSky(sun.userData.dir, (rio.palette.sun / 2.4) * rio.air.sun, rio.palette.ray, rio.palette.city);
     if (t - lastDeclutter > 0.25) {
+      // Le soir, une lampe s'allume là où quelqu'un est installé.
+      lit.length = 0;
+      for (const [id, av] of avatars) if (av.spot && !av.path.length && !av.away && av.agent.state !== "offline") lit.push([id, av.pos.x, av.pos.z, av.agent.state === "working" ? 4.2 : 3.4, av.agent.state === "working" ? 0.62 : 0.4]);
+      glowing.light(lit, Math.min(1, t - lastDeclutter));
       lastDeclutter = t;
       for (const l of roomLabels) l.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || l.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13);
       declutter();
     }
+    glowing.flush();
     world.update(camera);
     drawBeds?.();
     rings.begin();
@@ -2830,7 +2851,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       loop.pause(Boolean(on));
     },
     setQuality(q) {
-      view.setLevel(q);
+      view.setLevel(q), glowLevel();
       rio.setDetail(view.detail, view.lean);
     },
     get quality() {

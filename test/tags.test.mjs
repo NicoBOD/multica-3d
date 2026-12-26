@@ -35,3 +35,9 @@ test("sélection, visites et répliques", () => {
   assert.equal(says.hush, undefined), assert.deepEqual([mute.form, mute.hush], ["pin", true]);
   assert.ok(DOT < PIN);
 });
+
+test("une salle perd sa précision avant de disparaître", () => {
+  const room = (x, more) => ({ x, y: 0, pr: 90, full: [90, 24], mini: null, ...more });
+  assert.deepEqual(forms([room(0, { full: [220, 24], mini: [110, 24] }), room(140)]), ["mini", "full"]);
+  assert.deepEqual(forms([room(0, { full: [220, 24], mini: [110, 24] }), room(240)]), ["full", "full"]);
+});

@@ -37,8 +37,9 @@ export function arrange(items, pin = PIN) {
       continue;
     }
     if (!it.agent) {
-      if (clear(boxAt(it.x, it.y, it.full))) put("full", it.full);
-      else out[i] = { form: "none", dy: 0 };
+      const size = it.mini ?? it.full;
+      if (!clear(boxAt(it.x, it.y, size))) out[i] = { form: "none", dy: 0 };
+      else put(it.mini ? "mini" : "full", size), it.mini && grow.push(i);
       continue;
     }
     // Une réplique, juste au-dessus du visage.
@@ -54,7 +55,7 @@ export function arrange(items, pin = PIN) {
     } else out[i] = { form: disc() ? "pin" : free(boxAt(it.x, it.y, [DOT, DOT])) ? "dot" : "none", dy: 0 };
     out[i].hush = Boolean(it.say); // pas la place de parler : on garde le visage
   }
-  // Tout le monde a son nom : ce qui reste de place sert à dire les travaux.
+  // Tout le monde a son nom : ce qui reste de place sert à dire les travaux et les précisions.
   for (const i of grow) {
     const it = items[i], box = boxAt(it.x, it.y, it.full);
     if (clear(box, it.box)) (placed[placed.indexOf(it.box)] = box), (out[i].form = "full");
@@ -81,6 +82,14 @@ function nameWidth(e) {
   const kids = e.querySelector(".bubble b").children, a = kids[0], b = kids[kids.length - 1];
   return b.offsetLeft + b.offsetWidth - a.offsetLeft + 18;
 }
+/** Taille de la version courte : le nom sans les travaux, la salle sans sa précision. */
+function shortOf(e, far) {
+  if (!e.classList.contains("tag")) {
+    const more = e.querySelector("small")?.offsetWidth;
+    return more && !e.classList.contains("building") ? [e._size[0] - more - 6, e._size[1]] : null;
+  }
+  return !far && e._size[1] > NAME_H + 8 && e.querySelector(".bubble .wl") ? [nameWidth(e), NAME_H] : null;
+}
 const URGENCY = { working: 70, blocked: 60 };
 
 /**
@@ -100,7 +109,7 @@ export function placeTags(list, { faceOf, far = false, tiny = false, names = fal
     const pr = !agent ? (c.contains("building") ? 95 : c.contains("alarm") ? 65 : 90) : c.contains("hl") ? 120 : visit ? 110 : keep ? 100 : say ? 80 : URGENCY[e.dataset.state] ?? 20;
     items.push({ e, o, agent, keep, rise: visit, says: say && !keep, pr, pinned: far && !names });
   }
-  for (const e of stale) e._size = [e.offsetWidth, e.offsetHeight], (e._name = !far && e.offsetHeight > NAME_H + 8 && e.querySelector(".bubble .wl") && e._form === "full" ? [nameWidth(e), NAME_H] : null);
+  for (const e of stale) e._size = [e.offsetWidth, e.offsetHeight], (e._name = e._form === "full" ? shortOf(e, far) : null);
   const shown = items.filter((it) => it.e._size[0]); // le reste est caché par la feuille de style
   for (const it of shown) {
     const { e, o } = it;

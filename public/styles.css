@@ -271,7 +271,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .tag .bubble .wl i[data-wrun]:hover { color: var(--text); text-decoration: underline; }
 .mult { flex: none; padding: 0 5px; border-radius: 5px; background: var(--accent); color: var(--on-accent); font-size: 0.6875rem; line-height: 16px; font-variant-numeric: tabular-nums; }
 .tag.dim .nm { color: var(--muted); }
-.tag.mini:not(.selected, .hl, :hover) .wl { display: none; }
+.tag.mini:not(.selected, .hl, :hover) .wl, .zone-label.mini small { display: none; }
 .occl { opacity: 0 !important; pointer-events: none !important; }
 /* pastille : le portrait cerclé de l'état, avec une petite pointe vers l'agent ; un point quand la place manque (voir tags.js) */
 .tag .pin { --ring: var(--panel); display: none; position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--ring); box-shadow: 0 1px 4px rgb(20 28 24 / 0.35); transition: scale var(--quick); }

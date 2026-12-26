@@ -32,7 +32,8 @@ const target = (type = THREE.HalfFloatType, filter = THREE.LinearFilter, format 
 const DEPTH = /* glsl */ `
   uniform sampler2D tDepth; uniform vec2 px; uniform vec4 proj; uniform vec2 range;
   float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return (range.x * range.y) / ((range.y - range.x) * d - range.y); }
-  vec3 viewAt(vec2 uv) { float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * proj.xy * -z, z); }`;
+  // Au centre du point lu : sinon un sol vu de biais se couvre de bandes sombres.
+  vec3 viewAt(vec2 uv) { uv = (floor(uv / px) + 0.5) * px; float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * proj.xy * -z, z); }`;
 
 // Occlusion ambiante : douze points en spirale autour de chaque pixel.
 const AO = /* glsl */ `
