@@ -24,6 +24,7 @@ import { summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { readOpenRead } from "./config.mjs";
+import { createAside } from "./aside.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
 import { createUsage } from "./usage.mjs";
@@ -372,7 +373,8 @@ async function buildSnapshot() {
 
 const statuses = createStatuses({ multica });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE });
+const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), onChange: () => (broadcast(), refreshSoon()) });
+await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
   enabled: process.env.DESKTOP_NOTIFY === "1", file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
@@ -509,7 +511,7 @@ if (IDLE_EXIT_MINUTES) {
     console.log(`Bureau arrêté : ${why}.`);
     for (const res of clients) res.write("event: stopped\ndata: {}\n\n");
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    await Promise.all([wait(150), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved()]), wait(2000)])]); // le jardin finit de s'écrire
+    await Promise.all([wait(150), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved(), todo.saved()]), wait(2000)])]); // le jardin finit de s'écrire
     process.exit(0);
   };
   for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));

@@ -555,6 +555,7 @@ const todo = createTodoPanel($("#todo"), {
   onIssue: (id) => issueDrawer.open(id),
   onSchedule: (id) => selectSchedule(id),
   onChanged: () => refreshNow(),
+  covered: () => !$("#issue-detail").hidden, // la fiche ticket a ses propres raccourcis
   // La liste prend la place des autres fiches.
   onOpen: () => {
     if (selectedId) select(null);
