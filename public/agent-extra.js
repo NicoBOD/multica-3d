@@ -3,6 +3,7 @@
 
 import { icon } from "./icons.js";
 import { HAIRS, OUTFITS, SKINS, hex } from "./looks.js";
+import { TOOLS, guessTool, isTool } from "./trade.js";
 import { LOCALE, TZ } from "./locale.js";
 
 const esc = (s) =>
@@ -254,13 +255,17 @@ const SWATCH = {
 
 export function renderLook(tb, { agent, api, flash, onChanged }) {
   const cur = agent.look ?? {};
-  let sel = { outfit: cur.outfit ?? "liso", skin: cur.skin, hair: cur.hair };
+  let sel = { outfit: cur.outfit ?? "liso", skin: cur.skin, hair: cur.hair, tool: isTool(cur.tool) ? cur.tool : undefined };
+  // L'objet deviné d'après le métier passe en premier : c'est celui que l'on voit tant que rien n'est choisi.
+  const guess = guessTool(agent), toolButton = (id, label, ic, hint = label) => `<button type="button" class="toolpick ${(sel.tool ?? "") === id ? "on" : ""}" data-tool="${id}" title="${esc(hint)}" aria-pressed="${(sel.tool ?? "") === id}">${icon(ic)}<span>${esc(label)}</span></button>`;
   const draw = () => {
     tb.innerHTML = `
       <div class="section-title">Tenue</div>
       <div class="looks">${Object.entries(OUTFITS)
         .map(([k, o]) => `<button type="button" class="look ${sel.outfit === k ? "on" : ""}" data-outfit="${k}" title="${esc(o.label)}"><i style="background:${SWATCH[k]}"></i><span>${esc(o.label)}</span></button>`)
         .join("")}</div>
+      <div class="section-title">Objet de son métier</div>
+      <div class="tools">${toolButton("", guess === "aucun" ? "Automatique : aucun" : `Automatique : ${TOOLS[guess].label.toLowerCase()}`, guess === "aucun" ? "circle-question-mark" : TOOLS[guess].icon, "Choisi d’après le nom et la description de l’agent")}${toolButton("aucun", "Aucun", "ban")}${Object.entries(TOOLS).map(([id, o]) => toolButton(id, o.label, o.icon)).join("")}</div>
       <div class="section-title">Couleur de peau</div>
       <div class="dots">${SKINS.map((c) => `<button type="button" class="dotpick ${sel.skin === c ? "on" : ""}" data-skin="${c}" style="background:${hex(c)}" aria-label="Couleur de peau"></button>`).join("")}<button type="button" class="dotpick auto ${sel.skin == null ? "on" : ""}" data-skin="" title="automatique">A</button></div>
       <div class="section-title">Cheveux</div>
@@ -272,6 +277,7 @@ export function renderLook(tb, { agent, api, flash, onChanged }) {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.outfit) sel.outfit = b.dataset.outfit;
+    else if ("tool" in b.dataset) sel.tool = b.dataset.tool || undefined;
     else if ("skin" in b.dataset) sel.skin = b.dataset.skin ? Number(b.dataset.skin) : undefined;
     else if ("hair" in b.dataset) sel.hair = b.dataset.hair ? Number(b.dataset.hair) : undefined;
     else if ("save" in b.dataset || "reset" in b.dataset) {

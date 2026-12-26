@@ -29,6 +29,7 @@ import { createCats, stroll } from "./cats.js";
 import { single } from "./plants.js";
 import { createFollow } from "./follow.js";
 import { chatterOn, createChatter } from "./chatter.js";
+import { toolOf } from "./trade.js";
 import { SKIES } from "./weather.js";
 import { createRain } from "./rain.js";
 import { createVisits, phrase } from "./visits.js";
@@ -1828,7 +1829,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const spots = assignSpots();
     for (const a of data.agents) {
       let av = avatars.get(a.id);
-      const lookSig = JSON.stringify([a.look ?? null, isMuslim() && dressOf(a)]);
+      const lookSig = JSON.stringify([a.look ?? null, isMuslim() && dressOf(a), toolOf(a)]);
       if (av && av.lookSig !== lookSig) {
         av.tagEl.remove();
         av.skin.userData.free();
