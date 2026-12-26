@@ -1,8 +1,10 @@
 // Façade et enseigne choisies. Comme l'aménagement, chaque navigateur garde ses choix : rien ne part vers le serveur,
 // l'image de l'enseigne non plus. Le mode normal et le mode muslim ont chacun leur façade.
 const KEY = "painel-facade", IMAGE = "painel-enseigne-image";
-/** Identifiants connus ; les dessins sont dans facade-styles.js et sign.js (chargés avec le bureau 3D seulement). */
-export const FACADES = { normal: ["balcons", "haussmann", "artdeco", "brique", "jardin", "verre"], muslim: ["medina", "andalou", "kasbah", "etoiles"] };
+// Identifiants connus ; les dessins sont dans facade-styles.js et sign.js (chargés avec le bureau 3D seulement).
+const CLASSIC = ["balcons", "haussmann", "artdeco", "brique", "jardin", "verre", "orchidees"];
+/** Façades de chaque mode, dans l'ordre où on les propose. Le mode muslim a les siennes, puis toutes les autres. */
+export const FACADES = { normal: CLASSIC, muslim: ["medina", "andalou", "kasbah", "etoiles", ...CLASSIC] };
 export const LOOKS = { panneau: "Panneau", lettres: "Lettres lumineuses", neon: "Néon", bois: "Bois gravé", mosaique: "Mosaïque" };
 export const LOGOS = {
   marque: "Robot", cube: "Cube", orbite: "Orbite", ruche: "Ruche", pousse: "Pousse", fusee: "Fusée", montagne: "Montagne", vague: "Vague",

@@ -1,6 +1,6 @@
 // Façade de la tour. Le mur, ses fenêtres et les pièces que l'on devine derrière sont calculés dans la matière : une
-// seule forme de huit triangles pour les quatre côtés. Ce qui dépasse vraiment (corniches, balcons, porche) est posé
-// par masonry.js. Les styles sont dans facade-styles.js.
+// seule forme de huit triangles pour les quatre côtés (un peu plus quand les angles sont ronds). Ce qui dépasse
+// vraiment (corniches, balcons, porche) est posé par masonry.js. Les styles sont dans facade-styles.js.
 import * as THREE from "three";
 import { createMason, sidesOf } from "./masonry.js";
 import { grid, noiseTexture } from "./noise.js";
@@ -91,7 +91,7 @@ export function wallMaterial(style, { rich = 1, floors, high }) {
       .replace("#include <map_fragment>", `
         float wide = vBay.x, n = floor(vAt.x), street = step(vAt.y, ${SOCLE.toFixed(1)}), row = street > 0.5 ? -1.0 : floor((vAt.y - ${SOCLE.toFixed(1)}) / ${high.toFixed(3)});
         float tall = street > 0.5 ? ${SOCLE.toFixed(1)} : ${high.toFixed(3)};
-        vec2 M = vec2(vAt.x * wide, vAt.y), p = vec2((fract(vAt.x) - 0.5) * wide, vAt.y - (street > 0.5 ? 0.0 : ${SOCLE.toFixed(1)} + row * tall)), id = vec2(n + vBay.y, row + 5.0);
+        vec2 M = vec2(vAt.x * wide, vAt.y), p = vec2((fract(vAt.x) - 0.5) * wide, vAt.y - (street > 0.5 ? 0.0 : ${SOCLE.toFixed(1)} + row * tall)), id = vec2(n + floor(vBay.y + 0.5), row + 5.0);
         vec2 thin = vec2(fwidth(vAt.x) * wide, fwidth(vAt.y)); float px = max(thin.x, thin.y), d = opening(p, row, n, wide, tall), h = 0.0, gloss = 0.85, glint = 0.0;
         vec4 slow = texture2D(tNoise, M * 0.045), mid = texture2D(tNoise, M * 0.31);
         vec3 wall = ${S.color}; wall *= 1.0 + (slow.r - 0.5) * 0.16 + (mid.g - 0.5) * 0.08;
@@ -113,7 +113,7 @@ export function wallMaterial(style, { rich = 1, floors, high }) {
           // Reflet du ciel : plus clair en regardant vers le haut, avec de vagues nuages.
           vec3 sky = mix(vec3(0.20, 0.33, 0.42), vec3(0.46, 0.66, 0.84), clamp(gaze.y * 1.3 + vAt.y / TOP * 0.7 + (slow.r - 0.5) * 1.4, 0.0, 1.0));
           // De jour, une pièce est plus sombre que la rue ; le haut de la vitre est à l'ombre du linteau.
-          vec3 view = mix(pow(inner, vec3(1.35)) * 0.42 * (1.0 - 0.45 * smoothstep(0.45, 0.0, -d) ), sky, mirror);
+          vec3 view = mix(pow(inner, vec3(1.35)) * 0.42 * (1.0 - 0.45 * smoothstep(0.45, 0.0, -d) ), sky, mirror)${S.tint ? ` * ${S.tint}` : ""};
           vec3 made = mix(side, mix(view, ${S.sash} * (0.8 + 0.2 * smoothstep(0.0, 0.3, -d)), bars), glass);
           glass *= 1.0 - bars; wall = mix(wall, made, hole); h = mix(h, bars * 0.02, hole); glass *= hole;
         }
@@ -188,10 +188,15 @@ export function dressTower({ W, D, H = 26, roof = 31.7, style, level = "belle", 
   group.name = `facade:${style}`, near.visible = false;
   // Les quatre murs.
   const wall = createMason({ uv: true }), bays = [];
+  const cut = S.round ?? 0, baysOf = (len) => Math.max(1, Math.round((len - 2 * cut) / S.bay)); // cut = rayon des angles arrondis
   sides.forEach((s, i) => {
-    const n = Math.max(1, Math.round(s.len / S.bay));
-    wall.on(s).quad([0, 0, 0], [s.len, 0, 0], [s.len, H, 0], [0, H, 0], [0, 0, 1], [[0, 0], [n, 0], [n, H], [0, H]]);
-    for (let k = 0; k < 4; k++) bays.push(s.len / n, seed * 7 + i * 131);
+    const n = baysOf(s.len), l = s.len - cut, note = (wide, own) => { for (let k = 0; k < 4; k++) bays.push(wide, own); };
+    wall.on(s).quad([cut, 0, 0], [l, 0, 0], [l, H, 0], [cut, H, 0], [0, 0, 1], [[0, 0], [n, 0], [n, H], [0, H]]), note((l - cut) / n, seed * 7 + i * 131);
+    // L'angle est une seule grande baie, tournée en quelques facettes ; son numéro (plus de 900) la fait reconnaître.
+    for (let q = 0, turns = rich ? 6 : 4; cut && q < turns; q++) {
+      const at = (t, y) => [l + cut * Math.sin((t / turns) * Math.PI * 0.5), y, cut * Math.cos((t / turns) * Math.PI * 0.5) - cut], out = (t) => [Math.sin((t / turns) * Math.PI * 0.5), 0, Math.cos((t / turns) * Math.PI * 0.5)];
+      wall.quad(at(q, 0), at(q + 1, 0), at(q + 1, H), at(q, H), out(q + 0.5), [[q / turns, 0], [(q + 1) / turns, 0], [(q + 1) / turns, H], [q / turns, H]], [out(q), out(q + 1), out(q + 1), out(q)]), note(cut * Math.PI * 0.5, 1000 + seed * 7 + i * 131);
+    }
   });
   const shell = wall.build();
   shell.setAttribute("bay", new THREE.Float32BufferAttribute(bays, 2));
@@ -207,7 +212,7 @@ export function dressTower({ W, D, H = 26, roof = 31.7, style, level = "belle", 
   const base = kitOf(), top = kitOf(), small = kitOf();
   const tool = (kit, more) => ({ ...more, m: kit.solid, glow: kit.glow, iron: (kind) => (kit.iron[kind] ??= createMason({ uv: true })) });
   for (const [i, side] of sides.entries()) {
-    const n = Math.max(1, Math.round(side.len / S.bay)), at = { side, len: side.len, n, wide: side.len / n, high, floors, H, roof, rich, socle: SOCLE, street: side.name === "rue", back: side.name === "arriere", mid: side.len / 2, rnd: (a, b = 0) => grid(a, b, seed + i * 31), floor: (j) => SOCLE + j * high, bay: (b) => ((b + 0.5) * side.len) / n };
+    const n = baysOf(side.len), wide = (side.len - 2 * cut) / n, at = { side, len: side.len, n, wide, cut, high, floors, H, roof, rich, socle: SOCLE, street: side.name === "rue", back: side.name === "arriere", mid: side.len / 2, rnd: (a, b = 0) => grid(a, b, seed + i * 31), floor: (j) => SOCLE + j * high, bay: (b) => cut + (b + 0.5) * wide };
     const go = (kit, draw) => {
       if (!draw) return;
       kit.solid.on(side), kit.glow.on(side).paint(LAMP);

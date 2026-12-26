@@ -13,7 +13,8 @@ const compile = (m) => {
 
 test("chaque style proposé existe, dans le bon mode", () => {
   for (const [mode, ids] of Object.entries(FACADES)) assert.deepEqual(stylesOf(mode === "muslim").map((s) => s.id), ids);
-  assert.equal(Object.keys(STYLES).length, FACADES.normal.length + FACADES.muslim.length);
+  assert.deepEqual(new Set([...FACADES.normal, ...FACADES.muslim]), new Set(Object.keys(STYLES)));
+  assert.ok(FACADES.normal.every((id) => FACADES.muslim.includes(id)), "le mode muslim propose aussi toutes les façades classiques");
   for (const s of Object.values(STYLES)) assert.ok(s.label && s.note && s.entry.w > 5);
 });
 
@@ -88,4 +89,19 @@ test("le maçon tourne chaque face vers la rue, sur les quatre côtés", () => {
     const out = { rue: g.boundingBox.max.z - D, droite: g.boundingBox.max.x - W, arriere: -g.boundingBox.min.z, gauche: -g.boundingBox.min.x }[side.name];
     assert.ok(out > 1, `${side.name} dépasse vers l'extérieur`);
   }
+});
+
+test("aux angles ronds, le mur et les rubans d'un côté rejoignent exactement ceux du côté voisin", () => {
+  const W = 60, D = 40, { round: c } = STYLES.orchidees, d = dressTower({ W, D, style: "orchidees", level: "belle" }), key = (x, y, z) => [x, y, z].map((v) => v.toFixed(3)).join();
+  for (const mesh of [d.group.children[0], d.group.children[1]]) {
+    const p = mesh.geometry.attributes.position, idx = mesh.geometry.index.array, edges = new Map();
+    for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) {
+      const [a, b] = [idx[i + k], idx[i + ((k + 1) % 3)]].map((v) => key(p.getX(v), p.getY(v), p.getZ(v))), id = a < b ? `${a}|${b}` : `${b}|${a}`;
+      edges.set(id, (edges.get(id) ?? 0) + 1);
+    }
+    // Sur la ligne où deux côtés se touchent, aucune arête du mur ni du nez des rubans ne reste seule.
+    const open = [...edges].filter(([id, n]) => n === 1 && id.split("|").every((v) => { const [x, y, z] = v.split(",").map(Number); return Math.abs(x - W) < 2 && Math.abs(z - (D - c)) < 0.002 && y > 5.2 && y < 25; }));
+    assert.deepEqual(open, []);
+  }
+  d.free();
 });

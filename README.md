@@ -143,11 +143,15 @@ L’onglet **« Façade et enseigne »** change l’extérieur. Le bâtiment se 
 
 ![Changer la façade et l’enseigne](docs/facade-enseigne.jpg)
 
-- **Six façades en mode normal** : Balcons fleuris, Haussmannien, Art déco, Brique et acier, Jardin suspendu, Verre et laiton.
-- **Quatre en mode muslim** : Arcades de la médina, Palais andalou, Kasbah, Dentelle d’étoiles. Chaque mode garde la sienne.
+- **Sept façades dans les deux modes** : Balcons fleuris, Haussmannien, Art déco, Brique et acier, Jardin suspendu, Verre et laiton, Les Orchidées (rubans blancs, verre sombre et angles ronds).
+- **Quatre de plus en mode muslim** : Arcades de la médina, Palais andalou, Kasbah, Dentelle d’étoiles. Chaque mode garde la sienne.
 - **Votre enseigne** : un texte (32 caractères, accents et arabe compris), une petite ligne, un logo parmi quatorze ou votre image, cinq matières, neuf choix de couleurs, sur le toit, à l’entrée ou nulle part.
 
-![Les dix façades](docs/facades.jpg)
+![Les onze façades](docs/facades.jpg)
+
+Les sept façades classiques vont aussi avec les coupoles et les minarets du mode muslim :
+
+![Les façades classiques en mode muslim](docs/facades-mode-muslim.jpg)
 
 Ces choix restent dans le navigateur. Votre image (PNG, JPEG ou WebP, 10 Mo au plus) est redessinée en petit par la page et n’est jamais envoyée au serveur. Une photo aux noms masqués remet l’enseigne d’origine, et dans la vue « Quartier » chaque bâtiment porte le nom de sa machine.
 

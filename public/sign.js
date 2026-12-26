@@ -17,7 +17,7 @@ export const INKS = {
   prune: { bg: "#4b1f3f", ink: "#fff3ee", accent: "#f3a6a0", edge: 0x7a3f66 },
 };
 /** Bandeau de l'enseigne d'une façade : couleur assortie quand le choix est « auto ». */
-const MATCH = { balcons: "foret", haussmann: "ardoise", artdeco: "or", brique: "ardoise", jardin: "creme", verre: "nuit", medina: "foret", andalou: "majorelle", kasbah: "terre", etoiles: "foret" };
+const MATCH = { balcons: "foret", haussmann: "ardoise", artdeco: "or", brique: "ardoise", jardin: "creme", verre: "nuit", orchidees: "prune", medina: "foret", andalou: "majorelle", kasbah: "terre", etoiles: "foret" };
 export const inksOf = (color, style) => INKS[color] ?? INKS[MATCH[style]] ?? INKS.ardoise;
 
 const FONT = 'system-ui, "Segoe UI", "Noto Sans", sans-serif', RTL = /[\u0590-\u08ff\ufb1d-\ufefc]/;

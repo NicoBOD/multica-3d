@@ -1,7 +1,7 @@
 // Onglet « Façade et enseigne » de l'aménagement : chaque choix se voit aussitôt sur le bâtiment.
 import * as THREE from "three";
 import { dressTower } from "./facade.js";
-import { COLORS, LINE_MAX, LOGOS, LOOKS, PLACES, PLAIN_SIGN, TEXT_MAX, facade, setSignImage, shrink, signImage } from "./facade-prefs.js";
+import { COLORS, FACADES, LINE_MAX, LOGOS, LOOKS, PLACES, PLAIN_SIGN, TEXT_MAX, facade, setSignImage, shrink, signImage } from "./facade-prefs.js";
 import { STYLES, stylesOf } from "./facade-styles.js";
 import { icon } from "./icons.js";
 import { ownBrand, svgOf } from "./logos.js";
@@ -52,12 +52,14 @@ export function createFacadePanel({ office, say, toast = say }) {
   }
   const swatches = () => Object.entries(COLORS).map(([id, label]) => { const k = inksOf(id, style()); return radio("color", id, facade().sign.color === id, `<span class="fa-ink" style="background:${k.bg};color:${k.ink}"><i style="background:${k.accent}"></i>${INKS[id] ? "Aa" : "Auto"}</span>`, label, "fa-tile"); }).join("");
   const chips = (name, list, value) => Object.entries(list).map(([id, label]) => radio(name, id, value === id, `<span>${label}</span>`, label, "fa-chip")).join("");
+  /** En mode muslim, ses façades viennent d'abord, puis celles du mode classique, chacune sous son titre. */
+  const heading = (list, i) => { const own = (s) => !FACADES.normal.includes(s.id); return isMuslim() && (i === 0 || own(list[i]) !== own(list[i - 1])) ? `<h4>${own(list[i]) ? "Orientales" : "Classiques"}</h4>` : ""; };
   function draw(into) {
     el = into;
     const { sign } = facade(), list = stylesOf(isMuslim()), views = [["facade", "Ensemble"], ["enseigne", "Enseigne"], ["entree", "Entrée"]];
     el.innerHTML = `
       <div class="fa-views" role="group" aria-label="Point de vue">${views.map(([id, label]) => `<button type="button" data-front="${id}">${label}</button>`).join("")}</div>
-      <fieldset data-set="style"><legend>Façade<small>${esc(STYLES[style()].note)}</small></legend><div class="fn-styles fa-styles">${list.map((s) => `
+      <fieldset data-set="style"><legend>Façade<small>${esc(STYLES[style()].note)}</small></legend><div class="fn-styles fa-styles">${list.map((s, i) => `${heading(list, i)}
         <label><input type="radio" name="fa-style" value="${s.id}"${style() === s.id ? " checked" : ""} /><img data-shot="${s.id}" src="${shots.get(s.id) ?? EMPTY}" alt="" width="160" height="100" /><b>${esc(s.label)}</b><span class="sr-only">, ${esc(s.note)}</span></label>`).join("")}</div></fieldset>
       <h3>Enseigne</h3>
       <label class="fa-field"><span>Texte</span><input type="text" data-text="text" maxlength="${TEXT_MAX * 2}" value="${esc(sign.text)}" placeholder="${BRAND[0]}" autocomplete="off" spellcheck="false" /></label>

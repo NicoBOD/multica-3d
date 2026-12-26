@@ -1,6 +1,7 @@
 // Les styles de façade. Chacun donne la forme de ses fenêtres, l'appareillage de son mur et son dessin d'huisserie (en
 // GLSL, calculés par facade.js), puis ses reliefs : relief (toujours), fine (de près) et crown (au-dessus des bureaux).
 import * as THREE from "three";
+import { FACADES } from "./facade-prefs.js";
 
 /** Couleur 0xrrggbb pour un calcul de lumière. */
 const rgb = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(", ")})`; };
@@ -93,6 +94,45 @@ function canopy(k, w, y, out, color, edge, posts = null) {
 }
 const every = (n, f) => { for (let i = 0; i < n; i++) f(i); };
 
+/** Point et normale d'un côté qui tourne l'angle : au bout du mur, th va de 0 à π/2 autour d'un cercle de rayon c. */
+const around = (k, c, u, th, y, z) => (th == null ? [u, y, z] : [k.len - c + (c + z) * Math.sin(th), y, (c + z) * Math.cos(th) - c]);
+/**
+ * Ruban aux bords arrondis, filé le long du mur puis autour de l'angle suivant : les quatre côtés se rejoignent.
+ * swells = morceaux [de, à] où il s'épaissit ; at = hauteurs données point par point ; inner = garde un dos (au bord d'un toit).
+ */
+function ribbon(m, k, { bot, top, out, swells = [], at = null, c, seg, inner = null, turn = true }) {
+  const list = at ?? [{ u: c }, ...swells.sort((a, b) => a[0] - b[0]).flatMap(([a, b]) => [{ u: a }, { u: a + 0.9, more: 1 }, { u: b - 0.9, more: 1 }, { u: b }]), { u: k.len - c }];
+  const st = list.map((s) => ({ bot, out: out + (s.more ? 0.22 : 0), top: top + (s.more ? 0.42 : 0), ...s })), end = st.at(-1);
+  if (turn) for (let i = 1; i <= seg; i++) st.push({ ...end, more: 0, bot: end.bot, top: at ? end.top : top, out: at ? end.out : out, th: (i / seg) * Math.PI * 0.5 });
+  // Profil : [saillie, hauteur, normale vers la rue, normale vers le haut], du mur vers le nez, puis dessous.
+  const shape = (s) => { const r = Math.min(0.24, (s.top - s.bot) * 0.3), b = inner ?? 0, p = [[b, s.top, 0, 1], [s.out - r, s.top, 0, 1], [s.out, s.top - r, 1, 0.25], [s.out, s.bot + r, 1, -0.25], [s.out - r, s.bot, 0, -1], [b, s.bot, 0, -1]]; return inner == null ? p : [[b, s.bot, -1, 0], [b, s.top, -1, 0], ...p]; };
+  for (let i = 1; i < st.length; i++) {
+    const a = st[i - 1], b = st[i], pa = shape(a), pb = shape(b), tb = b.th ?? null, ta = tb == null ? null : a.th ?? 0;
+    for (let q = 1; q < pa.length; q++) {
+      if (inner != null && q === 2) continue;
+      const v = (s, th, [z, y]) => around(k, c, s.u, th, y, z), n = (th, [, , o, up]) => (th == null ? [0, up, o] : [Math.sin(th) * o, up, Math.cos(th) * o]);
+      const ns = [n(ta, pa[q - 1]), n(tb, pb[q - 1]), n(tb, pb[q]), n(ta, pa[q])];
+      m.quad(v(a, ta, pa[q - 1]), v(b, tb, pb[q - 1]), v(b, tb, pb[q]), v(a, ta, pa[q]), ns.reduce((s, x) => s.map((w, d) => w + x[d]), [0, 0, 0]), null, ns);
+    }
+  }
+}
+/** Bras oblique entre deux rubans, évasé à ses deux bouts ; lean = décalage du haut par rapport au milieu. */
+function arm(m, u, lean, y0, y1, z) {
+  const T = [0, 0.1, 0.25, 0.75, 0.9, 1], at = (t) => { const x = u - lean * (2 * t - 1), w = 0.4 + 0.75 * Math.abs(2 * t - 1) ** 5; return [x - w, x + w, y0 + (y1 - y0) * t]; };
+  for (let i = 1; i < T.length; i++) {
+    const [a, b, y] = at(T[i - 1]), [c, d, h] = at(T[i]);
+    m.quad([a, y, z], [b, y, z], [d, h, z], [c, h, z], [0, 0, 1]), m.quad([a, y, 0], [a, y, z], [c, h, z], [c, h, 0], [-1, 0, 0]), m.quad([b, y, z], [b, y, 0], [d, h, 0], [d, h, z], [1, 0, 0]);
+  }
+}
+/** Touffe de longues feuilles (agave, dragonnier). */
+function tuft(k, u, y, z, r, seed) {
+  const n = k.rich ? 7 : 4;
+  every(n, (i) => {
+    const a = (i / n) * Math.PI * 2 + seed, c = Math.cos(a), s = Math.sin(a), w = r * 0.09, tip = [u + c * r * 0.62, y + r * (0.75 + 0.35 * k.rnd(seed, i + 60)), z + s * r * 0.5];
+    for (const q of [1, -1]) k.m.paint(GREENS[(i + seed) % 4], q > 0 ? 1 : 0.8).quad([u - s * w, y, z + c * w], [u + s * w, y, z - c * w], [tip[0] + s * w * 0.3, tip[1], tip[2] - c * w * 0.3], [tip[0] - s * w * 0.3, tip[1], tip[2] + c * w * 0.3], [-c * q, 0.6 * q, -s * q]);
+  });
+}
+
 // ---------- fenêtres ----------
 const SHOP = (y0, y1, gap) => `if (row < 0.0) return pane(p, vec2(0.0, ${((y0 + y1) / 2).toFixed(2)}), vec2(wide * 0.5 - ${gap.toFixed(2)}, ${((y1 - y0) / 2).toFixed(2)}), 0.05);`;
 /** Croisée : cadre d'épaisseur t, une barre au milieu, et des petits bois à ces hauteurs. */
@@ -101,7 +141,7 @@ const CROSS = (t, bars = [], mids = "g.x") => `float a = line_(dg + ${(t / 2).to
 // =====================================================================================================================
 export const STYLES = {
   balcons: {
-    label: "Balcons fleuris", note: "Enduit crème, bois et jardinières", modes: ["normal"], floors: 6, bay: 3.7, iron: 0xf3ead9, metal: { metal: 0, rough: 0.7 },
+    label: "Balcons fleuris", note: "Enduit crème, bois et jardinières", floors: 6, bay: 3.7, iron: 0xf3ead9, metal: { metal: 0, rough: 0.7 },
     color: rgb(0xe2d3b8), sash: rgb(0xb07a45), casing: ["0.13", rgb(0xf1e8d5)], reveal: rgb(0xe9dcc4), deep: 0.32, entry: { y: 6.0, w: 11, h: 2.0, z: 0.75 },
     // Une fenêtre sur trois est une porte de balcon (même calcul que porch() plus bas).
     glsl: "float isBalcony(float n, float row) { return row > 0.5 ? step(mod(n * 2.0 + row * 3.0, 5.0), 0.5) : 0.0; }",
@@ -155,7 +195,7 @@ export const STYLES = {
   },
 
   haussmann: {
-    label: "Haussmannien", note: "Pierre de taille, balcons filants et toit de zinc", modes: ["normal"], floors: 6, bay: 3.4, iron: 0x23282b,
+    label: "Haussmannien", note: "Pierre de taille, balcons filants et toit de zinc", floors: 6, bay: 3.4, iron: 0x23282b,
     color: rgb(0xd0bd95), sash: rgb(0xf4efe4), casing: ["0.22", rgb(0xe4d6b4)], reveal: rgb(0xe9dcc0), deep: 0.38, entry: { y: 5.55, w: 9.5, h: 1.5, z: 1.0 },
     open: `if (row < 0.0) return round_(p, 0.35, 2.95, min(1.18, wide * 0.5 - 0.42));
       if (row > FLOORS - 1.5) return round_(p, 0.75, 2.05, 0.62);
@@ -232,7 +272,7 @@ export const STYLES = {
   },
 
   artdeco: {
-    label: "Art déco", note: "Blanc et or, géométrie des années 1930", modes: ["normal"], floors: 6, bay: 3.9, iron: 0x2a3a3a, wash: "vec3(1.0, 0.78, 0.5)",
+    label: "Art déco", note: "Blanc et or, géométrie des années 1930", floors: 6, bay: 3.9, iron: 0x2a3a3a, wash: "vec3(1.0, 0.78, 0.5)",
     color: rgb(0xe0d8c6), sash: rgb(0x2f5550), casing: null, reveal: rgb(0xe8dfca), deep: 0.35, entry: { y: 6.15, w: 11, h: 2.1, z: 1.05 },
     open: `if (row < 0.0) return max(pane(p, vec2(0.0, 2.05), vec2(wide * 0.5 - 0.5, 1.85), 0.7), 0.0 - p.y + 0.35);
       if (mod(n, 5.0) > 1.5 && mod(n, 5.0) < 2.5) return row > FLOORS - 1.5 ? length(p - vec2(0.0, 1.75)) - 0.85 : pane(p, vec2(0.0, 1.75), vec2(0.62, 1.5), 0.3);
@@ -288,7 +328,7 @@ export const STYLES = {
   },
 
   brique: {
-    label: "Brique et acier", note: "Atelier rénové, grandes verrières", modes: ["normal"], floors: 5, bay: 4.6, iron: 0x24282a, metal: { metal: 0.5, rough: 0.55 },
+    label: "Brique et acier", note: "Atelier rénové, grandes verrières", floors: 5, bay: 4.6, iron: 0x24282a, metal: { metal: 0.5, rough: 0.55 },
     color: rgb(0x9c5a45), sash: rgb(0x23282a), casing: null, reveal: rgb(0x9a4d36), deep: 0.42, entry: { y: 5.75, w: 11, h: 2.1, z: 0.7 },
     open: `if (row < 0.0) return pane(p, vec2(0.0, 2.2), vec2(wide * 0.5 - 0.42, 1.95), 0.02);
       float top_ = row > FLOORS - 1.5 ? 1.0 : 0.0; if (top_ > 0.5) return round_(p, 0.65, 2.0, 1.55);
@@ -354,7 +394,7 @@ export const STYLES = {
   },
 
   jardin: {
-    label: "Jardin suspendu", note: "Terrasses plantées et bois clair", modes: ["normal"], floors: 6, bay: 3.6, iron: 0xd9c9a8, metal: { metal: 0, rough: 0.7 },
+    label: "Jardin suspendu", note: "Terrasses plantées et bois clair", floors: 6, bay: 3.6, iron: 0xd9c9a8, metal: { metal: 0, rough: 0.7 },
     color: rgb(0xc99c68), sash: rgb(0x6d4a2b), casing: null, reveal: rgb(0xb98a58), deep: 0.25, entry: { y: 5.85, w: 11, h: 2.0, z: 1.0 },
     open: `if (row < 0.0) return pane(p, vec2(0.0, 2.1), vec2(wide * 0.5 - 0.22, 2.0), 0.04); return pane(p, vec2(0.0, 1.5), vec2(wide * 0.5 - (mod(n + row, 3.0) < 0.5 ? 0.95 : 0.30), 1.42), 0.04);`,
     frame: `${CROSS(0.08, [], "g.x")}`,
@@ -410,7 +450,7 @@ export const STYLES = {
   },
 
   verre: {
-    label: "Verre et laiton", note: "Tour contemporaine, lames dorées", modes: ["normal"], floors: 6, bay: 2.9, iron: 0xb48a45, wash: "vec3(1.0, 0.7, 0.4)",
+    label: "Verre et laiton", note: "Tour contemporaine, lames dorées", floors: 6, bay: 2.9, iron: 0xb48a45, wash: "vec3(1.0, 0.7, 0.4)",
     color: rgb(0x4a5357), sash: rgb(0x2a3033), casing: null, reveal: rgb(0x2f3639), deep: 0.08, mirror: 0.34, entry: { y: 5.9, w: 11, h: 2.0, z: 0.8 },
     open: `if (row < 0.0) return pane(p, vec2(0.0, 2.35), vec2(wide * 0.5 - 0.05, 2.3), 0.01); return pane(p, vec2(0.0, 1.98), vec2(wide * 0.5 - 0.05, 1.42), 0.01);`,
     frame: `float a = line_(dg + 0.03, 0.03, px); return row < 0.0 ? max(a, line_(g.y - 3.6, 0.04, px)) : max(a, line_(g.y - 1.0, 0.03, px));`,
@@ -439,8 +479,86 @@ export const STYLES = {
   },
 
   // ---------- mode muslim ----------
+  orchidees: {
+    label: "Les Orchidées", note: "Rubans blancs, verre sombre et terrasses plantées", floors: 5, bay: 4.4, round: 3.6,
+    color: rgb(0xe2ddd2), sash: rgb(0x20262a), casing: null, reveal: rgb(0x3a4246), deep: 0.1, mirror: 0.36, tint: "vec3(0.34, 0.47, 0.58)", entry: { y: 5.98, w: 11, h: 2.0, z: 0.95 },
+    // En bas, une vitrine ou un rideau de fer ajouré ; aux angles, toujours du verre. En haut, le verre file d'un bout à l'autre.
+    glsl: "float isShut(float n) { return step(vBay.y, 900.0) * step(cell(vec2(n * 1.7 + 3.0, floor(vBay.y + 0.5))), 0.52); }",
+    open: `if (row < 0.0) return isShut(n) > 0.5 ? 9.0 : pane(p, vec2(0.0, 2.3), vec2(wide * 0.5 - (vBay.y > 900.0 ? 0.05 : 0.42), 2.15), 0.01);
+      return pane(p, vec2(0.0, tall * 0.5 + 0.1), vec2(wide, tall * 0.5 - 0.3), 0.0);`,
+    // Panneaux étroits ; un sur deux est coupé en travers, jamais tous à la même hauteur.
+    frame: `float w = wide / max(1.0, floor(wide / 1.1 + 0.5)), q = (g.x + wide * 0.5) / w, c = cell(vec2(floor(q) + n * 5.0 + floor(vBay.y + 0.5), row + 2.0));
+      float a = line_((0.5 - abs(fract(q) - 0.5)) * w, row < 0.0 ? 0.045 : 0.035, px);
+      return max(a, row < 0.0 ? line_(g.y - 3.3, 0.04, px) : step(c, 0.55) * line_(g.y - (c < 0.3 ? 1.75 : 2.6), 0.03, px));`,
+    wall: `if (row < 0.0 && isShut(n) > 0.5) {
+        float in_ = step(abs(p.x), wide * 0.5 - 0.42) * step(0.12, p.y) * step(p.y, 4.45), slat = abs(fract(p.y * 7.0) - 0.5), see = 1.0 - smoothstep(0.03, 0.09, px);
+        vec2 q = fract(vec2(p.x * 9.0 + 0.5 * mod(floor(p.y * 7.0), 2.0), p.y * 7.0)) - 0.5; float holes = step(max(abs(q.x) * 0.8, abs(q.y)), 0.2) * step(0.9, p.y) * step(p.y, 3.7);
+        wall = mix(wall, ${rgb(0xb9b4a8)} * (1.0 - see * (0.22 * smoothstep(0.34, 0.5, slat) + 0.5 * holes) - (1.0 - see) * 0.09), in_); gloss = mix(gloss, 0.5, in_);
+      }`,
+    relief(k) {
+      const { m } = k, white = 0xe7e3d9, c = k.cut;
+      // Un ruban par étage : il s'épaissit par endroits, et un bras oblique le relie au ruban du dessus.
+      const arms = [];
+      for (let j = 0; j < k.floors && !k.back; j++) {
+        const count = Math.max(1, Math.round((k.len - 2 * c) / 25)), step = (k.len - 2 * c) / count;
+        every(count, (i) => {
+          const dir = (i * 2 + j) % 3 === 1 ? -1 : 1;
+          let u = c + (i + ((0.24 + j * 0.37 + i * 0.13) % 1) * 0.8 + 0.06) * step;
+          if (k.street && j === 0 && Math.abs(u - k.mid) < 9) u = k.mid + (u < k.mid ? -10 : 10);
+          arms.push({ j, u: Math.min(k.len - c - 2.6, Math.max(c + 2.6, u)), dir });
+        });
+      }
+      for (let j = 0; j <= k.floors; j++) {
+        const first = j === 0, last = j === k.floors, y = k.floor(j), bot = y - (first ? 0.5 : last ? 1.0 : 0.34), top = y + (first ? 0.8 : last ? 0.32 : 0.62), out = first ? 1.05 : last ? 1.5 : 0.62;
+        const swells = arms.filter((a) => a.j === j && !last && !(first && k.street && Math.abs(a.u - k.mid) < 16)).map((a) => (a.dir > 0 ? [a.u - 6.4, a.u + 0.7] : [a.u - 0.7, a.u + 6.4])).filter(([a, b]) => a > c + 0.2 && b < k.len - c - 0.2);
+        ribbon(m.paint(white), k, { bot, top, out, swells, c, seg: k.rich ? 6 : 4 });
+      }
+      for (const { j, u, dir } of arms) arm(m.paint(white), u, dir * 1.25, k.floor(j) + (j ? 0.5 : 0.7), k.floor(j + 1) - (j + 1 === k.floors ? 0.9 : 0.25), 0.5);
+      // Rez-de-chaussée : piliers blancs sur un socle noir.
+      every(k.n + 1, (i) => {
+        const u = c + i * k.wide;
+        if (isDoor(k, u, 5.0)) return;
+        m.paint(white, 0.97).bar(u - 0.36, u + 0.36, 0.34, k.socle - 0.45, 0, 0.5, { under: false }), m.paint(0x23282b).bar(u - 0.4, u + 0.4, 0, 0.36, 0, 0.56, { under: false });
+      });
+      if (k.back) return;
+      // Une ligne de lumière sous le premier ruban, et la terrasse plantée au pied des bureaux.
+      k.glow.bar(c, k.len - c, k.socle - 0.53, k.socle - 0.5, 0.55, 0.68, { ends: false });
+      every(Math.floor((k.len - 2 * c) / 7), (i) => { if (k.rnd(i, 21) < 0.72) { const u = c + 0.6 + i * 7; hedge(k, u, u + 2.4 + k.rnd(i, 22) * 3.2, k.H + 0.3, 0.72, 0.26, i + 9), tuft(k, u + 1 + k.rnd(i, 23) * 2.4, k.H + 0.3, 0.78, 0.75 + k.rnd(i, 24) * 0.45, i); } });
+      if (k.street) doorway(k, { color: white, dark: 0x23282b, wood: 0x2b3236, w: 7.4, h: 4.1, out: 0.7, jamb: 0.5 });
+    },
+    fine(k) {
+      if (k.back) return;
+      // Quelques fenêtres basculées vers la rue, et les grandes poignées en « S » de l'entrée.
+      every(k.n * 4, (i) => every(k.floors, (j) => {
+        if (k.rnd(i, j + 50) > 0.07) return;
+        const w = k.wide / 4, a = k.cut + i * w + 0.05, b = a + w - 0.1, y = k.floor(j) + 2.65, t = k.floor(j) + 3.68;
+        for (const [n, hex] of [[1, 0x46565f], [-1, 0x262d31]]) k.m.paint(hex).quad([a, t, 0.04], [b, t, 0.04], [b, y + 0.06, 0.42], [a, y + 0.06, 0.42], [0, n * 0.4, n]);
+      }));
+      if (k.street) every(4, (i) => { const u = k.mid - 2.62 + i * 1.75; k.m.paint(0xcfd3d2).arc(u, 1.95, 0.27, 0.34, 0.24, 0.3, { a0: 0.2, a1: 4.71, n: 8 }).arc(u, 1.34, 0.27, 0.34, 0.24, 0.3, { a0: -2.94, a1: 1.57, n: 8 }); });
+    },
+    crown(k) {
+      const { m } = k, white = 0xe7e3d9, y = k.roof, c = 2.2, seg = k.rich ? 6 : 4, side = k.side.name;
+      ribbon(m.paint(white), k, { bot: y - 0.35, top: y + 0.75, out: 1.8, c, seg, inner: -0.7 });
+      if (k.back || k.len < 40 && k.street) return;
+      // Au-dessus des angles sur la rue, le ruban se soulève et abrite un salon vitré.
+      const up = 2.75, wings = { rue: [[c, k.mid - 21, 0, 1], [k.mid + 21, k.len - c, 1, 0]], droite: [[c, Math.min(12, k.len * 0.4), 0, 1]], gauche: [[Math.max(k.len - 12, k.len * 0.6), k.len - c, 1, 0]] }[side];
+      for (const [a, b, rise, fall] of wings) {
+        const at = [], lift = (u, t) => at.push({ u, bot: y + 0.45 + t * up, top: y + 1.05 + t * up + Math.sin(t * Math.PI) * 0.12, out: 1.5 - (1 - t) * 0.2 }), ease = [0, 0.12, 0.5, 0.88, 1];
+        if (rise) ease.forEach((t, i) => lift(a - 4 + i, t));
+        else lift(a, 1);
+        if (fall) ease.toReversed().forEach((t, i) => lift(b + i, t));
+        else lift(b, 1);
+        ribbon(m.paint(white), k, { at, c, seg, inner: -0.9, turn: !fall });
+        const l = rise ? a + 0.6 : a, r = fall ? b - 0.6 : b;
+        k.glow.paint(PANE).quad([l, y + 0.7, 0.1], [r, y + 0.7, 0.1], [r, y + up + 0.5, 0.1], [l, y + up + 0.5, 0.1], [0, 0, 1]).paint(LAMP);
+        const n = Math.max(2, Math.round((r - l) / 1.3));
+        every(n + 1, (i) => { const u = l + (i * (r - l)) / n; m.paint(0x20262a).bar(u - 0.04, u + 0.04, y + 0.7, y + up + 0.5, 0.08, 0.18, { under: false }); });
+        hedge(k, l + 0.5, r - 0.5, y + 0.7, 1.05, 0.3, 4), every(3, (i) => tuft(k, l + 1 + i * 2.6, y + 0.72, 1.1, 0.9, i));
+      }
+    },
+  },
   medina: {
-    label: "Arcades de la médina", note: "Enduit sable, tuiles vertes et moucharabiehs", modes: ["muslim"], floors: 6, bay: 3.6, iron: 0x8a5a32, metal: { metal: 0, rough: 0.7 }, glow: 0xffb45e, wash: "vec3(1.6, 1.08, 0.62)",
+    label: "Arcades de la médina", note: "Enduit sable, tuiles vertes et moucharabiehs", floors: 6, bay: 3.6, iron: 0x8a5a32, metal: { metal: 0, rough: 0.7 }, glow: 0xffb45e, wash: "vec3(1.6, 1.08, 0.62)",
     color: rgb(0xdcc79c), sash: rgb(0x6b4526), casing: ["0.16", rgb(0xf0e4c8)], reveal: rgb(0xe2cfa8), deep: 0.42, entry: { y: 6.0, w: 10, h: 1.9, z: 0.9 },
     open: "if (row < 0.0) return shoe(p, 0.0, 2.55, 1.15, 1.32); float b = step(mod(n * 2.0 + row, 5.0), 0.5); return b > 0.5 ? shoe(p, 0.35, 1.95, 0.78, 0.92) : min(shoe(vec2(abs(p.x) - 0.72, p.y), 0.75, 2.0, 0.42, 0.52), 9.0);",
     frame: "float a = line_(dg + 0.045, 0.045, px); if (g.y > 1.95 && row > -0.5 || g.y > 2.6) { float k = khatam(g, 0.36); a = max(a, 1.0 - smoothstep(0.022 - px * 0.5, 0.022 + px * 0.5, k)); } return max(a, line_(row < 0.0 ? abs(g.x) - 0.4 : abs(g.x) - 0.72, 0.03, px));",
@@ -476,7 +594,7 @@ export const STYLES = {
   },
 
   andalou: {
-    label: "Palais andalou", note: "Stuc blanc ciselé, arcs festonnés", modes: ["muslim"], floors: 5, bay: 4.4, iron: 0x9a6a3e, metal: { metal: 0, rough: 0.7 }, glow: 0xffb45e, wash: "vec3(1.6, 1.08, 0.62)",
+    label: "Palais andalou", note: "Stuc blanc ciselé, arcs festonnés", floors: 5, bay: 4.4, iron: 0x9a6a3e, metal: { metal: 0, rough: 0.7 }, glow: 0xffb45e, wash: "vec3(1.6, 1.08, 0.62)",
     color: rgb(0xdccfb4), sash: rgb(0x7a4f2c), casing: ["0.12", rgb(0xeadfc8)], reveal: rgb(0xefe2c8), deep: 0.5, entry: { y: 6.1, w: 10, h: 1.9, z: 0.9 },
     // Arc à festons : le rayon ondule autour du centre.
     glsl: "float lobes(vec2 p, float y0, float y1, float w) { vec2 q = p - vec2(0.0, y1); float a = atan(q.x, q.y); return q.y > 0.0 ? length(q) - w * (0.90 + 0.12 * abs(cos(a * 4.5))) : max(abs(p.x) - w * 0.92, y0 - p.y); }",
@@ -517,7 +635,7 @@ export const STYLES = {
   },
 
   kasbah: {
-    label: "Kasbah", note: "Terre ocre, frises de brique et tours d’angle", modes: ["muslim"], floors: 6, bay: 3.9, iron: 0x5d3f25, metal: { metal: 0.1, rough: 0.7 }, glow: 0xffa64d, wash: "vec3(1.0, 0.55, 0.25)",
+    label: "Kasbah", note: "Terre ocre, frises de brique et tours d’angle", floors: 6, bay: 3.9, iron: 0x5d3f25, metal: { metal: 0.1, rough: 0.7 }, glow: 0xffa64d, wash: "vec3(1.0, 0.55, 0.25)",
     color: rgb(0xc98a5e), sash: rgb(0x5d3f25), casing: ["0.20", rgb(0xf0e0c4)], reveal: rgb(0xb87a50), deep: 0.6, entry: { y: 6.2, w: 10, h: 1.9, z: 0.9 },
     open: "if (row < 0.0) return point_(p, 0.0, 2.2, 0.95, 0.5); if (mod(n + row, 2.0) > 0.5) return pane(p, vec2(0.0, 1.75), vec2(0.42, 0.72), 0.02); return point_(p, 0.7, 1.85, 0.52, 0.25);",
     frame: "float a = line_(dg + 0.05, 0.05, px); a = max(a, line_((fract(g.x / 0.24 + 0.5) - 0.5) * 0.24, 0.018, px)); return max(a, line_((fract(g.y / 0.36) - 0.5) * 0.36, 0.016, px));",
@@ -564,7 +682,7 @@ export const STYLES = {
   },
 
   etoiles: {
-    label: "Dentelle d’étoiles", note: "Pierre claire et résille contemporaine", modes: ["muslim"], floors: 6, bay: 3.5, iron: 0xb08a4e, metal: { metal: 0.45, rough: 0.45 }, glow: 0xffb45e, wash: "vec3(1.0, 0.72, 0.42)",
+    label: "Dentelle d’étoiles", note: "Pierre claire et résille contemporaine", floors: 6, bay: 3.5, iron: 0xb08a4e, metal: { metal: 0.45, rough: 0.45 }, glow: 0xffb45e, wash: "vec3(1.0, 0.72, 0.42)",
     color: rgb(0xd9ccb0), sash: rgb(0x4a4034), casing: null, reveal: rgb(0xd9ccb0), deep: 0.2, mirror: 0.16, entry: { y: 6.0, w: 11, h: 2.0, z: 0.8 },
     open: "if (row < 0.0) return point_(p, 0.0, 2.7, wide * 0.5 - 0.38, 0.9); return pane(p, vec2(0.0, 1.75), vec2(wide * 0.5 - 0.16, 1.52), 0.02);",
     frame: "float a = line_(dg + 0.035, 0.035, px); return max(a, line_(g.x, 0.03, px));",
@@ -654,4 +772,4 @@ function merlons(k, color, base, tall = false) {
 }
 
 /** Styles d'un mode, dans l'ordre où on les propose. */
-export const stylesOf = (muslim) => Object.entries(STYLES).filter(([, s]) => s.modes.includes(muslim ? "muslim" : "normal")).map(([id, s]) => ({ id, label: s.label, note: s.note }));
+export const stylesOf = (muslim) => FACADES[muslim ? "muslim" : "normal"].map((id) => ({ id, label: STYLES[id].label, note: STYLES[id].note }));

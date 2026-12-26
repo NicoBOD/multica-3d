@@ -56,6 +56,7 @@
 .fa-views { display: flex; gap: 4px; margin-bottom: 14px; }
 .fa-views button { flex: 1; padding: 5px 6px; font-size: var(--sm); }
 .fa-styles img { aspect-ratio: 1.6; }
+.fa-styles h4 { grid-column: 1 / -1; margin: 2px 0 -4px; font-size: var(--sm); font-weight: 600; color: var(--muted); }
 .fa-field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--sm); }
 .fa-field input { width: 100%; min-width: 0; }
 .fa-field + fieldset { margin-top: 14px; }
