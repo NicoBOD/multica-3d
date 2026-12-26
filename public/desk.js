@@ -1,0 +1,25 @@
+// La place des petites choses sur un poste de travail, et le chemin pour y arriver. Repère d'un poste :
+// x vers la droite de l'agent assis, z vers lui, l'origine au milieu de son côté du plateau. L'écran est
+// au fond (z = -0,3), le clavier devant (z = 0,12), la tasse à droite (0,6 ; 0,2).
+import { lanePath, rowAt } from "./floorplan.js";
+
+export const TOP = 1.1; // dessus du plateau, au-dessus du sol de l'étage
+/** Souvenirs, au fond de part et d'autre de l'écran ; colis, à droite ; le chat dort à gauche du clavier. */
+export const SPOTS = { keepsakes: [[-0.72, -0.27], [0.74, -0.31], [-0.95, -0.02]], parcel: [0.84, 0.02] };
+
+/** Point du poste st (x, hauteur au-dessus du plateau, z) dans le monde. */
+export function deskPoint(st, elev, x, y, z) {
+  const s = st.rot ? -1 : 1; // l'autre côté de la table est tourné d'un demi-tour
+  return [st.pos.x + s * x, elev + TOP + y, st.pos.z - s + s * z];
+}
+
+/**
+ * Chemin d'un point (from) jusqu'au bord du bureau, entre deux chaises : par les allées, la porte de la
+ * salle, puis le bout de la table. y = hauteur dans l'allée. Points [x, y, z].
+ */
+export function deskWay(site, st, from, elev, y = elev + 0.12, gap = -1) {
+  const p = site.p, x0 = site.ox - p.W / 2, z0 = site.oz - p.D / 2, s = st.rot ? -1 : 1, floor = elev + 0.18;
+  const [door, inside, side] = st.entry, end = st.entry.at(-2), behind = st.entry.at(-1), x = st.pos.x + s * gap;
+  const lanes = lanePath(p, rowAt(p, from.z - z0 - 1), from.x - x0, rowAt(p, door.z - z0 - 1), door.x - x0);
+  return [...lanes.map(([a, b]) => [x0 + a, y, z0 + b]), [door.x, y, door.z], [inside.x, floor, inside.z], [side.x, floor, side.z], [end.x, floor, end.z], [x, floor, behind.z], [x, floor, st.pos.z]];
+}

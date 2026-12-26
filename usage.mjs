@@ -131,9 +131,16 @@ export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, n
     return out;
   }
 
+  /** La même chose agent par agent : agent → { AAAA-MM-JJ: nombre } (voir feats.mjs). */
+  function successesBy() {
+    const out = {};
+    for (const { rows } of Object.values(seen)) for (const r of rows) if (r.k) (out[r.a] ??= {})[r.d] = (out[r.a][r.d] ?? 0) + 1;
+    return out;
+  }
+
   let idsOf = () => []; // les agents du bureau
   return {
-    load, refresh, report, rowsOf, successes,
+    load, refresh, report, rowsOf, successes, successesBy, get ready() { return readAt !== null; },
     start: (ids) => {
       idsOf = ids;
       const tick = () => refresh(ids());

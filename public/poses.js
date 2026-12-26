@@ -510,3 +510,13 @@ export function heartPose(out, t, turn = 0) {
   out.nod = 0.12 + Math.max(0, Math.sin(t * 2.4)) * 0.1;
   return out;
 }
+/** Applaudit : les deux mains se rejoignent devant la poitrine (fêtes, voir party.js). */
+export function clapPose(out, t, turn = 0) {
+  const open = 0.045 + Math.abs(Math.sin(t * 8.5)) * 0.15;
+  out.lx = -open, (out.rx = open);
+  out.ly = out.ry = 0.62 + Math.sin(t * 17) * 0.01;
+  out.lz = out.rz = -0.4;
+  out.turn = turn + Math.sin(t * 1.3) * 0.2;
+  out.nod = -0.06;
+  return out;
+}

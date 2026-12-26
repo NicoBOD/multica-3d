@@ -1,7 +1,7 @@
 // Personnages humains : corps articulé (taille, coudes, genoux, nuque) animé par poses.js.
 import * as THREE from "three";
 import { OUTFITS, outfitTexture, sleeveColor } from "./looks.js";
-import { BAREFOOT, ON_SEAT, RIG, actPose, ease, heartPose, mixPose, newPose, sitOn, walkPose, wavePose } from "./poses.js";
+import { BAREFOOT, ON_SEAT, RIG, actPose, clapPose, ease, heartPose, mixPose, newPose, sitOn, walkPose, wavePose } from "./poses.js";
 import { dressMuslim } from "./muslim.js";
 import { readingSet } from "./quran.js";
 import { teaSet } from "./teapot.js";
@@ -237,7 +237,7 @@ export function animate(av, kind, t, seed, { talking = false, greet = null, cloc
   if (av.wave > 0.01) {
     if (greet) av.lastGreet = greet;
     Object.assign(av.tmp ??= newPose(), g);
-    (av.lastGreet?.heart ? heartPose : wavePose)(av.tmp, t, av.lastGreet?.turn ?? 0);
+    (av.lastGreet?.clap ? clapPose : av.lastGreet?.heart ? heartPose : wavePose)(av.tmp, t, av.lastGreet?.turn ?? 0);
     mixPose(g, g, av.tmp, av.wave);
   }
   const k = av.blend ? ease((t - av.since) / av.blend) : 1;

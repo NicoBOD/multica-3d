@@ -240,6 +240,9 @@ export function createDemoCli() {
   };
 }
 
+/** Réussites de démonstration, agent par agent : de quoi voir chaque souvenir sur les bureaux. */
+export const demoFeats = () => Object.fromEntries(ROSTER.map((_, i) => [uid(100 + i, "a"), [312, 64, 7, 148, 28, 260, 11, 3, 91, 52, 407, 18][i % 12]]));
+
 /** Jardin de démonstration : ce mois-ci jusqu'à aujourd'hui (AAAA-MM-JJ), et les deux mois d'avant. */
 export function demoGarden(today) {
   const months = {};

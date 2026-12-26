@@ -69,6 +69,16 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return out;
   }
 
+  /** La même chose agent par agent : agent → { AAAA-MM-JJ: nombre } (voir feats.mjs). */
+  function successesBy() {
+    const out = {};
+    for (const [id, { rows }] of runsOf) for (const r of rows) {
+      const d = r.end && OK.has(r.status) ? dayOf(r.end) : "";
+      if (d) (out[id] ??= {})[d] = (out[id][d] ?? 0) + 1;
+    }
+    return out;
+  }
+
   /** Relê todos os agentes (uma leitura por vez). */
   function refresh(agentIds) {
     if (reading) return reading;
@@ -133,5 +143,5 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return setInterval(tick, refreshMs);
   }
 
-  return { refresh, reread, finished, of, start, countRuns, dayRuns, successes, dayOf };
+  return { refresh, reread, finished, of, start, countRuns, dayRuns, successes, successesBy, dayOf, get ready() { return readAt !== null; } };
 }
