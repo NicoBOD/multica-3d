@@ -8,6 +8,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createRio } from "./rio.js";
+import { SHORE } from "./sea.js";
+import { SQUARE } from "./street.js";
 import { createRender } from "./render.js";
 import { createLoop } from "./pace.js";
 import { createGang, createTwins } from "./gang.js";
@@ -2823,6 +2825,20 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       return there || !speaker;
     },
     clearVisits: () => visits.clear(),
+    /** Ce que l'on entend d'ici (voir mix dans soundscape.js) : où est la caméra, et ce qui fait du bruit autour. */
+    ears() {
+      const p = camera.position, right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), waters = [], W = (o) => o.getWorldPosition(new THREE.Vector3());
+      let x = 0, y = 0, z = 0, n = 0;
+      for (const av of avatars.values()) if (av.spot?.kind === "desk" && !av.path.length) (x += av.pos.x), (y += av.pos.y), (z += av.pos.z), n++;
+      for (const f of fountains) (({ x, y, z }) => waters.push([x, y, z, 1]))(W(f));
+      if (THEME.city) waters.push([SQUARE.x, SQUARE.y, SQUARE.z, 1]);
+      if (THEME.city && rio.garden) waters.push([rio.garden.x, 0, rio.garden.z, 0.8]);
+      const souk = THEME.city && rio.souk;
+      return {
+        x: p.x, y: p.y, z: p.z, rx: right.x, rz: right.z, night: rio.palette.city, indoor: p.y > ELEV - 1 && p.y < ELEV + WALL_H + 1 && Boolean(siteAt(p.x, p.z)),
+        desks: n ? { x: x / n, y: y / n, z: z / n, n } : null, waters, sea: THEME.city ? SHORE : null, souk: souk ? { x: souk.x, y: 0, z: souk.z } : null, trees: THEME.city, phase: rite?.phase ?? null,
+      };
+    },
     /** Accompagne un agent (eyes = voir par ses yeux). Renvoie false s'il n'est pas dans le bureau. */
     follow(id, eyes = false) {
       if (mode === "facade") (mode = "interior"), applyMode();

@@ -26,6 +26,7 @@ import { createUsage, costOf, short } from "./usage.js";
 import { createMural } from "./mural.js";
 import { createReplay } from "./replay.js";
 import { chatterOn, setChatter } from "./chatter.js";
+import { createSounds, soundsOn, soundsVolume } from "./sounds.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { createFilm } from "./film.js";
@@ -105,6 +106,7 @@ let prayer = null; // heures de prière (mode muslim), créé plus bas
 let furnish = null; // fenêtre « Aménagement », créée plus bas
 let usage = null; // consommation, créée plus bas
 let board = null; // tableau des tickets, créé plus bas
+let sounds = null; // sons du bureau, créés plus bas
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
@@ -228,6 +230,7 @@ function setView(v, place) {
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
   $("#scene").hidden = v !== "3d";
   office.setPaused(v !== "3d");
+  sounds?.sync();
   $("#places").hidden = $("#nav-pad").hidden = v !== "3d";
   $("#prayer").classList.toggle("off", v !== "3d");
   $("#grid2d").hidden = v !== "2d";
@@ -627,6 +630,14 @@ $("#visits").addEventListener("change", (e) => {
 });
 $("#chatter").checked = chatterOn();
 $("#chatter").addEventListener("change", (e) => setChatter(e.target.checked));
+
+// ---------- sons du bureau ----------
+sounds = createSounds({ ears: () => office.ears(), visible: () => view === "3d" });
+const syncSounds = () => (($("#sounds").checked = soundsOn()), ($("#sounds-row").hidden = !soundsOn()));
+$("#sounds-volume").value = soundsVolume();
+$("#sounds").addEventListener("change", (e) => (sounds.set(e.target.checked), syncSounds()));
+$("#sounds-volume").addEventListener("input", (e) => sounds.setVolume(Number(e.target.value)));
+syncSounds();
 
 // ---------- temps qu'il fait ----------
 let skyKnown = false;
@@ -1034,6 +1045,7 @@ const palette = createPalette({
     { icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },
     { icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
     { icon: "moon-star", label: "Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
+    { icon: "volume-2", label: "Activer ou couper les sons du bureau", run: () => (sounds.set(!soundsOn()), syncSounds(), toast(soundsOn() ? "Sons du bureau activés." : "Sons du bureau coupés.")) },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
     { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
