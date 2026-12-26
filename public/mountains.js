@@ -75,7 +75,7 @@ export function* mountainSteps() {
   }
   /** peaks = neige, de 0 à 1 : elle descend en hiver, et ne reste qu'aux sommets l'été ; gold = forêts rousses. */
   const paint = (look, peaks, gold) => {
-    const line = look.line + 24 - peaks * 74;
+    const line = look.line + 24 - peaks * 66;
     const col = new Float32Array(n * 3), c = new THREE.Color(), d = new THREE.Color(), nor = geo.attributes.normal;
     const [l0, l1, m0, m1, h0, h1] = [...look.low, ...look.mid, ...look.high].map((h) => new THREE.Color(h)), wood = new THREE.Color(look.wood).lerp(new THREE.Color(0xa2622c), gold * 0.6), snow = new THREE.Color(look.snow);
     for (let i = 0; i < n; i++) {

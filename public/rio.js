@@ -610,7 +610,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
         const c = caravan.lead;
         caravan.root.visible = lots.open && seen(c.x, c.z, 46) && (!lean || near(c, 75));
         if (caravan.root.visible || (lots.open && frame % 20 === 1)) caravan.tick(t); // hors de vue, elle avance quand même
-        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(caravan.beasts), flock.tick(t));
+        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(walking ? [...caravan.beasts, { x: eye.x, z: eye.z, r: 2.6 }] : caravan.beasts), flock.tick(t));
         if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t);
         // De loin, les passants du souk avancent une image sur deux.
         if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && live(lots.souk) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
