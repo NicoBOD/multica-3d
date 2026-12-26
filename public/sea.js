@@ -35,9 +35,13 @@ const FRAG = /* glsl */ `
   void main() {
     vec3 V = cameraPosition - vW; float far = length(V); V /= far;
     float near = 1.0 - smoothstep(60.0, 420.0, far), e = 0.6 + far * 0.004;
+    // De loin et en rasant, plusieurs vagues tiennent dans un point d'écran : leur relief s'efface, sinon l'eau
+    // se couvre de taches. Il reste de larges risées, à peine plus claires ou plus sombres.
+    float rough = 1.0 / (1.0 + pow(far * (1.2 - 0.9 * V.y) / 95.0, 2.0));
     vec2 p = vW.xz; float a = swell(p), b = near > 0.01 ? ripple(p) : 0.5;
-    vec2 g = vec2(swell(p + vec2(e, 0.0)) - a, swell(p + vec2(0.0, e)) - a) / e * 1.9;
-    if (near > 0.01) g += vec2(ripple(p + vec2(0.35, 0.0)) - b, ripple(p + vec2(0.0, 0.35)) - b) / 0.35 * 0.2 * near;
+    vec2 g = vec2(swell(p + vec2(e, 0.0)) - a, swell(p + vec2(0.0, e)) - a) / e * 1.9 * rough;
+    a = mix(0.35 + 0.3 * texture2D(tNoise, p * vec2(0.0021, 0.0052) + time * 0.0007).r, a, rough);
+    if (near > 0.01) g += vec2(ripple(p + vec2(0.35, 0.0)) - b, ripple(p + vec2(0.0, 0.35)) - b) / 0.35 * 0.2 * near * rough;
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y)), R = reflect(-V, N); R.y = abs(R.y);
     float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0); fres = min(fres, 0.62);
     vec3 sky = mix(hor, mid, smoothstep(0.0, 0.25, R.y)); sky = mix(sky, top, smoothstep(0.12, 0.8, R.y));

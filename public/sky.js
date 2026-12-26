@@ -89,22 +89,25 @@ const FRAG = /* glsl */ `
       }
       c += vec3(0.55, 0.62, 0.8) * (exp(-max(sqrt(r2) - 1.0, 0.0) * 0.55) * 0.10 + exp(-sqrt(r2) * 0.12) * 0.07) * moonUp * (0.15 + full * 0.85) * ahead;
     }
-    if (cover > 0.02 && d.y > 0.015) {
-      // Nuages traversés pas à pas : base sombre, sommet éclairé, bord lumineux face au soleil.
-      float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), A = 0.0, inv = 1.0 / (d.y + 0.07);
-      vec3 sum = vec3(0.0); vec2 toSun = normalize(sunDir.xz + 1e-5) * (0.16 + 0.2 * (1.0 - sunDir.y));
+    // Nuages traversés pas à pas : base sombre, sommet éclairé, bord lumineux face au soleil. Dans un carré
+    // de quatre points, chacun commence à un quart de pas d'écart ; la moyenne des quatre donne quatre fois
+    // plus d'étapes, sans la trame qu'un départ au hasard laisserait dans le ciel.
+    vec4 sum = vec4(0.0); vec2 odd = mod(floor(gl_FragCoord.xy), 2.0);
+    if (cover > 0.02 && d.y > 0.0) {
+      float jit = odd.x * 0.5 + odd.y * 0.25 + 0.125, inv = 1.0 / (d.y + 0.07);
+      vec2 toSun = normalize(sunDir.xz + 1e-5) * (0.16 + 0.2 * (1.0 - sunDir.y));
       for (int i = 0; i < 12; i++) {
-        if (i >= steps || A > 0.97) break;
+        if (i >= steps || sum.a > 0.97) break;
         float k = (float(i) + jit) / float(steps); vec2 p = d.xz * inv * (1.0 + k * 0.3);
         float m = puff(p, k); if (m < 0.01) continue;
         float shade = puff(p + toSun, k), l = clamp(0.24 + k * 0.62 - shade * 0.36 + (1.0 - m) * 0.32, 0.0, 1.0);
-        float a = m * (3.4 / float(steps)); a = min(a, 1.0);
-        sum += (1.0 - A) * a * mix(dark, lit, l); A += (1.0 - A) * a;
+        float a = min(m * (3.4 / float(steps)), 1.0) * (1.0 - sum.a);
+        sum += vec4(mix(dark, lit, l) * a, a);
       }
-      sum += ray * pow(s, 24.0) * (A * (1.0 - A)) * 1.6 * disc;
-      float fade = smoothstep(0.03, 0.2, d.y);
-      c = mix(c, sum / max(A, 1e-3), A * fade * 0.96);
     }
+    sum -= dFdx(sum) * (odd.x - 0.5); sum -= dFdy(sum) * (odd.y - 0.5); sum = max(sum, 0.0);
+    vec3 cloud = sum.rgb + ray * pow(s, 24.0) * (sum.a * (1.0 - sum.a)) * 1.6 * disc;
+    c = mix(c, cloud / max(sum.a, 1e-3), sum.a * smoothstep(0.03, 0.2, d.y) * 0.96);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
