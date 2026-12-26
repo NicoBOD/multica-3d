@@ -127,6 +127,7 @@ export function createStickers(parent, max = 96) {
   const lot = new THREE.InstancedMesh(geo, material, max);
   lot.instanceMatrix.setUsage(THREE.DynamicDrawUsage), what.setUsage(THREE.DynamicDrawUsage);
   lot.count = 0, lot.visible = false, lot.renderOrder = 6, lot.raycast = () => {};
+  lot.frustumCulled = false; // les images changent de place à chaque instant : un contour calculé une fois les ferait disparaître
   parent.add(lot);
   const a = lot.instanceMatrix.array, at = new Map(NAMES.map((n, i) => [n, [i % COLS, Math.floor(i / COLS)]]));
   let n = 0;

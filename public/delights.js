@@ -190,8 +190,15 @@ export function createDelights(ctx) {
     /** Voir une livraison tout de suite : renvoie l'agent servi, ou null. */
     deliver: courier.show,
     look: ctx.look,
-    /** Voir une fête tout de suite. */
-    celebrate: () => party.play({ kind: "equipe", n: Math.max(100, Math.floor((ctx.data()?.agents ?? []).reduce((s, a) => s + (a.wins ?? 0), 0) / 100) * 100) }),
+    /** Voir une fête tout de suite, là où l'équipe travaille. */
+    celebrate() {
+      const busy = [...avatars.values()].filter((av) => av.spot?.kind === "desk" && !av.path.length).map((av) => av.pos), a = busy[0];
+      const near = a && busy.filter((b) => b.distanceTo(a) < 13).reduce((s, b, _, all) => s.addScaledVector(b, 1 / all.length), new THREE.Vector3());
+      const n = Math.max(100, Math.floor((ctx.data()?.agents ?? []).reduce((s, a) => s + (a.wins ?? 0), 0) / 100) * 100);
+      if (!party.play({ kind: "equipe", n }, near)) return false;
+      ctx.look(...party.view());
+      return true;
+    },
     claps: party.claps,
     /** La scène en cours et son temps écoulé : { scene, u }, ou null. */
     now: () => play,

@@ -92,6 +92,8 @@ export function createScenes(ctx, { cats, courier, stickers }) {
     const near = [...ctx.avatars.values()].filter((av) => av.spot && !av.away && !av.path.length && !av.greetUntil && ["sofa", "chat", "idle", "desk"].includes(av.spot.kind)).sort((a, b) => Math.hypot(a.pos.x - x, a.pos.z - z) - Math.hypot(b.pos.x - x, b.pos.z - z));
     words.forEach((w, i) => near[i] && ctx.say(near[i], w, new THREE.Vector3(x, elev, z), t));
   }
+  /** Une réplique, une seule fois, quand le moment est venu. */
+  const once = () => { let done = false; return (now, ...said) => now && !done && ((done = true), reply(...said)); };
   const over = (x, z, high = 9, back = 16) => [[x, elev + 1, z], [x + 1.5, elev + high, z + back]];
 
   const SCENES = {
@@ -158,15 +160,15 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Le cerf-volant d'un promeneur de la plage passe au-dessus de la terrasse. */
     "cerf-volant"(root, o) {
-      const { s, p, front } = o, k = kite([0xd23a2a, 0xeda31a, 0x1c9c86, 0x2f66d8]);
+      const { s, p, front } = o, answer = once(), k = kite([0xd23a2a, 0xeda31a, 0x1c9c86, 0x2f66d8]);
       root.add(k.root);
-      const at = (u) => [s.ox + p.W / 2 + 14 - u * ((p.W + 28) / 30), elev + 5.6 + Math.sin(u * 0.5) * 1.2, front + 2 + Math.sin(u * 0.37) * 2.5];
+      const at = (u) => [s.ox + p.W / 2 + 2 - u * ((p.W + 4) / 30), elev + 6 + Math.sin(u * 0.5) * 0.8, front + 2 + Math.sin(u * 0.37) * 1.5];
       return {
-        view: () => { const [x, , z] = at(12); return [[x, elev + 3.6, z - 2], [x + 2, elev + 7.5, z + 17]]; },
+        view: () => { const [x, , z] = at(6); return [[x, elev + 4.8, z], [x + 1.5, elev + 5.8, z + 13]]; }, // de face : il passe devant les montagnes, au-dessus des étiquettes
         tick(u, _dt, t) {
           const [x, y, z] = at(u);
           k.place(x, y, z, 1, 0.15, t, [x - 3, 2.5, front + 38], 1.7 * ease(u / 1.5) * ease((30 - u) / 1.5) + 0.001);
-          if (Math.abs(u - 13) < dt2(_dt)) reply(["Regardez là-haut !"], x, z, t);
+          answer(u > 5, ["Regardez là-haut !"], x, z, t);
           return u < 30;
         },
       };
@@ -174,25 +176,27 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Un enfant traverse la terrasse en courant, son cerf-volant derrière lui. */
     enfant(root, o) {
-      const { p, x0, z0 } = o, k = kite([0x1f7a52, 0xeeb02c, 0xfaf3e3, 0xb8402a]), kid = buildPerson({ id: "enfant-du-cerf-volant", name: "Adam", look: { outfit: "liso" } }, null), g = new THREE.Group(), SIZE = 0.66;
+      const { p, x0, z0 } = o, answer = once(), k = kite([0x1f7a52, 0xeeb02c, 0xfaf3e3, 0xb8402a]), kid = buildPerson({ id: "enfant-du-cerf-volant", name: "Adam", look: { outfit: "liso" } }, null), g = new THREE.Group(), SIZE = 0.66;
       g.add(kid.person, kid.skin), g.scale.setScalar(SIZE), root.add(g, k.root);
-      const say = bubble(g, 2.75), b = Math.min(1, p.rows.length - 1);
-      const way = trail([...lanePath(p, b, 3, 0, p.W - 3).map(([x, z]) => [x0 + x, Y, z0 + z])]);
-      let d = 0, a = null;
+      const say = bubble(g, 2.75);
+      const way = trail(lanePath(p, 0, 3, 0, p.W - 3).map(([x, z]) => [x0 + x, Y, z0 + z])), HALT = Math.min(23, way.length / 2); // l'allée de devant : rien ne le cache
+      let d = 0, a = null, rest = 0;
       return {
-        view: () => { const w = way.at(way.length - 26); return [[w.x, elev + 2.6, w.z], [w.x + 2, elev + 6.5, w.z + 15]]; },
+        view: () => { const w = way.at(HALT); return [[w.x - 1.6, elev + 2.5, w.z], [w.x - 0.6, elev + 4.6, w.z + 12]]; },
         tick(u, dt, t) {
-          const stop = u > 9 && u < 12.5, v = stop ? 0 : 3.6;
+          const stop = d >= HALT && rest < 4, v = stop ? 0 : 3.6;
+          if (stop) rest += dt;
           d += v * dt;
           const w = way.at(d), dx = Math.sin(w.a), dz = Math.cos(w.a);
-          a = a === null ? w.a : a + Math.atan2(Math.sin(w.a - a), Math.cos(w.a - a)) * (1 - Math.exp(-dt * 7));
+          const face = stop ? Math.PI * 0.88 : w.a; // à l'arrêt, il se tourne vers nous
+          a = a === null ? w.a : a + Math.atan2(Math.sin(face - a), Math.cos(face - a)) * (1 - Math.exp(-dt * 7));
           g.position.set(w.x, w.y + SOLE * SIZE, w.z), g.rotation.y = a;
           const on = ease(d / 1.2) * ease((way.length - d) / 1.2);
           g.scale.setScalar(SIZE * on + 0.001);
           animate(kid, stop ? "chat" : "walk", t * (stop ? 1 : 1.35), 1.7, { greet: stop ? { turn: 0 } : null });
           say(stop ? "Salam ! Il vole haut, hein ?" : null);
-          if (Math.abs(u - 11) < dt2(dt)) reply(["Wa aleykoum salam, champion !"], w.x, w.z, t);
-          k.place(w.x + dx * 3.6 + Math.sin(t * 0.8) * 0.5, w.y + 4.7 + Math.sin(t * 1.1) * 0.35, w.z + dz * 3.6, dx, dz, t, [w.x, w.y + 1.1, w.z], 0.95 * on + 0.001);
+          answer(rest > 1.6, ["Wa aleykoum salam, champion !"], w.x, w.z, t);
+          k.place(w.x + dx * 3.6 + Math.sin(t * 0.8) * 0.5, w.y + 5.2 + Math.sin(t * 1.1) * 0.3, w.z + dz * 3.6, dx, dz, t, [w.x, w.y + 1.1, w.z], 0.95 * on + 0.001);
           return d < way.length;
         },
       };
@@ -256,7 +260,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Un marchand passe, son plateau sur la tête, et s'arrête devant le salon de thé. */
     dattes(root, o) {
-      const { p, x0, z0 } = o, L = p.lounge, man = buildPerson({ id: "marchand-de-dattes", name: "Marchand de dattes" }, { wear: "barbe", outfit: "djellaba", hat: "nue" }), g = new THREE.Group(), load = solid(tray());
+      const { p, x0, z0 } = o, answer = once(), L = p.lounge, man = buildPerson({ id: "marchand-de-dattes", name: "Marchand de dattes" }, { wear: "barbe", outfit: "djellaba", hat: "nue" }), g = new THREE.Group(), load = solid(tray());
       g.add(man.person, man.skin, load), load.position.y = 2.24, root.add(g);
       const say = bubble(g, 2.95), row = rowAt(p, L.z + L.d - 1), mid = L.x + L.w / 2, start = mid > p.W / 2 ? 2.6 : p.W - 2.6, W = ([x, z]) => [x0 + x, Y, z0 + z];
       const come = trail(lanePath(p, 0, start, row, mid).map(W)), go = trail(lanePath(p, row, mid, 0, start > mid ? 2.6 : p.W - 2.6).map(W));
@@ -276,7 +280,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
           load.rotation.set(Math.sin(t * 5) * 0.02 * Math.min(1, v), 0, Math.cos(t * 4) * 0.02 * Math.min(1, v));
           say(there ? (u - since < 4 ? "Salam aleykoum ! Dattes de Medjoul !" : fasting() ? "Gardez-les pour l’iftar !" : "Goûtez, c’est offert !") : null);
           if (step === "vient" && left < 0.03) (step = "ici"), (since = u);
-          if (there && Math.abs(u - since - 5.2) < dt2(dt)) reply(["Barak Allahou fik !", "Macha Allah, quelles dattes !"], w.x, w.z - 3, t);
+          answer(there && u - since > 5.2, ["Barak Allahou fik !", "Macha Allah, quelles dattes !"], w.x, w.z - 3, t);
           if (there && u - since > 9) (step = "part"), (d = 0);
           return !(step === "part" && left < 0.15 && d > 1);
         },
@@ -287,14 +291,14 @@ export function createScenes(ctx, { cats, courier, stickers }) {
     faucon(root, o) {
       const { p, x0, z0, s } = o, R = p.reception, bird = new THREE.Group(), coat = paint({ roughness: 0.85 });
       const wings = [-1, 1].map((k) => { const w = solid(falconWing(k), coat); return w.position.set(k * 0.06, 0.05, -0.05), w; });
-      bird.add(solid(falconBody(), coat), ...wings), bird.scale.setScalar(1.7), root.add(bird);
-      const perch = new THREE.Vector3(x0 + R.x + R.w / 2 + 2.6, elev + 2.85 + 2.45 + 0.29, z0 + R.z + 0.3), mid = new THREE.Vector3(s.ox, elev + 8.5, s.oz + 3), at = new THREE.Vector3(), was = new THREE.Vector3(), to = new THREE.Vector3();
-      const ring = (u, out) => { const a = u * 0.62 + 1.2, r = 12 + 34 * Math.max(0, 1 - u / 5) ** 2; return out.set(mid.x + Math.cos(a) * r, mid.y + 9 * Math.max(0, 1 - u / 6) + Math.sin(u * 0.7) * 0.5, mid.z + Math.sin(a) * r * 0.62); };
-      const LAND = 15, SIT = 18, OFF = 27, END = 33;
+      bird.add(solid(falconBody(), coat), ...wings), bird.scale.setScalar(1.9), (bird.rotation.order = "YXZ"), root.add(bird);
+      const perch = new THREE.Vector3(x0 + R.x + R.w / 2 + 2.6, elev + 2.85 + 2.45 + 0.29, z0 + R.z + 0.3), mid = new THREE.Vector3(perch.x - 1, perch.y + 2.6, perch.z - 7), at = new THREE.Vector3(), was = new THREE.Vector3(), to = new THREE.Vector3();
+      const ring = (u, out) => { const a = u * 0.85 + 1.2, r = 6.5 + 36 * Math.max(0, 1 - u / 5) ** 2; return out.set(mid.x + Math.cos(a) * r, mid.y + 9 * Math.max(0, 1 - u / 6) + Math.sin(u * 0.7) * 0.5, mid.z + Math.sin(a) * r * 0.62); };
+      const LAND = 12, SIT = 15, OFF = 25, END = 31;
       let fold = 0, said = false;
       ring(0, was);
       return {
-        view: () => [[perch.x - 3, elev + 4.6, perch.z], [perch.x + 1, elev + 7.5, perch.z + 16]],
+        view: () => [[perch.x - 0.8, elev + 5.7, perch.z], [perch.x + 1.4, elev + 6.2, perch.z + 8]],
         tick(u, dt, t) {
           if (u < LAND) ring(u, at);
           else if (u < SIT) { const k = ease((u - LAND) / (SIT - LAND)); ring(LAND + (u - LAND) * (1 - k), at).lerp(perch, k).y += Math.sin(k * Math.PI) * -0.6; }
@@ -316,7 +320,6 @@ export function createScenes(ctx, { cats, courier, stickers }) {
       };
     },
   };
-  const dt2 = (dt) => Math.max(0.02, dt / 2 + 0.001); // une réplique, une seule fois, à un instant donné
 
   return {
     /** Prépare une scène dans son propre groupe, ou null si elle ne peut pas se jouer (bureau vide…). */
@@ -328,7 +331,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
         ...scene, root, site: o.s,
         end() {
           root.removeFromParent();
-          root.traverse((x) => (x.isCSS2DObject && x.element.remove(), x.geometry?.dispose(), x.skeleton?.dispose(), [x.material ?? []].flat().forEach((k) => k.dispose())));
+          root.traverse((x) => (x.isCSS2DObject && x.element.remove(), x.isInstancedMesh && x.dispose(), x.geometry?.dispose(), x.skeleton?.dispose(), [x.material ?? []].flat().forEach((k) => k.dispose())));
         },
       };
     },

@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
 import { announce, isNew } from "./party-data.js";
-import { rowAt } from "./floorplan.js";
 import { ball, instances, loft, rod, weld } from "./shapes.js";
 import { tell } from "./trail.js";
 
@@ -45,15 +44,16 @@ export function createParty(ctx, { stickers, calm }) {
     return { bits: instances(new THREE.PlaneGeometry(0.17, 0.11), paper, 240, { cast: false }), balls: instances(balloon(), cloth, 9) };
   }
   const color = new THREE.Color();
-  /** Où : près de ce que l'on regarde, dans l'allée la plus proche. */
-  function spot() {
-    const f = ctx.focus(), sites = ctx.sites(), s = sites.find((s) => Math.abs(f.x - s.ox) < s.p.W / 2 && Math.abs(f.z - s.oz) < s.p.D / 2) ?? sites[0];
+  /** Où : autour de f, dans l'allée la plus proche. */
+  function spot(f) {
+    const sites = ctx.sites(), s = sites.find((s) => Math.abs(f.x - s.ox) < s.p.W / 2 && Math.abs(f.z - s.oz) < s.p.D / 2) ?? sites[0];
     if (!s) return null;
     const p = s.p, x0 = s.ox - p.W / 2, z0 = s.oz - p.D / 2, clamp = THREE.MathUtils.clamp;
-    return { x: clamp(f.x, x0 + 6, x0 + p.W - 6), z: clamp(f.z, z0 + 5, z0 + p.D - 5), table: { x: clamp(f.x + 2.8, x0 + 5, x0 + p.W - 5), z: Math.min(f.z + 3.6, z0 + p.rows[rowAt(p, f.z - z0 - 1)].lane + 0.5) } };
+    const lane = p.rows.map((r) => z0 + r.lane + 0.3).sort((a, b) => Math.abs(a - f.z - 3.5) - Math.abs(b - f.z - 3.5))[0]; // l'allée devant nous, jamais entre les chaises
+    return { x: clamp(f.x, x0 + 6, x0 + p.W - 6), z: clamp(f.z, z0 + 5, z0 + p.D - 5), table: { x: clamp(f.x + 2.8, x0 + 5, x0 + p.W - 5), z: lane } };
   }
-  function start(party) {
-    const at = spot(), muslim = ctx.muslim();
+  function start(party, near) {
+    const at = spot(near ?? ctx.focus()), muslim = ctx.muslim();
     if (!at) return false;
     if (sets?.muslim !== muslim) {
       if (sets) for (const o of [sets.lamps, sets.table, sets.bits, sets.balls]) o?.removeFromParent();
@@ -126,8 +126,10 @@ export function createParty(ctx, { stickers, calm }) {
     offer(party) {
       if (isNew(party, seen)) waiting = party;
     },
-    /** Tout de suite, pour voir. Renvoie false pendant la prière ou une journée revue. */
-    play: (party) => calm() && !show && start(party),
+    /** Tout de suite, autour de near, pour voir. Renvoie false pendant la prière ou une journée revue. */
+    play: (party, near) => calm() && !show && start(party, near),
+    /** D'où la voir en entier : [cible, caméra]. */
+    view: () => [[show.at.x + 1, ctx.elev + 0.5, show.at.z * 0.55 + show.at.table.z * 0.45], [show.at.x + 2, ctx.elev + 9.5, show.at.table.z + 11.5]],
     /** Cet agent applaudit-il en ce moment ? */
     claps: (av) => Boolean(show && show.t > 0.4 && show.t < LENGTH - 0.6 && can(av)),
     get on() {
