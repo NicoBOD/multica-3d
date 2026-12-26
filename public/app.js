@@ -77,14 +77,22 @@ function elapsed(iso) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-function toast(msg, ok = true) {
-  const t = document.createElement("div");
+/** Message bref. action = { label, run } ajoute un bouton (« Annuler »…) ; ms = durée d'affichage. Rend une fonction qui le retire. */
+function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}) {
+  const t = document.createElement("div"), close = () => (clearTimeout(timer), t.remove());
   t.className = `toast ${ok ? "" : "bad"}`;
+  t.setAttribute("role", ok ? "status" : "alert");
   t.textContent = msg;
+  if (action) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
+    b.addEventListener("click", () => (close(), action.run()));
+    t.append(b);
+  }
   document.body.appendChild(t);
   // Les messages encore affichés montent d'un cran, au lieu de se recouvrir.
   for (const o of document.querySelectorAll(".toast")) if (o !== t) o.style.translate = `0 ${(parseFloat(o.style.translate.split(" ")[1]) || 0) - t.offsetHeight - 8}px`;
-  setTimeout(() => t.remove(), 4000);
+  const timer = setTimeout(close, ms);
+  return close;
 }
 
 const office = createOffice($("#scene"), {
