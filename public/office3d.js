@@ -26,7 +26,9 @@ import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
 import { animate, buildPerson, hueOf } from "./avatar.js";
 import { icon } from "./icons.js";
 import { HIDDEN_LAYER, bake, reach, release } from "./batch.js";
-import { assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, dressOf, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray } from "./muslim.js";
+import { assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, dressOf, fountain, isMuslim, lanternPost, prayerPlan, setMuslim, teaTray } from "./muslim.js";
+import { minaret, setMosqueLevel } from "./mosque.js";
+import { PAVEMENT, forecourt, roofing, solar } from "./forecourt.js";
 import { drawPlain, floorStyle, gallery, olive, partition, salonRug, wallStyle } from "./decor.js";
 import { interior, setInterior } from "./interior.js";
 import { banquette, hangingLantern, teaCounter, woodFrame } from "./salon.js";
@@ -502,6 +504,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let skyStamp = null, skyMap = null;
   const world = createWorld(scene, sun), rings = createGang(scene, { fade: true }); // positions, étiquettes et tri des ombres (voir world.js)
   const view = createRender(renderer, scene, camera, sun, world); // qualité, ombres, halo (voir render.js)
+  setMosqueLevel(view.level);
   rio.setDetail(view.detail, view.lean), (view.onEase = rio.setEase);
   glowLevel();
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
@@ -899,8 +902,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     tower = new THREE.Group();
     tower.position.set(ox - p.W / 2, 0, oz - p.D / 2);
     scene.add(tower);
-    tower.add(at(box(p.W + 40, 0.15, 14, mat(0xd8d2c4), { cast: false }), p.W / 2, 0.05, p.D + 7)); // praça
-    for (const x of [-14, 14]) tower.add(at(isMuslim() ? olive(1.7) : plant(2.4), p.W / 2 + x, 0.1, p.D + 6));
+    const reach = PAVEMENT - (oz + p.D / 2); // jusqu'au trottoir, quand il est tout près
+    tower.add(forecourt(p.W, p.D, isMuslim(), { depth: Math.abs(reach - 14) < 5 ? reach : undefined }));
+    for (const x of [-7.4, 7.4]) tower.add(at(isMuslim() ? olive(1.7) : plant(2.4), p.W / 2 + x, 0.1, p.D + 3.4));
 
     // Piso da cobertura e paredes-cortina de vidro: vista de 360°.
     add(at(box(p.W + 1, 0.6, p.D + 1, floorMat(THEME.deck, p.W + 1, p.D + 1, 3), { cast: false }), p.W / 2, oneFloor() ? -0.14 : -0.2, p.D / 2));
@@ -956,7 +960,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
     // Cobertura (só na vista da fachada): laje, letreiro e heliponto.
     const roof = new THREE.Group();
-    roof.add(at(box(p.W + 1.2, 0.5, p.D + 1.2, mat(0x9aa3ad)), p.W / 2, WALL_H + 0.25, p.D / 2));
+    roof.add(at(box(p.W + 1.2, 0.5, p.D + 1.2, roofing(isMuslim())), p.W / 2, WALL_H + 0.25, p.D / 2));
     const padTex = document.createElement("canvas");
     padTex.width = padTex.height = 256;
     const pc = padTex.getContext("2d");
@@ -981,7 +985,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         roof.add(at(new THREE.Mesh(new THREE.CylinderGeometry(r * k, r * k, 1.6, 32), mat(0xf3ead7)), p.W * x, WALL_H + 1.2, p.D * 0.42), at(dome(r * k, domeTiles()), p.W * x, WALL_H + 1.9, p.D * 0.42));
       }
     } else roof.add(at(new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.2, 32), new THREE.MeshStandardMaterial({ map: padMap })), p.W * 0.25, WALL_H + 0.6, p.D * 0.4));
-    for (let i = 0; !isMuslim() && i < Math.max(2, Math.floor(p.W / 18)); i++) roof.add(at(box(2.2, 1.2, 1.6, mat(0xc7ccd1)), p.W * 0.55 + i * 8, WALL_H + 1, 5));
+    if (!isMuslim()) {
+      for (let i = 0; i < Math.max(2, Math.floor(p.W / 18)); i++) roof.add(at(box(2.2, 1.2, 1.6, mat(0xc7ccd1)), p.W * 0.55 + i * 8, WALL_H + 1, 5));
+      if (p.W > 40 && p.D > 26) roof.add(solar(p.W * 0.56, p.W - 6, 11, WALL_H + 0.5));
+    }
     add(roof);
     walls.roof.push(roof);
 
@@ -1397,7 +1404,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, ELEV - 5, d), [fm, fm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
     shaft.position.set(w / 2, 5 + (ELEV - 5) / 2, d / 2);
     shaft.castShadow = shaft.receiveShadow = true;
-    g.add(shaft);
+    g.add(shaft, forecourt(w, d, isMuslim(), { beds: false }));
     g.add(at(box(w - 6, 5, d - 6, glass(), { cast: false }), w / 2, 2.5, d / 2));
     for (let x = 3; x <= w - 3; x += 8) for (const z of [3, d - 3]) g.add(at(box(0.9, 5, 0.9, mat(0xe9e5dc)), x, 2.5, z));
     // Andar da Central, na mesma altura da cobertura, com passarela de vidro.
@@ -1431,7 +1438,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     wallSeg(0, d / 2 + 2.6, 0, d, false);
     const roof = new THREE.Group();
     roof.userData.annex = true;
-    roof.add(at(box(w + 1.2, 0.5, d + 1.2, mat(0x9aa3ad)), w / 2, floorY + WALL_H + 0.25, d / 2));
+    roof.add(at(box(w + 1.2, 0.5, d + 1.2, roofing(isMuslim())), w / 2, floorY + WALL_H + 0.25, d / 2));
     const signTex = signTexture(["Centre", "Tâches planifiées"]);
     roof.add(at(new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 2, 18), 4, 0.4), [trim, trim, trim, trim,
       new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.55 }), trim]), w / 2, floorY + WALL_H + 2.8, d - 0.4));
@@ -2288,7 +2295,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     ];
     const g = rio.pasture;
     if (muslim) list.push(
-      { id: "mosquee", label: "Mosquée", icon: "moon-star", outside: true, go: rite?.where === "mosquee" ? showCourt : outside([-108, 14, -112], [-52, 58, 6], [-92, -62], [-109, 20, -112]) },
+      { id: "mosquee", label: "Mosquée", icon: "moon-star", outside: true, go: rite?.where === "mosquee" ? showCourt : outside([-105, 23, -120], [-68, 25, -36], [-91, -66], [-110, 21, -112]) },
       ...(g ? [{ id: "moutons", label: "Moutons", icon: "sheep", outside: true, go: outside([g.x - 2, 1, g.z + 4], [g.x + 12, 17, g.z + 36], [g.x - 4, g.z + 21], [g.x + 1, 1.2, g.z]) }] : []),
       ...(rio.souk ? [{ id: "souk", label: "Souk", icon: "store", outside: true, go: () => outside([rio.souk.x, 1.4, rio.souk.z + 8], [rio.souk.x - 2.5, 13, rio.souk.z + 45], [rio.souk.x, rio.souk.z + 25], [rio.souk.x, 1.4, rio.souk.z])() }] : []),
       ...(rio.garden ? [{ id: "jardin", label: "Jardin", icon: "flower-2", outside: true, go: () => outside([rio.garden.x, 0, rio.garden.z + 7], [rio.garden.x, 31, rio.garden.z + 45], [rio.garden.x + 1.2, rio.garden.z + 23.2], [rio.garden.x + 1.2, 1.3, rio.garden.z + 8])() }] : []),
@@ -2964,7 +2971,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     /** Mode muslim : tenues, salle de prière et monde islamique. */
     setMuslim(on) {
-      setMuslim(on);
+      setMuslim(on), setMosqueLevel(view.level);
       THEME = themeOf(themeName);
       rite = on ? rites.state() : null;
       riteSig = "";
@@ -3025,6 +3032,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     setQuality(q) {
       view.setLevel(q), glowLevel(), fronts.level();
       rio.setDetail(view.detail, view.lean);
+      setMosqueLevel(view.level);
     },
     get quality() {
       return view.level;

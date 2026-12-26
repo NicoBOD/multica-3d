@@ -4,7 +4,7 @@ import "./three.mjs";
 
 const { armWeights, lapWeights, legWeights, skirtWeights } = await import("../public/body.js");
 const { faceOf } = await import("../public/expression.js");
-const { SUMMIT, heightAt } = await import("../public/mountains.js");
+const { heightAt } = await import("../public/mountains.js");
 const { beachAt, SEA_Y, SHORE } = await import("../public/sea.js");
 const { levelOf } = await import("../public/render.js");
 const { moonAge, moonAt, sunAt } = await import("../public/sky.js");
@@ -23,7 +23,12 @@ test("le soleil éclaire le jour et la lune la nuit", () => {
 
 test("le terrain est plat sous la ville et monte jusqu’au sommet", () => {
   for (const [x, z] of [[0, 0], [60, 40], [-90, -60]]) assert.ok(heightAt(x, z) <= 1, `${x}, ${z}`);
-  assert.ok(heightAt(SUMMIT.x, SUMMIT.z) > 80);
+  let top = 0;
+  for (let a = -2.6; a < -0.5; a += 0.02) for (let r = 480; r < 1100; r += 20) {
+    const y = heightAt(Math.cos(a) * r, Math.sin(a) * r);
+    assert.ok(y > 0, `une mare dans les collines : ${a.toFixed(2)}, ${r}`), (top = Math.max(top, y));
+  }
+  assert.ok(top > 150, "de vraies montagnes");
   assert.ok(beachAt(0, SHORE - 15) > SEA_Y && beachAt(0, SHORE + 8) < SEA_Y, "la plage plonge dans la mer");
 });
 

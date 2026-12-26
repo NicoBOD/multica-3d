@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { grain, noise } from "./noise.js";
 import { hash } from "./people.js";
 import { patch, shrubShape, treeShape } from "./plants.js";
+import { slabs } from "./paving.js";
 import { quarter } from "./quarters.js";
 import { finish } from "./stages.js";
 import { beachAt } from "./sea.js";
@@ -90,12 +91,12 @@ export function* streetSteps(root, cityMats) {
     still.add(o);
     return o;
   };
-  const L = 620, paving = stone(0xcdbd9c, 1.2), kerb = stone(0xe6dcc6, 0.6), asphalt = stone(0x43454a, 1.7), white = plain(0xf1eee4), track = stone(0x9c5a43, 1);
+  const L = 620, paving = slabs(stone(0xb4ae9f, 1), { w: 1.2, d: 0.72, joint: 0.035, bond: 0.5, line: 0.66, mix: 0.16, shift: [0, 0.75] }), kerb = stone(0xe6dcc6, 0.6), curb = slabs(stone(0xa8a297, 0.8), { w: 1.6, d: 9, joint: 0.05, line: 0.6, mix: 0.12, shift: [0, 3] }), asphalt = stone(0x43454a, 1.7), white = plain(0xf1eee4), track = stone(0x9c5a43, 1);
   // Chaussée, bordures, trottoir côté ville, piste cyclable.
   put(block(L, 0.1, ROAD.z1 - ROAD.z0, 0, -0.03, (ROAD.z0 + ROAD.z1) / 2), asphalt);
   put(block(L, 0.3, 4.3, 0, 0, 37), paving);
   put(block(L, 0.1, 1.86, 0, 0.09, 50), track);
-  for (const [z, w] of [[39.27, 0.26], [49.02, 0.26], [50.98, 0.2]]) put(block(L, 0.32, w, 0, 0.02, z), kerb);
+  for (const [z, w] of [[39.24, 0.34], [49.05, 0.34], [50.98, 0.2]]) put(block(L, 0.34, w, 0, 0.03, z), curb);
   // Marquages : axe pointillé, rives, passages piétons, lignes d'arrêt.
   const marks = [], paint = (w, d, x, z) => marks.push([block(w, 0.012, d, x, 0.027, z), 0xffffff]);
   for (let x = -306; x < 308; x += 7) if (clear(x + 1.5, 5.6)) paint(3, 0.16, x + 1.5, 44.15);
@@ -256,7 +257,7 @@ export function* streetSteps(root, cityMats) {
       floor.map = (maps[name] ??= Object.assign(PAVING[name](), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }));
       rose.map = (maps[`${name}-place`] ??= ROSETTE[name]());
       floor.needsUpdate = rose.needsUpdate = true;
-      paving.color.setHex(name === "islam" ? 0xcdb68c : 0xc9c4b8);
+      paving.color.setHex(name === "islam" ? 0xc3a67c : 0xaaa498), curb.color.setHex(name === "islam" ? 0xd9c8a4 : 0xc4beb2);
     },
     /** Pas d'arbres de rue devant nos bâtiments. */
     setMasks(rects) {

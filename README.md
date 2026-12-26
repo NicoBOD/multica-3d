@@ -230,7 +230,7 @@ Dans les réglages, activez « Mode muslim ». Le bureau et la ville changent au
 - **Les agents** portent une barbe ou un hijab. Le réglage vaut pour tous (mixte, barbe, hijab) ou agent par agent, depuis sa fiche. On y choisit aussi la tenue : qamis, djellaba, burnous, robe ou caftan, avec une calotte ou un turban.
 - **La salle de repos devient une salle de prière** : tapis, mihrab, minbar et calligraphie. Les agents disponibles y prient ensemble, imam devant, puis lèvent les mains pour les invocations.
 - **Des exemplaires du Coran** sont rangés dans la bibliothèque et ouverts sur des pupitres. Entre deux prières, chacun lit à son rythme, sur un pupitre ou le livre en main.
-- **Le décor** devient une médina au pied de l’Atlas : mosquées, minarets, coupoles, arcades, palmiers dattiers et villages en terre. Un berger garde son troupeau de moutons à côté du bureau.
+- **Le décor** devient une médina au pied de l’Atlas : coupoles, arcades, palmiers dattiers et villages en terre. La grande mosquée a un minaret ocre à entrelacs verts, un porche à trois arcs, des toits de tuiles vertes et une esplanade dallée. Un berger garde son troupeau de moutons à côté du bureau.
 - **Dans la rue**, les passants portent djellabas et hijabs, en famille ou entre amis.
 - **L’intérieur** est uni, avec quelques oliviers en jarre. Le salon de thé a ses banquettes et son comptoir en bois, et des lanternes s’allument le soir. Le zellige reste en petites touches : mihrab, fontaine et bassin d’ablutions.
 - **L’interface** passe au beige et au vert.
@@ -311,9 +311,9 @@ npm run traduction
 | --- | --- |
 | ![Familles, calèche et taxi devant le bureau](docs/mode-muslim-rue.jpg) | ![Le bureau devant les montagnes](docs/mode-muslim-soir.jpg) |
 
-| La médina, le soir | Le troupeau |
-| --- | --- |
-| ![Médina de nuit](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
+| La grande mosquée | La nuit | Le troupeau |
+| --- | --- | --- |
+| ![Minaret ocre à entrelacs verts et toits de tuiles vertes](docs/mode-muslim-mosquee.jpg) | ![La mosquée et les villages éclairés](docs/mode-muslim-nuit.jpg) | ![Moutons et berger dans leur pré](docs/mode-muslim-moutons.jpg) |
 
 | Ablutions | Prière du vendredi | Iftar |
 | --- | --- | --- |
@@ -476,7 +476,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
-- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne ; `npm run banc -- --facades` pèse chaque style.
+- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne, `forecourt.js` et `paving.js` le parvis et ses dalles, `mosque.js` les mosquées ; `npm run banc -- --facades` pèse chaque style.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 
 ```bash
