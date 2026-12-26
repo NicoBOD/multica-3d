@@ -64,6 +64,7 @@ const TYPES = {
     throw bad("ticket invalide (exemple : ABC-123)");
   },
   slug: fits(SLUG, "seulement des lettres sans accent, des chiffres, « - » ou « _ », sans espace"),
+  upload: fits(/^[0-9a-f]{32}$/, "fichier inconnu, ajoute-le de nouveau"),
   mark: fits(/^[0-9a-f]{24}$/, "fiche périmée, actualise-la"),
   event: fits(/^[a-z][a-z_]*(\.[a-z_]+)+$/, "événement inconnu"),
   folder: (v) => (v === "root" ? v : TYPES.id(v)),

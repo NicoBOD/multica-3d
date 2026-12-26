@@ -3,15 +3,29 @@
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// Un fichier joint : son adresse dans Multica, que le bureau sait relire lui-même.
+const FILE = /^(?:https?:\/\/[^/\s]+)?\/api\/attachments\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/download(?:[?#].*)?$/i;
+/** `kind` : « ! » pour une image, « !file » pour un fichier, vide pour un lien. */
+function link(kind, label, href) {
+  const id = FILE.exec(href)?.[1];
+  if (id) return kind === "!" ? `<button type="button" class="md-img" data-ok data-file="${id}" data-name="${label}"><img src="/api/files/${id}" alt="${label}" loading="lazy" /></button>` : `<a class="md-file" href="/api/files/${id}?telecharger" download="${label}">${label || "Fichier joint"}</a>`;
+  const to = /^mention:\/\/([a-z]+)\/([0-9a-f-]+|all)$/i.exec(href);
+  if (to) return to[1] === "issue" ? `<a href="#t=${to[2]}">${label}</a>` : `<b class="at">${label}</b>`;
+  const shown = label.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  return /^https?:/.test(href) ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${shown || href}</a>` : `<b>${shown}</b>`;
+}
+
 function inline(raw) {
   const codes = [];
-  return esc(raw)
+  return esc(raw).replace(/\u0001/g, "") // la marque des bouts mis de côté ne peut pas venir du texte
     .replace(/`([^`]+)`/g, (_, c) => `\u0001${codes.push(c) - 1}\u0001`)
-    .replace(/!?\[([^\]]*)\]\((mention:\/\/[^)\s]*|https?:\/\/[^)\s]+|[^)\s]*)\)/g, (_, label, href) =>
-      (/^https?:/.test(href) ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${label || href}</a>` : `<b>${label}</b>`))
+    // Le nom d'un fichier peut contenir des crochets protégés : « rapport\[v2\].pdf ». Le lien fini est
+    // mis de côté lui aussi : un « _ » de son adresse n'est pas de l'italique.
+    .replace(/(!file|!)?\[((?:\\[^\n]|[^\]\\]){0,500})\]\(([^)\s]*)\)/g, (_, kind, label, href) => `\u0001${codes.push({ html: link(kind ?? "", label.replace(/\\([[\]()\\])/g, "$1"), href) }) - 1}\u0001`)
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/(^|[\s(])[*_]([^*_\s][^*_]*)[*_](?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .replace(/\u0001(\d+)\u0001/g, (_, n) => `<code>${codes[n]}</code>`);
+    .replace(/\u0001(\d+)\u0001/g, (_, n) => codes[n].html ?? `<code>${codes[n]}</code>`)
+    .replace(/\u0001(\d+)\u0001/g, (_, n) => `<code>${codes[n]}</code>`); // un bout de code dans le nom d'un lien
 }
 
 export function markdown(text) {

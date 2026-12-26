@@ -60,6 +60,7 @@ const ready = { unless: "definition" }; // inutile quand la présentation est d�
 const lines = { list: true, lines: true }; // une valeur par ligne
 /** Le champ n'existe que pour certains choix d'un champ placé avant lui (null : rien de choisi). */
 const when = (name, ...values) => ({ only: { field: name, in: values } });
+const JOINED = { name: "files", label: "Fichiers joints", type: "upload", list: true, many: 5 };
 const noStart = { name: "noStart", label: "Ne pas lancer l’agent maintenant", type: "bool", aside: true };
 const typed = (what, args, name = "name") => ({ what, args, pick: (r) => r?.[name] ?? r?.[Object.keys(r ?? {})[0]]?.[name] });
 const notBoth = (a, b, message) => (p) => {
@@ -204,13 +205,13 @@ export const ACTIONS = {
       text("title", "Titre", { ...must, max: 200 }), long("description", "Consignes", { max: 60_000 }),
       field("assignee", "Responsable", "person", { ref: "assignees" }), field("status", "Statut", "slug", { ref: "statuses", value: "todo" }),
       pick("priority", "Priorité", PRIORITIES), ref("project", "Projet", "projects"),
-      field("parent", "Ticket parent", "issue", { placeholder: "ABC-123" }), field("start", "Début", "day", plus), field("due", "Échéance", "day"),
+      field("parent", "Ticket parent", "issue", { placeholder: "ABC-123" }), field("start", "Début", "day", plus), field("due", "Échéance", "day"), JOINED,
       field("blockedBy", "Attendre ces tickets (un par ligne)", "issue", { ...lines, placeholder: "ABC-123", ...plus }), stage, prAuto,
       field("properties", "Propriétés", "pairs", { ...PAIRS, ...plus }), field("duplicateOk", "Créer même si un ticket semblable est en cours", "bool", plus), noStart,
     ],
     args: ["issue", "create", opt("--title", "title"), file("--description-file", "description", { external: true, footer: true }), opt("--assignee-id", "assignee"), opt("--status", "status"),
       opt("--priority", "priority"), opt("--project", "project"), opt("--parent", "parent"), opt("--start-date", "start"), opt("--due-date", "due"), many("--blocked-by", "blockedBy"), opt("--stage", "stage"),
-      opt("--pr-auto-complete", "prAuto"), many("--property", "properties"), on("--allow-duplicate", "duplicateOk"), on("--no-start", "noStart")],
+      opt("--pr-auto-complete", "prAuto"), many("--property", "properties"), on("--allow-duplicate", "duplicateOk"), on("--no-start", "noStart"), many("--attachment", "files"), on("--allow-external-file", "files")],
   },
   "issue-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Ticket modifié.",
@@ -279,9 +280,9 @@ export const ACTIONS = {
     fields: [fixed("id", "issue")], args: ["issue", "delete", "{id}", "--yes"],
   },
   "comment-add": {
-    label: "Commenter", icon: "message-circle", done: "Commentaire envoyé.", hint: "Pour réveiller un agent précis, passe plutôt par la fiche rapide du ticket.",
-    fields: [fixed("id", "issue"), { name: "parent", type: "id", fixed: true }, long("content", "Commentaire", { ...must, max: 60_000 }), field("steer", "Le transmettre tout de suite aux agents déjà au travail sur ce ticket", "bool")],
-    args: ["issue", "comment", "add", "{id}", file("--content-file", "content", { external: true, footer: true }), opt("--parent", "parent"), on("--steer-active", "steer")],
+    label: "Commenter", icon: "message-circle", done: "Commentaire envoyé.", hint: "Pour réveiller un agent précis, passe plutôt par la fiche du ticket : elle propose les noms après « @ ».",
+    fields: [fixed("id", "issue"), { name: "parent", type: "id", fixed: true }, long("content", "Commentaire", { ...must, max: 60_000 }), JOINED, field("steer", "Le transmettre tout de suite aux agents déjà au travail sur ce ticket", "bool")],
+    args: ["issue", "comment", "add", "{id}", file("--content-file", "content", { external: true, footer: true }), opt("--parent", "parent"), on("--steer-active", "steer"), many("--attachment", "files")],
   },
   "comment-edit": {
     label: "Modifier", icon: "pencil", done: "Commentaire modifié.", hint: "Multica n’accepte que l’auteur du commentaire.",

@@ -24,7 +24,7 @@ const run = (bin, workspace, env, args, { json = true } = {}) =>
     execFile(
       bin,
       [...(workspace ? ["--workspace-id", workspace] : []), ...(json ? [...args, "--output", "json"] : args)],
-      { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, windowsHide: true, env },
+      { maxBuffer: 64 * 1024 * 1024, timeout: args.some((a) => a.startsWith("--attachment=") || a.startsWith("--output-dir=")) ? 300_000 : 60_000, windowsHide: true, env },
       (err, stdout, stderr) => {
         // stdout aussi : un lot refusé en partie écrit le détail par ticket, puis sort en erreur.
         if (err) return reject(Object.assign(err, { stderr, stdout }));

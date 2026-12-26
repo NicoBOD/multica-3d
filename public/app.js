@@ -406,6 +406,7 @@ const panel = createAgentPanel($("#detail"), {
     sched?.authChanged();
     if (view === "history") historyView?.load();
     explore.authChanged();
+    issueDrawer.authChanged();
     board.authChanged();
     todo.authChanged();
     chat.authChanged();
@@ -476,8 +477,8 @@ document.addEventListener(
   true,
 );
 
-// Painel de gestão de issue/execução (abre por cima de qualquer visão).
-const issueDrawer = lazy(() => import("./manage.js"), (m) => m.createIssueDrawer($("#issue-detail"), {
+// La fiche ticket, ouverte par-dessus n'importe quelle vue.
+const issueDrawer = lazy(() => import("./ticket.js"), (m) => m.createTicketSheet($("#issue-detail"), {
   getData: () => data,
   getAuth: () => panel.auth,
   toast,
@@ -488,9 +489,10 @@ const issueDrawer = lazy(() => import("./manage.js"), (m) => m.createIssueDrawer
     select(id, true);
   },
   onFull: (id) => (issueDrawer.close(), setView("multica", `tickets/${id}`)),
-  onAssign: (issue) => explore.act({ action: "issue-assign", with: { id: issue.id } }, { onDone: () => (issueDrawer.open(issue.id), refreshNow(), board.reload()) }),
+  login: () => panel.login(),
+  onForm: (d, onDone) => explore.act(d, { onDone: () => (onDone(), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),
-}), { close: nop }, { onError });
+}), { close: nop, authChanged: nop, isOpen: false }, { onError });
 // Chaque ticket ouvert, d'où que ce soit, passe en tête de la recherche rapide.
 issueDrawer.open = ((show) => (id, ...rest) => (opened({ kind: "issue", id }), show(id, ...rest)))(issueDrawer.open);
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
@@ -1150,7 +1152,7 @@ const feed = createFeed($("#feed"), {
     select(id, true);
   },
   onSchedule: (id) => selectSchedule(id),
-  toast,
+  toast: (...a) => issueDrawer.isOpen || toast(...a), // pendant la lecture d’un ticket, le compteur suffit
 });
 $("#feed-btn").addEventListener("click", () => {
   feed.toggle();
@@ -1299,6 +1301,12 @@ function openTodoAt(t) {
   todo.open(t === "1" ? null : t);
 }
 
+/** Un lien « #t=ABC-123 » suivi dans la page. */
+addEventListener("hashchange", () => {
+  const { ticket } = readHash();
+  if (ticket && !issueDrawer.isOpen) issueDrawer.open(ticket);
+});
+
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
 let hashApplied = false;
 function applyHashOnce() {
@@ -1306,6 +1314,7 @@ function applyHashOnce() {
   hashApplied = true;
   const h = readHash();
   if (h.todo) openTodoAt(h.todo);
+  if (h.ticket) issueDrawer.open(h.ticket);
   if (h.building) setCampusValue(h.building);
   if (h.view && ["3d", "home", "2d", "agenda", "history", "multica", "board"].includes(h.view)) setView(h.view, h.place);
   if (h.agent && data.agents.some((a) => a.id === h.agent)) {

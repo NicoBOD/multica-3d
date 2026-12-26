@@ -7,6 +7,8 @@ import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
 import { markdown } from "./markdown.js";
+import { draftOf, dropDraft, keepDraft } from "./drafts.js";
+import { failed } from "./sender.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -93,8 +95,8 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
 
   function render(opts = {}) {
     if (mode === "list") return renderList();
-    const title = dlg.querySelector("[name=title]")?.value ?? opts.title ?? "";
-    const prompt = dlg.querySelector("[name=prompt]")?.value ?? opts.prompt ?? "";
+    const title = dlg.querySelector("[name=title]")?.value ?? opts.title ?? draftOf("reunion:titre");
+    const prompt = dlg.querySelector("[name=prompt]")?.value ?? opts.prompt ?? draftOf("reunion:ordre");
     const pair = picked.length === 2 && opts.pair;
     dlg.innerHTML = `
       <form method="dialog" class="meet-form">
@@ -156,7 +158,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
               return `<button type="button" class="chip-ag ${id === m.coordinator ? "lead" : ""} ${a?.state ?? ""}" data-agent="${id}">${id === m.coordinator ? `${icon("star")} ` : ""}${esc(a?.name ?? "?")}</button>`;
             }).join("")}</div>
             <div class="meet-see"><button type="button" data-watch="${m.id}">${icon("video")} Regarder la réunion</button><button type="button" data-minutes="${m.id}">${icon("file-text")} Compte rendu</button></div>
-            <div class="meet-msg"><input placeholder="Message à tous les participants…" data-msg="${m.id}" />
+            <div class="meet-msg"><input placeholder="Message à tous les participants…" data-msg="${m.id}" value="${esc(draftOf(`reunion:${m.id}`))}" />
               <button type="button" data-send="${m.id}">${icon("send")} Envoyer</button>
               <button type="button" class="primary" data-end="${m.id}">${icon("circle-check")} Clore</button></div>
           </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « Nouvelle réunion ».</p>`}
@@ -172,6 +174,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     btn.textContent = "Appel des agents…";
     try {
       const { meeting } = await api("/api/meetings", { title, prompt, agents: picked.map((id) => ({ id, name: byId(id)?.name })) });
+      dropDraft("reunion:titre"), dropDraft("reunion:ordre");
       toast(`${meeting.identifier ?? "Réunion"} créée : ${picked.length} agents en route vers la salle de réunion.`);
       dlg.close();
       onChanged();
@@ -181,6 +184,12 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       btn.textContent = opts.pair ? "Lancer la conversation" : "Lancer la réunion";
     }
   }
+
+  // Ce qui est écrit survit à un échec, à une liste redessinée et à la fenêtre refermée.
+  dlg.addEventListener("input", ({ target: t }) => {
+    const key = t.dataset.msg ?? { title: "titre", prompt: "ordre" }[t.name];
+    if (key) keepDraft(`reunion:${key}`, t.value);
+  });
 
   dlg.addEventListener("click", async (e) => {
     const t = e.target.closest("button, li");
@@ -245,10 +254,11 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       try {
         await api(`/api/meetings/${d.send}/message`, { text: input.value, names: names(m?.agents ?? []) });
         input.value = "";
+        dropDraft(`reunion:${d.send}`);
         toast("Message envoyé à tous les participants.");
         onChanged();
       } catch (err) {
-        toast(`Échec : ${err.message}`, false);
+        toast(`Message non envoyé. ${failed(err)}`, false);
       }
       t.disabled = false;
       return;

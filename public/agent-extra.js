@@ -5,6 +5,8 @@ import { icon } from "./icons.js";
 import { HAIRS, OUTFITS, SKINS, hex } from "./looks.js";
 import { TOOLS, guessTool, isTool } from "./trade.js";
 import { LOCALE, TZ } from "./locale.js";
+import { draftOf, dropDraft } from "./drafts.js";
+import { bindDraft, failed } from "./sender.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -34,7 +36,8 @@ export function renderConversation(tb, { agent, api, flash }) {
   const log = tb.querySelector(".chat-log");
   const state = tb.querySelector(".chat-state");
   const form = tb.querySelector("form");
-  const ta = form.querySelector("textarea");
+  const ta = form.querySelector("textarea"), key = `agent:${agent.id}:conversation`;
+  bindDraft(ta, key);
 
   async function load() {
     try {
@@ -54,15 +57,17 @@ export function renderConversation(tb, { agent, api, flash }) {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const btn = form.querySelector("button");
+    const btn = form.querySelector("button"), text = ta.value;
+    if (btn.disabled) return; // Ctrl+Entrée pendant un envoi
     btn.disabled = true;
     try {
-      await api(`/api/agents/${agent.id}/conversation`, { text: ta.value, agentName: agent.name });
-      ta.value = "";
+      await api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name });
+      if (ta.value === text) ta.value = "";
+      if (draftOf(key) === text) dropDraft(key);
       flash("Message envoyé ; l’agent a été réveillé.");
       await load();
     } catch (err) {
-      flash(err.message, false);
+      flash(failed(err), false);
     } finally {
       btn.disabled = false;
     }
