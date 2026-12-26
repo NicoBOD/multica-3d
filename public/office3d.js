@@ -544,7 +544,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const rites = createRites(); // heures de prière et temps forts (mode muslim)
   let rite = isMuslim() ? rites.state() : null; // l'instant présent, relu à chaque image
   let riteSig = "";
-  const rio = createRio(scene, { hemi, sun, ambient });
+  const rio = createRio(scene, { hemi, sun, ambient, onReady: settled });
   // Reflexos realistas no vidro e no metal (mapa de ambiente).
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -552,7 +552,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let skyStamp = null, skyMap = null;
   const world = createWorld(scene, sun), rings = createGang(scene, { fade: true }); // positions, étiquettes et tri des ombres (voir world.js)
   const view = createRender(renderer, scene, camera, sun, world); // qualité, ombres, halo (voir render.js)
-  rio.setDetail(view.detail, view.lean);
+  rio.setDetail(view.detail, view.lean), (view.onEase = rio.setEase);
   let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
   THEME = themeOf(themeName);
   host.dataset.theme = themeName;
@@ -577,6 +577,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   scene.add(cats.root);
   const matOf = new Map(); // agent → tapis de prière (stable entre deux lectures)
   const prayerRooms = new Map(); // bâtiment → plan de sa salle de prière
+  /** Le décor vient de finir (voir rio.js) : reflets des voitures, chats dehors, places à la mosquée. */
+  function settled() {
+    for (const m of rio.shiny) m.envMap = skyMap?.texture ?? null;
+    if (sites.length) placeCats();
+    if (data && isMuslim()) update(data);
+    onPlace();
+  }
   /** Montre une salle : on la cadre d'en haut, ou on se place devant sa porte si l'on est à pied. */
   function showRoom(s, r) {
     if (!s || !r) return;
@@ -799,7 +806,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         },
       };
     });
-    if (THEME.city) {
+    if (THEME.city && !rio.building) {
       const ground = (x, z) => rio.groundAt(x, z) + 0.03;
       const ok = (x, z) => (z < 38.5 || z > 51.2) && z < 66 && !siteAt(x, z, 1.5) && rio.canWalk(x, z); // jamais sur la route
       const outside = [[-34, 55], [-12, 57.5], [9, 54], [31, 57], [58, 55], [-66, 56], [44, 36], [-48, 35], [72, 30], [-82, 24], [96, 34]];
@@ -1764,6 +1771,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   let modelsOk = false;
   let pending = null;
+  let late = false, rush = false; // des agents restent à créer ; on les veut tous maintenant
+  const gather = () => late && ((rush = true), update(data), (rush = false));
   Promise.all([modelsLoading, logoLoaded]).then(() => {
     modelsOk = true;
     if (pending) update(pending);
@@ -1825,9 +1834,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         avatars.delete(id);
       }
     }
-    const spots = assignSpots();
+    const spots = assignSpots(), until = rush ? Infinity : performance.now() + 30;
+    late = false;
     for (const a of data.agents) {
       let av = avatars.get(a.id);
+      // À l'ouverture, les agents arrivent quelques-uns par image, au lieu de bloquer la page tous ensemble.
+      if (!av && performance.now() > until) {
+        late = true;
+        continue;
+      }
       const lookSig = JSON.stringify([a.look ?? null, isMuslim() && dressOf(a)]);
       if (av && av.lookSig !== lookSig) {
         av.tagEl.remove();
@@ -1945,6 +1960,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   }
 
   function focus(id) {
+    gather();
     const av = avatars.get(id);
     if (!av || follow.state?.id === id) return; // déjà suivi : on ne bouge pas la caméra
     place = null; // on n'est plus dans un lieu de la barre
@@ -2296,7 +2312,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       ...(g ? [{ id: "moutons", label: "Moutons", icon: "sheep", outside: true, go: outside([g.x - 2, 1, g.z + 4], [g.x + 12, 17, g.z + 36], [g.x - 4, g.z + 21], [g.x + 1, 1.2, g.z]) }] : []),
       ...(rio.souk ? [{ id: "souk", label: "Souk", icon: "store", outside: true, go: () => outside([rio.souk.x, 1.4, rio.souk.z + 8], [rio.souk.x - 2.5, 13, rio.souk.z + 45], [rio.souk.x, rio.souk.z + 25], [rio.souk.x, 1.4, rio.souk.z])() }] : []),
       ...(rio.garden ? [{ id: "jardin", label: "Jardin", icon: "flower-2", outside: true, go: () => outside([rio.garden.x, 0, rio.garden.z + 7], [rio.garden.x, 31, rio.garden.z + 45], [rio.garden.x + 1.2, rio.garden.z + 23.2], [rio.garden.x + 1.2, 1.3, rio.garden.z + 8])() }] : []),
-      ...(rio.caravan ? [{ id: "caravane", label: "Caravane", icon: "camel", outside: true, go: showCaravan }] : []),
+      ...(rio.trail ? [{ id: "caravane", label: "Caravane", icon: "camel", outside: true, go: showCaravan }] : []),
     );
     list.push({ id: "plage", label: "Plage", icon: "tree-palm", outside: true, go: outside([22, 1, 62], [62, 20, 96], [34, 70], [-8, 3, 62]) });
     return THEME.city ? list : list.filter((x) => !x.outside || x.id === "facade");
@@ -2358,6 +2374,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function goTo(id) {
     const to = places().find((x) => x.id === id);
     if (!to) return;
+    if (to.outside && id !== "facade") rio.finish(); // on y va : le décor doit être là
     to.go();
     place = id;
     onPlace();
@@ -2757,9 +2774,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     rings.begin();
     for (const av of avatars.values()) rings.put(av.g.userData.ring);
     rings.end();
-    view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free ? every : 0);
+    const busy = late || (rio.building && THEME.city);
+    view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free && !busy ? every : 0);
     css.render(world.labels, camera);
-    shifting = moving();
+    shifting = moving() || busy;
+    // Après le dessin : les agents qui manquent, puis un morceau du décor (voir stages.js).
+    if (late) update(data);
+    else if (busy) rio.work(layout ? 8 : 30);
     seenFrom.copy(camera.position), seenTo.copy(camera.quaternion);
   }
 
@@ -2824,6 +2845,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     clearVisits: () => visits.clear(),
     /** Accompagne un agent (eyes = voir par ses yeux). Renvoie false s'il n'est pas dans le bureau. */
     follow(id, eyes = false) {
+      gather();
       if (mode === "facade") (mode = "interior"), applyMode();
       return follow.start(id, eyes);
     },
@@ -2981,6 +3003,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     get hour() {
       return rio.hour;
+    },
+    /** Saison du décor : "auto" (la date), "printemps", "ete", "automne" ou "hiver" (voir season.js). */
+    setSeason: rio.setSeason,
+    get season() {
+      return rio.season.name;
     },
     get mode() {
       return mode;

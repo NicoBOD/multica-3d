@@ -6,6 +6,7 @@ import { animate, buildPerson } from "./avatar.js";
 import { createBeasts } from "./beasts.js";
 import { march } from "./lots.js";
 import { SOLE } from "./poses.js";
+import { finish } from "./stages.js";
 
 // Le convoi, de la tête à la queue : place derrière le meneur, en mètres.
 const TEAM = [
@@ -16,10 +17,16 @@ export const TRAIN = 38;
 const BIG = 1.22; // même échelle que le berger et ses moutons
 const DRINK = 2; // nombre de dromadaires qui arrivent jusqu'à l'abreuvoir
 
-export function createCaravan() {
+export const createCaravan = () => finish(caravanSteps());
+/** La même caravane, étape par étape (voir stages.js). */
+export function* caravanSteps() {
   const root = new THREE.Group(), camels = TEAM.filter((o) => o.camel), horses = TEAM.filter((o) => o.horse), beasts = [...camels, ...horses];
-  const herds = { camel: createBeasts(root, "camel", camels.length, { packs: { bat: camels.map((_, i) => i) } }), horse: createBeasts(root, "horse", horses.length, { packs: { selle: horses.map((_, i) => i) } }) };
+  const herds = {};
+  herds.camel = createBeasts(root, "camel", camels.length, { packs: { bat: camels.map((_, i) => i) } });
+  yield;
+  herds.horse = createBeasts(root, "horse", horses.length, { packs: { selle: horses.map((_, i) => i) } });
   camels.forEach((o, i) => herds.camel.setColor(i, o.camel, o.cloth)), horses.forEach((o, i) => herds.horse.setColor(i, o.horse, o.cloth));
+  yield;
   const men = [["meneur", "Meneur de la caravane", "burnous"], ["palefrenier", "Palefrenier", "djellaba"]].map(([id, name, outfit]) => {
     const av = buildPerson({ id, name }, { wear: "barbe", outfit, hat: "turban" }), g = new THREE.Group();
     g.add(av.person, av.skin);

@@ -5,6 +5,8 @@ import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { hash } from "./people.js";
 import { ball, block, instances, rod, slab, weld } from "./shapes.js";
 import { CROSSINGS, ROAD, STOPS, lightAt } from "./street.js";
+import { finish } from "./stages.js";
+import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 import { createTraffic } from "./traffic.js";
 
 const DARK = 0x23282b, CHROME = 0xc9cdce, RUBBER = 0x1c1d1f;
@@ -179,33 +181,41 @@ const FLEET = [
   ["sedan", -1, 9.2], ["taxi", -1, 9.4], ["hatch", -1, 9], ["bus", -1, 7.4], ["taxi", -1, 9.1], ["suv", -1, 9.3], ["carriage", -1, 4.4], ["van", -1, 8.4], ["taxi", -1, 9.6], ["sedan", -1, 9], ["hatch", -1, 9.2],
 ];
 
-export function createVehicles(root, { cityMats, shiny, walkers, busy }) {
+export const createVehicles = (...a) => finish(vehicleSteps(...a));
+/** Le même parc, un modèle par étape (voir stages.js). */
+export function* vehicleSteps(root, { cityMats, shiny, walkers, busy }) {
   const paintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.12 }), glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2428, roughness: 0.07, metalness: 0.55 }), trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
   const headMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xf6f3e8, roughness: 0.15, emissive: 0xffe9bd, emissiveIntensity: 0 }), tailMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   cityMats.push([headMat, 2.6]), shiny.push(paintMat, glassMat, trimMat);
-  const kinds = {}, of = FLEET.map(([kind, dir, v0], i) => {
-    const k = (kinds[kind] ??= { ...MODELS[kind](), n: 0 });
+  const kinds = {};
+  for (const kind of new Set(FLEET.map(([k]) => k))) (kinds[kind] = { ...MODELS[kind](), n: 0 }), yield;
+  const of = FLEET.map(([kind, dir, v0], i) => {
+    const k = kinds[kind];
     return { kind, dir, v0, len: k.len, slot: k.n++, i };
   });
   const traffic = createTraffic({ fleet: of, crossings: CROSSINGS, stops: STOPS, light: lightAt, walkers, busy });
   let wheels = 0, wooden = 0;
   for (const [kind, k] of Object.entries(kinds)) {
     k.meshes = [["paint", paintMat, true], ["glass", glassMat, false], ["trim", trimMat, true], ["head", headMat, false], ["tail", tailMat, false]].filter(([p]) => k[p].length).map(([p, m, cast]) => {
-      const o = instances(weld(k[p].map(([g, c]) => (g.deleteAttribute("uv"), [g, c]))), m, k.n, { cast });
-      root.add(o);
-      return (k[`${p}Mesh`] = o);
+      const bare = (list) => weld(list.map(([g, c]) => (g.deleteAttribute("uv"), [g, c]))), shapes = forms(bare(k[p]));
+      // De loin, vitres et garnitures ne font qu'une pièce ; les phares, qui brillent la nuit, restent entiers.
+      if (p === "trim") shapes[2] = forms(bare([...k.trim, ...k.glass.map(([g]) => [g, 0x1a2428])]))[2];
+      if (p === "glass") shapes[2] = null;
+      if (p === "head" || p === "tail") shapes[2] = shapes[1];
+      return (k[`${p}Mesh`] = createTiers(root, shapes, m, k.n, { cast }));
     });
     wheels += k.wheels.length * k.n, wooden += (k.spoked?.length ?? 0) * k.n;
     k.kind = kind;
+    yield;
   }
-  const tyres = instances(wheel(), trimMat, wheels), rings = instances(spokes(), trimMat, Math.max(1, wooden));
+  const tyres = createTiers(root, forms(wheel(), 0.4), trimMat, wheels), rings = createTiers(root, forms(spokes(), 0.55), trimMat, Math.max(1, wooden));
   // Lueur des phares sur la chaussée.
   const c = document.createElement("canvas"), x = c.getContext("2d");
   c.width = 128, c.height = 64;
   const g = x.createRadialGradient(20, 32, 2, 40, 32, 62);
   g.addColorStop(0, "rgba(255,232,190,.9)"), g.addColorStop(0.5, "rgba(255,220,160,.28)"), g.addColorStop(1, "rgba(255,210,140,0)"), (x.fillStyle = g), x.fillRect(0, 0, 128, 64);
   const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beams = instances(new THREE.PlaneGeometry(9, 4.4).rotateX(-Math.PI / 2).translate(4.4, 0, 0), beamMat, of.length, { cast: false, receive: false });
-  root.add(tyres, rings, beams);
+  root.add(beams);
   const base = new THREE.Matrix4(), flat = new THREE.Matrix4(), local = new THREE.Matrix4(), out = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), s3 = new THREE.Vector3(), tint = new THREE.Color();
   let night = 0, world = "rio";
   const carts = traffic.cars.filter((o) => o.kind === "carriage").map((o) => ({ o, matrix: new THREE.Matrix4(), roll: 0, v: 0, dir: o.dir }));
@@ -214,7 +224,6 @@ export function createVehicles(root, { cityMats, shiny, walkers, busy }) {
       const list = TONES[world][o.kind];
       kinds[o.kind].paintMesh.setColorAt(o.slot, tint.setHex(list[Math.floor(hash(o.i * 3.7 + 1) * 97) % list.length]));
     }
-    for (const k of Object.values(kinds)) k.paintMesh.instanceColor.needsUpdate = true;
   };
   paintAll();
   return {
@@ -236,18 +245,16 @@ export function createVehicles(root, { cityMats, shiny, walkers, busy }) {
         flat.compose(p.set(traffic.xOf(o) - o.dir * (k.ahead ?? 0), 0.02, ROAD.lane[o.dir]), q.setFromEuler(e.set(0, ry, 0)), one);
         // La caisse plonge au freinage et se cabre au démarrage ; les roues restent au sol.
         base.multiplyMatrices(flat, local.compose(p.set(0, Math.sin(t * 9 + i * 2) * 0.004 * Math.min(1, o.v / 5), 0), q.setFromEuler(e.set(0, 0, (o.accel ?? 0) * soft)), one));
-        for (const m of k.meshes) m.setMatrixAt(o.slot, base);
+        const tier = tierAt(farFrom(root, flat), k.paintMesh.tierOf(o.slot));
+        for (const m of k.meshes) m.tier(o.slot, tier), m.setMatrixAt(o.slot, base);
         if (k.tailMesh) k.tailMesh.setColorAt(o.slot, o.brake ? tint.setRGB(2.4, 0.16, 0.1) : tint.setRGB(0.34 + night * 0.7, 0.025, 0.02));
-        for (const [x, y, z, R] of k.wheels) tyres.setMatrixAt(w++, out.multiplyMatrices(flat, local.compose(p.set(x, y, z), q.setFromEuler(e.set(0, 0, -o.roll / R)), s3.set(R, R, R * 0.8))));
-        for (const [x, y, z, R] of k.spoked ?? []) rings.setMatrixAt(r++, out.multiplyMatrices(flat, local.compose(p.set(x, y, z), q.setFromEuler(e.set(0, 0, -o.roll / R)), s3.set(R, R, 0.5))));
+        for (const [x, y, z, R] of k.wheels) tyres.tier(w, tier), tyres.setMatrixAt(w++, out.multiplyMatrices(flat, local.compose(p.set(x, y, z), q.setFromEuler(e.set(0, 0, -o.roll / R)), s3.set(R, R, R * 0.8))));
+        for (const [x, y, z, R] of k.spoked ?? []) rings.tier(r, tier), rings.setMatrixAt(r++, out.multiplyMatrices(flat, local.compose(p.set(x, y, z), q.setFromEuler(e.set(0, 0, -o.roll / R)), s3.set(R, R, 0.5))));
         beams.setMatrixAt(i, out.multiplyMatrices(flat, local.makeTranslation(k.len / 2 - 0.2, 0.05, 0)));
       });
       for (const a of carts) a.matrix.compose(p.set(traffic.xOf(a.o) - a.dir * kinds.carriage.ahead, 0.02, ROAD.lane[a.dir]), q.setFromEuler(e.set(0, a.dir > 0 ? 0 : Math.PI, 0)), one), (a.roll = a.o.roll ?? 0), (a.v = a.o.v);
-      for (const k of Object.values(kinds)) {
-        for (const m of k.meshes) m.instanceMatrix.needsUpdate = true;
-        if (k.tailMesh) k.tailMesh.instanceColor.needsUpdate = true;
-      }
-      for (const m of [tyres, rings, beams]) m.instanceMatrix.needsUpdate = true;
+      for (const k of Object.values(kinds)) for (const m of k.meshes) m.flush();
+      tyres.flush(), rings.flush(), (beams.instanceMatrix.needsUpdate = true);
     },
   };
 }

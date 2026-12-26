@@ -26,6 +26,7 @@ import { createUsage, costOf, short } from "./usage.js";
 import { createMural } from "./mural.js";
 import { createReplay } from "./replay.js";
 import { chatterOn, setChatter } from "./chatter.js";
+import { SEASONS, savedSeason, saveSeason } from "./season.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { createFilm } from "./film.js";
@@ -128,6 +129,17 @@ if (urlHour != null && !Number.isNaN(Number(urlHour))) {
 }
 setInterval(tickClock, 15_000);
 tickClock();
+
+// ---------- saison du décor (?saison=printemps pour l'essayer sans changer le réglage) ----------
+$("#season").innerHTML = Object.entries(SEASONS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+const urlSeason = new URLSearchParams(location.search).get("saison");
+const showSeason = (v) => {
+  office.setSeason(v);
+  $("#season").value = v;
+  $("#season-note").textContent = v === "auto" ? `Selon la date : ${SEASONS[office.season].toLowerCase()}` : "";
+};
+showSeason(SEASONS[urlSeason] ? urlSeason : savedSeason());
+$("#season").addEventListener("change", (e) => (saveSeason(e.target.value), showSeason(e.target.value)));
 
 // ---------- lieux et déplacements ----------
 /** Barre des lieux : un clic et on y est. Se met à jour quand le bureau ou le mode change. */

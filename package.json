@@ -8,6 +8,7 @@
     "start": "node server.mjs",
     "hash": "node server.mjs --hash-password",
     "traduction": "node scripts/traduction.mjs",
+    "banc": "node scripts/banc.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {

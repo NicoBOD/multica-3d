@@ -2,6 +2,7 @@
 // Le troupeau tient en quelques objets « instanciés », communs à toutes les bêtes (voir beasts.js).
 import * as THREE from "three";
 import { createBeasts } from "./beasts.js";
+import { finish } from "./stages.js";
 import { single } from "./plants.js";
 import { SOLE } from "./poses.js";
 import { animate, buildPerson } from "./avatar.js";
@@ -102,7 +103,9 @@ function tent() {
 /** Olivier : tronc noueux et houppier argenté. */
 const olive = (k) => { const o = single("olive", 5 + Math.round(k * 10)); o.scale.setScalar(k * 1.15); return o; };
 
-export function createFlock() {
+export const createFlock = () => finish(flockSteps());
+/** Le même pré, étape par étape (voir stages.js). */
+export function* flockSteps() {
   const root = new THREE.Group(), still = new THREE.Group();
   root.add(still);
   const grass = at(meadow(), 0, 0.06, 0);
@@ -123,6 +126,7 @@ export function createFlock() {
   stones.castShadow = stones.receiveShadow = true;
   root.add(stones);
 
+  yield;
   // Troupeau.
   const herd = createBeasts(root, "sheep", COUNT, { rams: RAMS });
   let s = 17;
@@ -134,6 +138,7 @@ export function createFlock() {
     return { x: Math.cos(a) * r * 1.4, z: 5 + Math.sin(a) * r * 0.7, a: rnd() * 6.28, mode: "graze", until: rnd() * 9, tx: 0, tz: 0, down: 1, lie: 0, step: 0, go: 0, phase: rnd() * 9, k: SCALE * (i >= COUNT - LAMBS ? 0.56 : 0.92 + rnd() * 0.18) };
   });
 
+  yield;
   // Berger.
   const man = buildPerson({ id: "berger", name: "Berger du troupeau" }, { wear: "barbe", outfit: "djellaba", hat: "turban" });
   const shepherd = new THREE.Group();
