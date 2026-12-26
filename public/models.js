@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { roomLight } from "./roomlight.js";
 
 let robot = null; // { scene, clips }
 export let ready = false;
@@ -34,6 +35,7 @@ export function makeRobot(color) {
       o.material.roughness = 0.45;
       o.material.metalness = 0.15;
     }
+    if (o.material) roomLight(o.material);
   });
   const mixer = new THREE.AnimationMixer(scene);
   const actions = Object.fromEntries(robot.clips.map((c) => [c.name, mixer.clipAction(c)]));

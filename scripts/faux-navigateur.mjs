@@ -53,6 +53,7 @@ class Element extends EventTarget {
   get ownerDocument() { return page; }
   /** Le HTML n'est pas lu : un élément rempli par innerHTML fait semblant d'avoir un premier enfant. */
   get firstChild() { return this.children[0] ?? (this._inside ??= new Element()); }
+  get lastChild() { return this.children.at(-1) ?? this.firstChild; }
   getRootNode() { return page; }
   append(...list) { for (const c of list) if (c instanceof Element) c.remove(), this.children.push(c), (c.parentNode = this); }
   appendChild(c) { return this.append(c), c; }
@@ -85,7 +86,7 @@ class Picture extends Element {
 }
 const make = (tag) => (tag === "img" ? new Picture() : new Element(tag));
 const page = Object.assign(new Element("html"), { createElement: make, createElementNS: (ns, tag) => make(tag), createTextNode: () => new Element("#text"), hasFocus: () => true, hidden: false, visibilityState: "visible", fonts: { ready: Promise.resolve(), load: async () => [], add: noop } });
-Object.assign(page, { documentElement: page, body: new Element("body"), head: new Element("head"), activeElement: null, getElementById: () => null });
+Object.assign(page, { documentElement: page, body: new Element("body"), head: new Element("head"), activeElement: null, defaultView: globalThis, getElementById: () => null });
 
 // ---------- Horloge à la main ----------
 const START = Date.parse("2026-12-26T11:00:00Z"); // midi à Paris

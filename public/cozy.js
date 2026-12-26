@@ -92,7 +92,7 @@ export function deskKit(up, { shell = CREAM, keys = 0xb9c9bd, mug = null } = {})
   g.add(at(block(0.62, 0.028, 0.23, 0.012, m, false), 0, up + 0.014, 0.13));
   for (let i = 0; i < 3; i++) g.add(at(chip(0.55, 0.014, 0.05, mat(keys, 0.6)), 0, up + 0.031, 0.065 + i * 0.062));
   g.add(at(mesh("mouse", () => new THREE.SphereGeometry(0.055, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.75, 0.6, 1.15), m, false), 0.46, up, 0.13));
-  if (mug !== null) g.add(at(cup(mug), 0.62, up, 0.22));
+  if (mug !== null) g.add(at(cup(mug), 0.66, up, 0.34));
   return g;
 }
 export function cup(color) {

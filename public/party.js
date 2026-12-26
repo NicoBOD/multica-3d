@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
 import { announce, isNew } from "./party-data.js";
+import { roomLight } from "./roomlight.js";
 import { ball, instances, loft, rod, weld } from "./shapes.js";
 import { tell } from "./trail.js";
 
@@ -35,10 +36,10 @@ export function createParty(ctx, { stickers, calm }) {
   ctx.host.append(banner);
 
   function build(muslim) {
-    const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
+    const cloth = roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }));
     if (muslim) {
       const glow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: 0xff8a1f, emissiveIntensity: 0.22 });
-      return { lamps: instances(fanous(), glow, 11), table: new THREE.Mesh(dates(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })) };
+      return { lamps: instances(fanous(), glow, 11), table: new THREE.Mesh(dates(), roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }))) };
     }
     const paper = new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.06 });
     return { bits: instances(new THREE.PlaneGeometry(0.17, 0.11), paper, 240, { cast: false }), balls: instances(balloon(), cloth, 9) };
@@ -56,7 +57,7 @@ export function createParty(ctx, { stickers, calm }) {
     const at = spot(near ?? ctx.focus()), muslim = ctx.muslim();
     if (!at) return false;
     if (sets?.muslim !== muslim) {
-      if (sets) for (const o of [sets.lamps, sets.table, sets.bits, sets.balls]) o?.removeFromParent();
+      if (sets) for (const o of [sets.lamps, sets.table, sets.bits, sets.balls]) o?.removeFromParent(), o?.geometry.dispose(), o?.material.dispose(), o?.dispose?.();
       sets = { ...build(muslim), muslim };
       for (const o of [sets.lamps, sets.table, sets.bits, sets.balls]) o && root.add(o);
       if (sets.table) sets.table.castShadow = sets.table.receiveShadow = true;
@@ -136,7 +137,7 @@ export function createParty(ctx, { stickers, calm }) {
       return Boolean(show);
     },
     tick(t, dt, allowed) {
-      if (show && !calm()) stop();
+      if (show && (!calm() || show.muslim !== ctx.muslim())) stop(); // la prière commence, ou l’on change de mode
       if (waiting && !show && allowed && calm() && ctx.inside()) {
         const party = waiting;
         if (start(party)) {

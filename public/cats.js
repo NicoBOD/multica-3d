@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { fur } from "./beasts.js";
 import { GAITS, footAt, reachLeg } from "./gait.js";
+import { roomLight } from "./roomlight.js";
 import { ball, loft, rod, weld } from "./shapes.js";
 import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
@@ -50,9 +51,9 @@ const KEYS = Object.keys(POSES.stand);
 
 /** max = nombre de chats au plus. */
 export function createCats(max = 48) {
-  const root = new THREE.Group(), coat = fur(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), { stretch: [7, 7, 2.2], depth: 0.003, shade: 0.3 });
+  const root = new THREE.Group(), coat = roomLight(fur(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), { stretch: [7, 7, 2.2], depth: 0.003, shade: 0.3 }));
   const im = (geo, m, n, fine) => createTiers(root, forms(geo, SCALE, fine), m, n);
-  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 }), max, true);
+  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), roomLight(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 })), max, true);
   const shape = legGeos(), fores = im(shape.fore, coat, max * 2), hinds = im(shape.hind, coat, max * 2), lows = im(shape.low, coat, max * 4), tails = im(tailGeo(), coat, max * 5);
   const parts = [[bodies, 1], [heads, 1], [faces, 1], [fores, 2], [hinds, 2], [lows, 4], [tails, 5]];
   const color = new THREE.Color();

@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { GAITS, footAt, reachLeg } from "./gait.js";
 import { noiseTexture } from "./noise.js";
+import { roomLight } from "./roomlight.js";
 import { ball, loft, rod, weld } from "./shapes.js";
 import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
@@ -146,7 +147,7 @@ const TRAPPINGS = { bat: camelPack, selle: horsePack, harnais: horseHarness };
  * cycle : tours de pas accomplis (distance / stride) ; go : 0 immobile … 1 en marche ; y : corps abaissé.
  */
 export function createBeasts(root, kind, n, { packs = {}, rams = 0 } = {}) {
-  const K = KINDS[kind], [body, neck, tail, legs] = K.parts, coat = fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), K.wool), cloth = fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), { stretch: [4, 1.2, 4], depth: 0.006, shade: 0.22 });
+  const K = KINDS[kind], [body, neck, tail, legs] = K.parts, coat = roomLight(fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), K.wool)), cloth = roomLight(fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), { stretch: [4, 1.2, 4], depth: 0.006, shade: 0.22 }));
   const shape = legs(), im = (geo, count, m = coat) => createTiers(root, forms(geo), m, Math.max(1, count));
   const lower = shape.fore[1], set = { body: im(body(), n), neck: im(neck(), n - rams), tail: im(tail(), n), fore: im(shape.fore[0], n * 2), hind: im(shape.hind[0], n * 2), low: im(lower, n * 4) };
   if (rams) set.horned = im(sheepHead(true)(), rams);

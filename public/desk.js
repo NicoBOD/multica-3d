@@ -1,6 +1,6 @@
 // La place des petites choses sur un poste de travail, et le chemin pour y arriver. Repère d'un poste :
 // x vers la droite de l'agent assis, z vers lui, l'origine au milieu de son côté du plateau. L'écran est
-// au fond (z = -0,3), le clavier devant (z = 0,12), la tasse à droite (0,6 ; 0,2).
+// au fond (z = -0,3), le clavier devant (z = 0,12), la tasse à droite, devant (0,66 ; 0,34).
 import { lanePath, rowAt } from "./floorplan.js";
 
 export const TOP = 1.1; // dessus du plateau, au-dessus du sol de l'étage

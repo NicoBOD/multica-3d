@@ -529,9 +529,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   scene.add(cats.root);
   const matOf = new Map(); // agent → tapis de prière (stable entre deux lectures)
   const prayerRooms = new Map(); // bâtiment → plan de sa salle de prière
+  let switching = false; // changement de mode : setMuslim relit tout lui-même, une seule fois
   /** Le décor vient de finir (voir rio.js) : reflets des voitures, chats dehors, places à la mosquée. */
   function settled() {
     for (const m of rio.shiny) m.envMap = skyMap?.texture ?? null;
+    if (switching) return;
     if (sites.length) placeCats();
     if (data && isMuslim()) update(data);
     onPlace();
@@ -683,10 +685,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     return 1;
   }
 
+  const signs = []; // enseignes au nom d'une machine : f(masquer)
   const facadeLights = []; // vitres du bâtiment en mode normal, refaites avec lui
   /** Monta todos os prédios lado a lado (fileiras na orla) e liga cada um ao seu grupo. */
   function buildAll(groups) {
-    planted = 0;
+    planted = signs.length = 0;
     const gone = sites.flatMap((s) => [s.group, s.tower]);
     for (const g of gone) g.traverse((o) => o.userData.isLabel && o.element.remove());
     scene.remove(...gone);
@@ -895,12 +898,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const trim = mat(tones().trim);
     // Letreiro com brilho próprio (emissiveMap = a arte), legível de dia e de noite.
     const brandSign = (w, h) => {
-      const tex = signTexture(name ? [name.length > 18 ? `${name.slice(0, 17)}…` : name, `${count} agent${count === 1 ? "" : "s"} · Multica 3D`] : ["Multica 3D", "Bureau des agents"]);
-      return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), [
-        trim, trim, trim, trim,
-        new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55 }),
-        trim,
-      ]);
+      const brand = ["Multica 3D", "Bureau des agents"], lines = name ? [name.length > 18 ? `${name.slice(0, 17)}…` : name, `${count} agent${count === 1 ? "" : "s"} · Multica 3D`] : brand;
+      const tex = signTexture(name && discreet ? brand : lines), front = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55 });
+      // Mode photo discret : le nom de la machine laisse la place à celui du bureau.
+      if (name) signs.push((hide) => (front.map.dispose(), (front.map = front.emissiveMap = signTexture(hide ? brand : lines))));
+      return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), [trim, trim, trim, trim, front, trim]);
     };
 
     // Torre de vidro até a cobertura, com térreo de pilotis na orla.
@@ -2439,7 +2441,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   // Chats, émotions, colis, souvenirs, fêtes et surprise du jour.
   const delights = createDelights({
     scene, camera, host, dom: renderer.domElement, elev: ELEV, cats, avatars, rio, say, sites: () => sites, data: () => data, rite: () => rite, muslim: isMuslim,
-    paused: () => replaying || Boolean(film), inside: () => mode !== "facade", walking: () => nav.walking, focus: () => (nav.walking ? camera.position : controls.target), light: () => view.level === "eco",
+    paused: () => replaying || Boolean(film), inside: () => mode !== "facade", walking: () => nav.walking, focus: () => (nav.walking ? camera.position : controls.target), light: () => view.level === "eco", discreet: () => discreet,
     onSurprise,
     /** Va voir un endroit ; outside = depuis la rue ou le ciel, sinon dans le bureau. */
     look(target, from, outside = false) {
@@ -2876,6 +2878,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         for (const C of s.p.confs ?? []) if (C.board) C.board.sig = null;
       }
       if (mural) mural.sig = null;
+      for (const redraw of signs) redraw(on);
       drawBoard();
       if (data) update(data);
       loop.wake();
@@ -2995,7 +2998,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       rite = on ? rites.state() : null;
       riteSig = "";
       mosqueSeats.clear();
-      rio.setWorld(on ? "islam" : "rio");
+      switching = true, rio.setWorld(on ? "islam" : "rio"), (switching = false);
       rio.setClock(on ? rites.hour : null);
       if (!on) rio.setMoon(null);
       hemi.color.set(isMuslim() ? 0xfbf3e2 : 0xf0f3f2);
