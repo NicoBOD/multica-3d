@@ -1,0 +1,20 @@
+/* Mode photo : la scène au format choisi, au milieu d'un fond sombre, et les réglages à droite. */
+.photographing #stage { background: #151a18; }
+.photographing :is(#side, #places, #nav-pad, #nav-help, #prayer, #garden, #follow-bar, #feed) { display: none !important; }
+.photographing #scene { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18); overflow: hidden; }
+.photographing #scene canvas { width: 100% !important; height: 100% !important; }
+#scene.bare > :not(canvas) { display: none; }
+#scene.flash::after { content: ""; position: absolute; inset: 0; background: #fff; animation: ph-flash 260ms ease-out forwards; }
+@keyframes ph-flash { from { opacity: 0.75; } to { opacity: 0; } }
+#photo-frame { position: absolute; z-index: 1; pointer-events: none; }
+#photo { position: absolute; z-index: 21; right: 14px; top: 14px; width: 292px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); }
+#photo header { display: flex; align-items: center; justify-content: space-between; }
+#photo h2 { font-size: var(--lg); font-weight: 600; }
+#photo .segmented button { padding: 3px 6px; white-space: nowrap; }
+.ph-hour { display: grid; gap: 4px; font-size: var(--sm); }
+.ph-hour b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ph-hour input { width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.ph-go { display: flex; gap: 8px; }
+.ph-go button { flex: 1; min-height: 38px; }
+@media (prefers-reduced-motion: reduce) { #scene.flash::after { animation: none; content: none; } }
+@container stage (max-width: 720px) { #photo { left: 14px; right: 14px; top: auto; bottom: 10px; width: auto; gap: 8px; } }

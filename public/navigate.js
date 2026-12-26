@@ -209,6 +209,12 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
     fly,
     hold,
     setWalking,
+    /** Tourne un peu : autour du point regardé, ou sur soi-même à pied (vidéo du mode photo). */
+    turn(a) {
+      if (walking) return void (eye.yaw += a);
+      f.subVectors(camera.position, controls.target).applyAxisAngle(up, a);
+      camera.position.copy(controls.target).add(f);
+    },
     /** À pied : marcher jusqu'à ce point du sol. */
     goTo: (p) => (eye.goal = { x: p.x, z: p.z }),
     get walking() {

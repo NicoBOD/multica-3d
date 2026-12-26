@@ -37,6 +37,7 @@ import { createRain } from "./rain.js";
 import { createVisits, phrase } from "./visits.js";
 import { drawMural } from "./mural.js";
 import { drawVerse } from "./verse.js";
+import { drawVeil } from "./photo-draw.js";
 import { muralOf } from "./mural-data.js";
 import { seatCircle } from "./circle.js";
 import { createRites } from "./rites.js";
@@ -1908,7 +1909,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       av.tagEl.classList.toggle("small", a.state === "idle" || offline);
     }
     drawConf();
-    if (mural) drawMural(mural, muralOf(data), inks());
+    if (mural) discreet ? drawVeil(mural, inks()) : drawMural(mural, muralOf(data), inks());
     // Monitores acesos só para quem está na mesa trabalhando.
     const byId = new Map(data.agents.map((a) => [a.id, a]));
     for (const s of sites) {
@@ -1918,7 +1919,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         const sig = on ? a.id + JSON.stringify(a.work?.[0] ?? null) : "off";
         if (d.sig !== sig) {
           d.sig = sig;
-          if (on) drawScreen(d, a);
+          if (on) discreet ? drawVeil(d, inks(), "") : drawScreen(d, a);
           d.screenMat.emissiveIntensity = on ? 1.1 : 0;
         }
       }
@@ -2073,6 +2074,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const sig = JSON.stringify(m ? [m.id, m.title, m.agents, m.status, m.agents.map((id) => names.get(id)?.name)] : null);
     if (sig === board.sig) return;
     board.sig = sig;
+    if (discreet) return drawVeil(board, inks(), "Réunion");
     const x = board.canvas.getContext("2d");
     const { width: w, height: h } = board.canvas;
     const u = h / 504;
@@ -2113,7 +2115,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   }
 
   function drawBoard() {
-    for (const b of boards) drawOne(b);
+    for (const b of boards) discreet ? drawVeil(b, inks()) : drawOne(b);
   }
 
   /** Próximas execuções: horário grande, título e agente; destaca o que roda em menos de 1 h. */
@@ -2380,10 +2382,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     onPlace();
   }
 
+  // Mode photo (photo.js) : output = taille demandée pour l'image, onFrame = appelé juste après chaque dessin.
+  let output = null, onFrame = null, discreet = false;
   function resize() {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
-    view.resize(w, h);
+    const sharp = renderer.getPixelRatio();
+    view.resize(...(output ? output.map((v) => v / sharp) : [w, h]));
     css.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -2607,6 +2612,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   const clock = new THREE.Clock();
   let last = 0;
+  /** Dessine la scène telle quelle, sans faire avancer le temps. */
+  const shot = (free = 0) => view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free);
   const seenFrom = new THREE.Vector3(), seenTo = new THREE.Quaternion();
   /** La caméra a bougé depuis la dernière image : on affiche alors à pleine cadence. */
   const moving = () => camera.position.distanceToSquared(seenFrom) > 1e-6 || 1 - Math.abs(camera.quaternion.dot(seenTo)) > 1e-9;
@@ -2760,8 +2767,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     rings.begin();
     for (const av of avatars.values()) rings.put(av.g.userData.ring);
     rings.end();
-    view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free ? every : 0);
+    shot(free ? every : 0);
     css.render(world.labels, camera);
+    if (onFrame) onFrame(renderer.domElement, dt), loop.wake(); // filmer demande toutes les images
     shifting = moving();
     seenFrom.copy(camera.position), seenTo.copy(camera.quaternion);
   }
@@ -2825,6 +2833,33 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       return there || !speaker;
     },
     clearVisits: () => visits.clear(),
+    // ---------- mode photo ----------
+    /** Dessine une fois la scène à cette taille et la donne à use(canvas), avant que l'image ne s'efface. */
+    shoot([w, h], use) {
+      const same = output;
+      (output = [w, h]), resize();
+      shot(), use(renderer.domElement);
+      (output = same), resize();
+      shot(), loop.wake();
+    },
+    setOutput: (size) => ((output = size), resize(), loop.wake()),
+    onFrame: (f) => ((onFrame = f), loop.wake()),
+    turn: nav.turn,
+    get labels() {
+      return css.domElement;
+    },
+    /** Écrans et tableaux sans rien à lire (aucun nom, aucun ticket). */
+    setDiscreet(on) {
+      if (discreet === on) return;
+      discreet = on;
+      for (const s of sites) {
+        for (const d of s.p.rooms[0].seats ?? []) d.sig = null;
+        for (const C of s.p.confs ?? []) if (C.board) C.board.sig = null;
+      }
+      drawBoard();
+      if (data) update(data);
+      loop.wake();
+    },
     /** Ce que l'on entend d'ici (voir mix dans soundscape.js) : où est la caméra, et ce qui fait du bruit autour. */
     ears() {
       const p = camera.position, right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), waters = [], W = (o) => o.getWorldPosition(new THREE.Vector3());
