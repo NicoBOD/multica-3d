@@ -13,6 +13,13 @@ test("rythme : normal quand quelqu'un regarde, une lecture légère par minute s
   assert.equal(plan({ watched: false }, { ...SETTINGS, restMs: 300_000 }).full, 300_000);
 });
 
+test("rythme : page affichée sans personne, une lecture rapide toutes les dix secondes", () => {
+  assert.deepEqual(plan({ idle: true }, SETTINGS), { light: false, full: 30_000, fast: 10_000 });
+  assert.equal(plan({ idle: true }, { ...SETTINGS, fastMs: 15_000 }).fast, 15_000, "jamais plus vite que le réglage choisi");
+  assert.equal(plan({ idle: true, boosted: true }, SETTINGS).fast, 1500, "une action garde sa priorité");
+  assert.equal(plan({ idle: true, direct: true }, SETTINGS).fast, 30_000);
+});
+
 test("rythme : une action du panneau accélère, même sans personne", () => {
   assert.equal(plan({ watched: true, boosted: true, direct: true }, SETTINGS).fast, 1500);
   assert.equal(plan({ watched: false, boosted: true }, SETTINGS).fast, 1500);
@@ -44,6 +51,41 @@ test("présence : la première page réveille le bureau, une page cachée ne com
   assert.equal(q.seen(), true);
   t = 80_000;
   assert.equal(q.watched, false, "la page sans flux est partie");
+});
+
+test("présence : une page que personne ne touche ralentit, le premier geste relit tout, une autre page active l'emporte", () => {
+  const p = createPresence({ now: () => 0 }), a = {}, a2 = {}, b = {};
+  assert.equal(p.join(a), true);
+  assert.equal(p.join(a2, { idle: true }), false), p.leave(a);
+  assert.ok(p.watched && p.idle);
+  assert.equal(p.join(b), true, "un geste : tout relire");
+  assert.ok(p.watched && !p.idle, "une seule page active suffit");
+  p.leave(b);
+  assert.ok(p.idle);
+  p.leave(a2);
+  assert.ok(!p.watched && !p.idle);
+});
+
+test("vrai serveur : sans geste il lit cinq fois moins l'état, et relit tout de suite au retour", async () => {
+  const s = await launch(31737), reads = (from, what = "agent list") => s.calls().filter((c) => c.at >= from && c.args === what).length;
+  try {
+    const here = await s.page();
+    await until(() => reads(0, "runtime list") >= 1 && reads(0) >= 3);
+    const idle = await s.page("/api/events?idle=1");
+    here.close();
+    await new Promise((r) => setTimeout(r, 2500)); // la lecture déjà prévue
+    let from = Date.now();
+    await new Promise((r) => setTimeout(r, 9000));
+    assert.ok(reads(from) <= 2, `${reads(from)} lectures en 9 s`);
+    from = Date.now();
+    const back = await s.page();
+    idle.close();
+    await until(() => reads(from, "runtime list") >= 1, 3000);
+    await until(() => reads(from) >= 4, 9000);
+    back.close();
+  } finally {
+    await s.stop();
+  }
 });
 
 test("vrai serveur : au repos sans page, relecture immédiate à la première", async () => {
