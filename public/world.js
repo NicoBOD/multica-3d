@@ -1,6 +1,7 @@
 // Positions : un seul parcours de la scène par image. Ce qui n'a pas bougé n'est pas recalculé, ce qui
 // est caché n'est pas visité. Au passage, on relève les étiquettes à placer et ce qui porte une ombre.
 import * as THREE from "three";
+import { boxOfQuarters, rank } from "./order.js";
 
 /** Calques des objets qui portent une ombre : immobiles, ou en mouvement (voir shadows.js). */
 export const STILL = 2, MOVING = 3;
@@ -103,6 +104,7 @@ export function createWorld(scene, sun) {
       if (o.isSkinnedMesh) o.userData.refine?.(from.setFromMatrixPosition(o.matrixWorld).distanceTo(eyeAt));
       if (o.isInstancedMesh) cull(o, force), o.castShadow && sort(o, force);
       else if (o.castShadow && o.layers.mask & 1) sort(o, force);
+      if (o.layers.mask & 1) rank(o, eyeAt, force, o._box ?? (o.userData.quarters && boxOfQuarters(o.userData.quarters.list)));
     } else if (o.isCSS2DObject) labels.push(o);
     const list = o.children;
     for (let i = 0; i < list.length; i++) visit(list[i], force);

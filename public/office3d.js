@@ -13,6 +13,7 @@ import { SQUARE } from "./street.js";
 import { createRender } from "./render.js";
 import { createLoop } from "./pace.js";
 import { createGang, createTwins } from "./gang.js";
+import { tidy } from "./reflections.js";
 import { createWorld } from "./world.js";
 import * as cozy from "./cozy.js";
 import { createLabels } from "./labels.js";
@@ -499,7 +500,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const glowLevel = () => (glowing.setLevel(view.level === "eco" ? 0 : view.level === "legere" ? 1 : 2), setMatter(view.detail > 0));
   // Reflexos realistas no vidro e no metal (mapa de ambiente).
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = tidy(renderer, pmrem, pmrem.fromScene(new RoomEnvironment(), 0.04)).texture;
   scene.environmentIntensity = 0.45;
   let skyStamp = null, skyMap = null;
   const world = createWorld(scene, sun), rings = createGang(scene, { fade: true }); // positions, étiquettes et tri des ombres (voir world.js)
@@ -2637,7 +2638,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     // Les voitures reflètent le ciel du moment, refait quand il a changé.
     if (rio.skyStamp !== skyStamp) {
       skyStamp = rio.skyStamp;
-      const next = rio.reflection(pmrem);
+      const next = tidy(renderer, pmrem, rio.reflection(pmrem));
       for (const m of rio.shiny) m.envMap = next.texture;
       skyMap?.dispose();
       skyMap = next;

@@ -10,6 +10,12 @@ const CHUNK = "shadowmap_pars_fragment", PACKED = "unpackRGBAToDepth( texture2D(
 const direct = THREE.ShaderChunk[CHUNK].includes(PACKED);
 if (direct) THREE.ShaderChunk[CHUNK] = THREE.ShaderChunk[CHUNK].replace(PACKED, "texture2D( depths, uv ).r");
 
+// Une face tournée à l'opposé du soleil n'en reçoit rien, ombre ou pas : inutile d'y lire dix-sept fois la
+// carte d'ombres. L'image est la même.
+const LIGHTS = "lights_fragment_begin", READ = "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap";
+export const facing = THREE.ShaderChunk[LIGHTS].includes(READ);
+if (facing) THREE.ShaderChunk[LIGHTS] = THREE.ShaderChunk[LIGHTS].replace(READ, READ.replace("receiveShadow )", "receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 )"));
+
 /** sun = lumière à ombres ; world = voir world.js. */
 export function createShadows(renderer, sun, world) {
   const map = renderer.shadowMap, draw = map.render, eye = new THREE.Camera(), { state, properties } = renderer, gl = renderer.getContext();
