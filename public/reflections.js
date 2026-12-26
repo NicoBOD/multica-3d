@@ -1,5 +1,5 @@
 // Images de reflets (ciel, pièce) : une fois faites, on rend à la carte graphique ce qui n'a servi qu'à
-// les fabriquer, une image de travail et une profondeur, soit deux fois le poids de l'image elle-même.
+// les fabriquer, une image de travail et une profondeur, soit une fois et demie le poids de l'image elle-même.
 
 /** made = image de reflets que pmrem vient de rendre. La renvoie, sans ses restes. */
 export function tidy(renderer, pmrem, made) {

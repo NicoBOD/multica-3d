@@ -34,8 +34,10 @@ export function boxOfQuarters(list) {
   return all;
 }
 
+/** Qui passe d'abord ? */
 export const inOrder = (a, b) =>
   a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.object._rank ?? 0) - (b.object._rank ?? 0) || (a.object._program ?? 0) - (b.object._program ?? 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+
 /** Remplace le tri de three pour les objets pleins. */
 export function useOrder(renderer) {
   programOf = (material) => renderer.properties.get(material).currentProgram?.id ?? 0;
