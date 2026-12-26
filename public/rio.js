@@ -192,6 +192,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     setReach([0.65, 1, 1.5][finest] * (ease.passants ? 0.5 : 1)), easePeople(ease.passants), grass?.setDetail(ease.herbe ? 0 : finest);
   }
   function* roll() {
+    if (lean) return; // rue vide en « Très légère » : rien à préparer
     const v = yield* vehicleSteps(traffic_, { cityMats, shiny, walkers: (k) => (crowd()?.waiting ?? nobody).has(k), busy: (k) => (crowd()?.crossing ?? nobody).has(k) });
     yield;
     team = createBeasts(traffic_, "horse", v.carts.length, { packs: { harnais: v.carts.map((_, i) => i) } });
@@ -211,6 +212,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     team.flush();
   };
   function* peopleOf(name) {
+    if (!vehicles) return;
     yield* shapeSteps();
     crowds[name] ??= createCrowd(traffic_, { traffic: vehicles.traffic, islam: name === "islam", carts: vehicles.carts });
     showPeople();
@@ -372,8 +374,10 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     placeTrees();
   }
   /** Le chantier d'un monde : ce qui se voit de loin d'abord, les gens ensuite. */
+  let started = false;
   function build() {
     const name = islam ? "islam" : "rio";
+    started = true;
     if (!mountains) site.add("montagnes", function* () {
       const m = yield* mountainSteps();
       yield;
@@ -542,6 +546,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     /** quiet = mode très léger : la rue est vide, et le souk, le pré ou la caravane ne s'animent que de près. */
     setDetail(d, quiet = false) {
       lean = quiet;
+      if (started && !lean) build(); // la rue n'avait pas été préparée
       traffic_.visible = !lean;
       sky.setDetail(d);
       setPeopleDetail(d);

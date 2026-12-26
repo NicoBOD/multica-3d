@@ -94,7 +94,7 @@ const FRAG = /* glsl */ `
     // l'autre, le motif glisse un peu : on le lit étiré juste d'autant, et les étapes se fondent. Un départ
     // au hasard, plus simple, laissait une trame dans le ciel.
     vec4 sum = vec4(0.0);
-    vec2 above = d.xz / (h + 0.07), gx = dFdx(above), gy = dFdy(above), slide = above * (0.36 / float(steps));
+    vec2 above = d.xz / (h + 0.07), gx = dFdx(above), gy = dFdy(above), slide = above * (0.44 / float(steps));
     if (dot(gx, gx) > dot(gy, gy)) { vec2 g = gx; gx = gy; gy = g; }
     if (dot(slide, slide) > dot(gy, gy)) gy = slide;
     if (cover > 0.02 && d.y > 0.0) {
