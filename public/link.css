@@ -20,7 +20,7 @@
 }
 #chat[hidden] { display: none; }
 /* La fiche de l'agent reste lisible à côté de la bulle. */
-@container stage (min-width: 900px) {
+@container stage (min-width: 888px) {
   #stage:has(.drawer:not([hidden])) #chat { right: 472px; }
   #stage:has(#chat:not([hidden])) #nav-pad { right: 428px; }
   #stage:has(#chat:not([hidden])) #places { max-width: calc(100% - 610px); }

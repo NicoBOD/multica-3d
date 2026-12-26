@@ -534,7 +534,8 @@ function heard(ev) {
     if (watched) soon("pulse", 300, pulseNow);
   } else if (ev.type === "steps") {
     // Ce qu'un agent est en train de faire : au plus toutes les 20 s, comme sans le direct.
-    if (watched && Date.now() - (contextCache.get(ev.runId)?.at ?? 0) > WORK_FRESH) soon("pulse", 1500, pulseNow);
+    const who = watched && snapshot?.agents.find((a) => a.work.some((w) => w.id === ev.runId));
+    if (who && Date.now() - (workAt.get(who.id) ?? 0) > WORK_FRESH) soon("pulse", 1500, pulseNow);
   } else if (ev.type === "issue") {
     // Un titre retouché attendra la relecture suivante ; un statut qui change déplace des agents et des compteurs.
     const known = statusOf.get(ev.issueId) ?? issueCache.get(ev.issueId)?.issue.status;
