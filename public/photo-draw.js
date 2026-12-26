@@ -11,7 +11,7 @@ function star(x, cx, cy, r, fill, turn = 0) {
   x.closePath(), (x.fillStyle = fill), x.fill();
 }
 /** Épaisseur du cadre, pour une image de w sur h. */
-export const frameWidth = (w, h) => Math.max(10, Math.round(Math.min(w, h) * 0.034));
+export const frameWidth = (w, h) => Math.max(9, Math.round(Math.min(w, h) * 0.027));
 /** Cadre discret : une bande de zellige entre deux filets d'or, et une étoile plus grande dans chaque coin. */
 export function drawFrame(x, w, h) {
   const b = frameWidth(w, h), line = Math.max(1, b * 0.07);

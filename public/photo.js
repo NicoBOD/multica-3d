@@ -11,7 +11,7 @@ export const FORMATS = {
   paysage: { label: "Paysage", icon: "rectangle-horizontal", hint: "16:9", w: 16, h: 9 },
 };
 /** Petit côté de l'image, en points, selon la qualité choisie dans les réglages. */
-const SHORT = { photo: { eco: 1080, legere: 1080, belle: 1440, maximale: 2160 }, video: { eco: 720, legere: 720, belle: 1080, maximale: 1080 } };
+const SHORT = { photo: { eco: 1080, legere: 1080, belle: 1440, maximale: 1620 }, video: { eco: 720, legere: 720, belle: 1080, maximale: 1080 } };
 /** Taille de l'image pour un format ; des nombres pairs, que toutes les vidéos acceptent. */
 export function sizeOf(format, kind, quality) {
   const { w, h } = FORMATS[format], k = (SHORT[kind][quality] ?? 1080) / Math.min(w, h);

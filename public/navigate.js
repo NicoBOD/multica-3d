@@ -5,7 +5,7 @@
 import * as THREE from "three";
 
 const EYE = 1.9;
-const BACK = 3.7, SHOULDER = 0.42; // vue de derrière : recul, et petit décalage par-dessus l'épaule
+const BACK = 4.3, SHOULDER = 0.6; // vue de derrière : recul, et petit décalage par-dessus l'épaule
 const FOV = { orbit: 40, walk: 62 };
 /** Touches physiques : ZQSD sur un clavier français, WASD sur un clavier américain. */
 const KEYS = {

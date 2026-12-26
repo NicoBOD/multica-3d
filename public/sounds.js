@@ -44,24 +44,25 @@ export function createSounds({ ears, visible }) {
   function prepare(name) {
     if (waves.has(name) || asked) return;
     asked = name;
-    const keep = (wave) => {
-      asked = null;
-      if (!ctx) return;
-      const buffer = ctx.createBuffer(1, wave.length, RATE);
-      buffer.copyToChannel(wave, 0);
-      waves.set(name, buffer);
-    };
     if (worker === null) {
       try {
         worker = new Worker("/soundscape.js", { type: "module" });
-        worker.onmessage = ({ data }) => data.name === asked && worker.keep(data.wave);
-        worker.onerror = () => ((worker = false), asked && setTimeout(() => keep(SOUNDS[asked].make()), 0));
+        worker.onmessage = ({ data }) => keep(data.name, data.wave);
+        worker.onerror = () => ((worker = false), here());
       } catch {
         worker = false;
       }
     }
-    if (worker) (worker.keep = keep), worker.postMessage(name);
-    else setTimeout(() => keep(SOUNDS[name].make()), 0);
+    if (worker) worker.postMessage(name);
+    else here();
+  }
+  /** Sans worker : le même calcul, dans la page. */
+  const here = () => asked && setTimeout(() => keep(asked, SOUNDS[asked].make()), 0);
+  function keep(name, wave) {
+    asked = null;
+    const buffer = ctx.createBuffer(1, wave.length, RATE);
+    buffer.copyToChannel(wave, 0);
+    waves.set(name, buffer);
   }
   function layer(name) {
     if (layers.has(name)) return layers.get(name);
@@ -98,7 +99,8 @@ export function createSounds({ ears, visible }) {
   }
   /** Première action de la personne : le navigateur autorise alors le son. */
   function wake() {
-    if (!soundsOn() || ctx || !globalThis.AudioContext) return;
+    if (!soundsOn() || !globalThis.AudioContext) return;
+    if (ctx) return void (ctx.state === "suspended" && playing() && sync()); // une touche sans effet (Maj…) ne suffit pas à l'autoriser
     ctx = new AudioContext({ latencyHint: "playback" });
     main = outlet(ctx, soundsVolume());
     prepare("ronron");

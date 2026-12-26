@@ -151,10 +151,10 @@ const shape = (key, make) => (kept.has(key) || kept.set(key, make()), kept.get(k
 export const toolShape = (id) => (id === "casque" ? shape("casque", () => headset(false)) : shape(id, () => weld(SHAPES[id].make())));
 
 /**
- * Où l'objet se pose devant quelqu'un, dans son repère (sol à 0, il regarde vers -z) : à gauche du clavier, sur la
- * table de réunion ou celle des bloqués. Ces hauteurs sont celles des plateaux de office3d.js.
+ * Où l'objet se pose devant quelqu'un, dans son repère (sol à 0, il regarde vers -z) : à gauche du clavier, devant les autres
+ * petites choses du bureau, ou sur la table de réunion et celle des bloqués. Hauteurs des plateaux de office3d.js.
  */
-export const LAID = { desk: [-0.74, 0.875, -0.93, 0.35], meet: [-0.3, 0.825, -1.06, 0.2], meeting: [-0.36, 0.855, -0.86, 0.25] };
+export const LAID = { desk: [-0.66, 0.875, -0.68, 0.35], meet: [-0.3, 0.825, -1.06, 0.2], meeting: [-0.36, 0.855, -0.86, 0.25] };
 /** Gestes où l'on garde l'objet à la main. Tous les autres (prière, ablutions, repas, sommeil…) le rangent. */
 export const HELD = new Set(["walk", "chat", "idle", "sofa"]);
 /** Où est l'objet pendant ce geste : "main", "pose" ou "range". */

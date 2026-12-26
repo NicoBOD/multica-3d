@@ -56,9 +56,9 @@ export function createMePanel({ onChange = () => {}, onWalk = () => {} } = {}) {
   function fields() {
     const me = readMe(), muslim = isMuslim(), woman = me.wear === "hijab";
     return `
-      <label><span>Ton prénom <small class="muted">Les agents te saluent avec</small></span><input type="text" data-me="name" maxlength="24" autocomplete="given-name" value="${esc(me.name)}" /></label>
+      <label><span>Ton prénom <small class="muted">Les agents te saluent avec</small></span><input type="text" data-me="name" maxlength="24" autocomplete="given-name" autofocus value="${esc(me.name)}" /></label>
       <div class="grid2">${pick("shape", "Silhouette", Object.entries(SHAPES).map(([k, [l]]) => [k, l]), me.shape)}
-        ${muslim ? pick("wear", "Style", [["barbe", "Qamis, djellaba, burnous"], ["hijab", "Hijab"]], me.wear) : pick("style", "Cheveux", Object.entries(HAIR), me.style)}</div>
+        ${muslim ? pick("wear", "Style", [["barbe", "Masculin"], ["hijab", "Féminin, hijab"]], me.wear) : pick("style", "Cheveux", Object.entries(HAIR), me.style)}</div>
       ${muslim
         ? `<div class="grid2">${pick("robe", "Tenue", ROBES[me.wear], me.robe)}${woman ? "" : pick("hat", "Coiffe", HATS, me.hat)}</div>${woman ? "" : `<div class="grid2">${pick("beard", "Barbe", Object.entries(BEARDS), me.beard)}</div>`}`
         : pick("outfit", "Tenue", Object.entries(OUTFITS).map(([k, o]) => [k, k === "liso" ? "Chemise unie" : o.label]), me.outfit)}

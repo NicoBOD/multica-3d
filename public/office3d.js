@@ -721,7 +721,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       let ok;
       if (s) {
         const lx = x - X, lz = z - Z, r = roomAt(lx, lz);
-        ok = lx > 0.7 && lx < s.p.W - 0.7 && lz > 0.7 && lz < s.p.D - 0.5;
+        ok = lx > 0.7 && lx < s.p.W + 5 && lz > 0.7 && lz < s.p.D + 5; // à l'intérieur, la façade et le côté droit ne sont pas affichés
         if (ok && r !== home) ok = (!home || lz > home.z + home.d || (!shut(home) && lz > home.z + 0.5)) && (!r || from.z - Z > r.z + r.d || (!shut(r) && from.z - Z > r.z + 0.5));
       } else ok = !siteAt(x, z, 0.6) && (z > 80 || rio.canWalk(x, z));
       if (!ok) return (i - 1) / N;
@@ -2404,7 +2404,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     mode = "interior";
     applyMode();
     const r = s.p.rows[0], x = s.ox - s.p.W / 2 + (r.cross[1] ?? s.p.W / 2), z = s.oz - s.p.D / 2, y = ELEV + 0.1 + nav.eye;
-    fly(new THREE.Vector3(x, y - 0.6, z + r.z0 - 4), new THREE.Vector3(x, y, z + s.p.D - 1.6));
+    fly(new THREE.Vector3(x, y - 0.6, z + r.z0 - 4), new THREE.Vector3(x, y, z + s.p.D - (nav.behind ? 5.4 : 1.6))); // de dos, la caméra reste devant les lanternes de la terrasse
     onPlace();
   }
 
