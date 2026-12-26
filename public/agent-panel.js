@@ -9,6 +9,7 @@ import { statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
 import { bindDraft, failed } from "./sender.js";
 import { dropDraft } from "./drafts.js";
+import { createTray, uploadAll } from "./attach.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -293,10 +294,14 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     tb.innerHTML = `<form class="new-task">
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
         <label>Consignes<textarea name="prompt" required rows="7" placeholder="Décris la tâche pour ${esc(a?.name ?? "l’agent")}…"></textarea></label>
+        <div class="x-files"><button type="button" data-join>${icon("paperclip")} Joindre une image ou un fichier</button> <small class="muted">ou colle-la dans les consignes</small><div class="tk-tray" hidden></div></div>
         <button type="submit" class="primary wide">${icon("send")} Créer la tâche et la lancer</button>
         <p class="muted small">Crée un ticket attribué à l’agent ; l’exécution démarre aussitôt.</p>
         <div class="result"></div>
       </form>`;
+    const form = tb.querySelector("form");
+    form.tray = createTray({ tray: form.querySelector(".tk-tray"), field: form.elements.prompt, drop: form, toast: flash });
+    form.querySelector("[data-join]").addEventListener("click", form.tray.choose);
     bindDraft(tb.querySelector("[name=title]"), `agent:${agentId}:titre`);
     bindDraft(tb.querySelector("[name=prompt]"), `agent:${agentId}:tache`);
   }
@@ -393,7 +398,8 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     try {
       if (f.classList.contains("new-task")) {
         const to = agentId; // on peut ouvrir un autre agent pendant l’envoi
-        const { issue } = await api(`/api/agents/${to}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value });
+        const { issue } = await api(`/api/agents/${to}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value, files: await uploadAll(f.tray.files) });
+        f.tray.set([]);
         dropDraft(`agent:${to}:titre`), dropDraft(`agent:${to}:tache`);
         f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. L’agent a déjà reçu la tâche.</p>`;
         f.reset();
