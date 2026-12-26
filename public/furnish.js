@@ -6,8 +6,10 @@ import { DEFAULT_ROOMS, moveRoom } from "./floorplan.js";
 import { drawPlain, floorStyle, inStyle, olive, partition, salonRug, wallStyle } from "./decor.js";
 import { at, box, doorArch, isMuslim } from "./muslim.js";
 import { loading } from "./models.js";
+import { createFacadePanel } from "./facade-panel.js";
 import { banquette } from "./salon.js";
 
+const TABS = { interieur: "Intérieur", facade: "Façade et enseigne" };
 const SIDES = { haut: "Au fond", bas: "Côté façade" };
 /** Nom et icône de chaque pièce, selon le mode. */
 const ROOMS = {
@@ -71,9 +73,9 @@ async function takeShots(done) {
   renderer.forceContextLoss();
 }
 
-export function createFurnish(el, { office, onOpen = () => {} }) {
-  let open = false, picked = null, drag = null, asked = false, drawn = "";
-  const say = (text) => (el.querySelector("[role=status]").textContent = text);
+export function createFurnish(el, { office, toast, onOpen = () => {} }) {
+  let tab = "interieur", world = isMuslim(), open = false, picked = null, drag = null, asked = false, drawn = "";
+  const say = (text) => (el.querySelector("[role=status]").textContent = text), front = createFacadePanel({ office, say, toast });
 
   const styleRow = (set, title, styles) => `<fieldset data-set="${set}"><legend>${title}<small>${styles[interior()[set]].note}</small></legend><div class="fn-styles">${Object.entries(styles).map(([id, s]) => `
     <label><input type="radio" name="fn-${set}" value="${id}"${interior()[set] === id ? " checked" : ""} /><img data-shot="${set}:${id}" src="${shots.get(`${set}:${id}`) ?? "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}" alt="" width="160" height="80" /><b>${s.label}</b><span class="sr-only">, ${s.note}</span></label>`).join("")}</div></fieldset>`;
@@ -111,14 +113,17 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
   function draw() {
     const muslim = isMuslim();
     el.innerHTML = `<header><h2>Aménagement</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
-      <div class="fn-body">
+      <div class="fn-tabs" role="tablist" aria-label="Que changer ?">${Object.entries(TABS).map(([id, label]) => `<button type="button" role="tab" id="fn-tab-${id}" data-tab="${id}" aria-selected="${tab === id}" aria-controls="fn-body" tabindex="${tab === id ? 0 : -1}">${label}</button>`).join("")}</div>
+      <div class="fn-body" id="fn-body" role="tabpanel" aria-labelledby="fn-tab-${tab}">${tab === "facade" ? "" : `
         ${muslim ? styleRow("floor", "Sol", FLOORS) + styleRow("walls", "Séparations", WALLS) : `<p class="fn-note">Le sol et les séparations se choisissent en mode muslim. La place des pièces vaut pour les deux modes.</p>`}
         <section aria-labelledby="fn-rooms"><h3 id="fn-rooms">Place des pièces</h3>
           <div class="fn-plan"></div>
           <p class="fn-wrap" hidden></p><div class="fn-bar"></div>
           <button type="button" class="wide" data-reset>${icon("undo-2")} Disposition d’origine</button>
-        </section>
+        </section>`}
       </div><p role="status" class="sr-only"></p>`;
+    world = muslim;
+    if (tab === "facade") return front.draw(el.querySelector(".fn-body"));
     drawPlan();
     if (muslim) loadShots();
   }
@@ -148,6 +153,9 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
 
   el.addEventListener("click", (e) => {
     if (e.target.closest("[data-close]")) return close();
+    const to = e.target.closest("[data-tab]")?.dataset.tab;
+    if (to) return turn(to);
+    if (tab === "facade") return front.onClick(e);
     if (e.target.closest("[data-reset]")) {
       arrange(DEFAULT_ROOMS);
       focusRoom(DEFAULT_ROOMS.haut[0]); // le bouton vient de se griser
@@ -162,7 +170,9 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
       focusRoom(picked);
     }
   });
+  el.addEventListener("input", (e) => tab === "facade" && front.onInput(e));
   el.addEventListener("change", (e) => {
+    if (tab === "facade") return front.onChange(e);
     const set = e.target.name?.replace("fn-", "");
     if (set !== "floor" && set !== "walls") return;
     office.setInterior({ [set]: e.target.value });
@@ -170,6 +180,8 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
     drawn = signature();
   });
   el.addEventListener("keydown", (e) => {
+    if (e.target.closest?.("[data-tab]") && /^Arrow(Left|Right)$/.test(e.key)) return e.preventDefault(), e.stopPropagation(), turn(tab === "facade" ? "interieur" : "facade");
+    if (e.key.startsWith("Arrow") && e.target.type === "radio") return e.stopPropagation(); // choisir, sans déplacer la caméra
     const room = e.target.closest?.("[data-room]");
     if (!room || !e.key.startsWith("Arrow")) return;
     e.preventDefault();
@@ -223,10 +235,19 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
   addEventListener("pointerup", onUp);
   addEventListener("pointercancel", onUp);
 
-  function show() {
-    if (open) return;
-    open = true;
-    onOpen(true);
+  /** Passe d'un onglet à l'autre ; la vue suit. */
+  function turn(to) {
+    if (to === tab) return;
+    if (tab === "facade") front.flush();
+    tab = to, draw(), office.goTo(tab === "facade" ? "facade" : "tout");
+    el.querySelector(`[data-tab="${tab}"]`).focus({ preventScroll: true });
+  }
+  /** which = « interieur » ou « facade » ; sans précision, ce que l'on regarde déjà. */
+  function show(which = office.mode === "facade" ? "facade" : "interieur") {
+    if (!TABS[which]) which = "interieur";
+    if (open) return turn(which);
+    open = true, tab = which;
+    onOpen(true, false, tab === "facade" ? "facade" : "tout");
     el.hidden = false;
     document.body.classList.add("furnishing");
     draw();
@@ -242,6 +263,7 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
   }
   function close() {
     if (!open) return;
+    if (tab === "facade") front.flush();
     const inside = el.contains(document.activeElement);
     open = false;
     drag = null;
@@ -254,6 +276,7 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
     toggle: () => (open ? close() : show()),
     /** Le nombre de salles, leur largeur ou le mode ont changé pendant que la fenêtre est ouverte. */
     sync() {
+      if (open && tab === "facade") return void (world !== isMuslim() && draw());
       if (!open || drag || signature() === drawn) return;
       const modeChanged = Boolean(el.querySelector(".fn-styles")) !== isMuslim();
       if (!modeChanged) return drawPlan();

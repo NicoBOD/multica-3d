@@ -47,3 +47,37 @@
   #furnish { position: absolute; z-index: 30; top: 52px; bottom: 0; left: 0; max-width: 88vw; box-shadow: var(--shadow); }
   [data-world="islam"] #furnish { top: 62px; }
 }
+
+/* Deux onglets : l'intérieur, et la façade avec son enseigne. */
+.fn-tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+.fn-tabs button { flex: 1; padding: 8px 6px 9px; border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; background: none; color: var(--muted); font-size: var(--sm); font-weight: 600; }
+.fn-tabs button:hover { background: var(--soft); }
+.fn-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.fa-views { display: flex; gap: 4px; margin-bottom: 14px; }
+.fa-views button { flex: 1; padding: 5px 6px; font-size: var(--sm); }
+.fa-styles img { aspect-ratio: 1.6; }
+.fa-styles h4 { grid-column: 1 / -1; margin: 2px 0 -4px; font-size: var(--sm); font-weight: 600; color: var(--muted); }
+.fa-field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--sm); }
+.fa-field input { width: 100%; min-width: 0; }
+.fa-field + fieldset { margin-top: 14px; }
+.fa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+.fa-tile, .fa-chip { position: relative; display: block; cursor: pointer; }
+.fa-tile input, .fa-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.fa-tile > span { display: grid; place-items: center; height: 46px; border-radius: 9px; background: var(--soft); outline: 1px solid var(--line-2); outline-offset: -1px; overflow: hidden; }
+.fa-logo svg { width: 32px; height: 32px; }
+.fa-logo svg.i { width: 20px; height: 20px; color: var(--muted); }
+.fa-logo img { width: 100%; height: 100%; padding: 4px; object-fit: contain; }
+.fa-ink { position: relative; font-size: var(--sm); font-weight: 700; }
+.fa-ink i { position: absolute; right: 0; bottom: 0; left: 0; height: 7px; }
+.fa-tile:hover > span { outline-color: var(--accent); }
+.fa-tile input:checked + span { outline: 3px solid var(--accent); outline-offset: 0; }
+.fa-tile input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 3px; }
+.fa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fa-chip > span { display: block; padding: 6px 11px; border: 1px solid var(--line-2); border-radius: 999px; font-size: var(--sm); }
+.fa-chip:hover > span { background: var(--soft); }
+.fa-chip input:checked + span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.fa-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fa-mine { display: flex; gap: 6px; margin-top: 8px; }
+.fa-mine button { padding: 5px 10px; font-size: var(--sm); }
+.fa-mine [hidden] { display: none; }
+.fa-note { margin: 14px 0 0; }
