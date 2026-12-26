@@ -5,6 +5,7 @@
 // (qui cherchent le bureau, l'agent…) continuent donc de fonctionner comme avant.
 import * as THREE from "three";
 import { grain } from "./noise.js";
+import { refine } from "./tiers.js";
 
 /** Calque des objets remplacés par un bloc. À activer dans le Raycaster. */
 export const HIDDEN_LAYER = 1;
@@ -218,8 +219,8 @@ export function skin(root, bones) {
     geo.addGroup(count(plain), count(textured), 1);
     materials.push(new THREE.MeshStandardMaterial({ map: textured[0].material.map, vertexColors: true, roughness: 0.8 }));
   }
+  const mesh = new THREE.SkinnedMesh(geo, textured.length ? materials : materials[0]), free = refine(mesh);
   shed(geo);
-  const mesh = new THREE.SkinnedMesh(geo, textured.length ? materials : materials[0]);
   mesh.raycast = clickBody;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.bind(new THREE.Skeleton(bones, bones.map((b) => b.matrixWorld.clone().invert())), new THREE.Matrix4());
@@ -232,7 +233,7 @@ export function skin(root, bones) {
   for (const o of extra) o.removeFromParent();
   mesh.userData.tint = (color) => materials.forEach((m) => m.color.set(color));
   mesh.userData.free = () => {
-    geo.dispose();
+    free();
     mesh.skeleton.dispose();
     materials.forEach((m) => m.dispose());
   };

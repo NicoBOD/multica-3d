@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { circlePlaces } from "./circle.js";
 import { createJumua } from "./jumua.js";
+import { quarter } from "./quarters.js";
 import { beardShape, capShape, drapeShape, hairShape, hijabShape } from "./features.js";
 import { placket, sew, turban } from "./tailor.js";
 import { clothesOf } from "./wardrobe.js";
@@ -718,6 +719,7 @@ export function createMedina({ spots, lights, masked }) {
     cups.setColorAt(i, c.setHex(tops[(i * 3) % tops.length]));
   });
   houses.receiveShadow = true;
+  for (const o of [houses, attic, cups]) quarter(o);
   root.add(houses, attic, cups);
 
   const grand = at(grandMosque(lights), -112, 0, -118);

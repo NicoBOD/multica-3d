@@ -52,11 +52,13 @@ function boxOf(o, box) {
 export function createWorld(scene, sun) {
   scene.matrixWorldAutoUpdate = false; // c'est update() qui s'en charge
   const labels = [], plainUpdate = THREE.Object3D.prototype.updateMatrixWorld;
-  const eye = new THREE.Frustum(), lit = new THREE.Frustum(), m4 = new THREE.Matrix4();
+  const eye = new THREE.Frustum(), lit = new THREE.Frustum(), m4 = new THREE.Matrix4(), eyeAt = new THREE.Vector3(), from = new THREE.Vector3();
   let turn = 0, stamp = 0;
 
   /** Un lot entièrement hors du champ n'est pas dessiné (three ne sait trier que les objets simples). */
   function cull(o, moved) {
+    const quarters = o.userData.quarters;
+    if (quarters) return void (quarters.cull(eye, lit, moved) ? (o.layers.mask |= 1) : (o.layers.mask &= ~1));
     const version = o.instanceMatrix.version;
     if (!o._box || moved || version !== o._boxed || o.count !== o._count) {
       o._boxed = version, o._count = o.count, o.frustumCulled = false;
@@ -77,12 +79,12 @@ export function createWorld(scene, sun) {
 
   /** Range l'objet parmi les ombres immobiles ou mobiles. */
   function sort(o, moved) {
-    const version = o.isInstancedMesh ? o.instanceMatrix.version : 0;
+    const quarters = o.userData.quarters, version = quarters ? quarters.version : o.isInstancedMesh ? o.instanceMatrix.version : 0;
     if (moved || o.isSkinnedMesh || version !== o._version || o._turn !== turn - 1) o._quiet = turn;
     o._version = version, o._turn = turn;
     if (o._quiet !== turn && turn % CHECK === 0 && turn - o._quiet >= CHECK) o.layers.mask = (o.layers.mask | STILL_BIT) & ~MOVING_BIT;
     else if (o._quiet === turn || !(o.layers.mask & STILL_BIT)) o.layers.mask = (o._box && !lit.intersectsBox(o._box) ? o.layers.mask & ~MOVING_BIT : o.layers.mask | MOVING_BIT) & ~STILL_BIT;
-    if (o.layers.mask & STILL_BIT) stamp = Math.imul(stamp ^ o.id, 16777619) + o.geometry.id + (o.isInstancedMesh ? o.count : 0) | 0;
+    if (o.layers.mask & STILL_BIT) stamp = Math.imul(stamp ^ o.id, 16777619) + o.geometry.id + (quarters ? quarters.shades : o.isInstancedMesh ? o.count : 0) | 0;
     if (!o.customDepthMaterial && !(Array.isArray(o.material) ? o.material.some(cut) : cut(o.material))) o.customDepthMaterial = depthOf(kindOf(o));
   }
 
@@ -98,6 +100,7 @@ export function createWorld(scene, sun) {
     }
     if (o.isMesh) {
       if (!o._twin) (o._twin = true), (o.material = twinOf(o.material, kindOf(o)));
+      if (o.isSkinnedMesh) o.userData.refine?.(from.setFromMatrixPosition(o.matrixWorld).distanceTo(eyeAt));
       if (o.isInstancedMesh) cull(o, force), o.castShadow && sort(o, force);
       else if (o.castShadow && o.layers.mask & 1) sort(o, force);
     } else if (o.isCSS2DObject) labels.push(o);
@@ -110,7 +113,7 @@ export function createWorld(scene, sun) {
     labels,
     update(camera) {
       turn++, (stamp = 0), (labels.length = 0);
-      camera.updateMatrixWorld();
+      camera.updateMatrixWorld(), eyeAt.setFromMatrixPosition(camera.matrixWorld);
       eye.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const c = sun.shadow.camera;
       lit.setFromProjectionMatrix(m4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));

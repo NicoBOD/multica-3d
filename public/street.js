@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { grain, noise } from "./noise.js";
 import { hash } from "./people.js";
 import { patch, shrubShape, treeShape } from "./plants.js";
+import { quarter } from "./quarters.js";
 import { beachAt } from "./sea.js";
 import { ball, block, instances, rod, slab, weld } from "./shapes.js";
 /** Terrain de football de la plage. */
@@ -157,7 +158,7 @@ export function createStreet(root, cityMats) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color();
   const set = (o, i, x, y, z, r = 0, k = 1, ky = k) => o.setMatrixAt(i, m.compose(p.set(x, y, z), q.setFromAxisAngle(up, r), s3.set(k, ky, k)));
   const rows = (geo, material, list, opt) => {
-    const o = instances(geo, material, list.length, { moving: false, ...opt });
+    const o = quarter(instances(geo, material, list.length, { moving: false, ...opt }));
     list.forEach(([x, y, z, r = 0, k = 1], i) => set(o, i, x, y, z, r, k));
     live.add(o);
     return o;

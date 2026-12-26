@@ -19,6 +19,8 @@ import { createBirds } from "./birds.js";
 import { createCrowd } from "./crowd.js";
 import { setPeopleDetail } from "./people.js";
 import { createVehicles } from "./vehicles.js";
+import { setEye } from "./tiers.js";
+import { quarter } from "./quarters.js";
 import { createGrass } from "./grass.js";
 import { createLand, grassAt } from "./land.js";
 import { createMountains, heightAt } from "./mountains.js";
@@ -204,7 +206,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
   // Enquanto carregam (ou se falharem), ficam os blocos e as copas simples acima.
   const kitSets = []; // { meshes: [{ im, local }], items: [{ x, z, s, r, pad }] }
   const kitLoader = new GLTFLoader();
-  const tmpM = new THREE.Matrix4();
+  const tmpM = new THREE.Matrix4(), tmpP = new THREE.Matrix4();
   const tmpQ = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   /** world = "rio" ou "islam" : visible seulement dans ce monde ; absent = toujours visible. */
@@ -215,7 +217,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     const meshes = [];
     scene.traverse((o) => {
       if (!o.isMesh) return;
-      const im = new THREE.InstancedMesh(o.geometry, o.material, items.length);
+      const im = quarter(new THREE.InstancedMesh(o.geometry, o.material, items.length));
       im.castShadow = false;
       im.receiveShadow = true;
       meshes.push({ im, local: base.clone().multiply(o.matrixWorld) });
@@ -235,7 +237,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
       const off = masked(it.x, it.z, it.pad);
       tmpQ.setFromAxisAngle(up, it.r);
       const place = tmpM.compose(off ? hidden : new THREE.Vector3(it.x, 0, it.z), tmpQ, off ? zero : new THREE.Vector3(it.s, it.s, it.s));
-      for (const m of set.meshes) m.im.setMatrixAt(i, place.clone().multiply(m.local));
+      for (const m of set.meshes) m.im.setMatrixAt(i, tmpP.multiplyMatrices(place, m.local));
     });
     for (const m of set.meshes) m.im.instanceMatrix.needsUpdate = true;
   }
@@ -487,6 +489,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
         for (const k in air) air[k] = gap < 0.004 ? airTo[k] : air[k] + (airTo[k] - air[k]) * Math.min(1, dt * 0.9);
         current = applyTime(fixedHour ?? liveHour());
       }
+      if (camera) setEye(camera.position);
       if (!root.visible) return; // « Sans décor » : rien ne bouge derrière
       lookFrom(camera);
       if (!lean) {

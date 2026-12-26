@@ -2,6 +2,7 @@
 // bougainvilliers et herbe. Tout bouge avec le vent, calculé par la carte graphique.
 import * as THREE from "three";
 import { fbm, grid, noise, wind } from "./noise.js";
+import { quarter } from "./quarters.js";
 import { ball, instances, loft, weld } from "./shapes.js";
 
 const TAU = Math.PI * 2, C = (h) => new THREE.Color(h);
@@ -295,7 +296,7 @@ const HIDE = new THREE.Matrix4().makeScale(1e-4, 1e-4, 1e-4).setPosition(0, -60,
 /** Un lot de plantes identiques. items = [{ x, y, z, s, r, tint }]. */
 export function patch(root, shape, items, { cast = true } = {}) {
   const meshes = [[shape.solid, bark, 0], [shape.leaf, foliage(shape.kind), 1], [shape.bloom, shape.bloom && foliage("petal"), 0]].filter(([g]) => g).map(([g, m, tinted]) => {
-    const o = instances(g, m, items.length, { cast, moving: false });
+    const o = quarter(instances(g, m, items.length, { cast, moving: false }));
     o.userData.live = true;
     if (tinted) items.forEach((it, i) => o.setColorAt(i, new THREE.Color().setScalar(it.tint ?? 0.88 + grid(i, 3) * 0.24)));
     root.add(o);

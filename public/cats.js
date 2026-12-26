@@ -1,9 +1,10 @@
 // Les chats : un par bâtiment, d'autres dans les rues, sur la promenade et près des mosquées.
-// Ils marchent, s'assoient, font leur toilette et dorment. Tous tiennent en cinq objets « instanciés ».
+// Ils marchent, s'assoient, font leur toilette et dorment. Tous tiennent en quelques lots, plus légers de loin (voir tiers.js).
 import * as THREE from "three";
 import { fur } from "./beasts.js";
 import { GAITS, footAt, reachLeg } from "./gait.js";
 import { ball, loft, rod, weld } from "./shapes.js";
+import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
 const COATS = [0xd98a44, 0x8d8a83, 0x2b2a2c, 0xf4efe4, 0xc9a273, 0x6a5342, 0xe6b98a, 0x55565a];
 const EYES = [0x9dbb4e, 0xd9a93f, 0x7fb08a];
@@ -48,16 +49,8 @@ const KEYS = Object.keys(POSES.stand);
 /** max = nombre de chats au plus. */
 export function createCats(max = 48) {
   const root = new THREE.Group(), coat = fur(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), { stretch: [7, 7, 2.2], depth: 0.003, shade: 0.3 });
-  const im = (geo, m, n) => {
-    const o = new THREE.InstancedMesh(geo, m, n);
-    o.castShadow = o.receiveShadow = true;
-    o.frustumCulled = false;
-    o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    o.count = 0;
-    root.add(o);
-    return o;
-  };
-  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 }), max);
+  const im = (geo, m, n, fine) => createTiers(root, forms(geo, SCALE, fine), m, n);
+  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 }), max, true);
   const shape = legGeos(), fores = im(shape.fore, coat, max * 2), hinds = im(shape.hind, coat, max * 2), lows = im(shape.low, coat, max * 4), tails = im(tailGeo(), coat, max * 5);
   const parts = [[bodies, 1], [heads, 1], [faces, 1], [fores, 2], [hinds, 2], [lows, 4], [tails, 5]];
   const color = new THREE.Color();
@@ -83,7 +76,7 @@ export function createCats(max = 48) {
       for (let n = 0; n < 5; n++) tails.setColorAt(i * 5 + n, color);
       faces.setColorAt(i, color.setHex(EYES[c.coat % EYES.length]));
     });
-    for (const [o, n] of parts) (o.count = cats.length * n), o.instanceColor && (o.instanceColor.needsUpdate = true);
+    for (const [o, n] of parts) for (let i = cats.length * n; i < max * n; i++) o.tier(i, -1);
   }
 
   const lerp = THREE.MathUtils.lerp, frame = new THREE.Matrix4(), base = new THREE.Matrix4(), body = new THREE.Matrix4(), part = new THREE.Matrix4(), out = new THREE.Matrix4(), chain = new THREE.Matrix4();
@@ -130,6 +123,8 @@ export function createCats(max = 48) {
 
       const go = Math.min(1, c.speed), breath = Math.sin(t * 1.7 + c.phase) * 0.006;
       base.compose(c.pos, q.setFromEuler(e.set(0, c.a, 0)), scl.setScalar(c.k));
+      const tier = tierAt(farFrom(root, base), bodies.tierOf(i));
+      if (tier !== bodies.tierOf(i)) for (const [o, n] of parts) for (let j = i * n; j < i * n + n; j++) o.tier(j, tier);
       body.multiplyMatrices(base, local(0, HIP + P.y + breath + Math.abs(Math.sin(c.step)) * 0.012 * go, BACK, P.pitch, 0, Math.sin(c.step) * 0.03 * go));
       bodies.setMatrixAt(i, body);
       // Tête : regarde autour, ou descend vers la patte pendant la toilette.
@@ -160,7 +155,7 @@ export function createCats(max = 48) {
         if (n < 4) chain.multiply(local(0, 0, 0.09, -P.curl * 0.5, P.wrap * 0.44 + Math.sin(t * 1.6 + c.phase + n * 0.6) * 0.12, 0, 0.95));
       }
     });
-    for (const [o] of parts) o.instanceMatrix.needsUpdate = true;
+    for (const [o] of parts) o.flush();
   }
 
   return {
