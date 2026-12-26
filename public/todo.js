@@ -6,6 +6,8 @@ import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { canSee, guard } from "./readonly.js";
+import { draftOf, dropDraft, keepDraft } from "./drafts.js";
+import { failed } from "./sender.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const KINDS = {
@@ -36,7 +38,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   const opened = new Set(); // textes dépliés
   let replying = null; // point auquel on répond
   let showLater = false;
-  const drafts = new Map();
+  const draftKey = (i) => (i.issue ? `ticket:${i.issue.id}` : `point:${i.key}`); // le même brouillon que dans la fiche du ticket
   const later = new Map(Object.entries(JSON.parse(localStorage.getItem(LATER_KEY) ?? "{}")));
 
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
@@ -68,7 +70,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
         <span class="td-who">${a ? `<button type="button" data-td="agent" title="Voir l’agent">${esc(a.name)}</button>` : "Aucun agent"}<small>${esc([i.kind === "decision" || i.kind === "question" ? i.label : null, ago(i.at)].filter(Boolean).join(", "))}</small></span></header>
       ${title}
       ${i.text ? `<div class="td-text ${opened.has(i.key) ? "full" : ""}">${markdown(i.text)}</div><button type="button" class="td-more" data-td="more" ${opened.has(i.key) ? "" : "hidden"}>${opened.has(i.key) ? "Réduire" : "Tout lire"}</button>` : ""}
-      ${open ? `<label class="td-reply"><span>Ta réponse${a ? ` à ${esc(a.name)}` : ""}</span><textarea rows="3" placeholder="Écris ta réponse…">${esc(drafts.get(i.key) ?? "")}</textarea></label>` : ""}
+      ${open ? `<label class="td-reply"><span>Ta réponse${a ? ` à ${esc(a.name)}` : ""}</span><textarea rows="3" placeholder="Écris ta réponse…">${esc(draftOf(draftKey(i)))}</textarea></label>` : ""}
       <footer>${open
         ? `<button type="button" class="primary" data-td="send">${icon("send")} Envoyer</button><button type="button" data-td="cancel">Annuler</button>`
         : `${i.issue ? `<button type="button" class="primary" data-td="reply">${icon("corner-down-left")} Répondre</button>` : i.schedule ? `<button type="button" class="primary" data-td="schedule">${icon("eye")} Voir la tâche</button>` : a ? `<button type="button" class="primary" data-td="agent">${icon("eye")} Voir l’agent</button>` : ""}
@@ -116,7 +118,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
 
   el.addEventListener("input", (e) => {
     const i = e.target.matches("textarea") && find(e.target);
-    if (i) drafts.set(i.key, e.target.value);
+    if (i) keepDraft(draftKey(i), e.target.value);
   });
   el.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.matches("textarea")) el.querySelector('[data-td="send"]')?.click();
@@ -157,11 +159,11 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
         await markRead(i);
         toast("Question marquée comme lue.");
       } else if (act === "send") {
-        const text = (drafts.get(i.key) ?? "").trim();
+        const text = draftOf(draftKey(i)).trim();
         if (!text) return void (b.disabled = sending = false), el.querySelector(".td-reply textarea")?.focus();
         const a = agentOf(i.agentId);
         await api(`/api/issues/${i.issue.id}/comment`, { text, agentId: a?.id, agentName: a?.name });
-        drafts.delete(i.key);
+        dropDraft(draftKey(i));
         // La réponse est partie : si la question ne peut pas être cochée, ce n'est pas un échec.
         await markRead(i).catch(() => {});
         toast(a ? `Réponse envoyée à ${a.name}.` : "Réponse ajoutée au ticket.");
@@ -174,7 +176,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       drop(i);
     } catch (err) {
       b.disabled = sending = false;
-      toast(`Échec : ${err.message}`, false);
+      toast(act === "send" ? `Réponse non envoyée. ${failed(err)}` : `Échec : ${err.message}`, false, { ms: 7000 });
     }
   });
   guard(el, getAuth);

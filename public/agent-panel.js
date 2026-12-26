@@ -7,6 +7,8 @@ import { LOCALE, TZ } from "./locale.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
+import { bindDraft, failed } from "./sender.js";
+import { dropDraft } from "./drafts.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -283,6 +285,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
             )
             .join("")
         : `<p class="muted">Aucun ticket attribué.</p>`);
+    for (const f of tb.querySelectorAll("form.instruct")) bindDraft(f.querySelector("textarea"), `ticket:${f.dataset.issue}`);
   }
 
   function renderNew(tb) {
@@ -294,6 +297,8 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         <p class="muted small">Crée un ticket attribué à l’agent ; l’exécution démarre aussitôt.</p>
         <div class="result"></div>
       </form>`;
+    bindDraft(tb.querySelector("[name=title]"), `agent:${agentId}:titre`);
+    bindDraft(tb.querySelector("[name=prompt]"), `agent:${agentId}:tache`);
   }
 
   async function loadActivity() {
@@ -387,19 +392,22 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     btn.disabled = true;
     try {
       if (f.classList.contains("new-task")) {
-        const { issue } = await api(`/api/agents/${agentId}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value });
+        const to = agentId; // on peut ouvrir un autre agent pendant l’envoi
+        const { issue } = await api(`/api/agents/${to}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value });
+        dropDraft(`agent:${to}:titre`), dropDraft(`agent:${to}:tache`);
         f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. L’agent a déjà reçu la tâche.</p>`;
         f.reset();
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
+        dropDraft(`ticket:${f.dataset.issue}`);
         flash("Consigne envoyée ; l’agent a été réveillé.");
         f.reset();
         f.hidden = true;
       }
     } catch (err) {
-      flash(err.message, false);
+      flash(failed(err), false);
     } finally {
       btn.disabled = false;
     }

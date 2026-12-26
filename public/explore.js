@@ -8,10 +8,14 @@ import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
+import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
 const PAGE = 100;
+// Formulaires où l’on écrit vraiment : ces champs gardent leur brouillon jusqu’à l’envoi réussi.
+const DRAFTS = { "issue-create": ["title", "description"], "comment-add": ["content"] };
+const draftKeyOf = (d, f) => (d.action === "comment-add" ? ["ticket", d.with?.id, d.with?.parent].filter(Boolean).join(":") : ["nouveau", d.with?.parent, f].filter(Boolean).join(":"));
 const NEW_SCHEDULE = { label: "Nouvelle tâche planifiée", icon: "plus", tone: "primary", fields: [] };
 
 const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
@@ -523,6 +527,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const plain = (f, v) => (typeof v !== "string" ? v : f.ref === "assignees" ? v.replace(/^(agent|squad|member):/, "") : v.replace(/\r\n?/g, "\n")); // comme le fera le champ de texte
     const locked = d.owner?.locked ?? {}; // champ → raison
     const start = Object.fromEntries(open.map((f) => [f.name, plain(f, d.with?.[f.name] ?? (d.blank ? undefined : d.owner?.values?.[f.name]) ?? (a.diff ? undefined : f.value))]));
+    const kept = DRAFTS[d.action] ?? [];
+    for (const f of kept) start[f] ||= draftOf(draftKeyOf(d, f));
     // Rien à remplir ni à confirmer : on agit tout de suite.
     if (!open.length && !a.confirm) return send(d, a, fixed);
     const count = fixed[a.phraseOf]?.length;
@@ -614,7 +620,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     };
     unsaved = () => {
       const { now, on } = settle();
-      return on.some((f) => !sameValue(f, now[f.name], initial[f.name]));
+      return on.some((f) => !kept.includes(f.name) && !sameValue(f, now[f.name], initial[f.name]));
     };
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -630,6 +636,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
           if (!await ask(r.ask, "Enregistrer quand même", "Revenir au formulaire")) return void (submit.disabled = false);
           r = await send(d, a, params, { typedName: typed?.value, rethrow: true, sure: true });
         }
+        for (const f of kept) dropDraft(draftKeyOf(d, f));
         dlg.close();
       } catch (err) {
         box.hidden = false;
@@ -638,6 +645,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         submit.disabled = false;
       }
     });
+    form.addEventListener("input", (e) => kept.includes(e.target.name) && keepDraft(draftKeyOf(d, e.target.name), e.target.value));
     dlg.showModal();
     (form.querySelector("label input:not([type=checkbox]):not(:disabled), textarea:not(:disabled), select:not(:disabled)") ?? submit).focus();
   }

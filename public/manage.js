@@ -8,6 +8,8 @@ import { api } from "./agent-panel.js";
 import { LOCALE, TZ as ZONE } from "./locale.js";
 import { statusLabel, statusOptions } from "./statuses.js";
 import { guard } from "./readonly.js";
+import { draftOf, keepDraft } from "./drafts.js";
+import { createSender } from "./sender.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -30,6 +32,16 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onFull
   let detail = null;
   let tab = "comments";
   const openSteps = new Map(); // runId → passos
+  const draftKey = () => `ticket:${detail.issue.id}`;
+  let failure = null;
+  const sender = createSender({
+    send: (text, { again, agent }) => api(`/api/issues/${detail.issue.id}/comment`, { text, again, ...(agent ? { agentId: agent.id, agentName: agent.name } : {}) }),
+    onState: ({ busy, error }) => {
+      failure = error;
+      const b = el.querySelector("[data-m=comment]");
+      if (b) b.disabled = busy;
+    },
+  });
   guard(el, getAuth);
 
   const agents = () => (getData()?.agents ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -41,12 +53,12 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onFull
 
   async function open(issueRef, wanted) {
     if (wanted) tab = wanted;
+    const same = detail?.issue && [detail.issue.id, detail.issue.identifier].includes(issueRef); // relecture : on garde ce qui est affiché
     ref = issueRef;
     run = null;
-    detail = null;
-    openSteps.clear();
+    if (!same) (detail = failure = null), openSteps.clear();
     el.hidden = false;
-    render();
+    if (!same) render();
     let d;
     try {
       d = await api(`/api/manage/issues/${encodeURIComponent(issueRef)}`);
@@ -95,7 +107,16 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onFull
       .join("")}</div>`;
   };
 
+  /** Redessine sans perdre la phrase en cours, le curseur ni l'endroit où l'on lisait. */
   function render() {
+    const at = el.contains(document.activeElement) && document.activeElement.matches("textarea") ? document.activeElement : null;
+    const caret = at && [at.selectionStart, at.selectionEnd], top = el.scrollTop;
+    draw();
+    el.scrollTop = top;
+    const box = at && el.querySelector(".m-reply textarea");
+    if (box) box.focus({ preventScroll: true }), box.setSelectionRange(...caret);
+  }
+  function draw() {
     if (run) {
       el.innerHTML = `<button class="close" type="button" data-m="close" aria-label="Fermer">${icon("x")}</button>
         <div class="m-head"><h2>${run.kind === "chat" ? `${icon("message-circle")} Chat` : `${icon("play")} Exécution`} · ${esc(agentName(run.agentId))}</h2>
@@ -131,9 +152,10 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onFull
       body = (comments.length
         ? comments.map((c) => `<div class="m-comment ${c.authorType === "agent" ? "agent" : "member"}"><div class="m-meta">${c.authorType === "agent" ? esc(agentName(c.author)) : `membre`} · ${esc(when(c.at))}</div><div class="m-text">${esc(c.text)}</div></div>`).join("")
         : `<p class="muted">Aucun commentaire.</p>`) +
-        `<div class="m-reply"><textarea name="text" rows="3" placeholder="Écris un commentaire ou une consigne…"></textarea>
+        `<div class="m-reply"><textarea name="text" rows="3" placeholder="Écris un commentaire ou une consigne…">${esc(draftOf(draftKey()))}</textarea>
           <label class="m-check"><input type="checkbox" name="wake" ${i.assignee ? "checked" : ""} ${i.assignee ? "" : "disabled"} /> appeler ${i.assignee ? esc(agentName(i.assignee)) : "le responsable"} (la mention réveille l’agent)</label>
-          <button type="button" class="primary" data-m="comment">${icon("message-circle")} Commenter</button></div>`;
+          ${failure ? `<p class="error" role="alert">Commentaire non envoyé : ${esc(failure)}. Ton texte est gardé.</p>` : ""}
+          <button type="button" class="primary" data-m="comment">${failure ? `${icon("refresh-cw")} Réessayer` : `${icon("message-circle")} Commenter`}</button></div>`;
     } else if (tab === "runs") {
       body = runs.length
         ? runs.map((r) => `<div class="m-run"><div class="m-run-head">
@@ -249,13 +271,18 @@ export function createIssueDrawer(el, { getData, getAuth, toast, onAgent, onFull
     }
   });
 
-  function comment() {
+  el.addEventListener("input", (e) => e.target.matches(".m-reply textarea") && keepDraft(draftKey(), e.target.value));
+  async function comment() {
     const box = el.querySelector(".m-reply textarea");
     const text = box.value.trim();
     if (!text) return box.focus();
     const i = detail.issue;
     const wake = el.querySelector(".m-reply [name=wake]")?.checked && i.assignee;
-    act(() => api(`/api/issues/${i.id}/comment`, { text, ...(wake ? { agentId: i.assignee, agentName: agentOf(i.assignee)?.name ?? "agent" } : {}) }), wake ? "Commentaire envoyé et agent appelé." : "Commentaire envoyé.");
+    const out = await sender.submit(draftKey(), box.value, { agent: wake ? { id: i.assignee, name: agentOf(i.assignee)?.name ?? "agent" } : null });
+    if (!out) return failure && detail?.issue?.id === i.id ? render() : undefined;
+    toast(wake ? "Commentaire envoyé et agent appelé." : "Commentaire envoyé.");
+    onChanged();
+    if (detail?.issue?.id === i.id && !el.hidden) await open(i.id);
   }
 
   document.addEventListener("keydown", (e) => {
