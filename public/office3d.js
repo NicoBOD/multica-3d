@@ -41,6 +41,8 @@ import { drawMural } from "./mural.js";
 import { drawVerse } from "./verse.js";
 import { muralOf } from "./mural-data.js";
 import { seatCircle } from "./circle.js";
+import { relief, roomsMaterial, storeys } from "./facade.js";
+import { plate } from "./shapes.js";
 import { createRites } from "./rites.js";
 import { SOLE, waiting } from "./poses.js";
 import { dayAt } from "./beds.js";
@@ -381,6 +383,7 @@ function signTexture(lines) {
 
 // ---------------- Avatares ----------------
 
+const PILLAR = new THREE.CylinderGeometry(0.42, 0.55, 5, 14), CANOPY = plate(20, 0.4, 8, 2);
 const HIT_BOX = new THREE.BoxGeometry(0.95, 1.2, 1.9);
 let RING = null; // anneau d'état au sol, le même pour tous les agents
 function buildAvatar(agent) {
@@ -861,20 +864,24 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     tower = new THREE.Group();
     tower.position.set(ox - p.W / 2, 0, oz - p.D / 2);
     scene.add(tower);
-    const front = rio.windowTextures(Math.round(p.W / 3.2), 7, 0.55, 17);
-    const side = rio.windowTextures(Math.round(p.D / 3.2), 7, 0.55, 23);
-    const facadeMat = (t) =>
-      new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 });
-    const fm = isMuslim() ? towerFacade(p.W, 3, rio.cityMats) : facadeMat(front), sm = isMuslim() ? towerFacade(p.D, 3, rio.cityMats) : facadeMat(side);
-    if (!isMuslim()) facadeLights.push([fm, 1.1], [sm, 1.1]), rio.cityMats.push(...facadeLights.slice(-2));
+    // Vitres habitées (voir facade.js) : la profondeur des pièces est calculée dans la matière.
+    const rowsN = 7, storey = (ELEV - 5) / rowsN, across = (len) => Math.max(1, Math.round(len / 3.2));
+    const glaze = (len, seed) => (isMuslim() ? towerFacade(len, 3, seed) : roomsMaterial({ cols: across(len), rows: rowsN, wide: len / across(len), high: storey, seed }));
+    const fm = glaze(p.W, 17), sm = glaze(p.D, 43);
+    facadeLights.push([fm, 0.85], [sm, 0.85]), rio.cityMats.push(...facadeLights.slice(-2));
     const shaftH = ELEV - 5;
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(p.W, shaftH, p.D), [sm, sm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
     shaft.position.set(p.W / 2, 5 + shaftH / 2, p.D / 2);
     shaft.castShadow = shaft.receiveShadow = true;
     tower.add(shaft);
+    if (isMuslim()) tower.add(storeys(p.W, p.D));
+    else for (const [len, x, z, turn, seed] of [[p.W, 0, p.D, 0, 1], [p.D, p.W, p.D, Math.PI / 2, 2], [p.D, 0, 0, -Math.PI / 2, 3]]) {
+      const cols = across(len), side = relief({ w: len, cols, rows: rowsN, high: storey, seed, free: (i, j) => seed !== 1 || j > 1 || Math.abs((i + 0.5) / cols - 0.5) * len > 11 });
+      side.rotation.y = turn, tower.add(at(side, x, 5, z));
+    }
     tower.add(at(box(p.W - 8, 5, p.D - 8, glass(), { cast: false }), p.W / 2, 2.5, p.D / 2)); // lobby
-    for (let x = 4; x <= p.W - 4; x += 9) for (const z of [4, p.D - 4]) tower.add(at(box(0.9, 5, 0.9, mat(0xe9e5dc)), x, 2.5, z));
-    tower.add(at(box(20, 0.4, 8, trim), p.W / 2, 5.2, p.D + 3));
+    for (let x = 4; x <= p.W - 4; x += 9) for (const z of [4, p.D - 4]) tower.add(at(new THREE.Mesh(PILLAR, mat(0xe9e0cf)), x, 2.5, z));
+    tower.add(at(new THREE.Mesh(CANOPY, mat(tones().wood, { roughness: 0.6 })), p.W / 2, 5.2, p.D + 3));
     tower.add(at(brandSign(14, 2.6), p.W / 2, 6.9, p.D + 0.4));
     tower.add(at(box(p.W + 40, 0.15, 14, mat(0xd8d2c4), { cast: false }), p.W / 2, 0.05, p.D + 7)); // praça
     for (const x of [-14, 14]) tower.add(at(isMuslim() ? olive(1.7) : plant(2.4), p.W / 2 + x, 0.1, p.D + 6));

@@ -138,7 +138,7 @@ export function bake(root, { rough = 0.9 } = {}) {
   for (const s of sets.values()) {
     if (lone(s)) continue;
     const { material, plain, o, parts } = s;
-    const block = new THREE.Mesh(shed(merge(parts, (m, out) => out.multiplyMatrices(inverse, m.matrixWorld), { color: plain || material.vertexColors, uv: !plain && MAPS.some((k) => material[k]) })), material);
+    const block = new THREE.Mesh(shed(merge(parts, (m, out) => out.multiplyMatrices(inverse, m.matrixWorld), { color: plain || material.vertexColors, uv: !plain && (material.userData.uv || MAPS.some((k) => material[k])) })), material);
     block.castShadow = o.castShadow;
     block.receiveShadow = o.receiveShadow;
     block.renderOrder = o.renderOrder;
