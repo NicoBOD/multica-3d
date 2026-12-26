@@ -23,7 +23,7 @@
 @container stage (min-width: 888px) {
   #stage:has(.drawer:not([hidden])) #chat { right: 472px; }
   #stage:has(#chat:not([hidden])) #nav-pad { right: 428px; }
-  #stage:has(#chat:not([hidden])) #places { max-width: calc(100% - 610px); }
+  #stage:has(#chat:not([hidden])) #places { max-width: calc(100% - 442px); }
   #stage:has(#chat:not([hidden])):has(.drawer:not([hidden])) #nav-pad { display: none; }
   #stage:has(#chat:not([hidden])):has(.drawer:not([hidden])) #places { max-width: calc(100% - 914px); }
 }

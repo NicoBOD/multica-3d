@@ -19,3 +19,4 @@ npm run banc       # compte ce qui est dessiné dans chaque vue
 - Une nouvelle commande `multica` doit passer par `execFile` avec des arguments séparés, et chaque valeur reçue du navigateur doit être vérifiée avant.
 - Ne publiez jamais d’identifiant d’espace de travail, de jeton ni de capture montrant de vraies données : utilisez le mode démonstration.
 - Un nouvel objet dans la scène reste sous les plafonds de `scripts/banc.mjs` ; un nouveau texte dans la scène se cache quand la photo masque les noms.
+- Un nouvel écran a sa place dans `public/entries.js`, et une nouvelle action son explication dans `public/tips-data.js` : les essais le vérifient.

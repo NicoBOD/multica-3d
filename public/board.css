@@ -1,7 +1,7 @@
 /* Vue « Kanban » : colonnes, couloirs, liste, grille et planning. Mêmes couleurs et mêmes
    tailles que styles.css ; les couleurs de statut viennent de Multica. */
 #board { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); container: board / inline-size; }
-body[data-view="board"] #side, body[data-view="board"] #side-toggle { display: none; }
+body[data-view="board"] #side { display: none; }
 
 /* ---------- barre ---------- */
 .b-bar { flex: none; padding: 10px 14px 0; background: var(--panel); border-bottom: 1px solid var(--line); }

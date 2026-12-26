@@ -18,7 +18,7 @@
 - **Un tableau Kanban** de tous les tickets, à déplacer d’une colonne à l’autre. Voir plus bas.
 - **La fiche complète d’un ticket** : discussion, fichiers, sous-tickets, propriétés et travail des agents. Voir plus bas.
 - **Une recherche** (Ctrl+K) dans tout l’espace de travail. Voir plus bas.
-- **Les menus « Multica »** : tickets, projets, agents, documents et tout le reste, sans quitter le bureau. Voir plus bas.
+- **Cinq entrées** pour tout trouver, et [une explication sur chaque bouton](#sy-retrouver). Tickets, projets, agents, documents et le reste de Multica s’y rangent, sans quitter le bureau.
 - **Les réunions** : plusieurs agents réunis sur un même ticket, chacun avec sa salle. Voir plus bas pour les regarder et en tirer un compte rendu.
 - **« À toi de jouer »** : une seule liste de ce qui attend votre réponse. Voir plus bas.
 - **Le tableau mural** : objectifs, blocages et tickets en cours, affichés dans l’espace de travail. Un clic l’ouvre en grand.
@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | ![Façade au coucher du soleil](docs/facade.jpg) | ![Salle de réunion](docs/reunion.jpg) | ![Historique des exécutions](docs/historique.jpg) |
 
-Toutes ces images viennent du mode démonstration : les agents et les tâches sont fictifs.
+Toutes ces images viennent du mode démonstration : les agents et les tâches sont fictifs. Certaines vues en 3D montrent encore les anciens menus.
 
 ## Les petites vies du bureau
 
@@ -109,9 +109,29 @@ Ce qui est loin est toujours dessiné plus simplement, et ce qui est derrière v
 
 Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 20 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Le premier geste rend aussitôt la pleine cadence et fait tout relire. Dans un onglet caché ou en vue « Liste », la 3D est en pause. Chaque image est dessinée du premier plan vers le fond, ciel en dernier : ce qui est caché derrière un mur ou un meuble n’est presque plus calculé.
 
+## S’y retrouver
+
+| Entrée | La question | Ce qu’on y trouve |
+| --- | --- | --- |
+| **Accueil** (1) | Qu’est-ce qui m’attend ? | Votre demande, « À toi de jouer », qui travaille, la boîte de réception, l’historique, la consommation |
+| **Bureau** (2) | Que font mes agents ? | La 3D, les lieux, la visite à pied, la photo, l’aménagement |
+| **Travail** (3) | Où en est le travail ? | Tableau, tickets, projets, documents, vues, dépôts |
+| **Agents** (4) | Qui peut m’aider ? | Qui fait quoi, agents, équipes, compétences, machines, discussions, réunions |
+| **Automatismes** (5) | Qu’est-ce qui part tout seul ? | Agenda, tâches planifiées, actions rapides, flux de travail |
+
+![L’accueil, avec l’explication de « Automatismes »](docs/entrees.jpg)
+
+- **« Créer »** (touche N) réunit tout ce qui commence quelque chose : confier un travail, discuter, réunir des agents, programmer une tâche.
+- **Une explication sur chaque élément** : restez une demi-seconde dessus, ou allez-y avec Tab. Elle dit à quoi il sert, puis prévient s’il lance un agent, consomme ou efface pour de bon.
+- **« Explique-moi »** (touche F1) sert surtout au doigt : touchez un élément, son rôle s’affiche au lieu de l’action. Échap ou « Arrêter » pour finir.
+- **Les réglages** séparent « Ce bureau » et « Multica » (statuts, étiquettes, propriétés, espace de travail). « Explications » y choisit partout, seulement sur les icônes, ou jamais.
+
+Les noms restent écrits à toutes les tailles d’écran : quand la place manque, ils passent sous les icônes. Les textes des explications ne se chargent qu’à la première utilisation (14 Ko).
+
 ## Se déplacer
 
-- **La barre du bas** mène à chaque lieu en un clic : postes, salle de repos, réunion, dortoir, façade, plage…
+- **Le bouton « Lieux »** mène à chaque endroit : postes, salle de repos, réunion, dortoir, façade, plage…
+- **Le bouton « Se déplacer »** affiche des flèches à l’écran et rappelle les gestes. Votre choix est gardé.
 - **À la souris** : glisser pour avancer, clic droit et glisser pour tourner, molette pour s’approcher, double-clic pour aller à un endroit précis.
 - **Au clavier** : flèches ou ZQSD.
 - **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, Échap pour en sortir.
@@ -188,9 +208,9 @@ Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la descripti
 
 ## Le tableau Kanban
 
-L’onglet **Kanban** (touche K) montre tous les tickets de l’espace de travail en colonnes, une par statut, avec les vrais noms, les vraies couleurs et l’ordre de Multica.
+L’entrée **Travail**, page « Tableau » (touche K), montre tous les tickets de l’espace de travail en colonnes, une par statut, avec les vrais noms, les vraies couleurs et l’ordre de Multica.
 
-![Le tableau Kanban, une carte en cours de déplacement](docs/kanban.jpg)
+![Le tableau Kanban, en mode muslim](docs/kanban.jpg)
 
 - **Déplacer une carte** : à la souris, au doigt (appui long) ou depuis son menu. Les colonnes absentes du flux de travail du ticket s’estompent. Si un agent doit se mettre au travail, le tableau le nomme et vous demande d’abord : « Déplacer et lancer » ou « Déplacer sans lancer ».
 - **Cinq dispositions** : tableau, couloirs (par projet, responsable ou ticket parent), liste, grille et planning.
@@ -202,17 +222,17 @@ L’onglet **Kanban** (touche K) montre tous les tickets de l’espace de travai
 
 Le tableau ne relit que ce qui a changé, toutes les 12 secondes, et seulement quand il est affiché. Il charge les 4 000 premiers tickets ouverts et les 1 000 derniers tickets terminés.
 
-## Les menus « Multica »
+## Les rubriques de Multica
 
-L’onglet **Multica** (touche 4) range en 17 rubriques ce que Multica permet de voir et de faire :
+Ce que Multica permet de voir et de faire tient en 17 rubriques, rangées dans les entrées :
 
-- **Travail** : tickets, projets, vues enregistrées, boîte de réception.
-- **Équipe** : agents, équipes, compétences, machines.
+- **Accueil** : boîte de réception.
+- **Travail** : tickets, projets, documents, vues enregistrées, dépôts.
+- **Agents** : agents, équipes, compétences, machines.
 - **Automatismes** : tâches planifiées, actions rapides, flux de travail.
-- **Contenu** : documents, dépôts.
 - **Réglages** : statuts, étiquettes, propriétés, espace de travail.
 
-![Les menus Multica, avec un projet ouvert](docs/menus-multica.jpg)
+![La rubrique Projets, avec un projet ouvert](docs/menus-multica.jpg)
 
 Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
 
@@ -344,7 +364,7 @@ Ajoutez `DEMO_WRITE=1` pour essayer aussi d’écrire dans les tickets : rien n�
 MULTICA_WORKSPACE_ID=<identifiant-de-votre-espace> npm start
 ```
 
-**Il est en lecture seule par défaut.** Sans mot de passe administrateur, le serveur refuse toute action : vous regardez, rien ne change dans Multica. Les menus « Multica », l’historique et les réunions demandent aussi une connexion.
+**Il est en lecture seule par défaut.** Sans mot de passe administrateur, le serveur refuse toute action : vous regardez, rien ne change dans Multica. Les rubriques de Multica, l’historique et les réunions demandent aussi une connexion.
 
 **Pour tout lire sans mot de passe sur votre propre ordinateur**, ajoutez `OPEN_READ=1`. Les menus et l’historique s’ouvrent alors en lecture seule. Ce réglage est ignoré si le serveur est joignable depuis une autre machine (`HOST`), ou dès qu’un mot de passe est défini.
 
@@ -378,7 +398,7 @@ L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions march
 
 Le bureau s’ouvre sur un accueil sans 3D : ce qui vous attend, les agents au travail, les dernières activités et la recherche. Un bouton mène à la 3D.
 
-![L’accueil, une fiche de ticket et « À toi de jouer » sur un téléphone](docs/telephone.jpg)
+![L’accueil, « Explique-moi » sur le tableau et « À toi de jouer », sur un téléphone](docs/telephone.jpg)
 
 L’icône sur l’écran d’accueil et les notifications demandent une adresse HTTPS et un mot de passe administrateur.
 
@@ -446,9 +466,10 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
 - Masquage des numéros de téléphone au format français.
 - Personnages articulés aux gestes plus naturels, chats, et mode muslim : quatre styles d’intérieur, heures de prière, verset du jour, souk, caravane et jardin.
-- Bureau sur deux rangées autour d’un patio, pièces déplaçables, visite à pied et barre des lieux.
+- Bureau sur deux rangées autour d’un patio, pièces déplaçables, visite à pied et menu des lieux.
 - Tableau Kanban des tickets, avec couloirs, liste, grille et planning.
-- Menus « Multica » : toutes les rubriques de l’espace de travail, en lecture et en action.
+- Cinq entrées et une explication sur chaque bouton.
+- Toutes les rubriques de l’espace de travail Multica, en lecture et en action.
 - Interface redessinée, avec le portrait de chaque agent dans les listes.
 - Monde extérieur redessiné : montagnes, ciel, mer, végétation, rue, véhicules, passants et animaux.
 - Décor regroupé, cadence qui s’adapte à l’usage et quatre niveaux de qualité, pour ménager la machine.
@@ -473,7 +494,8 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
 - `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.
 - `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.
-- `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
+- `catalog*.mjs` contient la liste fermée des lectures et des actions des rubriques de Multica : une commande figée par ligne, chaque champ contrôlé.
+- `public/entries.js` dit ce que range chaque entrée ; `tips.js` montre les explications, écrites dans `tips-data.js`.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
 - `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `presence.js` dit au serveur si quelqu’un est là, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `order.js` dessine du premier plan vers le fond, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `dismiss.js` ferme un menu dès qu’on clique ailleurs. `lazy.js` charge un écran à sa première ouverture. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne, `forecourt.js` et `paving.js` le parvis et ses dalles, `mosque.js` les mosquées ; `npm run banc -- --facades` pèse chaque style.
