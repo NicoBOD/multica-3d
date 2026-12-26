@@ -29,6 +29,7 @@ test("aucune étiquette n’en cache une autre", () => {
 
 test("sélection, visites et répliques", () => {
   assert.deepEqual(arrange([busy(0, 0, { pr: 100, keep: true }), agent(5, 0)]).map((o) => o.form), ["full", "none"]);
+  assert.deepEqual(forms([busy(0, 0, { pr: 100, keep: true, pinned: true, full: [200, 85] }), agent(30, 0, { pinned: true })]), ["full", "pin"], "de loin, le voisin garde son portrait");
   const [a, b] = arrange([busy(0, 0, { pr: 110, keep: true, rise: true }), busy(20, 0, { pr: 110, keep: true, rise: true })]);
   assert.equal(a.dy, 0), assert.equal(b.dy, 62, "le second visiteur monte au-dessus du premier");
   const [says, mute] = arrange([agent(0, 0, { pr: 80, pinned: true, say: [160, 50] }), agent(40, 0, { pr: 80, pinned: true, say: [160, 50] })]);

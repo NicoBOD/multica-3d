@@ -33,6 +33,11 @@ export function arrange(items, pin = PIN) {
     };
     if (it.keep) {
       const step = it.full[1] + 2;
+      // De loin, le texte est au-dessus de la pastille : les voisins gardent la leur.
+      if (it.pinned && !it.rise && disc()) {
+        placed.push(boxAt(it.x, it.y - pin - 3, [it.full[0], Math.max(NAME_H, it.full[1] - pin - 3)])), (out[i] = { form: "full", dy: 0 });
+        continue;
+      }
       put("full", it.full, (it.rise ? [0, step, step * 2].find((dy) => free(boxAt(it.x, it.y, it.full, dy))) : 0) ?? 0);
       continue;
     }
