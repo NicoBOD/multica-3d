@@ -73,9 +73,11 @@ export function* mountainSteps() {
     const c = i % W, j = Math.floor(i / W), y = (a, b) => pos[(K.clamp(b, 0, ROWS) * W + K.clamp(a, 0, COLS)) * 3 + 1];
     hollow[i] = K.clamp(((y(c - 2, j) + y(c + 2, j) + y(c, j - 2) + y(c, j + 2)) / 4 - pos[i * 3 + 1]) / 14, -1, 1);
   }
-  const paint = (look) => {
+  /** peaks = neige, de 0 à 1 : elle descend en hiver, et ne reste qu'aux sommets l'été ; gold = forêts rousses. */
+  const paint = (look, peaks, gold) => {
+    const line = look.line + 24 - peaks * 74;
     const col = new Float32Array(n * 3), c = new THREE.Color(), d = new THREE.Color(), nor = geo.attributes.normal;
-    const [l0, l1, m0, m1, h0, h1] = [...look.low, ...look.mid, ...look.high].map((h) => new THREE.Color(h)), wood = new THREE.Color(look.wood), snow = new THREE.Color(look.snow);
+    const [l0, l1, m0, m1, h0, h1] = [...look.low, ...look.mid, ...look.high].map((h) => new THREE.Color(h)), wood = new THREE.Color(look.wood).lerp(new THREE.Color(0xa2622c), gold * 0.6), snow = new THREE.Color(look.snow);
     for (let i = 0; i < n; i++) {
       const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], flat = nor.getY(i), v = noise(x * 0.03, z * 0.03, 21), w = noise(x * 0.09, z * 0.09, 22);
       // Strates : la roche change de ton par bandes presque horizontales.
@@ -83,7 +85,7 @@ export function* mountainSteps() {
       c.copy(l0).lerp(l1, v).lerp(d.copy(m0).lerp(m1, band), K.smoothstep(y + v * 26, 26, 74)).lerp(d.copy(h0).lerp(h1, band), K.smoothstep(y + w * 34, 92, 150));
       const grove = K.smoothstep(fbm(x * 0.012, z * 0.012, 3, 60), 0.62 - look.green * 0.36, 0.74 - look.green * 0.3) * K.smoothstep(flat, 0.55, 0.8) * (1 - K.smoothstep(y, 85, 140));
       c.lerp(wood, grove * 0.85);
-      c.lerp(snow, K.smoothstep(y + (v - 0.5) * 46 + hollow[i] * 22, look.line, look.line + 26) * K.smoothstep(flat, 0.38, 0.62));
+      c.lerp(snow, K.smoothstep(y + (v - 0.5) * 46 + hollow[i] * 22, line, line + 26) * K.smoothstep(flat, 0.38, 0.62));
       c.multiplyScalar(1 - Math.max(0, hollow[i]) * 0.34 + Math.max(0, -hollow[i]) * 0.1);
       if (y < 1.5) c.lerp(d.setHex(0xd9c39a), 0.7); // rivage
       c.toArray(col, i * 3);
@@ -128,8 +130,9 @@ export function* mountainSteps() {
     root,
     material,
     lights: clay,
-    setWorld(name) {
-      geo.setAttribute("color", (looks[name] ??= paint(LOOKS[name])));
+    /** Couleurs d'un monde ; peaks = neige, gold = forêts rousses, de 0 à 1 (voir season.js). */
+    dress(name, peaks = 0.35, gold = 0) {
+      geo.setAttribute("color", (looks[`${name}|${peaks}|${gold}`] ??= paint(LOOKS[name], peaks, gold)));
       homes.forEach((o, i) => town.setColorAt(i, c.setHex(TONES[name][Math.floor(o.tone * 4) % 4])));
       town.instanceColor.needsUpdate = true;
     },

@@ -60,6 +60,16 @@ const IMAGES = {
     }
   }),
 };
+/** Neige posée sur le dessus des feuillages plantés dehors, de 0 à 1 (voir season.js). */
+const snow = { value: 0 };
+export const setSnow = (k) => (snow.value = k);
+// Un arbre sur deux garde un peu de neige, sur les feuilles tournées vers le ciel.
+const CAP = /* glsl */ `
+        #ifdef USE_INSTANCING
+          float tree = fract(sin(dot(floor(instanceMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+          vColor.rgb = mix(vColor.rgb, vec3(0.86, 0.91, 1.0), snowCap * step(0.45, tree) * smoothstep(0.5, 0.95, normal.y + (uv.y - 0.6) * 0.25));
+        #endif
+`;
 const SWAY = { frond: 0.42, leaf: 0.09, olive: 0.07, petal: 0.07, grass: 0.16 };
 const materials = new Map();
 /** Matière d'un feuillage : découpé par son image, éclairé comme une boule, agité par le vent. */
@@ -68,8 +78,8 @@ export function foliage(kind) {
   const img = IMAGES[kind];
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, ...(img ? { map: img(), alphaTest: 0.42, alphaToCoverage: true } : {}) });
   m.onBeforeCompile = (s) => {
-    s.uniforms.windTime = wind.time, s.uniforms.windForce = wind.force;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime, windForce;").replace("#include <begin_vertex>", `#include <begin_vertex>
+    s.uniforms.windTime = wind.time, s.uniforms.windForce = wind.force, s.uniforms.snowCap = snow;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime, windForce, snowCap;").replace("#include <begin_vertex>", `#include <begin_vertex>
       { vec4 wp = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           wp = instanceMatrix * wp;
@@ -77,7 +87,8 @@ export function foliage(kind) {
         wp = modelMatrix * wp;
         float bend = ${kind === "leaf" || kind === "olive" || kind === "petal" ? "0.3 + 0.7 * uv.y" : "uv.y * uv.y"};
         float gust = sin(windTime * 1.15 + wp.x * 0.045 + wp.z * 0.06) * 0.55 + sin(windTime * 2.7 + wp.x * 0.23 - wp.z * 0.17 + wp.y * 0.35) * 0.3 + 0.35;
-        transformed += vec3(gust, -abs(gust) * 0.22, sin(windTime * 1.9 + wp.x * 0.31 + wp.z * 0.12) * 0.45) * bend * ${SWAY[kind].toFixed(2)} * windForce; }`);
+        transformed += vec3(gust, -abs(gust) * 0.22, sin(windTime * 1.9 + wp.x * 0.31 + wp.z * 0.12) * 0.45) * bend * ${SWAY[kind].toFixed(2)} * windForce;
+        ${kind === "leaf" ? CAP : ""}      }`);
     // Les deux faces d'une feuille reçoivent la même lumière.
     s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
@@ -117,7 +128,15 @@ function leaves() {
         for (let i = 0; i < N - 1; i++) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2);
       }
     },
-    done() {
+    /** mixed : feuilles mêlées, pour qu'on puisse n'en dessiner qu'une partie, prise partout (voir thin). */
+    done(mixed = false) {
+      const n = idx.length / 6;
+      if (mixed && n > 8) {
+        let step = Math.round(n * 0.618), gcd = (a, b) => (b ? gcd(b, a % b) : a);
+        while (gcd(step, n) > 1) step++;
+        const order = idx.slice();
+        for (let i = 0; i < n; i++) for (let k = 0, from = (i * step) % n; k < 6; k++) idx[i * 6 + k] = order[from * 6 + k];
+      }
       const g = new THREE.BufferGeometry();
       for (const [n, a, s] of [["position", pos, 3], ["normal", nor, 3], ["uv", uv, 2], ["color", col, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s));
       g.setIndex(idx);
@@ -137,7 +156,7 @@ function canopy(blobs, { per = 26, size = 0.8, light, dark, seed = 5, bloom = nu
     if (flower) b.card(c.addScaledVector(n, 0.08), n, size * 0.72, C(bloom[Math.floor(r() * bloom.length)]).multiplyScalar(0.8 + k * 0.25), r() * TAU, (r() - 0.5) * 1.6);
     else l.card(c, n, size * (0.78 + r() * 0.5), t, r() * TAU, (r() - 0.5) * 1.3);
   }
-  return { leaf: l.done(), bloom: b?.done() };
+  return { leaf: l.done(true), bloom: b?.done() };
 }
 
 const BARK = [0x8a6a4c, 0x6f5540];
@@ -313,6 +332,12 @@ export function patch(root, shape, items, { cast = true } = {}) {
         for (const o of meshes) o.setMatrixAt(i, m);
       });
       for (const o of meshes) o.instanceMatrix.needsUpdate = true;
+    },
+    /** Feuillage de saison : color(item, i) = teinte [r, v, b], keep = part des feuilles gardées. */
+    dress(color, keep = 1) {
+      const o = meshes.find((o) => o.geometry === shape.leaf), c = new THREE.Color();
+      items.forEach((it, i) => o.setColorAt(i, c.setRGB(...color(it, i)).multiplyScalar(it.tint ?? 0.88 + grid(i, 3) * 0.24)));
+      shape.leaf.setDrawRange(0, keep < 1 ? Math.round((shape.leaf.index.count / 6) * keep) * 6 : Infinity);
     },
     set visible(on) {
       for (const o of meshes) o.visible = on;

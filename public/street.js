@@ -250,6 +250,8 @@ export function* streetSteps(root, cityMats) {
   return {
     still,
     live,
+    /** Arbres de l'avenue : ils suivent les saisons. */
+    trees: streetTrees,
     setWorld(name) {
       floor.map = (maps[name] ??= Object.assign(PAVING[name](), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }));
       rose.map = (maps[`${name}-place`] ??= ROSETTE[name]());

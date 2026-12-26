@@ -7,10 +7,13 @@
 import "../test/three.mjs";
 import { clear, drawn, install, step } from "./faux-navigateur.mjs";
 
-/** Plafonds par image en qualité « Belle », à midi : [milliers de triangles, appels de dessin]. */
+/**
+ * Plafonds par image en qualité « Belle », à midi : [milliers de triangles, appels de dessin]. Environ 18 %
+ * au-dessus de la mesure du 26 décembre 2026 : de la place pour des nouveautés, pas pour un oubli.
+ */
 export const BUDGETS = {
-  normal: { facade: [9999, 999], tout: [9999, 999], travail: [9999, 999] },
-  muslim: { facade: [9999, 999], tout: [9999, 999], souk: [9999, 999] },
+  normal: { facade: [1200, 435], tout: [740, 270], travail: [560, 140] },
+  muslim: { facade: [1560, 640], tout: [1190, 390], souk: [1160, 330] },
 };
 
 const STATES = "iiibwiiwiiiowiioiwioiiwoiiiw", KINDS = { i: "idle", b: "blocked", w: "working", o: "offline" }, MACHINES = ["Studio-Mac", "Serveur-Linux", "PC-Bureau", "Ancien-Portable"];

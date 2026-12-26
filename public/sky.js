@@ -54,10 +54,11 @@ const FRAG = /* glsl */ `
   varying vec3 vDir; uniform sampler2D tNoise; uniform float time, cover, star, disc, moonUp, far; uniform int steps;
   uniform vec3 top, mid, hor, warm, lit, dark, ray, sunDir, moonDir, phase;
   float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-  // Matière des nuages à une hauteur donnée (0 = base plate, 1 = sommet bourgeonnant).
-  float puff(vec2 p, float k) {
+  // Matière des nuages à une hauteur donnée (0 = base plate, 1 = sommet bourgeonnant). gx, gy = étendue
+  // d'un point d'écran dans l'image du bruit (voir plus bas).
+  float puff(vec2 p, float k, vec2 gx, vec2 gy) {
     vec2 w = vec2(time * 0.0009, time * 0.0002);
-    float n = texture2D(tNoise, p * 0.115 + w).r * 0.66 + texture2D(tNoise, p * 0.31 + w * 1.7).r * 0.26 + texture2D(tNoise, p * 0.62 - w).g * 0.15;
+    float n = textureGrad(tNoise, p * 0.115 + w, gx * 0.115, gy * 0.115).r * 0.66 + textureGrad(tNoise, p * 0.31 + w * 1.7, gx * 0.31, gy * 0.31).r * 0.26 + textureGrad(tNoise, p * 0.62 - w, gx * 0.62, gy * 0.62).g * 0.15;
     float edge = 0.86 - cover * 0.56 + k * k * 0.15;
     return smoothstep(edge, edge + 0.075, n);
   }
@@ -89,23 +90,24 @@ const FRAG = /* glsl */ `
       }
       c += vec3(0.55, 0.62, 0.8) * (exp(-max(sqrt(r2) - 1.0, 0.0) * 0.55) * 0.10 + exp(-sqrt(r2) * 0.12) * 0.07) * moonUp * (0.15 + full * 0.85) * ahead;
     }
-    // Nuages traversés pas à pas : base sombre, sommet éclairé, bord lumineux face au soleil. Dans un carré
-    // de quatre points, chacun commence à un quart de pas d'écart ; la moyenne des quatre donne quatre fois
-    // plus d'étapes, sans la trame qu'un départ au hasard laisserait dans le ciel.
-    vec4 sum = vec4(0.0); vec2 odd = mod(floor(gl_FragCoord.xy), 2.0);
+    // Nuages traversés pas à pas : base sombre, sommet éclairé, bord lumineux face au soleil. D'une étape à
+    // l'autre, le motif glisse un peu : on le lit étiré juste d'autant, et les étapes se fondent. Un départ
+    // au hasard, plus simple, laissait une trame dans le ciel.
+    vec4 sum = vec4(0.0);
+    vec2 above = d.xz / (h + 0.07), gx = dFdx(above), gy = dFdy(above), slide = above * (0.36 / float(steps));
+    if (dot(gx, gx) > dot(gy, gy)) { vec2 g = gx; gx = gy; gy = g; }
+    if (dot(slide, slide) > dot(gy, gy)) gy = slide;
     if (cover > 0.02 && d.y > 0.0) {
-      float jit = odd.x * 0.5 + odd.y * 0.25 + 0.125, inv = 1.0 / (d.y + 0.07);
       vec2 toSun = normalize(sunDir.xz + 1e-5) * (0.16 + 0.2 * (1.0 - sunDir.y));
       for (int i = 0; i < 12; i++) {
         if (i >= steps || sum.a > 0.97) break;
-        float k = (float(i) + jit) / float(steps); vec2 p = d.xz * inv * (1.0 + k * 0.3);
-        float m = puff(p, k); if (m < 0.01) continue;
-        float shade = puff(p + toSun, k), l = clamp(0.24 + k * 0.62 - shade * 0.36 + (1.0 - m) * 0.32, 0.0, 1.0);
+        float k = (float(i) + 0.5) / float(steps); vec2 p = above * (1.0 + k * 0.3);
+        float m = puff(p, k, gx, gy); if (m < 0.01) continue;
+        float shade = puff(p + toSun, k, gx, gy), l = clamp(0.24 + k * 0.62 - shade * 0.36 + (1.0 - m) * 0.32, 0.0, 1.0);
         float a = min(m * (3.4 / float(steps)), 1.0) * (1.0 - sum.a);
         sum += vec4(mix(dark, lit, l) * a, a);
       }
     }
-    sum -= dFdx(sum) * (odd.x - 0.5); sum -= dFdy(sum) * (odd.y - 0.5); sum = max(sum, 0.0);
     vec3 cloud = sum.rgb + ray * pow(s, 24.0) * (sum.a * (1.0 - sum.a)) * 1.6 * disc;
     c = mix(c, cloud / max(sum.a, 1e-3), sum.a * smoothstep(0.03, 0.2, d.y) * 0.96);
     gl_FragColor = vec4(c, 1.0);

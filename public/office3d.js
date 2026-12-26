@@ -3004,6 +3004,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     get hour() {
       return rio.hour;
     },
+    /** Saison du décor : "auto" (la date), "printemps", "ete", "automne" ou "hiver" (voir season.js). */
+    setSeason: rio.setSeason,
+    get season() {
+      return rio.season.name;
+    },
     get mode() {
       return mode;
     },

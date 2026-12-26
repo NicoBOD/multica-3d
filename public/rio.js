@@ -22,12 +22,13 @@ import { vehicleSteps } from "./vehicles.js";
 import { setEye, setReach } from "./tiers.js";
 import { quarter } from "./quarters.js";
 import { createGrass } from "./grass.js";
-import { createLand, grassAt } from "./land.js";
+import { createLand, grassAt, snowAt } from "./land.js";
 import { heightAt, mountainSteps } from "./mountains.js";
 import { beachAt, createSea } from "./sea.js";
 import { createSky, moonAge, paletteAt, sunAt } from "./sky.js";
 import { wind } from "./noise.js";
-import { oliveShape, palmShape, patch, treeShape } from "./plants.js";
+import { oliveShape, palmShape, patch, setSnow, treeShape } from "./plants.js";
+import { grassTint, leafTint, savedSeason, seasonLook } from "./season.js";
 import { SQUARE, streetSteps } from "./street.js";
 import { createSite } from "./stages.js";
 
@@ -110,16 +111,17 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   const zero = new THREE.Vector3(0.0001, 0.0001, 0.0001);
   // Rue, plantes et herbe. Chaque lot de plantes appartient à un monde ("rio", "islam") ou aux deux.
   const groves = [];
-  const grove = (shape, items, world = null, pad = 4) => groves.push({ set: patch(root, shape, items), world, pad });
+  /** sort = "parc" ou "amandier" : ces arbres suivent les saisons ; les autres restent verts. */
+  const grove = (shape, items, world = null, pad = 4, sort = null) => groves.push({ set: patch(root, shape, items), world, pad, sort });
   const spread = (list, n) => Array.from({ length: n }, (_, k) => list.filter((_, i) => i % n === k));
   const asItem = (k0, k1) => ([x, z, k], i) => ({ x, z, s: k0 + k * k1, r: i * 1.3, y: -0.05 });
   function* plantTrees() {
-    for (const [k, list] of spread(treeSpots, 3).entries()) grove(treeShape(k + 1), list.map(asItem(0.55, 0.62)), "rio"), yield;
+    for (const [k, list] of spread(treeSpots, 3).entries()) grove(treeShape(k + 1), list.map(asItem(0.55, 0.62)), "rio", 4, "parc"), yield;
     // Mode muslim : surtout des dattiers et des oliviers.
     const palmTrees = treeSpots.filter((_, i) => i % 5 < 3), oliveTrees = treeSpots.filter((_, i) => i % 5 === 3), shade = treeSpots.filter((_, i) => i % 5 === 4);
     for (const [k, list] of spread(palmTrees, 2).entries()) grove(palmShape(k + 1), list.map(asItem(0.62, 0.42)), "islam"), yield;
     spread(oliveTrees, 2).forEach((list, k) => grove(oliveShape(k + 1), list.map(asItem(0.8, 0.5)), "islam"));
-    grove(treeShape(4), shade.map(asItem(0.5, 0.5)), "islam");
+    grove(treeShape(4), shade.map(asItem(0.5, 0.5)), "islam", 4, "amandier");
     yield;
     const shore = [];
     for (let x = -290, i = 0; x < 300; x += 14, i++) if (Math.abs(x) > SQUARE.r + 4) shore.push({ x: x + (Math.abs(x) % 3), z: 61.6, y: -0.15, s: 0.92 + (i % 3) * 0.12, r: i * 0.9 });
@@ -161,7 +163,23 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   function placeTrees() {
     for (const g of groves) g.set.visible = !g.world || (g.world === "islam") === islam, g.set.place(({ x, z }) => !masked(x, z, g.pad));
     const w = islam ? "islam" : "rio", holes = spots.filter((p) => !masked(p.x, p.z, 10)).map((p) => ({ x0: p.x - p.w * 0.6, x1: p.x + p.w * 0.6, z0: p.z - p.d * 0.6, z1: p.z + p.d * 0.6 }));
-    grass?.setGround((x, z) => (islam && lots?.open && flock?.has(x, z, 0) ? 1 : masked(x, z, 1) ? 0 : grassAt(w, x, z)), holes);
+    grass?.setGround((x, z) => (islam && lots?.open && flock?.has(x, z, 0) ? 1 : masked(x, z, 1) ? 0 : grassAt(w, x, z) * (1 - snowAt(x, z, snow()))), holes);
+  }
+
+  // Saisons (voir season.js) : feuilles, fleurs et neige, d'après la date ou au choix.
+  let season = savedSeason(), look = seasonLook(season), worn = "";
+  const snow = () => (islam ? 0 : look.ground); // pas de neige dans la médina, seulement sur l'Atlas
+  function dressSeason() {
+    const name = islam ? "islam" : "rio", h = (i, k) => (Math.sin(i * 12.9898 + k * 4.137) * 43758.5453) % 1, unit = (x) => (x + 1) % 1;
+    land.dress(name, snow(), islam ? 0 : look.gold * 0.8);
+    mountains?.dress(name, look.peaks, islam ? 0 : look.gold);
+    setSnow(snow());
+    grass?.setTone(islam ? 0xf2e6b8 : 0xffffff, islam ? undefined : grassTint(look), look.flowers);
+    const sig = `${JSON.stringify(look)}|${groves.length}|${Boolean(street)}`;
+    if (sig === worn) return;
+    worn = sig;
+    const rows = [...groves.map((g) => [g.set, g.sort]), ...(street?.trees ?? []).map((set) => [set, "parc"])];
+    rows.forEach(([set, sort], n) => sort && set.dress((it, i) => leafTint(look, unit(h(i + n * 71, 1)), unit(h(i + n * 71, 2)), sort === "amandier" ? look.almond * 0.8 : undefined), look.leaves));
   }
 
   // Circulation et passants. Chaque monde a ses habitants, créés à la première visite.
@@ -360,8 +378,8 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       const m = yield* mountainSteps();
       yield;
       m.root.userData.live = true;
-      m.setWorld(islam ? "islam" : "rio");
       root.add(m.root), cityMats.push([m.lights, 1.3]), (mountains = m);
+      dressSeason();
       current = applyTime(fixedHour ?? liveHour());
     });
     if (islam && !medina) site.add("médina", buildMedina);
@@ -385,6 +403,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     if (islam) medina?.place();
     placeTrees();
     placeCity();
+    dressSeason();
     for (const set of kitSets) placeSet(set), showSet(set);
     current = applyTime(fixedHour ?? liveHour());
   }
@@ -393,9 +412,8 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     cable.visible = !islam;
     for (const c of cabins) c.visible = !islam;
     city.visible = !islam && !cityReady;
-    for (const o of [land, street, vehicles, mountains]) o?.setWorld(name);
+    for (const o of [street, vehicles]) o?.setWorld(name);
     showPeople();
-    grass?.setTone(islam ? 0xf2e6b8 : 0xffffff);
     build();
     settle();
     if (!site.busy) onReady();
@@ -445,7 +463,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   }
 
   let lastHourCheck = -1;
-  land.setWorld("rio");
+  dressSeason();
   sky.setMoon(moonAge());
   let current = applyTime(rioHour());
   if (!isMuslim()) build();
@@ -482,6 +500,14 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     },
     get air() {
       return air;
+    },
+    /** Saison : "auto" (la date) ou l'une de SEASONS (voir season.js). */
+    setSeason(name = "auto") {
+      season = name, look = seasonLook(season);
+      placeTrees(), dressSeason();
+    },
+    get season() {
+      return look;
     },
     /** Remplace l'horloge « en direct » (fonction), ou null pour l'heure du fuseau. */
     setClock(fn) {
@@ -574,10 +600,10 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
         crowds[islam ? "islam" : "rio"]?.tick(t, seen, camera?.position);
       }
       if (islam && flock) {
-        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d, live = (o) => !lean || near(o, 75);
+        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d, live = (o) => !lean || near(o, 75) || frame % 60 === 1; // figés de loin, mais remis de temps en temps à la bonne finesse (tiers.js)
         frame++;
         const c = caravan.lead;
-        caravan.root.visible = lots.open && seen(c.x, c.z, 46) && live(c);
+        caravan.root.visible = lots.open && seen(c.x, c.z, 46) && (!lean || near(c, 75));
         if (caravan.root.visible || (lots.open && frame % 20 === 1)) caravan.tick(t); // hors de vue, elle avance quand même
         if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(caravan.beasts), flock.tick(t));
         if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t);
@@ -593,6 +619,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       // Hora real: recalcula a cada ~20 s.
       if (fixedHour == null && t - lastHourCheck > 20) {
         lastHourCheck = t;
+        if (season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
         current = applyTime(liveHour());
       }
       boats?.tick(t);

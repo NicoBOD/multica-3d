@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { createLadder } from "./ladder.js";
 import { createShadows } from "./shadows.js";
+import { setLens } from "./tiers.js";
 
 /**
  * ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images
@@ -135,7 +136,7 @@ export function createRender(renderer, scene, camera, sun, world) {
     renderer.setSize(w, h);
     if (main.samples !== (Q.samples ?? 4)) main.dispose(), (main.samples = Q.samples ?? 4);
     const W = Math.max(4, Math.round(w * ratio)), H = Math.max(4, Math.round(h * ratio));
-    main.setSize(W, H);
+    main.setSize(W, H), setLens(H);
     if (Q.post) {
       for (const t of ao) t.setSize(Math.ceil(W / 2), Math.ceil(H / 2));
       glows.forEach((t, i) => t.setSize(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))));

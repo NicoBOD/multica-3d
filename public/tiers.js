@@ -7,12 +7,14 @@ import * as THREE from "three";
 /** Distances, en mètres, où l'on passe à la forme légère puis à la forme minimale. */
 export const NEAR = 40, FAR = 90;
 const SLACK = 0.07; // marge des deux côtés d'un seuil : pas d'aller-retour quand on s'y promène
-let reach = 1;
-/** k > 1 : les formes entières se voient de plus loin (grand écran, qualité maximale) ; k < 1 : de moins loin. */
+let reach = 1, lens = 1;
+/** k > 1 : les formes entières se voient de plus loin (qualité maximale) ; k < 1 : de moins loin. */
 export const setReach = (k) => (reach = k);
+/** Hauteur de l'image, en points : plus elle est grande, plus on distingue de détails au même endroit. */
+export const setLens = (px) => (lens = Math.min(1.6, Math.max(0.8, px / 1000)));
 /** Palier à la distance d : 0 entier, 1 léger, 2 minimal. was = palier actuel, ou -1 si l'objet arrive. */
-export function tierAt(d, was = -1) {
-  d /= reach;
+export function tierAt(d, was = -1, k = reach) {
+  d /= k * lens;
   const near = was < 0 ? NEAR : NEAR * (was > 0 ? 1 - SLACK : 1 + SLACK), far = was < 0 ? FAR : FAR * (was > 1 ? 1 - SLACK : 1 + SLACK);
   return d < near ? 0 : d < far ? 1 : 2;
 }
@@ -127,7 +129,7 @@ export function refine(mesh) {
   for (const [k, a] of Object.entries(full.attributes)) raw.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize));
   raw.setIndex(new THREE.BufferAttribute(full.index.array, 1)), (raw.groups = full.groups);
   mesh.userData.refine = (d) => {
-    const want = tierAt(d, tier);
+    const want = tierAt(d, tier, Math.max(0.9, reach)); // les agents restent soignés, même quand la machine peine
     if (want === tier && mesh.geometry === shapes[tier]) return;
     tier = want;
     if (!shapes[want] && spare > 0) {
