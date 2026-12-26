@@ -87,8 +87,23 @@ const UP = /* glsl */ `
       for (int j = -1; j <= 1; j += 2) c += texture2D(tMap, vUv + px * vec2(float(i), float(j))).rgb; }
     gl_FragColor = vec4(c / 16.0 * k, 1.0);
   }`;
+// Effet maquette : flou d'objectif devant et derrière le point regardé. Alpha = force du flou.
+const LENS = /* glsl */ `
+  varying vec2 vUv; uniform sampler2D tMap; uniform float focus; uniform float reach; uniform float toy; uniform vec2 step1; ${DEPTH}
+  float ring(vec2 uv) { float z = -viewZ(uv); return clamp((abs(z - focus) / mix(focus, z, 0.35) - 0.13) * 1.7, 0.0, 1.0); }
+  void main() {
+    float mine = ring(vUv), wide = max(mine, 0.25), turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, z0 = -viewZ(vUv);
+    vec4 sum = vec4(min(texture2D(tMap, vUv).rgb, vec3(6.0)), 1.0); float force = mine;
+    for (int i = 0; i < 22; i++) {
+      float k = sqrt((float(i) + 0.5) / 22.0), a = turn + float(i) * 2.39996; vec2 uv = vUv + vec2(cos(a), sin(a)) * k * reach * step1;
+      // Un point net ne déborde pas sur le flou ; un premier plan flou, si.
+      float c = ring(uv), near = step(-viewZ(uv), z0 - 0.02 * z0), w = smoothstep(k - 0.25, k + 0.05, mix(min(c, wide), c, near)) + 0.0001;
+      sum += vec4(min(texture2D(tMap, uv).rgb, vec3(6.0)), 1.0) * w, force = max(force, c * near * w * 0.8);
+    }
+    gl_FragColor = vec4(sum.rgb / sum.a, force * toy);
+  }`;
 const FINAL = /* glsl */ `
-  varying vec2 vUv; uniform sampler2D tMap; uniform sampler2D tAO; uniform sampler2D tGlow; uniform float glow; uniform float shade; uniform vec3 warm; uniform float toneMappingExposure;
+  varying vec2 vUv; uniform sampler2D tMap; uniform sampler2D tAO; uniform sampler2D tGlow; uniform float glow; uniform float shade; uniform float toy; uniform sampler2D tLens; uniform vec3 warm; uniform float toneMappingExposure;
   #define saturate(a) clamp(a, 0.0, 1.0)
   vec3 RRTFit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
   vec3 film(vec3 c) {
@@ -98,11 +113,13 @@ const FINAL = /* glsl */ `
   }
   void main() {
     vec3 c = texture2D(tMap, vUv).rgb;
+    if (toy > 0.0) { vec4 soft = texture2D(tLens, vUv); c = mix(c, soft.rgb, smoothstep(0.02, 0.28, soft.a)); }
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), ao = mix(1.0, texture2D(tAO, vUv).x, shade);
     // Les creux prennent une teinte chaude plutôt que grise ; ce qui brille n'est pas assombri.
     c *= mix(mix(warm, vec3(1.0), ao) * mix(ao, 1.0, 0.12), vec3(1.0), smoothstep(0.9, 1.8, l));
     c = film(c + texture2D(tGlow, vUv).rgb * glow);
     c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c));
+    c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.0 + toy * 0.14); // couleurs de jouet
     vec2 v = vUv - 0.5; c *= 1.0 - dot(v, v) * 0.14;
     // Un grain invisible évite les bandes dans les dégradés du ciel.
     gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
@@ -123,7 +140,9 @@ export function createRender(renderer, scene, camera, sun, world) {
   const lens = { tDepth: depth, px: new THREE.Vector2(), proj: new THREE.Vector4(), range: new THREE.Vector2() };
   const aoPass = pass({ ...lens, radius: 1.1, power: 2.6 }, AO), blur = pass({ tMap: null, dir: new THREE.Vector2() }, BLUR);
   const down = pass({ tMap: null, px: new THREE.Vector2(), first: 0 }, DOWN), up = pass({ tMap: null, px: new THREE.Vector2(), k: 1 }, UP, { blending: THREE.AdditiveBlending });
-  const final = pass({ tMap: main.texture, tAO: ao[0].texture, tGlow: glows[0].texture, glow: 0.2, shade: 1, warm: new THREE.Color(0.32, 0.25, 0.2), toneMappingExposure: 1 }, FINAL);
+  const lens2 = target(), lensPass = pass({ ...lens, tMap: main.texture, focus: 20, reach: 9, toy: 0, step1: new THREE.Vector2() }, LENS); // effet maquette
+  let toy = 0, toyTo = 0;
+  const final = pass({ tMap: main.texture, tAO: ao[0].texture, tGlow: glows[0].texture, glow: 0.2, shade: 1, toy: 0, tLens: lens2.texture, warm: new THREE.Color(0.32, 0.25, 0.2), toneMappingExposure: 1 }, FINAL);
   const U = (p) => p.material.uniforms;
   const draw = (p, to) => (renderer.setRenderTarget(to), p.render(renderer));
 
@@ -139,7 +158,8 @@ export function createRender(renderer, scene, camera, sun, world) {
     if (Q.post) {
       for (const t of ao) t.setSize(Math.ceil(W / 2), Math.ceil(H / 2));
       glows.forEach((t, i) => t.setSize(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))));
-    } else for (const t of [...ao, ...glows]) t.setSize(4, 4);
+      lens2.setSize(toyTo ? Math.ceil(W / 2) : 4, toyTo ? Math.ceil(H / 2) : 4); // la mémoire n'est prise que s'il sert
+    } else for (const t of [...ao, ...glows, lens2]) t.setSize(4, 4);
   }
 
   // Ombres : la zone éclairée suit le regard, par crans, pour rester fine de près et couvrir tout de loin.
@@ -200,11 +220,22 @@ export function createRender(renderer, scene, camera, sun, world) {
     }
     renderer.setRenderTarget(main);
     renderer.render(scene, camera);
+    toy = Q.post ? toy + (toyTo - toy) * 0.12 : 0;
+    if (toy < 0.01 && !toyTo) toy = 0;
     if (Q.post) polish();
+    if (toy) miniature(dist);
+    U(final).toy.value = toy;
     U(final).shade.value = Q.post ? 1 : 0;
     U(final).glow.value = Q.post ? glow : 0;
     U(final).toneMappingExposure.value = renderer.toneMappingExposure;
     draw(final, null);
+  }
+  /** Flou léger devant et derrière le point regardé : le bureau ressemble à une miniature. */
+  function miniature(dist) {
+    const u = U(lensPass);
+    u.focus.value = dist, u.toy.value = toy, u.reach.value = main.height * 0.0115;
+    u.step1.value.set(1 / main.width, 1 / main.height);
+    draw(lensPass, lens2);
   }
   /** Creux assombris et halo des lumières. */
   function polish() {
@@ -239,6 +270,10 @@ export function createRender(renderer, scene, camera, sun, world) {
   setLevel(level);
   return {
     render,
+    /** Effet maquette (Belle et Maximale). */
+    set toy(on) {
+      if (Boolean(toyTo) !== Boolean(on)) (toyTo = on ? 1 : 0), on && size();
+    },
     resize: (a, b) => ((w = a), (h = b), size()),
     setLevel(name) {
       setLevel(name);

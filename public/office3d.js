@@ -2528,7 +2528,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   }
 
   const clock = new THREE.Clock();
-  let last = 0;
+  let last = 0, miniature = false; // effet maquette, au choix dans les réglages
+  try {
+    miniature = localStorage.getItem("painel-maquette") === "oui";
+  } catch {}
   const lit = [];
   const seenFrom = new THREE.Vector3(), seenTo = new THREE.Quaternion();
   /** La caméra a bougé depuis la dernière image : on affiche alors à pleine cadence. */
@@ -2684,6 +2687,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       declutter(), watchBoards();
     }
     glowing.flush();
+    view.toy = miniature && !inside && !film;
     world.update(camera);
     drawBeds?.();
     rings.begin();
@@ -2888,6 +2892,17 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     get quality() {
       return view.level;
+    },
+    /** Effet maquette : flou léger devant et derrière (Belle et Maximale, jamais à pied). */
+    setMiniature(on) {
+      miniature = Boolean(on);
+      try {
+        localStorage.setItem("painel-maquette", on ? "oui" : "non");
+      } catch {}
+      loop.wake();
+    },
+    get miniature() {
+      return miniature;
     },
     /** ids = Set de agentes visíveis (ou null); single = escritório único. */
     setFilter(ids, single) {
