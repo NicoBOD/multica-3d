@@ -36,6 +36,7 @@ import { chatterOn, createChatter } from "./chatter.js";
 import { SKIES } from "./weather.js";
 import { createRain } from "./rain.js";
 import { createVisits, phrase } from "./visits.js";
+import { drawGlance, lasting, tooSmall } from "./glance.js";
 import { drawMural } from "./mural.js";
 import { drawVerse } from "./verse.js";
 import { muralOf } from "./mural-data.js";
@@ -277,8 +278,8 @@ const tones = () => (isMuslim()
   : { wood: cozy.WOOD, chair: { cloth: 0x7f9c8a, frame: 0xf4ecdd }, shell: cozy.CREAM, mugs: [0xd98c6a, 0xe2b45e, 0x8fb3c4, 0x7f9c8a, 0xd9a0a0], pots: [cozy.CREAM, 0xd59a78, 0xa9bfae], pillows: [0xf0e6d2, 0xe2b45e], trim: 0x33383a, desk: 0x6d8a78, rug: 0x75897d, rugEdge: 0xd9cfba, confRug: 0x9b7355, confEdge: 0xdccdb3, runner: 0xb5ad9d, mullion: 0x33383a, felt: 0x5e7d6c, pot: 0xe9e5dc, lounge: 0xc6b89f, puff: 0x7a7468, sofas: [0xc9876a, 0x7f9c8a] });
 /** Couleurs des écrans, des panneaux et de l'enseigne. */
 const inks = () => (isMuslim()
-  ? { bg: "#1b4132", text: "#fbf6ea", head: "#f1e3bf", dim: "#c0ccb2", time: "#e6cb8f", soon: "rgba(230,203,143,.18)", row: "rgba(251,246,234,.07)", code: ["#e6cb8f", "#a9c79a", "#f1e3bf", "#d49a63", "#c0ccb2"] }
-  : { bg: "#232927", text: "#ffffff", head: "#f0efe9", dim: "#b3bab5", time: "#a6d3ae", soon: "rgba(166,211,174,.18)", row: "rgba(255,255,255,.06)", code: ["#a6d3ae", "#e2c48a", "#d8dcd8", "#d79a7b", "#b3bab5"] });
+  ? { bg: "#1b4132", text: "#fbf6ea", head: "#f1e3bf", dim: "#c0ccb2", time: "#e6cb8f", warn: "#f0b27e", alert: "rgba(217,120,64,.24)", soon: "rgba(230,203,143,.18)", row: "rgba(251,246,234,.07)", code: ["#e6cb8f", "#a9c79a", "#f1e3bf", "#d49a63", "#c0ccb2"] }
+  : { bg: "#232927", text: "#ffffff", head: "#f0efe9", dim: "#b3bab5", time: "#a6d3ae", warn: "#f2b48c", alert: "rgba(214,112,70,.26)", soon: "rgba(166,211,174,.18)", row: "rgba(255,255,255,.06)", code: ["#a6d3ae", "#e2c48a", "#d8dcd8", "#d79a7b", "#b3bab5"] });
 
 /** Petit arbre rond en bac. */
 function pottedTree(k = 1) {
@@ -1955,7 +1956,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       .sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt))
       .slice(0, dormBeds.length);
     const now = Date.now();
-    const SKIN = [0xf1c9a5, 0xffdbac, 0xe0ac69, 0xd9a066, 0xc68642, 0x8d5524];
+    const SKIN = [0xf3c5a6, 0xffd8bc, 0xe2a97a, 0xda9f70, 0xc58558, 0x8c5535];
     for (const b of dormBeds) {
       const s = next[b.idx];
       b.bed.visible = Boolean(s);
@@ -2005,9 +2006,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   function drawConfBoard(board, m, confs) {
     const names = new Map((data?.agents ?? []).map((a) => [a.id, a]));
-    const sig = JSON.stringify(m ? [m.id, m.title, m.agents, m.status, m.agents.map((id) => names.get(id)?.name)] : null);
+    const [n, unit] = lasting(Date.now() - new Date(m?.createdAt ?? Date.now()));
+    const sig = JSON.stringify([Boolean(board.far), m ? [m.id, m.title, m.agents, m.status, board.far ? n + unit : m.agents.map((id) => names.get(id)?.name)] : null]);
     if (sig === board.sig) return;
     board.sig = sig;
+    if (board.far) return drawGlance(board, m ? { title: m.identifier ?? "Réunion", items: [{ n: m.agents.length, label: m.agents.length > 1 ? "agents" : "agent", tone: "time" }, { n, label: unit, tone: "head" }] } : { items: [{ n: "Libre", label: "salle de réunion", tone: "head" }] }, inks());
     const x = board.canvas.getContext("2d");
     const { width: w, height: h } = board.canvas;
     const u = h / 504;
@@ -2053,6 +2056,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   /** Próximas execuções: horário grande, título e agente; destaca o que roda em menos de 1 h. */
   function drawOne(board) {
+    if (board.far) {
+      const at = schedules.filter((s) => s.status === "active" && s.nextRunAt).map((s) => new Date(s.nextRunAt)), day = (d) => d.toLocaleDateString("en-CA", { timeZone: TZ }), today = day(new Date());
+      const n = at.filter((d) => day(d) === today).length, soon = at.filter((d) => d - Date.now() < 3_600_000).length;
+      return drawGlance(board, { items: [{ n: at.length ? new Date(Math.min(...at)).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "–", label: "prochaine tâche", tone: "time", wide: 1.7 }, { n: soon, label: "dans l’heure", tone: "head" }, { n, label: "aujourd’hui", tone: "head" }] }, inks());
+    }
     const x = board.canvas.getContext("2d");
     const { width: w, height: h } = board.canvas;
     const u = h / 720; // escala das letras
@@ -2114,6 +2122,18 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
     x.textBaseline = "alphabetic";
     board.tex.needsUpdate = true;
+  }
+  /** Chaque tableau passe à ses gros chiffres quand sa liste devient trop petite à l'écran. */
+  const boardAt = new THREE.Vector3(), LETTER = { mural: 0.2, board: 0.25, conf: 0.19 };
+  function watch(b, letter, redraw) {
+    const far = !film && tooSmall(letter, boardAt.setFromMatrixPosition(b.mesh.matrixWorld).distanceTo(camera.position), host.clientHeight, Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), b.far);
+    if (far !== Boolean(b.far)) (b.far = far), redraw(b);
+  }
+  function watchBoards() {
+    if (!data) return;
+    if (mural) watch(mural, LETTER.mural, () => drawMural(mural, muralOf(data), inks()));
+    for (const b of boards) watch(b, LETTER.board, drawOne);
+    for (const b of confBoards) watch(b, LETTER.conf, drawConf);
   }
   // O relógio e o destaque de "menos de 1 h" mudam sem novos dados.
   setInterval(drawBoard, 30_000);
@@ -2649,7 +2669,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       glowing.light(lit, Math.min(1, t - lastDeclutter));
       lastDeclutter = t;
       for (const l of roomLabels) l.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || l.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13);
-      declutter();
+      declutter(), watchBoards();
     }
     glowing.flush();
     world.update(camera);
