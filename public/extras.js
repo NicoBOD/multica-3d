@@ -101,7 +101,7 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 const KINDS = { issue: ["Ticket", "clipboard-list"], doc: ["Document", "file-text"], project: ["Projet", "folder"] };
 
 /** search(q) et names(liste) lisent Multica (voir find.mjs) ; canSearch dit si la personne a le droit de lire les tickets. */
-export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, onOpen, actions, getMore, search, names, canSearch, login }) {
+export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, onOpen, actions, getMore, getLast, search, names, canSearch, login }) {
   const dlg = document.createElement("dialog");
   dlg.className = "palette";
   dlg.setAttribute("aria-label", "Recherche rapide");

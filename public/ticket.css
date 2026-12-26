@@ -9,6 +9,7 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 .tk-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px 8px 24px; border-bottom: 1px solid var(--line); }
 .tk-bar button { min-height: 32px; border-color: transparent; background: transparent; color: var(--muted); }
 .tk-bar button:hover { background: var(--soft); color: var(--text); }
+.tk-id, .tk-bar button { white-space: nowrap; }
 .tk-id { color: var(--muted); font-size: var(--sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .tk-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .tk-cols { display: grid; grid-template-columns: minmax(0, 1fr) 288px; grid-template-rows: auto 1fr; column-gap: 32px; padding: 20px 24px 28px; }

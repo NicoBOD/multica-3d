@@ -492,9 +492,8 @@ const issueDrawer = lazy(() => import("./ticket.js"), (m) => m.createTicketSheet
   login: () => panel.login(),
   onForm: (d, onDone) => explore.act(d, { onDone: () => (onDone(), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),
+  onRead: (i) => opened({ kind: "issue", id: i.id, key: i.identifier, title: i.title }), // en tête de la recherche rapide
 }), { close: nop, authChanged: nop, isOpen: false }, { onError });
-// Chaque ticket ouvert, d'où que ce soit, passe en tête de la recherche rapide.
-issueDrawer.open = ((show) => (id, ...rest) => (opened({ kind: "issue", id }), show(id, ...rest)))(issueDrawer.open);
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
 $("#theme").value = office.theme;
 $("#theme").onchange = (e) => {
@@ -589,7 +588,8 @@ const todo = createTodoPanel($("#todo"), {
   },
 });
 const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => todo.open() });
-$("#todo-btn").addEventListener("click", () => todo.toggle());
+// Sous une fiche ticket, la liste ne se verrait pas : la fiche lui laisse la place.
+$("#todo-btn").addEventListener("click", () => (issueDrawer.isOpen ? (issueDrawer.close(), todo.open()) : todo.toggle()));
 
 // ---------- discuter avec un agent, sans ticket ----------
 const chat = lazy(() => import("./chat.js"), (m) => m.createChat($("#chat"), {

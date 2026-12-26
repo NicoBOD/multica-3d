@@ -20,7 +20,7 @@ const TABS = ["talk", "runs", "time"];
 const TAB_OF = { comments: "talk", runs: "runs", timeline: "time", talk: "talk", time: "time" };
 const hueOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
-export function createTicketSheet(el, { getData, getAuth, login = () => {}, toast, onAgent, onFull = () => {}, onForm = () => {}, onChanged = () => {} }) {
+export function createTicketSheet(el, { getData, getAuth, login = () => {}, toast, onAgent, onFull = () => {}, onForm = () => {}, onChanged = () => {}, onRead = () => {} }) {
   el.classList.add("tk");
   el.setAttribute("aria-label", "Ticket");
   el.tabIndex = -1;
@@ -98,6 +98,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     d = { ...got, around: d?.around ?? null, aroundReady: d?.aroundReady ?? null, timeline: d?.timeline ?? null };
     setTicket(d.issue.identifier ?? d.issue.id);
     if (first) {
+      onRead(d.issue);
       for (const r of d.runs) if (r.live) shown.add(r.id);
       if (tab === "runs" && !shown.size && d.runs[0]) shown.add(d.runs[0].id);
     }

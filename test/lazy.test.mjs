@@ -50,3 +50,13 @@ test("d'avance : ce qui n'a pas servi, une seule fois, sans rien construire", as
   assert.equal(order.length, 3);
   assert.ok(a);
 });
+
+test("un appel enveloppé passe d'abord, avant comme après le chargement", async () => {
+  const s = screen(), x = lazy(async () => ({}), () => s), seen = [];
+  const show = x.open;
+  x.open = (v) => (seen.push(v), show(v));
+  await x.open(1);
+  await x.open(2);
+  assert.deepEqual(seen, [1, 2]);
+  assert.deepEqual(s.log, ["open 1", "open 2"]);
+});
