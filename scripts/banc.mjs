@@ -4,6 +4,7 @@
 //   npm run banc                                     les vues des deux modes, à côté de leurs plafonds
 //   npm run banc -- --mode=muslim --views=souk --who=20   d'où viennent les triangles d'une vue
 //   npm run banc -- --quality=maximale --hour=20 --json
+import { fileURLToPath } from "node:url";
 import "../test/three.mjs";
 import { clear, drawn, install, step } from "./faux-navigateur.mjs";
 
@@ -33,9 +34,9 @@ function office() {
   };
 }
 
-/** Mesure une liste de vues : { vue: { triangles, calls, who } }, moyennes par image. */
-export async function measure({ mode = "normal", quality = "belle", hour = 12, views = null, who = 0, frames = 40 } = {}) {
-  const spy = await install({ store: { "painel-qualidade": quality, ...(mode === "muslim" ? { "painel-muslim": "oui" } : {}) }, origins: who > 0 });
+/** Ouvre le bureau comme le fait la page : { scene, data, run(images), settle(), spy }. */
+export async function open({ mode = "normal", quality = "belle", hour = 12, origins = false } = {}) {
+  const spy = await install({ store: { "painel-qualidade": quality, ...(mode === "muslim" ? { "painel-muslim": "oui" } : {}) }, origins });
   const { createOffice } = await import("../public/office3d.js"), { loading } = await import("../public/models.js");
   const scene = createOffice(document.createElement("div"), { onSelect() {} }), touch = () => dispatchEvent(new Event("wheel"));
   const run = (n) => { for (let i = 0; i < n; i++) touch(), step(); };
@@ -44,6 +45,12 @@ export async function measure({ mode = "normal", quality = "belle", hour = 12, v
   await loading, await settle();
   const data = office();
   scene.update(data), scene.setSchedules(data.schedules), scene.setHour(hour);
+  return { scene, data, run, settle, spy };
+}
+
+/** Mesure une liste de vues : { vue: { triangles, calls, who } }, moyennes par image. */
+export async function measure({ mode = "normal", quality, hour, views = null, who = 0, frames = 40 } = {}) {
+  const { scene, run, settle, spy } = await open({ mode, quality, hour, origins: who > 0 });
   await settle(), run(60);
   const out = {};
   for (const view of views ?? Object.keys(BUDGETS[mode])) {
@@ -56,7 +63,7 @@ export async function measure({ mode = "normal", quality = "belle", hour = 12, v
   return out;
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const o = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("="))), pad = (s, n) => String(s).padStart(n);
   // Un mode par processus : la scène garde des réglages d'un mode à l'autre.
   if (!o.mode) {

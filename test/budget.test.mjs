@@ -19,3 +19,7 @@ for (const mode of Object.keys(BUDGETS)) test(`la scène reste légère, mode ${
   }
   assert.equal(over.length, 0, `La scène est devenue trop lourde (mode ${mode}).\n  ${over.join("\n  ")}\nPour voir d’où cela vient : npm run banc -- --mode=${mode} --who=15\nSi c’est voulu, relève le plafond dans scripts/banc.mjs.`);
 });
+
+test("le tour du bureau se fait sans erreur", { concurrency: true, timeout: 120_000 }, async () => {
+  await assert.doesNotReject(run(process.execPath, [fileURLToPath(new URL("tour.mjs", import.meta.url))]).catch((e) => { throw new Error(e.stderr || e.message); }));
+});
