@@ -15,7 +15,7 @@ export const grassAt = (name, x, z) => {
 
 /** Neige au sol : des plaques irrégulières (drift), plus larges quand amount monte ; line = où leur bord passe. */
 const drift = (x, z) => (z > 34 ? 0 : fbm(x * 0.034, z * 0.034, 3, 77)), line = (amount) => (amount <= 0 ? 9 : 0.75 - amount * 0.2);
-export const snowAt = (x, z, amount) => THREE.MathUtils.smoothstep(drift(x, z), line(amount) - 0.02, line(amount) + 0.02);
+export const snowAt = (x, z, amount) => THREE.MathUtils.smoothstep(drift(x, z), line(amount), line(amount) + 0.1);
 /** Le bord des plaques est calculé pour chaque point de l'image : le quadrillage du sol ne se voit pas. */
 function snowy(material, edge) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
@@ -23,8 +23,10 @@ function snowy(material, edge) {
     before.call(material, s, renderer), (s.uniforms.snowLine = edge);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aDrift; varying float vDrift;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDrift = aDrift;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDrift; uniform float snowLine;")
-      .replace("#include <roughnessmap_fragment>", `{ float deep = vDrift + (grainA.g - 0.5) * 0.05 + (grainB.g - 0.5) * 0.02 * grainNear, soft = fwidth(deep);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.95) * diffuse, 0.92 * smoothstep(snowLine - 0.012 - soft, snowLine + 0.018 + soft, deep)); }
+      .replace("#include <roughnessmap_fragment>", `{ // Une neige fine : le bord s'effiloche dans l'herbe au lieu de se découper.
+        float deep = vDrift + (grainA.g - 0.5) * 0.10 + (grainB.g - 0.5) * 0.09 * grainNear + (grainB.b - 0.5) * 0.05 * grainNear, soft = fwidth(deep);
+        float lies = smoothstep(snowLine - 0.03 - soft, snowLine + 0.11 + soft, deep);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.80, 0.88) * diffuse, lies * (0.6 + 0.25 * grainA.r)); }
         #include <roughnessmap_fragment>`);
   };
   material.customProgramCacheKey = () => `neige${key}`;

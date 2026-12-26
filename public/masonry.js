@@ -15,15 +15,17 @@ export const sidesOf = (W, D) => [
 
 /**
  * Forme que l'on remplit face par face. uv = garder des coordonnées d'image (grilles) au lieu de couleurs ;
- * coarse = objets ronds à moins de facettes (qualités légères).
+ * coarse = objets ronds à moins de facettes (qualités légères) ; blank = [u, v] : la forme garde à la fois ses
+ * couleurs et des coordonnées d'image, et une face sans image prend ce point (blanc) de l'image.
  */
-export function createMason({ uv = false, coarse = false } = {}) {
-  const pos = [], nor = [], extra = [], idx = [];
+export function createMason({ uv = false, coarse = false, blank = null } = {}) {
+  const pos = [], nor = [], extra = [], idx = [], pins = [];
   let side = sidesOf(1, 1)[0], color = [1, 1, 1], shade = 1;
   const at = (u, y, z) => [side.o[0] + side.u[0] * u + side.n[0] * z, y, side.o[1] + side.u[1] * u + side.n[1] * z];
   const turn = (u, y, z) => [side.u[0] * u + side.n[0] * z, y, side.u[1] * u + side.n[1] * z];
   function vertex(p, n, a, b) {
     pos.push(...at(...p)), nor.push(...turn(...n));
+    if (blank) pins.push(a, b);
     uv ? extra.push(a, b) : extra.push(color[0] * shade, color[1] * shade, color[2] * shade);
     return pos.length / 3 - 1;
   }
@@ -31,7 +33,7 @@ export function createMason({ uv = false, coarse = false } = {}) {
   function quad(a, b, c, d, n, uvs = null, ns = null) {
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
     const x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], flip = x[0] * n[0] + x[1] * n[1] + x[2] * n[2] < 0;
-    const [i, j, k, l] = [a, b, c, d].map((p, q) => vertex(p, ns?.[q] ?? n, uvs?.[q][0] ?? p[0], uvs?.[q][1] ?? p[1]));
+    const [i, j, k, l] = [a, b, c, d].map((p, q) => vertex(p, ns?.[q] ?? n, uvs?.[q][0] ?? blank?.[0] ?? p[0], uvs?.[q][1] ?? blank?.[1] ?? p[1]));
     flip ? idx.push(i, k, j, i, l, k) : idx.push(i, j, k, i, k, l);
   }
   const m = {
@@ -109,13 +111,14 @@ export function createMason({ uv = false, coarse = false } = {}) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)), g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
       g.setAttribute(uv ? "uv" : "color", new THREE.Float32BufferAttribute(extra, uv ? 2 : 3)), g.setIndex(idx);
+      if (blank) g.setAttribute("uv", new THREE.Float32BufferAttribute(pins, 2));
       return g;
     },
   };
   function tri([a, b, c], n, ns) {
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const flip = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2] < 0;
-    const [i, j, k] = [a, b, c].map((p, q) => vertex(p, ns[q], p[0], p[1]));
+    const [i, j, k] = [a, b, c].map((p, q) => vertex(p, ns[q], blank?.[0] ?? p[0], blank?.[1] ?? p[1]));
     flip ? idx.push(i, k, j) : idx.push(i, j, k);
   }
   return m;

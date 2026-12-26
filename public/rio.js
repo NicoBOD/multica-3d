@@ -21,6 +21,7 @@ import { easePeople, setPeopleDetail, shapeSteps } from "./people.js";
 import { vehicleSteps } from "./vehicles.js";
 import { setEye, setReach } from "./tiers.js";
 import { quarter } from "./quarters.js";
+import { ASIDE, BEHIND, DEPTH, LEVEL } from "./forecourt.js";
 import { createGrass } from "./grass.js";
 import { createLand, grassAt, snowAt } from "./land.js";
 import { heightAt, mountainSteps } from "./mountains.js";
@@ -31,11 +32,19 @@ import { oliveShape, palmShape, patch, setSnow, treeShape } from "./plants.js";
 import { grassTint, leafTint, savedSeason, seasonLook } from "./season.js";
 import { SQUARE, streetSteps } from "./street.js";
 import { createSite } from "./stages.js";
+import { block, weld } from "./shapes.js";
 
 const K = THREE.MathUtils, WHITE = new THREE.Color(0xffffff), NIGHT = new THREE.Color(0x36446e);
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 const place = (mesh, x, y, z) => (mesh.position.set(x, y, z), mesh);
 
+/** Gare du téléphérique : un quai couvert et le pylône qui tient le câble en p. */
+function cableStation(p, color) {
+  const parts = [[block(9, 9, 7, 0, -4.4, 0), 0xb9b3a6], [block(8, 0.3, 6.4, 0, 3.3, 0), color], [block(6.6, 0.3, 5, 0, 3.6, 0), color], [block(0.7, 5.6, 0.7, 0, 1.2, 0), 0x59605f], [block(2.6, 0.5, 0.5, 0, 0, 0), 0x59605f]];
+  for (const x of [-3.5, 3.5]) for (const z of [-2.7, 2.7]) parts.push([block(0.35, 3.3, 0.35, x, 1.6, z), 0xe9e2d4]);
+  const o = new THREE.Mesh(weld(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  return o.position.copy(p), o;
+}
 /** Hora atual no Rio, com fração (ex.: 18.5 = 18h30). */
 export function rioHour(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "numeric", hour12: false })
@@ -56,6 +65,21 @@ function canvasTexture(w, h, draw, repeat) {
     t.repeat.set(...repeat);
   }
   t.anisotropy = 4;
+  return t;
+}
+
+/** Lumière des immeubles tout faits : de leur image de couleurs, on ne garde que les bleus des vitres. */
+function windowsOf(map) {
+  const c = document.createElement("canvas"), n = (c.width = c.height = 256), x = c.getContext("2d");
+  x.drawImage(map.image, 0, 0, n, n);
+  const img = x.getImageData(0, 0, n, n), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const glass = d[i + 2] - d[i] > 60 && d[i + 2] > 170;
+    (d[i] = glass ? 255 : 0), (d[i + 1] = glass ? 214 : 0), (d[i + 2] = glass ? 150 : 0), (d[i + 3] = 255);
+  }
+  x.putImageData(img, 0, 0);
+  const t = map.clone();
+  (t.source = new THREE.Source(c)), (t.needsUpdate = true);
   return t;
 }
 
@@ -87,6 +111,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const shiny = []; // matières qui reflètent le ciel
+  const townWalls = []; // murs clairs de la ville, assombris la nuit
   const cityMats = []; // materiais que acendem à noite: [material, intensidade máxima]
 
   // Ciel, mer et montagnes : chacun a son fichier.
@@ -135,6 +160,8 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   let medina = null; // ville islamique (mode muslim), construite à la première activation
   let islam = false;
   const nearOffice = (x, z, pad = 4) => masks.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
+  /** Sur le parvis d'un de nos bâtiments (masks déborde de 12 m sur les côtés, 6 derrière et 16 devant). */
+  const onForecourt = (x, z) => masks.some((r) => x > r.x0 + 12 - ASIDE && x < r.x1 - 12 + ASIDE && z > r.z0 + 6 - BEHIND && z < r.z1 - 16 + DEPTH);
   const masked = (x, z, pad = 4) => nearOffice(x, z, pad) || Boolean(islam && (medina?.inRects(x, z, pad) || outdoors(x, z, pad)));
   // Ce que voit la caméra, pour ne pas dessiner (ni animer) un lieu qui est derrière elle.
   const view = new THREE.Frustum(), viewM = new THREE.Matrix4(), bulb = new THREE.Sphere();
@@ -161,7 +188,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     path.visible = flock.root.visible = caravan.root.visible = islam && lots.open;
   }
   function placeTrees() {
-    for (const g of groves) g.set.visible = !g.world || (g.world === "islam") === islam, g.set.place(({ x, z }) => !masked(x, z, g.pad));
+    for (const g of groves) g.set.visible = !g.world || (g.world === "islam") === islam, g.set.place(({ x, z }) => g.free || !masked(x, z, g.pad));
     const w = islam ? "islam" : "rio", holes = spots.filter((p) => !masked(p.x, p.z, 10)).map((p) => ({ x0: p.x - p.w * 0.6, x1: p.x + p.w * 0.6, z0: p.z - p.d * 0.6, z1: p.z + p.d * 0.6 }));
     grass?.setGround((x, z) => (islam && lots?.open && flock?.has(x, z, 0) ? 1 : masked(x, z, 1) ? 0 : grassAt(w, x, z) * (1 - snowAt(x, z, snow()))), holes);
   }
@@ -311,16 +338,17 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       for (const [n, items] of groups) makeSet(scenes[names.indexOf(n)], items, "rio");
       cityReady = true;
       city.visible = false;
-      // À noite as janelas (claras no colormap) acendem.
+      // La nuit, seules les vitres s'allument : les murs clairs ne brillent plus.
+      let panes = null;
       for (const sc of scenes)
         sc?.traverse((o) => {
           if (!o.isMesh || o.material.userData.lit) return;
           o.material.userData.lit = true;
           o.material.emissive = new THREE.Color(0xffe2a8);
-          o.material.emissiveMap = o.material.map;
+          o.material.emissiveMap = (panes ??= windowsOf(o.material.map));
           o.material.emissiveIntensity = 0;
           o.material.needsUpdate = true;
-          cityMats.push([o.material, 0.5]);
+          cityMats.push([o.material, 1]), townWalls.push(o.material);
         });
       for (const set of kitSets) showSet(set);
       current = applyTime(fixedHour ?? liveHour());
@@ -331,6 +359,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   const stations = [new THREE.Vector3(-10, 4, -176), new THREE.Vector3(74, heightAt(74, -505) + 9, -505)];
   cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(stations), new THREE.LineBasicMaterial({ color: 0x222222 }));
   root.add(cable);
+  cable.add(...stations.map((p, i) => cableStation(p, i ? 0x8a5a3a : 0xb5523a))), townWalls.push(...cable.children.map((o) => o.material));
   const cabinMat = mat(0xd84315, { emissive: 0xff7043, emissiveIntensity: 0 });
   cityMats.push([cabinMat, 1.2]);
   const cabins = [0, 1].map((leg) => {
@@ -371,6 +400,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     root.add(m.root), (m.root.visible = islam);
     m.place();
     medina = m;
+    groves.push({ set: patch(root, palmShape(2), m.palms), world: "islam", free: true });
     placeTrees();
   }
   /** Le chantier d'un monde : ce qui se voit de loin d'abord, les gens ensuite. */
@@ -459,6 +489,8 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     ambient.intensity = 0.12 + p.city * 0.45; // lumière du bureau le soir
     // La lumière du bureau n'atteint ni les montagnes ni la plage : la nuit, elles bleuissent.
     mountains?.material.color.copy(WHITE).lerp(NIGHT, p.city * 0.94);
+    mountains?.lights.color.copy(WHITE).lerp(NIGHT, p.city * 0.8);
+    for (const m of townWalls) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.5);
     for (const m of [land.material, sea.sand]) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.62);
     for (const [m, max] of cityMats) m.emissiveIntensity = p.city * max;
     street?.setNight(p.city), vehicles?.setNight(p.city);
@@ -566,7 +598,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       const pad = islam ? 0.6 : 5.6;
       return !spots.some((p) => Math.abs(p.x - x) < (p.w * 1.15) / 2 + pad && Math.abs(p.z - z) < (p.d * 1.15) / 2 + pad && !masked(p.x, p.z, 10)); // le test rapide d'abord
     },
-    groundAt: (x, z) => site.finish() ?? street.groundAt(x, z) ?? (z > 59 ? beachAt(x, z) : islam ? medina.groundAt(x, z) : 0),
+    groundAt: (x, z) => site.finish() ?? street.groundAt(x, z) ?? (z > 59 ? beachAt(x, z) : onForecourt(x, z) ? LEVEL : islam ? medina.groundAt(x, z) : 0),
     /** Centre du pré aux moutons (mode muslim), sinon null. */
     get pasture() {
       return islam && lots?.open ? lots.flock : null;

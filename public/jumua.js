@@ -1,6 +1,6 @@
-// La prière du vendredi (et de l'Aïd) dans la cour de la grande mosquée : tapis, minbar, places
+// La prière du vendredi (et de l'Aïd) sur l'esplanade de la grande mosquée : tapis, minbar, places
 // des agents, et des fidèles de la ville qui complètent les rangs.
-// Repère local de la mosquée : la salle est au fond (-z), le portail devant (+z), le sol à y = 1,8.
+// Repère local de la mosquée : la salle est au fond (-z), l'entrée devant (+z), le sol à y = 1,8.
 import * as THREE from "three";
 import { createPeople, hash } from "./people.js";
 import { SOLE, actPose, newPose, walkPose } from "./poses.js";
@@ -33,7 +33,11 @@ function minbar() {
 
 export function createJumua() {
   const root = new THREE.Group();
-  root.add(at(qiblaWall(13, { minbar: false }), 0, FLOOR, -2.75), at(minbar(), MINBAR.x, FLOOR, MINBAR.z));
+  // Le mihrab et le minbar de l'esplanade ne sortent que pour la prière : le reste du temps, on voit la galerie.
+  const outdoor = new THREE.Group();
+  outdoor.add(at(qiblaWall(13, { minbar: false }), 0, FLOOR, -2.75), at(minbar(), MINBAR.x, FLOOR, MINBAR.z));
+  outdoor.visible = false;
+  root.add(outdoor);
 
   // Places : l'imam, puis trois rangs ; les femmes prient au dernier.
   const spots = [];
@@ -73,7 +77,7 @@ export function createJumua() {
       last = t;
       if (!open && !seen) return;
       seen = crowd().tick(t, dt, open, taken, s) || open;
-      rugs.visible = seen;
+      rugs.visible = outdoor.visible = seen;
     },
   };
 }

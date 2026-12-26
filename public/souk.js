@@ -170,7 +170,10 @@ function stall(kind, n) {
 function house(i, lights) {
   const g = new THREE.Group(), h = 5 + hash(i * 2.3) * 2.6, wall = tint([0xe9cfa3, 0xdcae82, 0xf1e4c6, 0xd99a78][i % 4]), glow = mat(0x6a4526, { emissive: 0xffc46a, emissiveIntensity: 0 });
   lights.push([glow, 0.9]);
-  g.add(at(box(6.6, h, STEP - 0.6, wall), 0, h / 2, 0), at(box(6.9, 0.3, STEP - 0.3, tint(0xf3e8cf)), 0, h, 0));
+  g.add(at(box(6.6, h, STEP - 0.6, wall), 0, h / 2, 0), at(box(6.9, 0.3, STEP - 0.3, tint(0xe3cfa6)), 0, h, 0));
+  // Terrasse : un muret, une petite pièce sur le toit et, pour certaines, du linge ou une treille.
+  for (const [w, d, x, z] of [[6.9, 0.25, 0, (STEP - 0.55) / 2], [6.9, 0.25, 0, -(STEP - 0.55) / 2], [0.25, STEP - 0.8, 3.32, 0], [0.25, STEP - 0.8, -3.32, 0]]) g.add(at(box(w, 0.7, d, wall), x, h + 0.45, z));
+  if (i % 3 !== 1) g.add(at(box(2.4, 2, 2.6, wall), 1.7, h + 1.1, -2), at(box(2.6, 0.16, 2.8, tint(0xe3cfa6)), 1.7, h + 2.15, -2), at(box(0.06, 1.4, 0.8, dark()), 0.48, h + 0.85, -2), at(box(2.6, 0.05, 2.2, AWNINGS[i % 4]()), -1.4, h + 1.7, 1.6), ...[-2.6, -0.2].flatMap((x) => [0.6, 2.6].map((z) => at(box(0.08, 1.6, 0.08, dark()), x, h + 0.9, z))));
   for (const z of [-2, 2]) g.add(at(box(0.1, 1.3, 0.9, glow, false), -3.32, h - 1.35, z));
   if (i % 3 === 1) g.add(at(dome(1.7, domeTiles()), 0, h + 0.1, 0));
   return g;
