@@ -32,6 +32,7 @@ import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./we
 import { createFilm } from "./film.js";
 import { createFurnish } from "./furnish.js";
 import { createPhoto } from "./photo.js";
+import { createMePanel } from "./me-panel.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 
 const STATES = {
@@ -160,6 +161,7 @@ function syncPlaces() {
   w.setAttribute("aria-pressed", String(office.walking));
   w.querySelector("span").textContent = office.walking ? "Quitter la visite" : "Visiter à pied";
   $("#nav-help").dataset.mode = office.walking ? "walk" : "orbit";
+  $("#behind-btn").setAttribute("aria-pressed", String(office.behind));
 }
 function goPlace(id) {
   setView("3d");
@@ -173,6 +175,10 @@ $("#places").addEventListener("click", (e) => {
   if (e.target.closest("[data-photo]")) photo.open();
 });
 $("#walk-btn").addEventListener("click", () => office.walk(!office.walking));
+// Ton personnage : on le voit de dos, ou l'on regarde par ses yeux.
+const mePanel = createMePanel({ onChange: () => office.refreshMe(), onWalk: () => (setView("3d"), office.setBehind(true), office.walk(true)) });
+$("#behind-btn").addEventListener("click", () => office.setBehind(!office.behind));
+for (const id of ["#me-btn", "#me-open"]) $(id).addEventListener("click", () => (($(".settings").open = false), mePanel.open()));
 // Boutons de déplacement : ils agissent tant qu'on les tient.
 for (const b of document.querySelectorAll("#nav-pad [data-hold]")) {
   const set = (on) => (e) => {
@@ -1057,6 +1063,7 @@ const palette = createPalette({
     { icon: "camera", label: "Prendre une photo ou une vidéo du bureau", run: () => photo.open() },
     { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
+    { icon: "user", label: "Mon personnage : prénom, silhouette, cheveux, tenue", run: () => mePanel.open() },
     { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
     { icon: "clock", label: "Heures de prière et date hégirienne", run: () => showRite() },
     { icon: "calendar-days", label: "Calendrier hégirien : fêtes et jours de jeûne", run: () => calendar.open() },
@@ -1123,6 +1130,7 @@ document.addEventListener("keydown", (e) => {
     return select(null), selectSchedule(null), todo.close();
   }
   if (k === "v" && view === "3d") return office.walk(!office.walking);
+  if (k === "y" && office.walking) return office.setBehind(!office.behind);
   if (k === "1") return setView("3d");
   if (k === "2") return setView("2d");
   if (k === "3") return setView("agenda");
@@ -1139,7 +1147,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "t") return todo.toggle();
   if (k === "r") return replay.active ? replay.close() : openReplay();
   if (k === " " && replay.active && at?.tagName !== "BUTTON" && !["checkbox", "radio"].includes(at?.type)) return e.preventDefault(), replay.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied, P aménager, T à toi de jouer, R revoir la journée, F fil");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied (Y : de dos ou par tes yeux), P aménager, C photo, T à toi de jouer, R revoir la journée, F fil");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------

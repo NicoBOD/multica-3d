@@ -45,8 +45,8 @@ const mesh = (geo, m, cast = true) => {
 /** Construit un humain. muslim = { wear: "barbe" | "hijab", outfit, hat } (voir wardrobe.js) ou null. */
 export function buildPerson(agent, muslim) {
   const h = hueOf(agent.name);
-  const hue = new THREE.Color().setHSL(h, 0.55, 0.55);
   const look = agent.look ?? {};
+  const hue = look.top != null ? new THREE.Color(look.top) : new THREE.Color().setHSL(h, 0.55, 0.55);
   const outfit = OUTFITS[look.outfit] ? look.outfit : "liso";
   const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
   const skinMat = tinted(look.skin ?? pick(SKIN, 0.13)), hairMat = tinted(look.hair ?? pick(HAIR, 0.71)), white = tinted(0xffffff);
@@ -117,7 +117,8 @@ export function buildPerson(agent, muslim) {
   smile.add(mesh(geo("mouth", () => mouthShape(1)), mat(woman ? 0xa84f48 : 0x8f463c), false)), talk.add(mesh(geo("talk", talkShape), white, false));
   const hair = new THREE.Group();
   head.add(hair);
-  if (!robe) hair.add(mesh(geo(`hair${pick(STYLES, 0.33)}`, () => hairShape(pick(STYLES, 0.33))), hairMat));
+  const style = STYLES.includes(look.style) ? look.style : pick(STYLES, 0.33);
+  if (!robe) hair.add(mesh(geo(`hair${style}`, () => hairShape(style)), hairMat));
 
   const av = { person, torso, chest, neck, head, hair, smile, talk, legs, skirt, swing, arms, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
   if (muslim) dressMuslim(av, muslim, h);

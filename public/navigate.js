@@ -1,10 +1,11 @@
 // Déplacements dans le monde 3D.
 //  - Vue d'en haut : glisser pour déplacer le sol, clic droit pour tourner, molette pour zoomer
 //    là où pointe la souris, flèches ou ZQSD au clavier.
-//  - À pied : à hauteur des yeux ; glisser pour regarder, flèches ou ZQSD pour marcher.
+//  - À pied : à hauteur des yeux, ou derrière son personnage ; glisser pour regarder, flèches ou ZQSD pour marcher.
 import * as THREE from "three";
 
 const EYE = 1.9;
+const BACK = 3.7, SHOULDER = 0.42; // vue de derrière : recul, et petit décalage par-dessus l'épaule
 const FOV = { orbit: 40, walk: 62 };
 /** Touches physiques : ZQSD sur un clavier français, WASD sur un clavier américain. */
 const KEYS = {
@@ -17,8 +18,9 @@ const up = new THREE.Vector3(0, 1, 0);
 /**
  * floorAt(x, z) = hauteur du sol visé (étage ou rue) ; stand(x, z, y) = { x, y, z } où l'on peut
  * marcher depuis la hauteur y ; limits = { x0, x1, z0, z1 } du monde ; onMove(action) = l'utilisateur bouge.
+ * clear(de, vers) = part du trajet (0 à 1) que la caméra peut faire sans passer derrière un mur.
  */
-export function createNavigation({ dom, camera, controls, floorAt, stand, limits, onMove, onWalk }) {
+export function createNavigation({ dom, camera, controls, floorAt, stand, clear = () => 1, limits, onMove, onWalk }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
@@ -32,6 +34,9 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
   let free = false; // l'utilisateur a pris la main : la caméra suit la hauteur du sol
   let walking = false;
   const eye = { yaw: 0, pitch: 0, goal: null, pace: 0 };
+  // La personne qui se promène : ses yeux, son allure et vers où elle marche. La caméra est à ses yeux, ou derrière elle.
+  const body = new THREE.Vector3(), me = { speed: 0, face: 0, back: 0, room: 1 };
+  let behind = false;
   const held = new Map(); // action → intensité (0 à 1), lissée
   const wanted = new Set();
   let fast = false;
@@ -45,6 +50,13 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
 
   function fly(target, cam) {
     const look = walking ? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6)) : controls.target.clone();
+    if (walking) {
+      // Elle est tout de suite à l'arrivée ; la caméra la rejoint.
+      body.copy(cam);
+      const d = target.clone().sub(cam).normalize();
+      eye.yaw = me.face = Math.atan2(-d.x, -d.z), eye.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)), me.speed = 0;
+      if (behind) (me.back = 1), (me.room = 1), (eye.pitch = THREE.MathUtils.clamp(eye.pitch, -0.35, 0.2)), (cam = seat(new THREE.Vector3())), (target = aim(new THREE.Vector3()));
+    }
     flight = { from: look, to: target, camFrom: camera.position.clone(), camTo: cam, t: calm.matches ? 1 : 0 };
     free = false;
     eye.goal = null;
@@ -60,6 +72,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
     if (walking === on) return;
     if (!on) controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6));
     walking = on;
+    if (on) body.copy(camera.position), (me.back = behind ? 1 : 0);
     controls.enabled = !on;
     eye.goal = null;
     onWalk(on);
@@ -112,25 +125,48 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
     step.set(0, 0, 0).addScaledVector(f, (amount("up") + amount("in") - amount("down") - amount("out")) * speed).addScaledVector(side, (amount("sideRight") - amount("sideLeft")) * speed);
     if (step.lengthSq() > 1e-8) eye.goal = null;
     else if (eye.goal) {
-      step.set(eye.goal.x - camera.position.x, 0, eye.goal.z - camera.position.z);
+      step.set(eye.goal.x - body.x, 0, eye.goal.z - body.z);
       const left = step.length();
       if (left < 0.15) eye.goal = null;
       step.setLength(Math.min(left, speed * Math.min(1.6, 0.4 + left * 0.5)));
     }
-    const before = camera.position.clone();
-    const at = stand(before.x + step.x, before.z + step.z, before.y - EYE);
+    const { x, z } = body, at = stand(x + step.x, z + step.z, body.y - EYE);
+    let went = 0;
     if (at) {
-      camera.position.x = at.x;
-      camera.position.z = at.z;
-      eye.pace += Math.hypot(at.x - before.x, at.z - before.z);
-      const bob = calm.matches ? 0 : Math.sin(eye.pace * 2.4) * 0.035;
-      camera.position.y += (at.y + EYE + bob - camera.position.y) * (1 - Math.exp(-dt * 9));
+      const dx = at.x - x, dz = at.z - z;
+      went = Math.hypot(dx, dz);
+      if (went > dt * 0.4) me.face = Math.atan2(-dx, -dz); // le personnage regarde où il va
+      body.x = at.x, body.z = at.z;
+      eye.pace += went;
+      body.y += (at.y + EYE - body.y) * (1 - Math.exp(-dt * 9));
     } else eye.goal = null;
-    lookAhead();
+    me.speed += (went / Math.max(dt, 1e-3) - me.speed) * (1 - Math.exp(-dt * 12));
+    me.back += ((behind ? 1 : 0) - me.back) * (1 - Math.exp(-dt * 7));
+    if (Math.abs(me.back - (behind ? 1 : 0)) < 0.004) me.back = behind ? 1 : 0;
+    if (me.back) {
+      // Un mur derrière soi : la caméra se rapproche aussitôt, puis reprend doucement son recul.
+      const k = clear(body, seat(spot, 1));
+      me.room = k < me.room ? k : me.room + (k - me.room) * (1 - Math.exp(-dt * 2.5));
+    }
+    camera.position.copy(seat(spot));
+    if (!me.back && !calm.matches) camera.position.y += Math.sin(eye.pace * 2.4) * 0.035 * Math.min(1, me.speed);
+    camera.lookAt(aim(step));
   }
-  function lookAhead() {
-    f.set(-Math.sin(eye.yaw) * Math.cos(eye.pitch), Math.sin(eye.pitch), -Math.cos(eye.yaw) * Math.cos(eye.pitch));
-    camera.lookAt(step.copy(camera.position).add(f));
+  const spot = new THREE.Vector3(), ahead = new THREE.Vector3();
+  const forward = (pitch) => ahead.set(-Math.sin(eye.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(eye.yaw) * Math.cos(pitch));
+  /** Place de la caméra : aux yeux, ou en retrait et un peu au-dessus ; plus le mur est près, plus elle monte. */
+  function seat(out, room = me.room) {
+    out.copy(body);
+    if (!me.back) return out;
+    const d = BACK * me.back * room, { x, y, z } = forward(eye.pitch);
+    out.x -= x * d + z * SHOULDER * me.back * room, out.z -= z * d - x * SHOULDER * me.back * room;
+    out.y = Math.max(body.y - EYE + 0.35, body.y - y * d + 0.55 * me.back + (1 - room) * 0.75 * me.back);
+    return out;
+  }
+  /** Point regardé : droit devant ; de derrière, un peu au-delà du personnage. */
+  function aim(out) {
+    if (!me.back) return out.copy(body).add(forward(eye.pitch)).setY(camera.position.y + Math.sin(eye.pitch));
+    return out.copy(body).addScaledVector(forward(eye.pitch), 5);
   }
 
   const look = new THREE.Vector3();
@@ -143,14 +179,8 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
       look.lerpVectors(flight.from, flight.to, k);
       camera.position.lerpVectors(flight.camFrom, flight.camTo, k);
       const done = flight.t >= 1;
-      if (walking) {
-        camera.lookAt(look);
-        if (done) {
-          const d = look.sub(camera.position).normalize();
-          eye.yaw = Math.atan2(-d.x, -d.z);
-          eye.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
-        }
-      } else {
+      if (walking) camera.lookAt(look);
+      else {
         controls.target.copy(look);
         controls.update();
       }
@@ -179,7 +209,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
     if (!walking) return;
     e.preventDefault();
     const k = -Math.sign(e.deltaY) * 2.2;
-    const from = eye.goal ?? camera.position;
+    const from = eye.goal ?? body;
     eye.goal = { x: from.x - Math.sin(eye.yaw) * k, z: from.z - Math.cos(eye.yaw) * k };
   }, { passive: false });
 
@@ -222,6 +252,19 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, limits
     },
     get flying() {
       return Boolean(flight);
+    },
+    /** Les yeux de la personne qui se promène (la caméra peut être derrière elle). */
+    body,
+    /** Son allure, vers où elle est tournée, et le recul de la caméra (0 à 1, fois la place disponible). */
+    get me() {
+      return { speed: flight ? 0 : me.speed, face: me.face, back: me.back * me.room };
+    },
+    get behind() {
+      return behind;
+    },
+    set behind(on) {
+      if (behind && !on && flight) (flight = null), (eye.goal = null);
+      behind = on;
     },
     eye: EYE,
   };

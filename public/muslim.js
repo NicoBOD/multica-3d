@@ -83,23 +83,28 @@ const G = {
   veil: lazy(() => hijabShape(true)), drape: lazy(drapeShape),
 };
 
-/** Habille un personnage de avatar.js : dress = { wear, outfit, hat }, h = nombre de 0 à 1 propre à l'agent. */
+/**
+ * Habille un personnage de avatar.js : dress = { wear, outfit, hat }, h = nombre de 0 à 1 propre à l'agent.
+ * Ton personnage (me.js) choisit aussi { color, hair, beard } ; le burnous se porte alors sur un qamis clair.
+ */
 export function dressMuslim(av, dress, h) {
-  const { wear, hat = "kufi" } = dress;
-  const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
+  const { wear, hat = "kufi", color: own = null } = dress;
+  const draw = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
+  const pick = own === null ? draw : (arr, k) => (k === 0.61 || ((k === 0.29 || k === 0.37) && dress.outfit !== "burnous") ? own : k === 0.29 ? QAMIS[0] : draw(arr, k));
   const tinted = (color) => mat(color, { roughness: 0.95, vertexColors: true });
   if (wear === "hijab") {
     av.color = new THREE.Color().setHSL(h, 0.32, 0.3);
-    const cloth = tinted(new THREE.Color().setHSL(h, 0.42, 0.66));
+    if (own !== null) av.color.set(own);
+    const cloth = tinted(own === null ? new THREE.Color().setHSL(h, 0.42, 0.66) : new THREE.Color(own).lerp(new THREE.Color(0xfff6e6), 0.45));
     av.head.add(mesh(G.veil(), cloth));
     av.torso.add(mesh(G.drape(), cloth));
     sew(av, dress, pick);
   } else {
     av.color = new THREE.Color(pick(QAMIS, 0.29));
-    const beardMat = tinted(pick(BEARDS, 0.53));
+    const beardMat = tinted(dress.hair ?? pick(BEARDS, 0.53)), long = ["courte", "moyenne", "longue"].indexOf(dress.beard);
     av.hairMat.color.copy(beardMat.color);
     // Barbe plus ou moins longue selon le personnage.
-    av.head.add(mesh([G.short, G.mid, G.long][Math.floor(h * 991) % 3](), beardMat));
+    if (dress.beard !== "sans") av.head.add(mesh([G.short, G.mid, G.long][long < 0 ? Math.floor(h * 991) % 3 : long](), beardMat));
     av.head.add(mesh(hat === "nue" ? G.hair() : G.nape(), av.hairMat));
     if (hat === "turban") turban(av, pick);
     if (hat === "kufi") {

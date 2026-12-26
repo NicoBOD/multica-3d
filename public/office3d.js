@@ -32,6 +32,7 @@ import { single } from "./plants.js";
 import { createFollow } from "./follow.js";
 import { chatterOn, createChatter } from "./chatter.js";
 import { toolOf } from "./trade.js";
+import { createMe, readMe, saveMe } from "./me.js";
 import { SKIES } from "./weather.js";
 import { createRain } from "./rain.js";
 import { createVisits, phrase } from "./visits.js";
@@ -630,6 +631,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     limits: WORLD,
     floorAt: (x, z) => (siteAt(x, z, 7) ? ELEV : 1.5),
     stand,
+    clear: clearView,
     onMove: (action) => {
       place = null;
       if (/^(up|down|left|right|side)/.test(action ?? "")) follow.stop(); // on a repris la main
@@ -637,6 +639,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     },
     onWalk: (on) => (host.classList.toggle("walking", on), onPlace()),
   });
+  nav.behind = readMe().behind;
+  const me = createMe(scene); // ton personnage, quand la caméra est derrière lui (me.js)
   let place = null; // dernier lieu choisi, tant qu'on n'a pas bougé
   const fly = (...a) => (follow.stop(true), nav.fly(...a));
   const follow = createFollow({
@@ -666,7 +670,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function visitSpot(v, spot) {
     const s = spot.site, p = s.p, x0 = s.ox - p.W / 2, z0 = s.oz - p.D / 2;
     if (!v.at || v.at.site !== s) {
-      const eye = nav.walking && siteAt(camera.position.x, camera.position.z) === s ? camera.position : null;
+      const eye = nav.walking && siteAt(nav.body.x, nav.body.z) === s ? nav.body : null;
       const front = p.rows[0], mid = front.cross[1] ?? p.W / 2;
       let x = mid + (v.slot - 1) * 3.4, z = front.lane + 1.5;
       if (eye) {
@@ -701,6 +705,28 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     z = THREE.MathUtils.clamp(z, WORLD.z0, 82);
     if (siteAt(x, z, 1) || !rio.canWalk(x, z)) return null;
     return { x, z, y: rio.groundAt(x, z) };
+  }
+
+  /**
+   * Vue de derrière : part du trajet entre les yeux du personnage et la caméra avant un mur. On sort d'une salle
+   * par devant (la porte), jamais à travers son mur du fond ; ni par les côtés quand ils sont fermés.
+   */
+  const CLOSED = new Set(["work", "conf", "dorm", "meeting"]);
+  function clearView(from, to) {
+    const N = 10, s = from.y > ELEV / 2 ? siteAt(from.x, from.z) : null, X = s && s.ox - s.p.W / 2, Z = s && s.oz - s.p.D / 2;
+    const roomAt = (x, z) => s.p.all.find((r) => x > r.x && x < r.x + r.w && z > r.z + 0.5 && z < r.z + r.d);
+    const home = s && roomAt(from.x - X, from.z - Z), shut = (r) => r.prayer || CLOSED.has(r.kind);
+    for (let i = 1; i <= N; i++) {
+      const k = i / N, x = from.x + (to.x - from.x) * k, z = from.z + (to.z - from.z) * k;
+      let ok;
+      if (s) {
+        const lx = x - X, lz = z - Z, r = roomAt(lx, lz);
+        ok = lx > 0.7 && lx < s.p.W - 0.7 && lz > 0.7 && lz < s.p.D - 0.5;
+        if (ok && r !== home) ok = (!home || lz > home.z + home.d || (!shut(home) && lz > home.z + 0.5)) && (!r || from.z - Z > r.z + r.d || (!shut(r) && from.z - Z > r.z + 0.5));
+      } else ok = !siteAt(x, z, 0.6) && (z > 80 || rio.canWalk(x, z));
+      if (!ok) return (i - 1) / N;
+    }
+    return 1;
   }
 
   const facadeLights = []; // vitres du bâtiment en mode normal, refaites avec lui
@@ -2251,7 +2277,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const r = renderer.domElement.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     const hit = (y) => raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
-    if (nav.walking) return hit(camera.position.y - nav.eye);
+    if (nav.walking) return hit(nav.body.y - nav.eye);
     const top = hit(ELEV);
     if (top && siteAt(top.x, top.z, 1)) return top;
     const street = hit(0.5);
@@ -2610,10 +2636,18 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     if (rite.phase === "wudu") for (const av of avatars.values()) if (av.spot?.kind === "wash" && !av.path.length) av.spot.basin.userData.run(av.spot.tap, true);
   }
 
+  /** Pose ton personnage là où tu es, les pieds sur le sol de la pièce ou de la rue. */
+  const feetAt = new THREE.Vector3();
+  function tickMe(dt, t) {
+    const { x, y, z } = nav.body, { back, speed, face } = nav.me, s = y > ELEV / 2 ? siteAt(x, z) : null;
+    const floor = s ? ELEV + floorAt(s.p, x - s.ox + s.p.W / 2, z - s.oz + s.p.D / 2) : y - nav.eye + 0.035;
+    me.tick(dt, t, { show: nav.walking && back > 0.3, muslim: isMuslim(), at: feetAt.set(x, floor, z), face, speed });
+  }
+
   const clock = new THREE.Clock();
   let last = 0;
   /** Dessine la scène telle quelle, sans faire avancer le temps. */
-  const shot = (free = 0) => view.render(controls.target, camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free);
+  const shot = (free = 0) => view.render(nav.walking ? nav.body : controls.target, nav.walking ? 60 : camera.position.distanceTo(controls.target), 0.1 + rio.palette.city * 0.28, free); // à pied, les ombres suivent le promeneur
   const seenFrom = new THREE.Vector3(), seenTo = new THREE.Quaternion();
   /** La caméra a bougé depuis la dernière image : on affiche alors à pleine cadence. */
   const moving = () => camera.position.distanceToSquared(seenFrom) > 1e-6 || 1 - Math.abs(camera.quaternion.dot(seenTo)) > 1e-9;
@@ -2634,7 +2668,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     rio.tick(t, dt, camera, nav.walking);
     // La pluie suit le point regardé ; plus on est loin, plus la zone est grande.
     rain.tick(t, replaying ? 0 : rio.air.rain, rainAt.set(controls.target.x, Math.max(-4, controls.target.y - 26), controls.target.z), Math.min(260, Math.max(90, camera.position.distanceTo(controls.target) * 1.7)), 1 - rio.palette.city);
-    if (!replaying && !film && chatterOn()) chatter.tick(t, avatars.values());
+    if (!replaying && !film && chatterOn()) {
+      chatter.tick(t, avatars.values());
+      // Tu te promènes : ceux que tu croises te saluent par ton prénom.
+      if (nav.walking && !nav.flying) {
+        const by = chatter.greetYou(t, avatars.values(), nav.body, readMe().name);
+        if (by) me.reply(isMuslim() ? "Wa aleykoum salam !" : `${hello()}, ${firstName(by.agent.name)} !`, t);
+      }
+    }
+    if (nav.walking || nav.me.back) tickMe(dt, t);
     tickRites(t);
     cats.tick(t);
     if (dormBeds.length) {
@@ -2912,6 +2954,16 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     get walking() {
       return nav.walking;
     },
+    /** Visite à pied : caméra derrière ton personnage, ou par tes yeux. */
+    get behind() {
+      return nav.behind;
+    },
+    setBehind(on) {
+      nav.behind = saveMe({ behind: Boolean(on) }).behind;
+      loop.wake(), onPlace();
+    },
+    /** Ta fiche (me.js) a changé. */
+    refreshMe: () => loop.wake(),
     get place() {
       return place;
     },

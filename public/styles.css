@@ -224,6 +224,18 @@ main { flex: 1; display: flex; min-height: 0; }
 #places.two button .i { width: 17px; height: 17px; }
 
 #nav-pad { right: 14px; bottom: 14px; width: 152px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+#nav-pad:not(.walking) .walk-row { display: none; }
+#nav-pad .walk-row { display: flex; gap: 4px; }
+#nav-pad .walk-row button { min-height: 30px; padding: 3px 8px; white-space: nowrap; }
+#nav-pad .walk-row button:first-child { flex: 1; }
+#nav-pad .walk-row button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+.tag.me { pointer-events: none; }
+.me-body { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: start; }
+.me-body canvas { width: 220px; height: 340px; border-radius: 10px; background: radial-gradient(circle at 50% 92%, var(--line) 0 22%, transparent 23%) no-repeat, var(--panel-2); }
+.me-fields { display: grid; gap: 14px; min-width: 0; }
+.me-fields .dots { gap: 7px; }
+.me-dlg { width: min(640px, 94vw) !important; }
+@media (max-width: 560px) { .me-body { grid-template-columns: 1fr; } .me-body canvas { width: 143px; height: 221px; justify-self: center; } }
 #nav-pad .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #nav-pad .pad button { min-height: 36px; padding: 0; background: var(--panel-2); border-color: transparent; touch-action: none; }
 #nav-pad .pad button:hover { background: var(--soft); }

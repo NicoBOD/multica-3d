@@ -53,6 +53,7 @@
           <label class="set-row" id="muslim-wear-row" hidden><span>Barbe ou hijab</span><select id="muslim-wear"><option value="mixte">Mixte</option><option value="barbe">Barbe pour tous</option><option value="hijab">Hijab pour tous</option></select></label>
           <button type="button" id="muslim-room" class="wide" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
           <button type="button" id="furnish-btn" class="wide" title="Sol, séparations et place des pièces (P)"><i data-icon="armchair"></i> Aménager le bureau</button>
+          <button type="button" id="me-open" class="wide" title="Celui avec qui tu visites le bureau à pied"><i data-icon="user"></i> Mon personnage</button>
           <hr />
           <label class="set-row switch-row" id="notify-row"><span>Notifications<small id="notify-note"></small></span><input type="checkbox" id="notify" class="switch" role="switch" /></label>
           <label class="set-row switch-row" id="remind-row" hidden><span>Rappel de prière<small id="remind-note"></small></span><input type="checkbox" id="remind" class="switch" role="switch" /></label>
@@ -102,6 +103,7 @@
         <nav id="places" aria-label="Lieux"></nav>
         <div id="nav-pad" role="group" aria-label="Se déplacer dans le bureau">
           <button type="button" id="walk-btn" aria-pressed="false" title="Se promener à hauteur d’yeux (V)"><i data-icon="footprints"></i><span>Visiter à pied</span></button>
+          <div class="walk-row"><button type="button" id="behind-btn" aria-pressed="false" title="Voir ton personnage de dos, ou par ses yeux (Y)"><i data-icon="user"></i><span>De dos</span></button><button type="button" id="me-btn" title="Mon personnage : prénom, cheveux, tenue" aria-label="Mon personnage"><i data-icon="shirt"></i></button></div>
           <div class="pad">
             <button type="button" data-hold="turnLeft" title="Tourner à gauche" aria-label="Tourner à gauche"><i data-icon="rotate-ccw"></i></button>
             <button type="button" data-hold="up" title="Avancer" aria-label="Avancer"><i data-icon="arrow-up"></i></button>
@@ -128,6 +130,7 @@
             <dt>Clic au sol</dt><dd>y aller à pied</dd>
             <dt>Glisser</dt><dd>regarder autour de soi</dd>
             <dt>Flèches ou ZQSD</dt><dd>marcher (Maj pour courir)</dd>
+            <dt>Y</dt><dd>se voir de dos, ou par ses yeux</dd>
             <dt>Échap</dt><dd>quitter la visite</dd>
           </dl>
           <button type="button" class="primary">J’ai compris</button>
