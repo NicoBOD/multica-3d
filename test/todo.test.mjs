@@ -107,3 +107,158 @@ test("notifications : pas de texte privé, options jamais détournées, interrup
   assert.equal(on.tell([q], () => "x"), true);
   assert.ok(calls.at(-1).includes("2 points t’attendent"), "le point retenu part avec le suivant");
 });
+
+// ---------- répondre, terminer, reporter ----------
+import { createAside, readUntil } from "../aside.mjs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const NOW = Date.parse(T);
+async function box(over = {}) {
+  const w = {
+    t: NOW, calls: [], acks: [], fail: null, asleep: [],
+    inbox: [
+      { id: "q1", type: "agent_question", issue_id: "i1", issue_identifier: "A-1", title: "Choix", summary: "Bleu ou vert ?", actor_type: "agent", actor_id: "ag1", read: false, created_at: "2026-12-24T09:00:00Z" },
+      { id: "m1", type: "mentioned", issue_id: "i7", issue_identifier: "A-7", title: "Affiche", summary: "Tu valides ?", actor_type: "member", actor: "member:Zoé", read: false, created_at: "2026-12-24T08:00:00Z" },
+      { id: "m2", type: "new_comment", issue_id: "i3", issue_identifier: "A-3", title: "Clé", summary: "Il me manque la clé.", actor_type: "agent", actor_id: "ag3", read: false, created_at: "2026-12-24T07:00:00Z" },
+    ],
+    issues: [
+      { id: "i1", identifier: "A-1", title: "Choix", status: "decision", assignee_type: "agent", assignee_id: "ag1", updated_at: T },
+      { id: "i3", identifier: "A-3", title: "Clé", status: "blocked", assignee_type: "agent", assignee_id: "ag3", updated_at: T },
+      { id: "i4", identifier: "A-4", title: "Texte", status: "in_review", assignee_type: "agent", assignee_id: "ag4", updated_at: T },
+    ], ...over,
+  };
+  const multica = async (args) => {
+    w.calls.push(args.join(" "));
+    if (w.fail?.test(args.join(" "))) throw new Error("non");
+    if (args[0] === "inbox" && args[1] === "list") return args.includes("--snoozed") ? w.asleep : w.inbox;
+    if (args[0] === "inbox") return { count: 1 };
+    if (args[1] === "comment") return [{ type: "comment", author_type: "agent", author_id: "ag4", content: "Relis-moi", created_at: T }, { type: "comment", author_type: "member", author_id: "x", content: "Avant", created_at: "2026-01-01T00:00:00Z" }, { type: "system", content: "bruit", created_at: "2027-01-01T00:00:00Z" }];
+    if (args[1] === "list") return { issues: w.issues.filter((i) => args[args.indexOf("--status") + 1].split(",").includes(i.status)) };
+    return { id: args[2], status: "todo" };
+  };
+  const aside = createAside({ now: () => w.t, file: over.file ?? null });
+  await aside.load();
+  const todo = createTodo({ multica, aside, now: () => w.t, everyMs: 0, statuses: { list: () => [{ key: "decision", name: "Décision" }] }, ack: (id, on) => w.acks.push([id, on]) });
+  const failed = [{ id: "s1", title: "Revue", agentId: "ag9", lastRun: { id: "r1", status: "failed", at: T } }];
+  const read = () => todo.refresh({ schedules: failed, isAcked: (id) => w.acks.findLast((a) => a[0] === id)?.[1] ?? false });
+  const go = async (method, path, body) => {
+    let out;
+    await todo.handle({ method }, {}, path.split("?")[0], new URL(path, "http://x"), { send: (_r, status, b) => (out = { status, ...b }), readJson: async () => body });
+    return out;
+  };
+  const act = (key, act, until) => go("POST", "/api/todo/act", { key, act, until });
+  const keys = () => todo.items().map((i) => i.key);
+  await read();
+  return { w, todo, aside, read, go, act, keys };
+}
+const LATER = "2026-12-24T18:00:00Z";
+
+test("boîte de réception : un message non lu complète le point de son ticket, ou en fait un nouveau", async () => {
+  const { todo, w } = await box();
+  const items = todo.items();
+  assert.deepEqual(items.map((i) => [i.kind, i.issue?.identifier]), [["question", "A-1"], ["blocked", "A-3"], ["failed", undefined], ["message", "A-7"], ["review", "A-4"]]);
+  assert.deepEqual([items[1].text, items[1].inbox], ["Il me manque la clé.", ["m2"]]);
+  assert.deepEqual([items[3].from, items[3].label, items[3].agentId], ["Zoé", "te cite", null]);
+  assert.ok(!JSON.stringify(todo.summary()).match(/Zoé|valides|clé/), "le résumé public ne dit ni qui ni quoi");
+  assert.equal(todo.summary().urgent, 3);
+  assert.ok(w.calls.includes("inbox list --unread"));
+});
+
+test("reporter : dans Multica quand le point y est, sinon dans le bureau ; il revient à l'heure et s'annonce", async () => {
+  const { w, act, keys, read, todo } = await box();
+  const a = await act("question:q1", "later", LATER);
+  assert.deepEqual(a.done, { act: "later", where: "multica", until: LATER, refused: false });
+  assert.ok(w.calls.includes(`inbox snooze q1 --until=${LATER}`));
+  const b = await act("review:i4:in_review", "later", LATER);
+  assert.equal(b.done.where, "bureau");
+  assert.ok(!w.calls.some((c) => c.includes("i4") && c.startsWith("inbox")));
+  assert.deepEqual(b.later.map((i) => [i.issue.identifier, i.later.where]), [["A-1", "multica"], ["A-4", "bureau"]]);
+  // Multica ne montre plus la question ; la décision qu'elle recouvrait reste cachée elle aussi.
+  w.inbox = w.inbox.filter((n) => n.id !== "q1");
+  w.asleep = [{ id: "q1", issue_id: "i1", issue_identifier: "A-1", title: "Choix", snoozed_until: LATER }];
+  w.t += 60_000;
+  await read();
+  assert.ok(!keys().some((k) => k.includes("i1")));
+  w.t = Date.parse(LATER) + 1000, w.asleep = [];
+  const fresh = await read();
+  assert.ok(keys().includes("decision:i1:decision") && keys().includes("review:i4:in_review"));
+  assert.deepEqual(fresh.map((i) => i.key), ["decision:i1:decision"]);
+  assert.equal(todo.summary().count, 5);
+});
+
+test("reporter : si Multica refuse, le report reste dans le bureau et le dit", async () => {
+  const error = console.error;
+  console.error = () => {};
+  const { act, keys } = await box({ fail: /^inbox snooze/ });
+  const r = await act("question:q1", "later", LATER);
+  console.error = error;
+  assert.deepEqual([r.done.where, r.done.refused], ["bureau", true]);
+  assert.ok(!keys().some((k) => k.includes("q1") || k.includes("i1")));
+});
+
+test("un ticket mis en attente dans Multica se cache ici, et revient quand Multica le réveille", async () => {
+  const { w, read, keys, go, act } = await box({ asleep: [{ id: "z", issue_id: "i3", issue_identifier: "A-3", title: "Clé", snoozed_until: LATER }] });
+  assert.ok(!keys().includes("blocked:i3:blocked"));
+  assert.equal((await go("GET", "/api/todo")).later[0].key, "asleep:i3");
+  w.asleep = [], w.t += 5 * 60_000;
+  await read();
+  assert.ok(keys().includes("blocked:i3:blocked"));
+  await act("question:q1", "later", LATER);
+  w.t += 5 * 60_000; // Multica l'a déjà réveillé : le report d'ici ne le cache plus
+  await read();
+  assert.ok(keys().includes("question:q1"));
+});
+
+test("terminer : archivé dans Multica, un échec est classé, et tout s'annule", async () => {
+  const { w, act, keys, read } = await box();
+  const r = await act("question:q1", "done");
+  assert.deepEqual([r.done.where, r.done.stays], ["multica", true]);
+  assert.ok(w.calls.includes("inbox archive q1"));
+  w.inbox = w.inbox.filter((n) => n.id !== "q1");
+  await read();
+  assert.ok(!keys().some((k) => /q1|i1/.test(k)));
+  await act("question:q1", "back");
+  assert.ok(w.calls.includes("inbox unarchive q1"));
+  assert.ok(keys().includes("question:q1") && !keys().includes("decision:i1:decision"));
+  await act("failed:r1", "done");
+  await read();
+  assert.ok(!keys().includes("failed:r1"));
+  await act("failed:r1", "back");
+  await read();
+  assert.ok(keys().includes("failed:r1"));
+  await assert.rejects(act("failed:r1", "back"), { status: 409 });
+});
+
+test("répondre : le ticket bloqué revient le lendemain, ou dès qu'un message arrive", async () => {
+  const { w, act, keys, read } = await box();
+  const r = await act("blocked:i3:blocked", "answered");
+  assert.ok(w.calls.includes("inbox read m2"));
+  assert.equal(r.later[0].later.answered, true);
+  w.inbox = w.inbox.filter((n) => n.id !== "m2"), w.t += 3600_000;
+  await read();
+  assert.ok(!keys().includes("blocked:i3:blocked"));
+  w.inbox.push({ id: "m9", type: "new_comment", issue_id: "i3", issue_identifier: "A-3", title: "Clé", summary: "Et le mot de passe ?", actor_type: "agent", actor_id: "ag3", read: false, created_at: new Date(w.t - 1000).toISOString() });
+  await read();
+  assert.ok(keys().includes("blocked:i3:blocked"));
+  await act("message:m1", "answered"); // un simple message : répondu, il ne revient pas
+  w.t += 30 * 3600_000;
+  assert.ok(!keys().includes("message:m1"));
+});
+
+test("mises de côté : relues après un redémarrage, dates et actions douteuses refusées", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo-")), file = join(dir, "todo.json");
+  const { act, aside, go } = await box({ file });
+  await act("review:i4:in_review", "later", LATER);
+  await aside.saved();
+  assert.ok((await readFile(file, "utf8")).includes(LATER));
+  const again = await box({ file });
+  assert.ok(!again.keys().includes("review:i4:in_review"));
+  await rm(dir, { recursive: true });
+  for (const [k, a, u] of [["x", "done"], ["blocked:i3:blocked", "later", "2020-01-01T00:00:00Z"], ["blocked:i3:blocked", "later", "tomorrow; rm"], ["blocked:i3:blocked", "danser"], [{}, "done"]]) await assert.rejects(act(k, a, u));
+  assert.equal(readUntil("2028-12-24T18:00:00Z", NOW), null);
+  assert.equal(readUntil("2026-12-24T18:00+01:00", NOW), "2026-12-24T17:00:00Z");
+  assert.deepEqual((await go("GET", "/api/todo/last?key=blocked:i3:blocked")).last, { at: T, agentId: "ag4", text: "Relis-moi" });
+  await assert.rejects(go("GET", "/api/todo/last?key=nul"), { status: 404 });
+});

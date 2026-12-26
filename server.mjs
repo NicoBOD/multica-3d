@@ -16,6 +16,7 @@ import { createBoard } from "./board.mjs";
 import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
+import { createFind } from "./find.mjs";
 import { createManage } from "./manage.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
@@ -23,6 +24,7 @@ import { summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { readOpenRead } from "./config.mjs";
+import { createAside } from "./aside.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
 import { createUsage } from "./usage.mjs";
@@ -32,11 +34,13 @@ import { createFeats } from "./feats.mjs";
 import { loadPrices } from "./prices.mjs";
 import { createWeather } from "./weather.mjs";
 import { createReminder } from "./reminder.mjs";
+import { GOODBYE, PHONE_APP, manifest } from "./phone.mjs";
+import { createPush } from "./push.mjs";
 import { createTranslation } from "./verses.mjs";
 import { addPlace } from "./public/prayer.js";
 import { createPresence, plan } from "./rhythm.mjs";
 import { createHealth, readVersion } from "./health.mjs";
-import { createStatic, sendJson } from "./static.mjs";
+import { TYPES, createStatic, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
 import { createChats } from "./chats.mjs";
@@ -66,6 +70,7 @@ const BRAND_LOGO = process.env.BRAND_LOGO ?? "";
 function brand(body, file) {
   if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', () => JSON.stringify(TIMEZONE)).replace("PRAYER = null", () => `PRAYER = ${JSON.stringify(PRAYER)}`), "utf8");
   if (!BRAND_NAME && !BRAND_LOGO) return body;
+  if (file.endsWith(".webmanifest")) return Buffer.from(manifest(body.toString("utf8"), { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8");
   if (!/\.(html|js)$/.test(file)) return body;
   let s = body.toString("utf8");
   if (BRAND_NAME) s = s.replaceAll("Multica 3D", BRAND_NAME).replaceAll("MULTICA 3D", BRAND_NAME.toUpperCase());
@@ -399,13 +404,20 @@ async function buildSnapshot() {
 
 const statuses = createStatuses({ multica });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE });
+const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), onChange: () => (broadcast(), refreshSoon()) });
+await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
   enabled: process.env.DESKTOP_NOTIFY === "1", file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
   url: process.env.PUBLIC_URL ?? `http://localhost:${PORT}`,
 });
 await notifier.load();
+// Le téléphone, par le service de notification de son navigateur : seulement pour les appareils qui l'ont activé.
+const push = createPush({
+  file: dataFile("push.json", "PUSH_FILE"), subject: process.env.PUSH_CONTACT || undefined,
+  reason: !PHONE_APP ? "Coupées sur ce serveur (PHONE_APP=0)." : DEMO ? "Pas dans la démonstration." : !process.env.ADMIN_PASSWORD_HASH ? "Il faut d’abord un mot de passe administrateur (voir le README)." : null,
+});
+await push.load();
 addPlace(PRAYER);
 const reminder = createReminder({ file: dataFile("reminder.json", "REMINDER_FILE"), notifier, city: PRAYER?.name, tz: TIMEZONE });
 await reminder.load();
@@ -492,6 +504,7 @@ function askTodo(force = false) {
   if (!snapshot) return;
   todo.refresh({ schedules: snapshot.schedules, isAcked: (id) => acks.has(id), force }).then((fresh) => {
     notifier.tell(fresh, nameOf);
+    push.tell(fresh, nameOf);
     broadcast();
   }).catch((e) => console.error(`à toi de jouer : ${e.message}`));
 }
@@ -644,7 +657,7 @@ if (IDLE_EXIT_MINUTES) {
     console.log(`Bureau arrêté : ${why}.`);
     emit("event: stopped\ndata: {}\n\n");
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    await Promise.all([wait(150), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved()]), wait(2000)])]); // le jardin finit de s'écrire
+    await Promise.all([wait(150), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved(), todo.saved()]), wait(2000)])]); // le jardin finit de s'écrire
     process.exit(0);
   };
   for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));
@@ -800,7 +813,7 @@ const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, chats, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, chats, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
@@ -824,7 +837,8 @@ createServer(async (req, res) => {
     if (["/api/login", "/api/me", "/api/logout"].includes(url.pathname)) {
       if (await handleActions(req, res, url)) return;
     }
-    if (url.pathname.startsWith("/brand/") && /\.(png|jpg|svg)$/.test(url.pathname)) {
+    // Ni données ni code : l'icône et le nom, pour l'écran d'accueil d'un téléphone pas encore connecté.
+    if ((url.pathname.startsWith("/brand/") && /\.(png|jpg|svg)$/.test(url.pathname)) || url.pathname === "/manifest.webmanifest") {
       if (await serve(req, res, url.pathname.slice(1))) return;
       return res.writeHead(404).end();
     }
@@ -876,6 +890,10 @@ createServer(async (req, res) => {
     const [status, body] = garden.answer(url.searchParams.get("month"));
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
     return res.end(JSON.stringify(body));
+  }
+  if (!PHONE_APP && url.pathname === "/sw.js") {
+    res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "no-store" });
+    return res.end(GOODBYE);
   }
   if (await catNames.handle(req, res, url.pathname, mayName)) return;
   if (await handleActions(req, res, url)) return;

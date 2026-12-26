@@ -11,7 +11,7 @@ const READING = [
   ...["close", "steps", "agent", "run-reload", "reload"].map((k) => `[data-m="${k}"]`),
   ...["login", "more", "reload", "unfind", "unselect"].map((k) => `[data-h="${k}"]`),
   ...["close", "list", "new", "suggest", "copy", "download"].map((k) => `[data-x="${k}"]`), "[data-watch]", "[data-minutes]", "[data-clothes]",
-  ...["close", "login", "agent", "open", "schedule", "more", "later", "now", "toggle-later"].map((k) => `[data-td="${k}"]`),
+  ...["close", "login", "agent", "open", "schedule", "more", "later", "now", "toggle-later", "pick", "until", "date", "reload"].map((k) => `[data-td="${k}"]`), ".td-when input",
 ].join(",");
 
 /** Éteint les actions d'un panneau tant que `getAuth()` n'autorise que la lecture. */

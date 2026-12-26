@@ -504,8 +504,11 @@ dialog::backdrop { background: rgb(20 28 24 / 0.45); }
 dialog.login { width: 340px; padding: 20px; }
 dialog.login form { display: flex; flex-direction: column; gap: 12px; }
 dialog.login .row { justify-content: flex-end; }
-dialog.palette { width: min(620px, 92vw); padding: 0; overflow: hidden; }
-dialog.palette input { width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: var(--lg); outline: none; }
+dialog.palette { width: min(660px, 92vw); margin-top: 12vh; padding: 0; overflow: hidden; }
+dialog.palette .p-top { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
+dialog.palette .p-top > .i { width: 18px; height: 18px; color: var(--muted); }
+dialog.palette input { flex: 1; min-width: 0; padding: 14px 8px; border: 0; border-radius: 0; background: transparent; font-size: var(--lg); outline: none; }
+dialog.palette input::-webkit-search-cancel-button { display: none; }
 dialog.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
 dialog.palette li { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
 dialog.palette li:is(.sel, :hover) { background: var(--soft); }
@@ -513,6 +516,17 @@ dialog.palette .face { width: 26px; height: 26px; }
 dialog.palette li > .i { width: 18px; height: 18px; margin: 0 4px; color: var(--muted); }
 dialog.palette .lbl { flex: 1; min-width: 0; }
 dialog.palette .lbl small { display: block; color: var(--muted); font-size: var(--xs); }
+dialog.palette .lbl small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+dialog.palette mark { border-radius: 2px; background: var(--warn-soft); color: inherit; box-shadow: 0 0 0 1px var(--warn-soft); }
+dialog.palette li.p-group { padding: 8px 10px 3px; color: var(--muted); font-size: var(--xs); font-weight: 600; cursor: default; }
+dialog.palette li.p-group:hover { background: none; }
+.p-key { font-weight: 600; font-variant-numeric: tabular-nums; }
+.p-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--idle); vertical-align: 1px; }
+.p-dot.live { background: var(--working); } .p-dot.ok { background: var(--accent); } .p-dot.bad { background: var(--blocked); } .p-dot.warn { background: #c98a1b; }
+.p-note { display: flex; align-items: center; gap: 6px; padding: 8px 16px; color: var(--muted); font-size: var(--sm); }
+.p-note:empty { display: none; }
+.p-wait { flex: none; width: 13px; height: 13px; border: 2px solid var(--line-2); border-top-color: var(--accent); border-radius: 50%; animation: p-turn 800ms linear infinite; }
+@keyframes p-turn { to { rotate: 1turn; } }
 dialog.palette .type { color: var(--muted); font-size: var(--xs); }
 dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line); }
 
@@ -557,7 +571,7 @@ body:has(#places.two) .toast { bottom: 112px; }
 @media (max-width: 1720px) { .topbar kbd { display: none; } }
 @media (max-width: 1660px) { .topbar .lbl { display: none; } }
 @media (min-width: 1200px) { #todo-btn .lbl { display: inline; } }
-@media (max-width: 1100px) { .views span { display: none; } }
+@media (max-width: 1340px) { .views span { display: none; } }
 @media (max-width: 820px) {
   .brand h1 { display: none; }
   .brand { margin-right: 4px; }

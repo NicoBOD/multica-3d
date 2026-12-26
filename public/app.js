@@ -4,9 +4,9 @@ import { fillIcons, icon } from "./icons.js";
 import { face } from "./faces.js";
 import { isMuslim, setWearMode, wearMode } from "./muslim.js";
 import { createAgentPanel } from "./agent-panel.js";
-import { createOffice } from "./office3d.js";
+import { STARTS, openOffice, setStartMode, startMode, startsLight } from "./office-later.js";
 import { api } from "./agent-panel.js";
-import { createFeed, createPalette, readHash, writeHash } from "./extras.js";
+import { createFeed, createPalette, readHash, setBase, writeHash } from "./extras.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -22,6 +22,9 @@ import { createSounds, soundsOn, soundsVolume } from "./sounds.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { scenesOn, surpriseOn } from "./delights.js";
+import { createHome } from "./home.js";
+import { createBack, createPhone } from "./phone.js";
+import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { later, lazy, only, preload } from "./lazy.js";
@@ -47,7 +50,7 @@ let side = "agents";
 let filter = "all";
 let schedFilter = "all";
 let query = "";
-let view = "3d";
+let view = startsLight() ? "home" : "3d"; // téléphone : l'accueil sans 3D
 fillIcons();
 
 function taskLabel(agent) {
@@ -76,6 +79,9 @@ function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}
     b.addEventListener("click", () => (close(), action.run()));
     t.append(b);
   }
+  // Une rafale (six agents démarrent ensemble) ne couvre pas l'écran : les plus anciens cèdent la place, sauf un « Annuler ».
+  const plain = [...document.querySelectorAll(".toast:not(:has(button))")];
+  for (const o of plain.slice(0, Math.max(0, plain.length + 1 - (matchMedia("(max-width: 560px)").matches ? 2 : 4)))) o.remove();
   document.body.appendChild(t);
   // Les messages encore affichés montent d'un cran, au lieu de se recouvrir.
   for (const o of document.querySelectorAll(".toast")) if (o !== t) o.style.translate = `0 ${(parseFloat(o.style.translate.split(" ")[1]) || 0) - t.offsetHeight - 8}px`;
@@ -88,7 +94,8 @@ const nop = () => {}, shut = { close: nop, active: false };
 const onError = () => toast("Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
-const office = createOffice($("#scene"), {
+setBase(view);
+const office = await openOffice($("#scene"), {
   onSelect: (id) => select(id, true),
   onWork: (w) => openWork(w),
   onSelectSchedule: (id) => selectSchedule(id),
@@ -107,7 +114,10 @@ const office = createOffice($("#scene"), {
   onFollow: (s) => renderFollow(s),
   onCat: ({ id, x, y, size }) => catCard.show(id, x, y, size),
   onSurprise: (text) => toast(`Surprise du jour. ${text}`),
+  onFail: () => toast("Le bureau 3D n’a pas pu se charger. Vérifie le réseau, puis réessaie.", false),
 });
+/** Ce qui ne marche qu'en 3D : attend que le bureau soit là s'il n'est pas encore chargé. */
+const in3d = (run) => (...a) => (office.ready === false ? (setView("3d"), void office.load().then(() => run(...a), () => {})) : run(...a));
 let unified = false;
 let garden = null; // fiche du jardin (mode muslim), créée plus bas
 let prayer = null; // heures de prière (mode muslim), créé plus bas
@@ -116,6 +126,7 @@ let usage = null; // consommation, créée plus bas
 let board = null; // tableau des tickets, créé plus bas
 let sounds = null; // sons du bureau, créés plus bas
 let photo = null; // mode photo et vidéo, créé plus bas
+let home = null, phone = null; // accueil sans 3D et application du téléphone, créés plus bas
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
@@ -256,6 +267,9 @@ function setView(v, place) {
   document.body.dataset.view = v;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
   $("#scene").hidden = v !== "3d";
+  $("#home").hidden = v !== "home";
+  v === "home" ? home?.show() : home?.hide();
+  todo.watch(v === "home");
   office.setPaused(v !== "3d");
   sounds?.sync();
   $("#places").hidden = $("#nav-pad").hidden = v !== "3d";
@@ -398,6 +412,8 @@ const panel = createAgentPanel($("#detail"), {
     notices.sync();
     prayer?.reload();
     usage?.load(true);
+    home?.authChanged();
+    phone?.sync();
   },
   onChanged: (_id, info) => {
     if (info?.archived) select(null);
@@ -475,6 +491,8 @@ const issueDrawer = lazy(() => import("./manage.js"), (m) => m.createIssueDrawer
   onAssign: (issue) => explore.act({ action: "issue-assign", with: { id: issue.id } }, { onDone: () => (issueDrawer.open(issue.id), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),
 }), { close: nop }, { onError });
+// Chaque ticket ouvert, d'où que ce soit, passe en tête de la recherche rapide.
+issueDrawer.open = ((show) => (id, ...rest) => (opened({ kind: "issue", id }), show(id, ...rest)))(issueDrawer.open);
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
 $("#theme").value = office.theme;
 $("#theme").onchange = (e) => {
@@ -547,6 +565,8 @@ const todo = createTodoPanel($("#todo"), {
   onIssue: (id) => issueDrawer.open(id),
   onSchedule: (id) => selectSchedule(id),
   onChanged: () => refreshNow(),
+  onList: (list) => home?.setTodo(list),
+  covered: () => !$("#issue-detail").hidden, // la fiche ticket a ses propres raccourcis
   // La liste prend la place des autres fiches.
   onOpen: () => {
     if (selectedId) select(null);
@@ -562,6 +582,7 @@ const todo = createTodoPanel($("#todo"), {
   onCount: (n) => {
     $("#todo-count").hidden = !n;
     $("#todo-count").textContent = n;
+    phone?.badge(n);
     $("#todo-btn").setAttribute("aria-label", n ? `À toi de jouer : ${n} point${n > 1 ? "s" : ""}` : "À toi de jouer");
   },
 });
@@ -658,6 +679,7 @@ film = lazy(() => import("./film.js"), (m) => m.createFilm($("#film"), {
 }), shut, { onError });
 /** Joue une petite scène dans l'espace de travail ; non = ce qu'on dit si elle ne peut pas se jouer maintenant. */
 function showScene(play, non) {
+  if (office.ready === false) return in3d(showScene)(play, non);
   if (!scenesOn.get()) return toast("Les petites scènes sont coupées dans les réglages.", false);
   goPlace("travail");
   if (!play()) toast(non, false);
@@ -693,7 +715,7 @@ $("#chatter").checked = chatterOn();
 $("#chatter").addEventListener("change", (e) => setChatter(e.target.checked));
 
 // ---------- sons du bureau ----------
-sounds = createSounds({ ears: () => office.ears(), visible: () => view === "3d" });
+sounds = createSounds({ ears: () => office.ears(), visible: () => view === "3d" && office.ready !== false });
 const syncSounds = () => (($("#sounds").checked = soundsOn()), ($("#sounds-row").hidden = !soundsOn()));
 $("#sounds-volume").value = soundsVolume();
 $("#sounds").addEventListener("change", (e) => (sounds.set(e.target.checked), syncSounds()));
@@ -748,6 +770,7 @@ $("#auth").addEventListener("click", async () => {
   if (me.auth) {
     if (!confirm("Se déconnecter du panneau ?")) return;
     await panel.logout();
+    forget();
     location.reload();
   } else panel.login();
 });
@@ -853,6 +876,7 @@ async function refresh(now = false) {
 }
 // Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
 const health = createHealth($("#health"), { retry: () => refresh(true) });
+addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
 let live = false, stream = null, calm = false;
 function connectLive() {
@@ -925,6 +949,7 @@ function apply(json) {
   board.sync();
   meetings.refresh();
   todo.onData();
+  home?.update();
   mural.refresh();
   const nm = (data.meetings ?? []).length;
   $("#meet-count").hidden = !nm;
@@ -937,6 +962,32 @@ function keepLive(json) {
   health.update(json.health);
   setStatuses(json.statuses);
 }
+// ---------- accueil sans 3D et téléphone ----------
+phone = createPhone({
+  app: { input: $("#app-on"), note: $("#app-note") }, push: { input: $("#push-on"), note: $("#push-note") }, detail: { row: $("#push-detail-row"), input: $("#push-detail") },
+  getAuth: () => panel.auth, toast, onOpen: (hash) => openTodoAt(new URLSearchParams(hash.slice(1)).get("t") ?? "1"),
+  onChange: (on) => (on !== undefined && (notices.pushed = on), home?.update()),
+});
+home = createHome($("#home"), {
+  getData: () => data,
+  getAuth: () => panel.auth,
+  login: () => panel.login(),
+  onTodo: (key, how) => todo.open(key, how),
+  onAgent: (id) => select(id),
+  onIssue: (id) => issueDrawer.open(id),
+  onRun: (r) => issueDrawer.openRun(r),
+  onSearch: () => palette.open(),
+  onOffice: () => setView("3d"),
+  onHistory: () => setView("history"),
+  muslim: isMuslim,
+  install: () => phone.installCard(),
+});
+$("#start").innerHTML = Object.entries(STARTS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+$("#start").value = startMode();
+$("#start").addEventListener("change", (e) => (setStartMode(e.target.value), toast("Ce choix servira à la prochaine ouverture.")));
+addEventListener("load", () => setTimeout(phone.start, 1500));
+if (document.readyState === "complete") setTimeout(phone.start, 1500);
+
 syncPlaces();
 refresh();
 connectLive();
@@ -999,6 +1050,7 @@ function syncMuslim() {
   const on = isMuslim();
   $("#muslim").checked = on;
   document.documentElement.dataset.world = on ? "islam" : "ville";
+  $('meta[name="theme-color"]').content = on ? "#1f4a38" : "#262c2a"; // la barre du téléphone suit celle du bureau
   $("#muslim-wear").value = wearMode();
   $("#muslim-wear-row").hidden = $("#muslim-room").hidden = !on;
   // Les robots ne savent pas prier : ce mode montre toujours des humains.
@@ -1128,6 +1180,11 @@ const palette = createPalette({
     if (view === "3d") office.focusSchedule(id);
   },
   onBuilding: (k) => setCampusValue(k),
+  onOpen: (kind, id) => (kind === "issue" ? issueDrawer.open(id) : setView("multica", `${kind === "doc" ? "documents" : "projets"}/${id}`)),
+  search: (q) => api(`/api/find?q=${encodeURIComponent(q)}`),
+  names: (list) => api(`/api/find/names?${["issue", "doc", "project"].map((k) => `${k}s=${list.filter((x) => x.kind === k).map((x) => x.id).join(",")}`).join("&")}`),
+  canSearch: () => canSee(panel.auth),
+  login: () => panel.login(),
   getMore: () => explore.commands((place) => (setView("multica"), explore.show(place))),
   getLast: () => (data?.agents ?? []).map((a) => ({ type: "Discuter", icon: "message-circle", label: `Discuter avec ${a.name}`, run: () => chat.show(a.id) })),
   actions: [
@@ -1152,11 +1209,12 @@ const palette = createPalette({
     { icon: "users", label: "Voir la prière du vendredi", run: () => showRite("vendredi") },
     { icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },
     { icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
-    { icon: "gift", label: "Voir la surprise du jour", run: () => (setView("3d"), office.delights.surprise() || toast("Pas maintenant : une surprise est déjà en route, ou c’est l’heure de la prière.", false)) },
+    { icon: "gift", label: "Voir la surprise du jour", run: in3d(() => (setView("3d"), office.delights.surprise() || toast("Pas maintenant : une surprise est déjà en route, ou c’est l’heure de la prière.", false))) },
     { icon: "package", label: "Voir une livraison : un colis part de l’accueil", run: () => showScene(() => office.delights.deliver(), "Personne n’a de colis pour l’instant : il en arrive un à chaque nouveau travail.") },
     { icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
     { icon: "volume-2", label: "Activer ou couper les sons du bureau", run: () => (sounds.set(!soundsOn()), syncSounds(), toast(soundsOn() ? "Sons du bureau activés." : "Sons du bureau coupés.")) },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
+    { icon: "house", label: "Accueil sans 3D : ce qui t’attend, qui travaille", run: () => setView("home") },
     { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
     { icon: "list", label: "Ouvrir la liste", run: () => setView("2d") },
@@ -1236,17 +1294,22 @@ document.addEventListener("keydown", (e) => {
   if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied (Y : de dos ou par tes yeux), P aménager, C photo, T à toi de jouer, R revoir la journée, F fil");
 });
 
+/** Depuis une notification : #t=1 ouvre la liste, #t=<point> ouvre ce point, prêt à répondre. */
+function openTodoAt(t) {
+  todo.open(t === "1" ? null : t);
+}
+
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
 let hashApplied = false;
 function applyHashOnce() {
   if (hashApplied) return;
   hashApplied = true;
   const h = readHash();
-  if (h.todo) todo.open();
+  if (h.todo) openTodoAt(h.todo);
   if (h.building) setCampusValue(h.building);
-  if (h.view && ["2d", "agenda", "history", "multica", "board"].includes(h.view)) setView(h.view, h.place);
+  if (h.view && ["3d", "home", "2d", "agenda", "history", "multica", "board"].includes(h.view)) setView(h.view, h.place);
   if (h.agent && data.agents.some((a) => a.id === h.agent)) {
-    office.setMode("interior");
+    if (view === "3d") office.setMode("interior");
     setTimeout(() => select(h.agent, true), 600);
   } else if (h.sched && data.schedules.some((s) => s.id === h.sched)) {
     setTimeout(() => {
@@ -1330,3 +1393,16 @@ if (!navigator.connection?.saveData) setTimeout(async () => {
   await prayer.sync(); // hors du mode muslim, le rappel de prière se coupe depuis les réglages
   prayer.reload();
 }, 2500);
+const SHEETS = ["#issue-detail", "#todo", "#detail", "#sched-detail"].map($), sheet = () => SHEETS.find((el) => !el.hidden);
+createBack({
+  watch: [document.body, ...SHEETS],
+  depth: () => Boolean(sheet()) || (startsLight() && view !== "home"),
+  back: () => (sheet() ? sheet().querySelector(".close")?.click() : setView("home")),
+});
+
+// Tout est prêt : l'accueil peut s'afficher.
+if (view === "home") {
+  setView("home");
+  // Ces modes lisent la scène dès leur ouverture : ils la font venir d'abord.
+  for (const [o, names] of [[photo, ["open", "toggle"]], [furnish, ["show", "toggle"]], [replay, ["open"]], [film, ["open"]]]) for (const k of names) o[k] = in3d(o[k].bind(o));
+}

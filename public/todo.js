@@ -1,195 +1,360 @@
-// « À toi de jouer » : tout ce qui attend une réponse, dans une seule liste.
+// « À toi de jouer » : tout ce qui attend une réponse, un point après l'autre.
 // Le résumé (combien, qui) arrive avec chaque lecture ; les textes viennent de /api/todo.
+// Répondre, régler ou reporter fait passer au point suivant ; le serveur (todo.mjs) range aussi dans Multica.
 import { api } from "./agent-panel.js";
+import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
+import { keep, kept } from "./kept.js";
+import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { canSee, guard } from "./readonly.js";
+import { restScene } from "./rest-scene.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const KINDS = {
+export const KINDS = {
   question: { title: "Questions", icon: "message-circle", says: "te pose une question" },
   decision: { title: "Décisions à prendre", icon: "hand", says: "attend ta décision" },
   blocked: { title: "Tickets bloqués", icon: "octagon-alert", says: "est bloqué" },
   failed: { title: "Tâches planifiées en échec", icon: "triangle-alert", says: "a échoué sur une tâche planifiée" },
+  message: { title: "Messages non lus", icon: "inbox", says: "t’a écrit" },
   review: { title: "À relire", icon: "eye", says: "te demande une relecture" },
 };
 export const URGENT = new Set(["question", "decision", "blocked", "failed"]);
 export const saysOf = (kind) => KINDS[kind]?.says ?? "t’attend";
-const LATER_MS = 3 * 3600_000;
-const LATER_KEY = "painel-plus-tard";
+const LATER_KEY = "painel-plus-tard"; // en lecture seule, un report ne vit que sur ce navigateur
+const QUICK = ["D’accord, vas-y.", "Non, pas cette fois.", "Donne-moi plus de détails."];
 
-function ago(iso) {
+export function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
   if (m < 60) return m < 1 ? "à l’instant" : `il y a ${m} min`;
   if (m < 48 * 60) return `il y a ${Math.round(m / 60)} h`;
   return `le ${new Date(iso).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "long" })}`;
 }
+/** Ce qu'un point dit de lui-même, en une ligne. */
+export const titleOf = (i) => i.issue?.title || i.schedule?.title || i.title || "Message";
+export const draftKey = (i) => (i.issue ? `ticket:${i.issue.id}` : `point:${i.key}`);
 
-export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, onIssue, onSchedule, onOpen, onChanged, onNew, onCount }) {
-  let items = null; // dernière réponse de /api/todo
+export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, onIssue, onSchedule, onOpen, onChanged, onNew, onCount, onList = () => {}, covered = () => false }) {
+  let items = null, later = []; // dernière réponse de /api/todo
   let error = "";
-  let sig = "";
-  let known = null; // points de la lecture précédente
-  let sending = false; // réponse en route : on ne redessine rien, on n'envoie pas deux fois
-  const opened = new Set(); // textes dépliés
-  let replying = null; // point auquel on répond
-  let showLater = false;
-  const drafts = new Map();
-  const later = new Map(Object.entries(JSON.parse(localStorage.getItem(LATER_KEY) ?? "{}")));
+  let sig = "", known = null; // résumé et points de la lecture précédente
+  let current = null, menu = false, showLater = false, wanted = false; // wanted : on lit la liste même panneau fermé (page d'accueil)
+  let handled = 0; // points réglés depuis l'ouverture : la barre avance
+  let undo = null; // { key, ready } : la dernière mise de côté, tant qu'elle s'annule
+  let loading = 0, hush = () => {}; // hush : retire le dernier message
+  const quietly = new Set(); // points que tu viens de faire revenir : pas d'annonce
+  const busy = new Set(); // points en route vers le serveur : déjà partis de la liste
+  const full = new Set(); // textes dépliés
+  const lasts = new Map(); // point → dernier commentaire du ticket, ou « … » pendant la lecture
+  let local = new Map();
+  try {
+    local = new Map(Object.entries(JSON.parse(kept(LATER_KEY) ?? "{}")));
+  } catch {}
+
+  el.innerHTML = `<button type="button" class="close icon-btn" data-td="close" aria-label="Fermer">${icon("x")}</button><h2>À toi de jouer</h2>
+    <div class="td-lead" role="status"></div><div class="td-now" tabindex="-1"></div><div class="td-list"></div>
+    <p class="td-keys" aria-hidden="true"><span><kbd>J</kbd> <kbd>K</kbd> changer</span><span><kbd>R</kbd> répondre</span><span><kbd>E</kbd> c’est réglé</span><span><kbd>H</kbd> plus tard</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>Z</kbd> annuler</span></p>`;
+  const lead = el.querySelector(".td-lead"), box = el.querySelector(".td-now"), rows = el.querySelector(".td-list"), keysHelp = el.querySelector(".td-keys");
 
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
-  const isLater = (key) => (later.get(key) ?? 0) > Date.now();
-  const saveLater = () => localStorage.setItem(LATER_KEY, JSON.stringify(Object.fromEntries([...later].filter(([, t]) => t > Date.now()))));
+  const canAct = () => Boolean(getAuth()?.auth);
+  const isLocal = (key) => !canAct() && (local.get(key) ?? 0) > Date.now();
   const summary = () => getData()?.todo?.items ?? [];
+  const list = () => (items ?? []).filter((i) => !busy.has(i.key) && !isLocal(i.key));
+  const putAside = () => [...later.filter((i) => !busy.has(i.key)), ...(items ?? []).filter((i) => isLocal(i.key)).map((i) => ({ ...i, later: { until: new Date(local.get(i.key)).toISOString(), where: "ecran" } }))];
+  const find = (key) => items?.find((i) => i.key === key);
 
   function count() {
-    onCount(summary().filter((i) => !isLater(i.key)).length);
+    onCount(summary().filter((i) => !isLocal(i.key) && !busy.has(i.key)).length);
   }
-
+  function take(answer) {
+    items = answer.items ?? [], later = answer.later ?? [], error = "";
+  }
   async function load() {
     if (!canSee(getAuth())) return render();
+    const mine = ++loading;
     try {
-      items = (await api("/api/todo")).items;
-      error = "";
+      const got = await api("/api/todo");
+      if (mine === loading) take(got);
     } catch (e) {
-      error = e.message;
+      if (mine === loading) error = e.message;
     }
-    render();
+    if (mine === loading) render();
+  }
+  /** Ce que l'agent a dit en dernier, quand le point lui-même n'a pas de texte. */
+  function readLast(i) {
+    if (!i?.issue || i.text || lasts.has(i.key)) return;
+    lasts.set(i.key, "…");
+    api(`/api/todo/last?key=${encodeURIComponent(i.key)}`).then((r) => lasts.set(i.key, r.last), () => lasts.delete(i.key)).then(() => current === i.key && renderCard());
   }
 
-  function card(i) {
-    const a = agentOf(i.agentId), open = replying === i.key;
-    const title = i.issue ? `<button type="button" class="td-ticket" data-td="open"><b>${esc(i.issue.identifier)}</b> ${esc(i.issue.title)}</button>`
-      : i.schedule ? `<button type="button" class="td-ticket" data-td="schedule">${esc(i.schedule.title)}</button>` : "";
-    return `<article class="td-item ${i.kind}" data-key="${esc(i.key)}">
-      <header>${a ? face(a) : `<span class="td-ic">${icon(KINDS[i.kind].icon)}</span>`}
-        <span class="td-who">${a ? `<button type="button" data-td="agent" title="Voir l’agent">${esc(a.name)}</button>` : "Aucun agent"}<small>${esc([i.kind === "decision" || i.kind === "question" ? i.label : null, ago(i.at)].filter(Boolean).join(", "))}</small></span></header>
-      ${title}
-      ${i.text ? `<div class="td-text ${opened.has(i.key) ? "full" : ""}">${markdown(i.text)}</div><button type="button" class="td-more" data-td="more" ${opened.has(i.key) ? "" : "hidden"}>${opened.has(i.key) ? "Réduire" : "Tout lire"}</button>` : ""}
-      ${open ? `<label class="td-reply"><span>Ta réponse${a ? ` à ${esc(a.name)}` : ""}</span><textarea rows="3" placeholder="Écris ta réponse…">${esc(drafts.get(i.key) ?? "")}</textarea></label>` : ""}
-      <footer>${open
-        ? `<button type="button" class="primary" data-td="send">${icon("send")} Envoyer</button><button type="button" data-td="cancel">Annuler</button>`
-        : `${i.issue ? `<button type="button" class="primary" data-td="reply">${icon("corner-down-left")} Répondre</button>` : i.schedule ? `<button type="button" class="primary" data-td="schedule">${icon("eye")} Voir la tâche</button>` : a ? `<button type="button" class="primary" data-td="agent">${icon("eye")} Voir l’agent</button>` : ""}
-           ${i.inbox?.length ? `<button type="button" data-td="read">${icon("check")} Marquer comme lue</button>` : ""}
-           ${isLater(i.key) ? `<button type="button" data-td="now">${icon("undo-2")} Remettre dans la liste</button>` : `<button type="button" data-td="later" title="Le cacher pendant 3 heures, sur cet écran">${icon("clock")} Plus tard</button>`}`}</footer>
-    </article>`;
-  }
+  // ---------- affichage ----------
+  const whoOf = (i) => agentOf(i.agentId)?.name ?? i.from ?? (i.kind === "message" ? "Multica" : "Aucun agent");
+  const picture = (i) => (agentOf(i.agentId) ? face(agentOf(i.agentId)) : `<span class="td-ic">${icon(KINDS[i.kind].icon)}</span>`);
 
+  function textOf(i) {
+    if (i.text) return { text: i.text };
+    const last = lasts.get(i.key);
+    if (last === "…") return { wait: true };
+    return last ? { text: last.text, note: `Dernier commentaire${last.agentId ? `, de ${esc(agentOf(last.agentId)?.name ?? "un agent")}` : " d’un membre"}, ${ago(last.at)}` } : {};
+  }
+  function laterMenu() {
+    const now = Date.now();
+    return `<div class="td-when" role="group" aria-label="Quand le remontrer ?">${presets(now).map((p, k) => `<button type="button" data-td="until" data-at="${p.at}"><kbd>${k + 1}</kbd><span>${p.label}</span><small>${clock(p.at)}</small></button>`).join("")}
+      <label><span>À une date</span><input type="datetime-local" min="${toField(now + 120_000)}" max="${toField(now + 364 * 864e5)}" value="${toField(presets(now).find((p) => p.id === "demain").at + 864e5)}" /></label><button type="button" data-td="date">${icon("check")} Choisir</button></div>`;
+  }
+  let shown = ""; // ce que montre la carte : on ne la redessine que si cela change
+  function renderCard(force = false) {
+    const i = find(current), all = list();
+    if (!i || !all.includes(i)) {
+      shown = "";
+      return void (box.innerHTML = "");
+    }
+    readLast(i);
+    const a = agentOf(i.agentId), said = textOf(i), act = canAct();
+    const now = JSON.stringify([i, said, menu, act, a?.name, full.has(i.key)]);
+    if (now === shown && !force) return;
+    const typing = box.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName), same = box.dataset.key === i.key;
+    if (typing && same && !force) return; // on n'interrompt jamais une réponse en cours
+    shown = now, box.dataset.key = i.key;
+    const about = i.issue ? `<button type="button" class="td-ticket" data-td="open"><b>${esc(i.issue.identifier)}</b> ${esc(i.issue.title)}${icon("chevron-right")}</button>`
+      : i.schedule ? `<button type="button" class="td-ticket" data-td="schedule">${esc(i.schedule.title)}${icon("chevron-right")}</button>` : i.title ? `<p class="td-ticket">${esc(i.title)}</p>` : "";
+    const does = i.kind === "message" ? (i.label ?? "Message") : saysOf(i.kind);
+    box.innerHTML = `<article class="td-item ${i.kind}" aria-label="${esc(`${whoOf(i)} : ${titleOf(i)}`)}">
+      <header>${picture(i)}<span class="td-who">${a ? `<button type="button" data-td="agent" title="Voir l’agent">${esc(a.name)}</button>` : `<b>${esc(whoOf(i))}</b>`}<small>${esc(does)}${i.kind === "decision" && i.label && !/décision/i.test(i.label) ? ` (${esc(i.label)})` : ""}, ${ago(i.at)}</small></span></header>
+      ${about}
+      ${said.wait ? `<p class="muted td-wait">Lecture du dernier commentaire…</p>` : said.text ? `${said.note ? `<p class="td-from">${said.note}</p>` : ""}<div class="td-text ${full.has(i.key) ? "full" : ""}">${markdown(said.text)}</div><button type="button" class="td-more" data-td="more" hidden>${full.has(i.key) ? "Réduire" : "Tout lire"}</button>` : ""}
+      ${i.issue ? `<div class="td-reply"><textarea rows="1" placeholder="Ta réponse${a ? ` à ${esc(a.name)}` : ""}…" aria-label="Ta réponse${a ? ` à ${esc(a.name)}` : ""}" enterkeyhint="enter">${esc(draftOf(draftKey(i)))}</textarea>
+        <div class="td-send"><span class="td-quick">${["question", "decision"].includes(i.kind) ? QUICK.map((q) => `<button type="button" data-td="quick">${q}</button>`).join("") : ""}</span><button type="button" class="primary" data-td="send" title="Envoyer (Ctrl+Entrée)">${icon("send")} Envoyer</button></div></div>` : ""}
+      <footer><button type="button" data-td="done" title="${i.inbox?.length ? "Le message est archivé dans Multica" : "Le point quitte la liste"}${i.issue ? " ; le ticket garde son statut" : ""} (E)">${icon("check")} C’est réglé</button>
+        <button type="button" data-td="later" aria-expanded="${menu}" title="Le remontrer plus tard (H)">${icon("clock")} Plus tard</button>
+        ${i.kind === "review" ? `<button type="button" data-td="approve" title="Le ticket passe à « Terminé » dans Multica">${icon("circle-check")} Terminer le ticket</button>` : ""}
+        ${i.schedule ? `<button type="button" data-td="schedule">${icon("eye")} Voir la tâche</button>` : ""}</footer>
+      ${menu ? laterMenu() : ""}</article>`;
+    const t = box.querySelector(".td-text"), area = box.querySelector("textarea");
+    if (t && (full.has(i.key) || t.scrollHeight > t.clientHeight + 6)) t.nextElementSibling.hidden = false;
+    if (area) grow(area);
+  }
+  /** La zone de réponse suit le texte ; « Envoyer » apparaît dès qu'il y a quelque chose à envoyer. */
+  function grow(t) {
+    t.closest(".td-reply").classList.toggle("filled", Boolean(t.value.trim()));
+    t.style.height = "auto";
+    t.style.height = `${Math.min(t.scrollHeight + 2, innerHeight * 0.4)}px`;
+  }
+  const line = (i, more = "") => `<li><button type="button" class="td-row ${i.key === current ? "on" : ""}" data-key="${esc(i.key)}" data-td="pick" ${i.key === current ? 'aria-current="true"' : ""}>${picture(i)}<span><b>${esc(titleOf(i))}</b><small>${esc([i.issue?.identifier, i.kind === "message" || agentOf(i.agentId) ? whoOf(i) : null, ago(i.at)].filter(Boolean).join(" · "))}</small></span></button>${more}</li>`;
+  const asideLine = (i) => {
+    const l = i.later, where = l.answered ? "Répondu, " : "";
+    return `<li class="td-aside"><span><b>${esc(titleOf(i))}</b><small>${esc([i.issue?.identifier].filter(Boolean).join(""))}${i.issue?.identifier ? " · " : ""}${where}revient ${whenText(l.until)}${l.where === "multica" ? ", aussi dans Multica" : l.where === "ecran" ? ", sur cet écran seulement" : ""}</small></span><button type="button" data-key="${esc(i.key)}" data-td="now" title="Remettre dans la liste">${icon("undo-2")} Remettre</button></li>`;
+  };
   function render() {
-    if (el.hidden || sending) return;
-    const typing = el.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA";
-    if (typing) return; // on n'efface jamais une réponse en cours
-    const top = el.scrollTop;
-    const head = `<button type="button" class="close icon-btn" data-td="close" aria-label="Fermer">${icon("x")}</button><h2>À toi de jouer</h2>`;
-    if (!canSee(getAuth())) {
+    const all = list();
+    onList({ items: all, ready: items !== null, error });
+    if (el.hidden) return;
+    const seen = canSee(getAuth());
+    keysHelp.hidden = !seen || !all.length || !canAct();
+    if (!seen) {
       const n = summary().length;
-      el.innerHTML = `${head}<p>${n ? `${n} point${n > 1 ? "s" : ""} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend."} Connecte-toi pour les lire et répondre.</p><button type="button" class="primary" data-td="login">${icon("lock")} Connexion</button>`;
-      return;
+      lead.innerHTML = `<p>${n ? `${n} point${n > 1 ? "s" : ""} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend."} Connecte-toi pour les lire et répondre.</p><button type="button" class="primary" data-td="login">${icon("lock")} Connexion</button>`;
+      return void (box.innerHTML = rows.innerHTML = shown = "");
     }
-    const now = (items ?? []).filter((i) => !isLater(i.key)), put = (items ?? []).filter((i) => isLater(i.key));
-    const urgent = now.filter((i) => URGENT.has(i.kind)).length, rest = now.length - urgent;
-    const lead = error ? `<p class="td-error">Lecture impossible : ${esc(error)}</p>`
+    if (current && !all.some((i) => i.key === current)) current = null;
+    current ??= all[0]?.key ?? null;
+    const urgent = all.filter((i) => URGENT.has(i.kind)).length, n = all.length, put = putAside();
+    lead.innerHTML = error ? `<p class="td-error">Lecture impossible : ${esc(error)} <button type="button" class="link" data-td="reload">Réessayer</button></p>`
       : items === null ? `<p class="muted">Chargement…</p>`
-      : !now.length ? `<div class="td-empty">${icon("circle-check")}<p><b>Rien ne t’attend.</b><br />Les questions, décisions et blocages des agents s’afficheront ici.</p></div>`
-      : `<p class="muted">${[urgent ? `${urgent} point${urgent > 1 ? "s" : ""} ${urgent > 1 ? "attendent" : "attend"} ta réponse` : "", rest ? `${rest} relecture${rest > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et ")}.</p>`;
-    el.innerHTML = `${head}${lead}${Object.entries(KINDS).map(([k, v]) => {
-      const list = now.filter((i) => i.kind === k);
-      return list.length ? `<h3 class="section-title">${v.title} <span class="count">${list.length}</span></h3>${list.map(card).join("")}` : "";
-    }).join("")}${put.length ? `<button type="button" class="wide td-put" data-td="toggle-later" aria-expanded="${showLater}">${icon("clock")} ${put.length} remis à plus tard</button>${showLater ? put.map(card).join("") : ""}` : ""}`;
-    for (const t of el.querySelectorAll(".td-text")) if (t.scrollHeight > t.clientHeight + 6) t.nextElementSibling.hidden = false;
-    el.scrollTop = top;
+      : n ? `<p><b>${n}</b> ${n > 1 ? "points restent" : "point reste"}${urgent && urgent < n ? `, dont ${urgent} qui ${urgent > 1 ? "attendent" : "attend"} ta réponse` : ""}.</p>${handled ? `<progress max="${handled + n}" value="${handled}" aria-label="${handled} sur ${handled + n}"></progress>` : ""}` : "";
+    renderCard();
+    rows.innerHTML = `${n || error || items === null ? "" : restScene({ handled, next: put[0] ? `Prochain rappel ${whenText(put[0].later.until)}.` : "" })}${n > 1 ? Object.entries(KINDS).map(([k, v]) => {
+      const some = all.filter((i) => i.kind === k);
+      return some.length ? `<h3 class="section-title">${v.title} <span class="count">${some.length}</span></h3><ul>${some.map((i) => line(i)).join("")}</ul>` : "";
+    }).join("") : ""}${put.length ? `<button type="button" class="wide td-put" data-td="toggle-later" aria-expanded="${showLater}">${icon("clock")} ${put.length} remis à plus tard</button>${showLater ? `<ul>${put.map(asideLine).join("")}</ul>` : ""}` : ""}`;
   }
 
-  const find = (t) => items?.find((i) => i.key === t.closest("[data-key]")?.dataset.key);
-  /** Marque la ou les questions d'un point comme lues dans Multica. */
-  async function markRead(i) {
-    for (const id of i.inbox ?? []) await api("/api/catalog/do/inbox-read", { params: { id } });
-  }
-  function drop(i) {
-    items = items.filter((x) => x.key !== i.key);
-    if (replying === i.key) replying = null;
+  // ---------- gestes ----------
+  function go(key, { focus = false } = {}) {
+    current = key, menu = false;
     render();
-    onChanged();
+    if (key) rows.querySelector(".td-row.on")?.scrollIntoView({ block: "nearest" });
+    if (focus) box.focus({ preventScroll: true });
+    el.scrollTop = 0;
+  }
+  const step = (n) => {
+    const all = list(), at = all.findIndex((i) => i.key === current);
+    if (all.length) go(all[Math.min(all.length - 1, Math.max(0, at + n))].key, { focus: true });
+  };
+  /** Sort le point tout de suite, ouvre le suivant, puis prévient le serveur. En cas d'échec, le point revient. */
+  async function leave(i, send, says, { undoable = true } = {}) {
+    const next = nextOf(list(), i.key), mine = { key: i.key };
+    busy.add(i.key), handled++;
+    count();
+    go(next, { focus: true });
+    if (undoable) undo = mine;
+    mine.ready = send().then(
+      (r) => {
+        if (r?.items) loading++, take(r);
+        mine.done = r?.done ?? {};
+        hush(); // un seul « Annuler » à la fois : le dernier
+        hush = toast(says(mine.done), true, undoable ? { action: { label: "Annuler", run: () => revert(mine) } } : {});
+        return true;
+      },
+      (e) => {
+        handled = Math.max(0, handled - 1);
+        if (undo === mine) undo = null;
+        toast(`${titleOf(i).slice(0, 60)} : ${e.message}`, false, { action: { label: "Y revenir", run: () => (el.hidden ? open(i.key) : go(i.key, { focus: true })) } });
+        return false;
+      },
+    );
+    await mine.ready;
+    busy.delete(i.key);
+    count(), render(), onChanged();
+  }
+  async function revert(mine = undo) {
+    if (!mine) return;
+    if (undo === mine) undo = null;
+    hush();
+    if (!(await mine.ready)) return;
+    quietly.add(mine.key);
+    try {
+      const r = await (mine.revert ?? (() => api("/api/todo/act", { key: mine.key, act: "back" })))();
+      if (r?.items) loading++, take(r);
+      handled = Math.max(0, handled - 1);
+      if (!el.hidden) go(find(mine.key)?.key ?? current, { focus: true });
+      else render();
+      toast("Annulé : le point est revenu.");
+      count(), onChanged();
+    } catch (e) {
+      toast(`Impossible d’annuler : ${e.message}`, false);
+    }
+  }
+  const send = (i, act, more) => () => api("/api/todo/act", { key: i.key, act, ...more });
+  const only = (d) => (d.refused ? ", ici seulement : Multica n’a pas pris le report" : d.where === "multica" ? ", ici et dans Multica" : ", noté dans le bureau");
+
+  function putLater(i, at) {
+    menu = false;
+    if (!canAct()) {
+      // Lecture seule : rien ne s'écrit sur le serveur.
+      local.set(i.key, at);
+      keep(LATER_KEY, JSON.stringify(Object.fromEntries([...local].filter(([, t]) => t > Date.now()))));
+      const next = nextOf([...list(), i], i.key);
+      toast(`Revient ${whenText(at)}, sur cet écran seulement.`);
+      return count(), go(next === i.key ? null : next);
+    }
+    return leave(i, send(i, "later", { until: new Date(at).toISOString() }), (d) => `Revient ${whenText(d.until ?? at)}${only(d)}.`);
+  }
+  function reply(i) {
+    const key = draftKey(i), text = draftOf(key).trim(), a = agentOf(i.agentId);
+    if (!text) return box.querySelector("textarea")?.focus();
+    // Le brouillon ne part qu'une fois la réponse arrivée.
+    leave(i, async () => {
+      await api(`/api/issues/${i.issue.id}/comment`, { text, agentId: a?.id, agentName: a?.name });
+      if (draftOf(key).trim() === text) dropDraft(key);
+      return api("/api/todo/act", { key: i.key, act: "answered" }).catch(() => null); // la réponse est partie : le reste n'est pas un échec
+    }, () => (a ? `Réponse envoyée à ${a.name}.` : "Réponse ajoutée au ticket."), { undoable: false });
+  }
+  function approve(i) {
+    const url = `/api/issues/${i.issue.id}/status`;
+    leave(i, async () => {
+      await api(url, { status: "done" });
+      return api("/api/todo/act", { key: i.key, act: "done" }).catch(() => null);
+    }, () => `${i.issue.identifier} est terminé.`);
+    undo.revert = async () => (await api(url, { status: "in_review" }), api("/api/todo/act", { key: i.key, act: "back" }));
   }
 
-  el.addEventListener("input", (e) => {
-    const i = e.target.matches("textarea") && find(e.target);
-    if (i) drafts.set(i.key, e.target.value);
-  });
-  el.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.matches("textarea")) el.querySelector('[data-td="send"]')?.click();
-  });
-  el.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-td]");
-    if (!b) return;
-    const act = b.dataset.td, i = find(b);
+  function run(act, i, b) {
     if (act === "close") return close();
     if (act === "login") return login();
+    if (act === "reload") return void load();
     if (act === "toggle-later") return (showLater = !showLater), render();
+    if (act === "pick") return go(b.dataset.key, { focus: matchMedia("(hover: hover)").matches });
+    if (act === "now") {
+      const key = b.dataset.key;
+      if (!canAct()) return local.delete(key), keep(LATER_KEY, JSON.stringify(Object.fromEntries(local))), count(), render();
+      b.disabled = true, quietly.add(key);
+      return void api("/api/todo/act", { key, act: "back" }).then((r) => (loading++, take(r), count(), onChanged(), toast("Remis dans la liste.")), (e) => toast(`Impossible : ${e.message}`, false)).then(render);
+    }
     if (!i) return;
     if (act === "agent") return onAgent(i.agentId);
     if (act === "open") return onIssue(i.issue.id);
     if (act === "schedule") return onSchedule(i.schedule.id);
-    if (act === "more") {
-      const full = b.previousElementSibling.classList.toggle("full");
-      opened[full ? "add" : "delete"](i.key);
-      return void (b.textContent = full ? "Réduire" : "Tout lire");
+    if (act === "more") return full[full.has(i.key) ? "delete" : "add"](i.key), renderCard(true);
+    if (act === "later") return (menu = !menu), renderCard(true), box.querySelector(menu ? ".td-when button" : '[data-td="later"]')?.focus({ preventScroll: true }), menu && box.querySelector(".td-when").scrollIntoView({ block: "nearest" });
+    if (act === "until") return putLater(i, Number(b.dataset.at));
+    if (act === "date") {
+      const at = fromField(box.querySelector(".td-when input").value);
+      return at > Date.now() + 60_000 && at < Date.now() + 365 * 864e5 ? putLater(i, at) : toast("Choisis une date à venir, dans l’année.", false);
     }
-    if (act === "later" || act === "now") {
-      if (act === "later") later.set(i.key, Date.now() + LATER_MS);
-      else later.delete(i.key);
-      saveLater();
-      count();
-      return render();
+    if (!canAct()) return login();
+    if (act === "quick") {
+      const t = box.querySelector("textarea");
+      t.value = t.value.trim() ? `${t.value.trim()} ${b.textContent}` : b.textContent;
+      keepDraft(draftKey(i), t.value), grow(t);
+      return box.querySelector('[data-td="send"]').focus({ preventScroll: true });
     }
-    if (act === "reply" || act === "cancel") {
-      document.activeElement?.blur();
-      replying = act === "reply" ? i.key : null;
-      render();
-      return el.querySelector(".td-reply textarea")?.focus();
+    if (act === "send") return reply(i);
+    if (act === "done") return leave(i, send(i, "done"), (d) => `Réglé${d.where === "multica" ? ", et archivé dans Multica" : ""}.${d.stays ? " Le ticket garde son statut." : ""}`);
+    if (act === "approve") return approve(i);
+  }
+
+  el.addEventListener("input", (e) => {
+    const i = e.target.matches("textarea") && find(current);
+    if (i) keepDraft(draftKey(i), e.target.value), grow(e.target);
+  });
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-td]");
+    if (b) run(b.dataset.td, find(current), b);
+  });
+  // Au clavier, sans toucher à la souris. En phase de capture : ces touches ne pilotent pas le bureau derrière.
+  addEventListener("keydown", (e) => {
+    if (el.hidden || covered() || e.altKey || document.querySelector("dialog[open]")) return;
+    const at = document.activeElement, field = /^(TEXTAREA|INPUT|SELECT)$/.test(at?.tagName ?? ""), stop = () => (e.preventDefault(), e.stopPropagation());
+    if (field && !el.contains(at)) return;
+    if (e.key === "Escape" && (field || menu)) {
+      stop();
+      if (menu) (menu = false), renderCard(true);
+      return box.focus({ preventScroll: true });
     }
-    if (sending) return;
-    b.disabled = sending = true;
-    try {
-      if (act === "read") {
-        await markRead(i);
-        toast("Question marquée comme lue.");
-      } else if (act === "send") {
-        const text = (drafts.get(i.key) ?? "").trim();
-        if (!text) return void (b.disabled = sending = false), el.querySelector(".td-reply textarea")?.focus();
-        const a = agentOf(i.agentId);
-        await api(`/api/issues/${i.issue.id}/comment`, { text, agentId: a?.id, agentName: a?.name });
-        drafts.delete(i.key);
-        // La réponse est partie : si la question ne peut pas être cochée, ce n'est pas un échec.
-        await markRead(i).catch(() => {});
-        toast(a ? `Réponse envoyée à ${a.name}.` : "Réponse ajoutée au ticket.");
-        document.activeElement?.blur();
-        replying = null;
-        sending = false;
-        if (i.kind !== "question") return void load(); // le ticket garde son statut : il reste dans la liste
-      }
-      sending = false;
-      drop(i);
-    } catch (err) {
-      b.disabled = sending = false;
-      toast(`Échec : ${err.message}`, false);
+    if (field) {
+      if (at.tagName === "TEXTAREA" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) stop(), run("send", find(current));
+      if (at.type === "datetime-local" && e.key === "Enter") stop(), run("date", find(current));
+      return;
     }
+    if (e.ctrlKey || e.metaKey) return;
+    const k = e.key.toLowerCase(), i = find(current), press = (act) => i && (stop(), run(act, i));
+    if (k === "j" || k === "arrowdown") return stop(), step(1);
+    if (k === "k" || k === "arrowup") return stop(), step(-1);
+    if (k === "z") return stop(), revert();
+    if (menu && /^[1-9]$/.test(k)) return stop(), box.querySelectorAll('[data-td="until"]')[k - 1]?.click();
+    if (k === "e") return press("done");
+    if (k === "h") return press("later");
+    if (k === "r") return i?.issue ? (stop(), box.querySelector("textarea")?.focus()) : undefined;
+    if (k === "enter" && (at === box || !el.contains(at) || at === document.body)) return press(i?.issue ? "open" : i?.schedule ? "schedule" : "agent");
+  }, true);
+  // En direct : un message arrivé sur le point ouvert s'affiche sans attendre la prochaine lecture.
+  let soon = null;
+  addEventListener("multica:direct", (e) => {
+    if (!["inbox", "comment", "issue"].includes(e.detail?.type) || (el.hidden && !wanted)) return;
+    lasts.clear();
+    clearTimeout(soon), (soon = setTimeout(load, 900));
   });
   guard(el, getAuth);
 
-  function open() {
-    el.hidden = false;
+  /** Ouvre la liste, sur un point précis si key est donné ; answer = la zone de réponse est prête. */
+  function open(key = null, { answer = false } = {}) {
+    if (el.hidden) handled = 0;
+    el.hidden = false, menu = false;
+    if (key) current = key;
     onOpen();
     render();
+    if (answer) box.querySelector("textarea")?.focus();
+    else box.focus({ preventScroll: true });
     load();
   }
   function close() {
-    el.hidden = true;
-    replying = null;
+    el.hidden = true, menu = false, current = null;
   }
-  setInterval(count, 60_000); // un point remis à plus tard revient tout seul
+  setInterval(() => (count(), local.size && render()), 60_000); // un point remis à plus tard revient tout seul
 
   return {
     open, close, load,
@@ -197,11 +362,17 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     get isOpen() {
       return !el.hidden;
     },
+    /** La page d'accueil suit la même liste (onList), même panneau fermé. */
+    watch(on) {
+      if (on === wanted) return;
+      if ((wanted = on)) load();
+    },
     /** À chaque lecture : compte les points et signale les nouveaux. */
     onData() {
       const list = summary(), next = JSON.stringify(list);
       if (known) {
-        const fresh = list.filter((i) => !known.has(i.key) && URGENT.has(i.kind));
+        const fresh = list.filter((i) => !known.has(i.key) && !quietly.has(i.key) && URGENT.has(i.kind));
+        for (const i of list) quietly.delete(i.key);
         if (fresh.length) onNew(fresh);
       }
       // Un point revenu après être parti s'annonce de nouveau ; celui que cachait une question, non.
@@ -209,10 +380,11 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       count();
       if (next !== sig) {
         sig = next;
-        if (!el.hidden) load();
+        lasts.clear();
+        if (!el.hidden || wanted) load();
       } else render();
     },
-    authChanged: () => !el.hidden && load(),
+    authChanged: () => (!el.hidden || wanted) && load(),
   };
 }
 
@@ -228,7 +400,8 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
 
   function show() {
     const locked = server.available && !getAuth()?.auth;
-    row.hidden = false;
+    // Au doigt, le navigateur ne montre pas de notification depuis la page : « Prévenir cet appareil » s'en charge (phone.js).
+    row.hidden = !server.available && matchMedia("(pointer: coarse)").matches;
     input.checked = server.available ? server.on : browserOn();
     input.disabled = server.available ? locked : !inBrowser || Notification.permission === "denied";
     note.textContent = locked ? "Connecte-toi pour changer ce réglage"
@@ -257,9 +430,10 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
   });
   return {
     sync,
+    pushed: false, // cet appareil reçoit déjà les notifications du bureau (phone.js) : pas deux fois la même
     /** Nouveaux points : le navigateur prévient seulement si l'ordinateur ne le fait pas déjà et que la page n'est pas devant. */
     tell(items, nameOf) {
-      if (server.available || !browserOn() || document.visibilityState === "visible") return;
+      if (server.available || this.pushed || !browserOn() || document.visibilityState === "visible") return;
       const one = items.length === 1 ? items[0] : null;
       const n = new Notification(one ? `${nameOf(one.agentId) ?? "Un agent"} ${saysOf(one.kind)}` : `${items.length} points t’attendent`, {
         body: one?.ref ? `Ticket ${one.ref}` : "Ouvre le bureau pour répondre.", icon: "/brand/logo.svg", tag: "multica-3d",

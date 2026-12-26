@@ -9,6 +9,7 @@ export const only = (test) => Object.assign(() => {}, { test });
  * Remplace un écran tant qu'il n'a pas servi. take() charge son module ; make(module) le construit, une fois.
  * idle décrit ce qu'il répond en attendant : une valeur, ou une fonction pour un appel qui peut être ignoré.
  * Tout autre appel charge l'écran, puis s'exécute : les appels gardent leur ordre. Un échec se retente au suivant.
+ * Une fonction posée dessus (écran.open = …) passe avant tout, chargé ou non : on peut ainsi envelopper un appel.
  */
 export function lazy(take, make, idle = {}, { el = null, onError = () => {} } = {}) {
   let real = null, coming = null;
@@ -27,7 +28,8 @@ export function lazy(take, make, idle = {}, { el = null, onError = () => {} } = 
   start.take = take;
   waiting.add(take);
   return new Proxy({}, {
-    get(_, name) {
+    get(own, name) {
+      if (Object.hasOwn(own, name)) return own[name];
       if (real) return typeof real[name] === "function" ? real[name].bind(real) : real[name];
       if (name === "then" || typeof name === "symbol") return undefined; // ce n'est pas une promesse
       const known = Object.hasOwn(idle, name), quiet = idle[name];
