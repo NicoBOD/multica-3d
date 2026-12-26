@@ -2,7 +2,6 @@ import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
-import { renderChats, renderConfig, renderConversation, renderLook } from "./agent-extra.js";
 import { LOCALE, TZ } from "./locale.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { statusLabel, statusOptions } from "./statuses.js";
@@ -182,10 +181,12 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       <div class="tab-body"></div>`;
     const tb = body.querySelector(".tab-body");
     if (tab === "new") return renderNew(tb);
-    const extra = { chat: renderConversation, chats: renderChats, config: renderConfig, look: renderLook }[tab];
+    const extra = { chat: "renderConversation", chats: "renderChats", config: "renderConfig", look: "renderLook" }[tab];
     if (extra) {
       const a = getAgent(agentId);
-      cleanup = extra(tb, { agent: a, api, flash, onChanged: (info) => onChanged(agentId, info) }) ?? (() => {});
+      let left = false, end = null; // l'onglet peut changer avant que son code soit arrivé
+      cleanup = () => ((left = true), end?.());
+      import("./agent-extra.js").then((m) => left || (end = m[extra](tb, { agent: a, api, flash, onChanged: (info) => onChanged(agentId, info) }) ?? null), () => left || (tb.innerHTML = `<p class="error">Cet onglet n’a pas pu se charger. Réessaie.</p>`));
       return;
     }
     if (!activity) {

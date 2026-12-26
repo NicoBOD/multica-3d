@@ -152,6 +152,8 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
   dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
 
   return {
+    /** De nouvelles entrées viennent d'arriver. */
+    refresh: () => dlg.open && render(),
     open() {
       input.value = "";
       sel = 0;

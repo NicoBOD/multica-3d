@@ -1,19 +1,19 @@
 // Rythme des lectures de Multica : chaque lecture lance un programme, alors on lit souvent quand
 // quelqu'un regarde, et presque plus quand il n'y a personne.
 
-const REST = 60_000; // personne ne regarde : une lecture légère par minute (notifications, jardin, fêtes)
 const WITHOUT_STREAM = 75_000; // une page sans flux en direct redemande l'état ; au-delà, elle est partie
 
 /**
- * Attente avant la prochaine lecture, en ms. full : la lecture complète (légère si light) ; fast : le
+ * Attente avant la prochaine lecture, en ms. Personne ne regarde : une lecture légère toutes les restMs, de
+ * quoi garder les notifications, le jardin et les fêtes. full : la lecture complète (légère si light) ; fast : le
  * simple état des agents, null = arrêtée. direct : Multica prévient tout seul, on ne lit plus que par sécurité.
  */
-export function plan({ watched = true, direct = false, boosted = false, failures = 0 } = {}, { fullMs = 30_000, fastMs = 2000 } = {}) {
+export function plan({ watched = true, direct = false, boosted = false, failures = 0 } = {}, { fullMs = 30_000, fastMs = 2000, restMs = 60_000 } = {}) {
   if (failures) { // Multica ne répond plus : on réessaie sans le bousculer
     const again = Math.min(15_000, 2000 * 2 ** Math.min(failures, 4));
     return { light: !watched, full: 15_000, fast: watched ? Math.max(again, Math.min(fastMs, 15_000)) : null };
   }
-  if (!watched) return { light: true, full: Math.max(REST, fullMs), fast: boosted ? 1500 : null };
+  if (!watched) return { light: true, full: restMs, fast: boosted ? 1500 : null };
   if (boosted) return { light: false, full: fullMs, fast: 1500 };
   return direct ? { light: false, full: Math.max(120_000, fullMs), fast: Math.max(30_000, fastMs) } : { light: false, full: fullMs, fast: fastMs };
 }

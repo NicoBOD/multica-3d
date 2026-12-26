@@ -28,34 +28,37 @@ export function reasonOf(err) {
 export const versionIn = (text) => /\bv?(\d+\.\d+\.\d+)\b/.exec(String(text ?? ""))?.[1] ?? null;
 
 export function createHealth({ now = () => Date.now(), onChange = () => {}, tested = TESTED } = {}) {
-  let good = null, failures = 0, error = null, down = false, version = null;
+  // Deux sortes de lectures : « full » voit tout, « fast » seulement l'état des agents. Si l'une échoue sans
+  // cesse, l'écran vieillit, même quand l'autre marche.
+  const kinds = { full: { good: null, missed: 0, error: null }, fast: { good: null, missed: 0, error: null } };
+  let down = null, version = null; // down : { since, error }
+  function judge() {
+    const bad = Object.values(kinds).filter((k) => k.missed && (k.good === null ? kinds.full.good === null : k.missed > 1 && now() - k.good >= GRACE)).sort((a, b) => (a.good ?? 0) - (b.good ?? 0))[0];
+    const next = bad ? { since: bad.good, error: bad.error } : null, before = JSON.stringify(down);
+    down = next;
+    if (JSON.stringify(down) !== before) onChange();
+  }
   return {
-    /** Une lecture a réussi. */
-    ok() {
-      good = now(), failures = 0, error = null;
-      if (down) (down = false), onChange();
+    /** Une lecture a réussi. Une lecture complète vaut aussi pour la rapide. */
+    ok(kind = "full") {
+      for (const k of kind === "full" ? Object.values(kinds) : [kinds[kind]]) Object.assign(k, { good: now(), missed: 0, error: null });
+      judge();
     },
-    fail(err) {
-      failures++;
-      const reason = reasonOf(err), before = down ? error : null;
-      error = reason;
-      down = good === null || (failures > 1 && now() - good >= GRACE);
-      if (down && before !== error) onChange();
+    fail(err, kind = "full") {
+      kinds[kind].missed++;
+      kinds[kind].error = reasonOf(err);
+      judge();
     },
     knows(v) {
       if (!v || v === version) return;
       version = v;
       onChange();
     },
-    get failures() {
-      return failures;
-    },
-    get down() {
-      return down;
-    },
+    /** Échecs de suite d'une sorte de lecture. */
+    missed: (kind) => kinds[kind].missed,
     /** Pour les pages. since : la dernière bonne lecture, quand Multica ne répond plus. */
     of: () => ({
-      ok: !down, since: down && good !== null ? new Date(good).toISOString() : null, error: down ? error : null, version,
+      ok: !down, since: down?.since ? new Date(down.since).toISOString() : null, error: down?.error ?? null, version,
       warning: version && version !== tested ? `Multica est en version ${version}. Le bureau a été vérifié avec la ${tested} : il devrait marcher, mais un écran peut avoir changé.` : null,
     }),
   };

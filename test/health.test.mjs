@@ -28,6 +28,8 @@ test("un raté isolé ne se dit pas ; une vraie panne si, puis elle s'efface", (
   assert.deepEqual([h.of().ok, h.of().since, told], [false, new Date(1_000_000).toISOString(), 1]);
   h.fail(new Error("boum"));
   assert.equal(told, 1, "la même raison n'est pas répétée");
+  h.ok("fast");
+  assert.equal(h.of().ok, false, "la lecture complète échoue toujours : l'écran vieillit");
   h.ok();
   assert.deepEqual([h.of().ok, h.of().since, h.of().error, told], [true, null, null, 2]);
 });

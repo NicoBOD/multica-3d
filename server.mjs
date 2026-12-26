@@ -53,6 +53,8 @@ const HOST = process.env.HOST ?? "127.0.0.1";
 const POLL_SECONDS = Number(process.env.POLL_SECONDS ?? 30);
 // Leitura leve (só `agent list`) para o status mudar em segundos, não em meio minuto.
 const FAST_SECONDS = Number(process.env.FAST_SECONDS ?? 2);
+// Sans personne devant l'écran : une seule lecture légère par minute.
+const REST_SECONDS = Number(process.env.REST_SECONDS ?? 60);
 const MULTICA = process.env.MULTICA_BIN ?? "multica";
 // DEMO=1: agentes fictícios de uma CLI simulada (para conhecer o painel sem um workspace Multica).
 const DEMO = process.env.DEMO === "1";
@@ -312,7 +314,7 @@ async function lightSnapshot() {
     projectNames().catch(() => {}),
   ]);
   const step = settle(list);
-  return step ? { ...snapshot, ...step.next, schedules, statuses: statuses.list(), goals: projectCache.goals } : buildSnapshot();
+  return step ? { ...snapshot, ...step.next, settled: true, schedules, statuses: statuses.list(), goals: projectCache.goals } : buildSnapshot();
 }
 
 async function buildSnapshot() {
@@ -437,7 +439,7 @@ let snapshot = null;
 const health = createHealth({ onChange: () => announce() });
 // Qui regarde, et donc à quel rythme lire Multica (voir rhythm.mjs).
 const presence = createPresence();
-const rhythm = () => plan({ watched: presence.watched, direct: link.state === "on", boosted: Date.now() < boostUntil, failures: health.failures }, { fullMs: POLL_SECONDS * 1000, fastMs: FAST_SECONDS * 1000 });
+const rhythm = () => plan({ watched: presence.watched, direct: link.state === "on", boosted: Date.now() < boostUntil, failures: health.missed(presence.watched && snapshot ? "fast" : "full") }, { fullMs: POLL_SECONDS * 1000, fastMs: FAST_SECONDS * 1000, restMs: REST_SECONDS * 1000 });
 /** Une page vient de s'ouvrir alors que le bureau se reposait : tout relire, puis reprendre le rythme normal. */
 function wake() {
   poll({ full: true }).then(fastPoll);
@@ -457,8 +459,9 @@ async function poll({ full = false } = {}) {
       const next = await (light ? lightSnapshot() : buildSnapshot());
       health.ok();
       // A leitura rápida pode ter visto uma mudança depois que esta começou: vale a mais nova.
-      const cur = new Map((snapshot?.agents ?? []).map((a) => [a.id, a]));
-      next.agents = next.agents.map((a) =>
+      const { settled } = next, cur = new Map((snapshot?.agents ?? []).map((a) => [a.id, a]));
+      delete next.settled;
+      if (!settled) next.agents = next.agents.map((a) =>
         (changedAt.get(a.id) ?? 0) > startedAt && cur.has(a.id) ? { ...a, state: cur.get(a.id).state, work: cur.get(a.id).work } : a,
       );
       // Quem o painel acabou de acionar continua "chegando à mesa" até o Multica confirmar.
@@ -475,7 +478,7 @@ async function poll({ full = false } = {}) {
       askTodo(forceTodo);
       forceTodo = false;
     } catch (e) {
-      health.fail(e);
+      health.fail(e, "full");
       console.error(`[${new Date().toISOString()}] échec de lecture de Multica : ${e.message}`);
     }
   })();
@@ -505,7 +508,7 @@ let link = { state: "off", note: "" };
 let line = null; // { api } une fois l'adresse, le jeton et l'espace réunis : les discussions s'en servent
 const relay = createRelay({ send: (ev) => emit(`event: direct\ndata: ${JSON.stringify(ev)}\n\n`) });
 const later = new Map(), lastly = new Map();
-const GAP = { full: 12_000, todo: 5000, pulse: 1000 };
+const GAP = { full: 20_000, todo: 5000, pulse: Math.max(1000, FAST_SECONDS * 1000) }; // jamais plus souvent que sans le direct
 /** Une rafale d'événements ne déclenche qu'une lecture, et deux lectures du même genre restent espacées. */
 function soon(name, ms, fn) {
   if (later.has(name)) return;
@@ -532,8 +535,12 @@ function heard(ev) {
     // Ce qu'un agent est en train de faire : au plus toutes les 20 s, comme sans le direct.
     if (watched && Date.now() - (contextCache.get(ev.runId)?.at ?? 0) > WORK_FRESH) soon("pulse", 1500, pulseNow);
   } else if (ev.type === "issue") {
+    // Un titre retouché attendra la relecture suivante ; un statut qui change déplace des agents et des compteurs.
+    const known = issueCache.get(ev.issueId)?.issue.status;
     issueCache.delete(ev.issueId);
-    if (watched) soon("full", 2500, () => poll({ full: true }));
+    if (watched && ev.status !== known && (ev.status || ev.action === "deleted")) soon("full", 2500, () => poll({ full: true }));
+  } else if (ev.type === "agent" && ev.action === "status") {
+    if (watched) soon("pulse", 300, pulseNow);
   } else if (ev.type === "inbox") {
     soon("todo", 800, () => askTodo(true)); // même sans page ouverte : la notification de l'ordinateur part tout de suite
   } else if (ev.inner && watched) {
@@ -605,7 +612,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, health: health.of(), direct: link.state === "on", link, chat: Boolean(line), meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
+    ? { ...snapshot, health: health.of(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */
@@ -723,7 +730,7 @@ async function pulse() {
   try {
     if (!snapshot) return;
     const list = await multica(["agent", "list"]);
-    health.ok();
+    health.ok("fast");
     const step = settle(list);
     // Agente novo ou arquivado: a leitura completa resolve.
     if (!step) return void (polling || poll({ full: true }));
@@ -754,7 +761,7 @@ async function pulse() {
       broadcast();
     }
   } catch (e) {
-    health.fail(e);
+    health.fail(e, "fast");
     console.error(`[${new Date().toISOString()}] lecture rapide : ${e.message}`);
   }
 }

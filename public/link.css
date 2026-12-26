@@ -10,6 +10,9 @@
 #health button { flex: none; }
 @media (max-width: 560px) { #health { left: 14px; right: 14px; width: auto; max-width: none; transform: none; } }
 
+/* Un écran dont le code arrive (lazy.js). */
+[aria-busy="true"]:empty::before { content: "Chargement…"; display: block; padding: 48px 20px; color: var(--muted); font-size: var(--sm); text-align: center; }
+
 /* ---------- discuter avec un agent ---------- */
 #chat {
   position: absolute; right: 14px; bottom: 14px; z-index: 45; display: flex; flex-direction: column; width: min(400px, calc(100% - 28px)); height: min(600px, calc(100% - 28px));
@@ -17,7 +20,13 @@
 }
 #chat[hidden] { display: none; }
 /* La fiche de l'agent reste lisible à côté de la bulle. */
-@container stage (min-width: 900px) { #stage:has(.drawer:not([hidden])) #chat { right: 472px; } }
+@container stage (min-width: 900px) {
+  #stage:has(.drawer:not([hidden])) #chat { right: 472px; }
+  #stage:has(#chat:not([hidden])) #nav-pad { right: 428px; }
+  #stage:has(#chat:not([hidden])) #places { max-width: calc(100% - 610px); }
+  #stage:has(#chat:not([hidden])):has(.drawer:not([hidden])) #nav-pad { display: none; }
+  #stage:has(#chat:not([hidden])):has(.drawer:not([hidden])) #places { max-width: calc(100% - 914px); }
+}
 .ch-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--line); }
 .ch-who { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 0; padding: 4px 6px; border: 0; background: none; text-align: left; }
 .ch-who .face { width: 34px; height: 34px; flex: none; }
