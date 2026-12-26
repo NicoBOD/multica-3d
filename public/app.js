@@ -36,6 +36,7 @@ import { createCatCard } from "./cat-card.js";
 import { scenesOn, surpriseOn } from "./delights.js";
 import { createPhoto } from "./photo.js";
 import { createMePanel } from "./me-panel.js";
+import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 
 const STATES = {
@@ -480,6 +481,8 @@ const issueDrawer = createIssueDrawer($("#issue-detail"), {
   onAssign: (issue) => explore.act({ action: "issue-assign", with: { id: issue.id } }, { onDone: () => (issueDrawer.open(issue.id), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),
 });
+// Chaque ticket ouvert, d'où que ce soit, passe en tête de la recherche rapide.
+issueDrawer.open = ((show) => (id, ...rest) => (opened({ kind: "issue", id }), show(id, ...rest)))(issueDrawer.open);
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
 $("#theme").value = office.theme;
 $("#theme").onchange = (e) => {
@@ -738,6 +741,7 @@ $("#auth").addEventListener("click", async () => {
   if (me.auth) {
     if (!confirm("Se déconnecter du panneau ?")) return;
     await panel.logout();
+    forget();
     location.reload();
   } else panel.login();
 });
@@ -1095,6 +1099,11 @@ const palette = createPalette({
     if (view === "3d") office.focusSchedule(id);
   },
   onBuilding: (k) => setCampusValue(k),
+  onOpen: (kind, id) => (kind === "issue" ? issueDrawer.open(id) : setView("multica", `${kind === "doc" ? "documents" : "projets"}/${id}`)),
+  search: (q) => api(`/api/find?q=${encodeURIComponent(q)}`),
+  names: (list) => api(`/api/find/names?${["issue", "doc", "project"].map((k) => `${k}s=${list.filter((x) => x.kind === k).map((x) => x.id).join(",")}`).join("&")}`),
+  canSearch: () => canSee(panel.auth),
+  login: () => panel.login(),
   getMore: () => explore.commands((place) => (setView("multica"), explore.show(place))),
   actions: [
     { icon: "hand", label: "À toi de jouer : ce qui attend ta réponse", run: () => todo.open() },

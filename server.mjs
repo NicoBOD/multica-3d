@@ -16,6 +16,7 @@ import { createBoard } from "./board.mjs";
 import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
+import { createFind } from "./find.mjs";
 import { createManage } from "./manage.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
@@ -642,7 +643,7 @@ const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

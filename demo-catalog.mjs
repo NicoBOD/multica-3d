@@ -112,7 +112,7 @@ export function createDemoCatalog({ agents, issues }) {
       case "quick-action list": return args.includes("--include-archived") ? quick : quick.filter((q) => q.status === "active");
       case "quick-action get": return got(byId(quick, c));
       case "doc list": { const seen = (x) => !flag(args, "--scope") || x.visibility === flag(args, "--scope"); return { docs: docs.filter(seen), folders: folders.filter(seen) }; }
-      case "doc search": { const q = String(args.at(-1)).toLowerCase(); return docs.filter((x) => `${x.title} ${x.content}`.toLowerCase().includes(q)); }
+      case "doc search": { const q = String(args.at(-1)).toLowerCase(); return docs.filter((x) => `${x.title} ${x.content}`.toLowerCase().includes(q)).map((x) => (x.title.toLowerCase().includes(q) ? x : { ...x, match_source: "content", matched_snippet: x.content.slice(Math.max(0, x.content.toLowerCase().indexOf(q) - 40)).slice(0, 120) })); }
       case "doc get": return got(byId(docs, c));
       case "doc history": return flag(args, "--version") ? { ...got(byId(docs, c)), number: Number(flag(args, "--version")) } : [3, 2, 1].map((number) => ({ number, title: byId(docs, c)?.title, message: ["Correction de fautes", "Ajout de la liste", "Première version"][3 - number], author_type: number === 3 ? "agent" : "member", author_id: number === 3 ? agents[1].id : me.user_id, created_at: ago((4 - number) * 24) }));
       case "view list": return views;
@@ -142,7 +142,10 @@ export function createDemoCatalog({ agents, issues }) {
       case "issue search": {
         if (!args.includes("--")) return undefined;
         const q = String(args.at(-1)).toLowerCase();
-        return { issues: issues.filter((i) => `${i.identifier} ${i.title}`.toLowerCase().includes(q)).map(full) };
+        // Comme Multica : les titres d'abord, puis les commentaires, avec un extrait.
+        const said = (i) => inbox.find((n) => n.issue_id === i.id && n.summary.toLowerCase().includes(q));
+        const named = issues.filter((i) => `${i.identifier} ${i.title}`.toLowerCase().includes(q));
+        return { issues: [...named.map((i) => ({ ...full(i), match_source: "title" })), ...issues.filter((i) => !named.includes(i) && said(i)).map((i) => ({ ...full(i), match_source: "comment", matched_comment_snippet: said(i).summary.slice(0, 120) }))] };
       }
       case "issue children": return { total: 2, stages: [], unstaged: issues.filter((i) => i !== issue).slice(3, 5).map(full) };
       case "issue-status list": return statuses;
