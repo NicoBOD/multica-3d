@@ -2,6 +2,7 @@
 // Le sol (FLOOR) et les séparations (WALL) se choisissent à part : toutes les combinaisons marchent.
 import * as THREE from "three";
 import { interior } from "./interior.js";
+import { matter } from "./matter.js";
 import { at, box, mat, mesh } from "./muslim.js";
 import { single } from "./plants.js";
 
@@ -137,7 +138,7 @@ export function salonRug(w, d) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return box(w, 0.025, d, new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), false);
+  return box(w, 0.025, d, matter(new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), "tapis"), false);
 }
 
 // ---------------- Séparations ----------------

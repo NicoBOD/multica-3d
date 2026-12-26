@@ -259,7 +259,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #scene.overview .zone-label:not(.building) { display: none; }
 
 .tag { pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; align-items: center; transition: opacity var(--quick); }
-.tag > :is(.nm, .bubble) { transform: translateY(calc(var(--lift, 0) * -1px)); transition: transform var(--quick); }
+.tag-text { display: contents; }
+.tag :is(.nm, .bubble) { transform: translateY(calc(var(--lift, 0) * -1px)); transition: transform var(--quick); }
 .tag .nm, .tag .bubble { width: max-content; max-width: 150px; border-radius: 7px; font-size: var(--xs); line-height: 1.3; box-shadow: 0 1px 3px rgb(20 28 24 / 0.3); }
 .tag .nm { display: flex; align-items: center; gap: 5px; padding: 1px 7px; }
 .tag .nm span, .tag .bubble b > span:not(.mult) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -270,14 +271,29 @@ main { flex: 1; display: flex; min-height: 0; }
 .tag .bubble .wl i[data-wrun]:hover { color: var(--text); text-decoration: underline; }
 .mult { flex: none; padding: 0 5px; border-radius: 5px; background: var(--accent); color: var(--on-accent); font-size: 0.6875rem; line-height: 16px; font-variant-numeric: tabular-nums; }
 .tag.dim .nm { color: var(--muted); }
-.tag.mini:not(.selected, .hl, :hover) .wl { display: none; }
+.tag.mini:not(.selected, .hl, :hover) .wl, .zone-label.mini small { display: none; }
 .occl { opacity: 0 !important; pointer-events: none !important; }
-/* de loin : le nom seulement, sur une ligne */
-#scene.far .tag .wl, #scene.far .alarm :is(.al-title, .al-who) { display: none; }
+/* pastille : le portrait cerclé de l'état, avec une petite pointe vers l'agent ; un point quand la place manque (voir tags.js) */
+.tag .pin { --ring: var(--panel); display: none; position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--ring); box-shadow: 0 1px 4px rgb(20 28 24 / 0.35); transition: scale var(--quick); }
+.tag .pin::after { content: ""; position: absolute; left: 50%; bottom: -2px; width: 7px; height: 7px; translate: -50% 0; rotate: 45deg; background: var(--ring); }
+.tag .pin img { position: absolute; z-index: 1; inset: 2px; width: 22px; height: 22px; background: var(--soft); }
+.tag[data-state="working"] .pin { --ring: var(--working); }
+.tag[data-state="blocked"] .pin { --ring: var(--blocked); }
+.tag[data-state="offline"] .pin { --ring: var(--offline); }
+.tag[data-state="offline"] .pin img { filter: grayscale(1); opacity: 0.75; }
+.tag:is(.as-pin, .as-dot) .pin, #scene.far .tag .pin { display: block; }
+.tag:is(.as-pin, .as-dot):not(:hover) .tag-text, .tag.hush:not(:hover)::before { display: none; }
+.tag:is(.as-pin, .as-dot):hover { z-index: 9999 !important; }
+.tag:is(.as-pin, .as-dot) :is(.nm, .bubble) { margin-bottom: 3px; }
+.tag.as-dot:not(:hover) .pin { width: 11px; height: 11px; margin-bottom: 3px; border: 2px solid var(--panel); }
+.tag.as-dot:not(:hover) .pin::after, .tag.as-dot:not(:hover) .pin img { display: none; }
+.tag:hover .pin { scale: 1.12; transform-origin: 50% 100%; }
+#scene.very-far .tag:not(:hover, .as-dot, .selected, .hl) .pin { width: 20px; height: 20px; }
+#scene.very-far .tag:not(:hover, .selected, .hl) .pin img { width: 16px; height: 16px; }
+/* de loin : la pastille ; au survol, le nom sur une ligne et les travaux */
+#scene.far .tag:not(:hover) .wl, #scene.far .alarm :is(.al-title, .al-who) { display: none; }
 #scene.far .tag :is(.nm, .bubble) { max-width: 120px; padding: 0 6px; font-size: 0.6875rem; line-height: 17px; }
-#scene.very-far .tag:not(.visit), #scene.far .tag.small:not(.visit, .greet) { display: none; } /* au repos : le nom vient au survol ou de près */
 .tag:is(.selected, .hl) { z-index: 9999 !important; }
-#scene .tag:is(.selected, .hl) { display: flex; }
 #scene .tag:is(.selected, .hl) :is(.nm, .bubble) { max-width: 240px; background: var(--accent); color: var(--on-accent); font-size: var(--xs); padding: 3px 9px; }
 #scene .tag:is(.selected, .hl) .bubble .wl { display: flex; color: inherit; }
 /* salutations et prises de parole */
@@ -286,6 +302,7 @@ main { flex: 1; display: flex; min-height: 0; }
   background: var(--accent); color: var(--on-accent); font-size: var(--xs); font-weight: 600; animation: pop 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .tag.talk::before { content: "…"; }
+#scene.far .tag.talk::before { margin-bottom: 1px; padding: 0 6px; line-height: 1.1; }
 @keyframes pop { from { transform: translateY(6px); opacity: 0; } }
 
 .alarm { pointer-events: auto; cursor: pointer; max-width: 180px; padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 0.6875rem; line-height: 1.35; }

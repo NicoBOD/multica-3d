@@ -1,16 +1,21 @@
 // Le tableau mural de l'espace de travail : objectifs, ce qui bloque, tickets en cours.
 // Le même contenu sert à l'écran de la scène (canvas) et à la fenêtre où tout se clique.
 import { face } from "./faces.js";
+import { drawGlance } from "./glance.js";
 import { icon } from "./icons.js";
 import { muralOf } from "./mural-data.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-/** Dessine les trois colonnes sur l'écran de la scène. */
+/** Dessine les trois colonnes sur l'écran de la scène ; de loin (board.far), trois gros chiffres. */
 export function drawMural(board, m, ink) {
-  const sig = JSON.stringify([m, ink.bg]);
+  const sig = JSON.stringify([m, ink.bg, Boolean(board.far)]);
   if (sig === board.sig) return;
   board.sig = sig;
+  if (board.far) {
+    const many = (n, one, more) => ({ n, label: n > 1 ? more : one });
+    return drawGlance(board, { items: [{ ...many(m.doing.length, "en cours", "en cours"), tone: "time" }, { ...many(m.waits.length, "t’attend", "t’attendent"), tone: m.waits.length ? "warn" : "head" }, { ...many(m.goals.length, "objectif", "objectifs"), tone: "head" }] }, ink);
+  }
   const x = board.canvas.getContext("2d"), { width: w, height: h } = board.canvas, u = h / 720;
   const font = (size, weight = 400) => (x.font = `${weight} ${size * u}px system-ui, sans-serif`);
   const fit = (s, max) => {

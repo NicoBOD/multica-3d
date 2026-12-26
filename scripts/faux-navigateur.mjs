@@ -51,6 +51,8 @@ class Element extends EventTarget {
     if (tag === "canvas") Object.assign(this, { width: 300, height: 150 });
   }
   get ownerDocument() { return page; }
+  /** Le HTML n'est pas lu : un élément rempli par innerHTML fait semblant d'avoir un premier enfant. */
+  get firstChild() { return this.children[0] ?? (this._inside ??= new Element()); }
   getRootNode() { return page; }
   append(...list) { for (const c of list) if (c instanceof Element) c.remove(), this.children.push(c), (c.parentNode = this); }
   appendChild(c) { return this.append(c), c; }

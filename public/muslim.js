@@ -3,6 +3,8 @@
 // femmes sont derrière ceux des hommes, aucun texte sacré au sol ni sur les tapis.
 import * as THREE from "three";
 import { circlePlaces } from "./circle.js";
+import { roomsMaterial } from "./facade.js";
+import { matter } from "./matter.js";
 import { createJumua } from "./jumua.js";
 import { quarter } from "./quarters.js";
 import { beardShape, capShape, drapeShape, hairShape, hijabShape } from "./features.js";
@@ -210,7 +212,7 @@ export function prayerRug([base, gold] = ["#14523f", "#e6c375"]) {
       khatam(x, w / 2, 186, 17, gold);
     });
     const side = mat(base, { roughness: 1 });
-    const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+    const top = matter(new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }), "tapis", 0.8);
     rugMats.set(k, [side, side, top, side, side, side]);
   }
   const m = new THREE.Mesh(rugGeo(), rugMats.get(k));
@@ -238,7 +240,7 @@ export function lanternPost(tint = 0) {
   return g;
 }
 
-export const zelligeBandMat = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (x, w, h) => zellige(x, w, h, 32, PALETTES.zellige), [2, 1]), roughness: 0.45 }));
+export const zelligeBandMat = lazy(() => matter(new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (x, w, h) => zellige(x, w, h, 32, PALETTES.zellige), [2, 1]), roughness: 0.3 }), "zellige"));
 /** Portique en arc brisé, posé devant une porte. */
 export function gate(w = 2.2, h = 2.9) {
   const s = new THREE.Shape();
@@ -349,7 +351,7 @@ export function prayerPlan(agents, prev = null) {
 }
 
 const wallMats = new Map(); // largeur et soubassement → fresque ; les dernières utilisées seulement
-const mihrabTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.45 }));
+const mihrabTiles = lazy(() => matter(new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.3 }), "zellige"));
 const nicheTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, (x, a, b) => zellige(x, a, b, 32, { ground: "#103d33", stars: ["#1f5540", "#14523f"], line: "#d9b35a", core: "#d9b35a" })), side: THREE.BackSide, roughness: 0.4, emissive: 0x2a1c08, emissiveIntensity: 1 }));
 /** Mur du mihrab : fresque dessinée, niche en relief, minbar, lanternes. base = soubassement uni (sinon zellige). */
 export function qiblaWall(w, { minbar: steps = true, base = null } = {}) {
@@ -645,8 +647,12 @@ function arcade(w, h, lights, floors = 1) {
   }
   return lit(lights, arcades.get(key), 1.3);
 }
-/** Façade à étages d'arcades pour la tour du bureau. */
-export const towerFacade = (w, floors, lights) => arcade(w, 7, lights, floors);
+/** Façade à étages d'arcades pour la tour du bureau, avec des pièces derrière les arcs (voir facade.js). */
+export function towerFacade(w, floors, seed) {
+  const n = Math.max(1, Math.round(w / 14)), [map, glow] = arcadeTex().map((t) => t.clone());
+  map.repeat.set(n, floors), glow.repeat.set(n, floors);
+  return roomsMaterial({ cols: n * 4, rows: floors, wide: w / n / 4, high: 7, seed, map, glow });
+}
 function hall(w, h, d, lights) {
   const f = arcade(w, h, lights), s = arcade(d, h, lights), top = mat(0xe3d3b0);
   return mesh(new THREE.BoxGeometry(w, h, d), [s, s, top, top, f, f]);

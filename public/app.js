@@ -901,6 +901,8 @@ const QUALITY_HELP = {
 const syncQuality = () => (($("#quality").value = office.quality), ($("#quality-help").textContent = QUALITY_HELP[office.quality]));
 syncQuality();
 $("#quality").addEventListener("change", (e) => (office.setQuality(e.target.value), syncQuality()));
+$("#miniature").checked = office.miniature;
+$("#miniature").addEventListener("change", (e) => office.setMiniature(e.target.checked));
 $("#avatar-style").value = localStorage.getItem("painel-avatar") === "robo" ? "robo" : "pessoa";
 $("#avatar-style").addEventListener("change", (e) => {
   localStorage.setItem("painel-avatar", e.target.value);
