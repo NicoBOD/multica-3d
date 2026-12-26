@@ -5,6 +5,7 @@
 
 import { createDemoTickets } from "./demo-board.mjs";
 import { createDemoCatalog } from "./demo-catalog.mjs";
+import { createDemoSheet } from "./demo-ticket.mjs";
 
 const NOW = () => Date.now();
 const iso = (ms) => new Date(ms).toISOString();
@@ -80,8 +81,7 @@ const TALK = {
 };
 const MODELS = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "modele-rapide"];
 
-export function createDemoCli() {
-  const start = NOW();
+export function createDemoCli({ start = NOW(), writable = false } = {}) {
   const agents = ROSTER.map(([emoji, name, description], i) => ({
     id: uid(100 + i, "a"),
     name,
@@ -163,13 +163,20 @@ export function createDemoCli() {
 
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
+  const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, runId, start, writable }); // leur fiche : discussions, images, étapes
 
   return async function multica(args) {
     const [a, b, c] = args;
+    if (a === "version") return { version: "0.17.1" };
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }
-    const answer = tickets.answer(args) ?? catalog(args);
+    if (a === "issue" && b === "search" && args.includes("--")) {
+      // Les tickets du tableau aussi, après ceux que le reste de la démonstration connaît.
+      const { issues: first } = catalog(args), known = new Set(first.map((i) => i.id));
+      return { issues: [...first, ...tickets.named(String(args.at(-1)).toLowerCase()).filter((i) => !known.has(i.id))] };
+    }
+    const answer = tickets.answer(args) ?? (await sheet(args)) ?? catalog(args);
     if (answer !== undefined) return answer;
     const working = workingAt(NOW());
     if (a === "agent" && b === "list") {
@@ -239,6 +246,9 @@ export function createDemoCli() {
     throw Object.assign(new Error("Mode démonstration : les actions qui modifient des données sont désactivées."), { status: 403, stderr: "" });
   };
 }
+
+/** Réussites de démonstration, agent par agent : de quoi voir chaque souvenir sur les bureaux. */
+export const demoFeats = () => Object.fromEntries(ROSTER.map((_, i) => [uid(100 + i, "a"), [312, 64, 7, 148, 28, 260, 11, 3, 91, 52, 407, 18][i % 12]]));
 
 /** Jardin de démonstration : ce mois-ci jusqu'à aujourd'hui (AAAA-MM-JJ), et les deux mois d'avant. */
 export function demoGarden(today) {

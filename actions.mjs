@@ -14,6 +14,7 @@ import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
 import { hostAllowed, readHosts } from "./config.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
+import { sendJson } from "./static.mjs";
 
 const SESSION_HOURS = Number(process.env.SESSION_HOURS ?? 168); // 7 dias
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
@@ -40,7 +41,7 @@ export function redactSecrets(text) {
     .replace(/\b[A-Za-z0-9+/]{40,}={0,2}/g, "[secret]");
 }
 
-export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, more = [] }) {
+export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, more = [] }) {
   const passwordHash = process.env.ADMIN_PASSWORD_HASH;
   const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
   const failures = new Map(); // ip → { count, until }
@@ -63,10 +64,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
     return `painel=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
   }
 
-  function send(res, status, body, headers = {}) {
-    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...headers });
-    res.end(JSON.stringify(body));
-  }
+  const send = sendJson;
 
   async function readJson(req) {
     let size = 0;
@@ -161,7 +159,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
   }
 
   const ID = /^[0-9a-f-]{8,40}$/i;
-  const catalog = createCatalog({ multica, clean, footer: FOOTER, onChange });
+  const catalog = createCatalog({ multica, clean, footer: FOOTER, onChange, files });
   /**
    * Lecture sans mot de passe (OPEN_READ) : seulement depuis cet ordinateur. Refusée si la requête
    * est relayée par un proxy, vient d'un autre site ou d'un nom de domaine inconnu.
@@ -239,14 +237,15 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/agents\/([^/]+)\/task$/.exec(path)) && req.method === "POST") {
-        const { title, prompt } = await readJson(req);
+        const { title, prompt, files: joined = [] } = await readJson(req);
         if (!ID.test(m[1]) || !String(title ?? "").trim() || !String(prompt ?? "").trim()) {
           return send(res, 400, { error: "Indique un titre et des consignes." }), true;
         }
-        const issue = await withTempFile(String(prompt) + FOOTER, (file) =>
+        const create = (paths) => withTempFile(String(prompt) + FOOTER, (file) =>
           multica(["issue", "create", "--title", String(title).slice(0, 200), "--description-file", file, "--allow-external-file",
-            "--assignee-id", m[1], "--status", "todo"]),
+            "--assignee-id", m[1], "--status", "todo", ...paths.map((p) => `--attachment=${p}`)]),
         );
+        const issue = files && joined.length ? await files.use(joined, create) : await create([]);
         onStart(m[1], `${issue.identifier ?? ""} ${String(title).slice(0, 80)}`.trim());
         return send(res, 200, { issue: issueSummary(issue) }), true;
       }
@@ -279,7 +278,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       }
       if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile, clean }))) return true;
       if (history && (await history.handle(req, res, path, url, { send }))) return true;
-      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean })) return true;
+      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean, withTempFile, access })) return true;
       if (manage && (await manage.handle(req, res, path, url, { readJson, send }))) return true;
       if (await catalog.handle(req, res, path, url, { readJson, send, withTempFile, access })) return true;
       if (await admin(req, res, path, { masked: reader })) return true;

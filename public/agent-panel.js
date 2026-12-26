@@ -2,10 +2,13 @@ import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
-import { renderChats, renderConfig, renderConversation, renderLook } from "./agent-extra.js";
 import { LOCALE, TZ } from "./locale.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { statusLabel, statusOptions } from "./statuses.js";
+import { winsLine } from "./wins.js";
+import { bindDraft, failed } from "./sender.js";
+import { dropDraft } from "./drafts.js";
+import { createTray, uploadAll } from "./attach.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -49,7 +52,7 @@ export async function api(path, body) {
   return json;
 }
 
-export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, usageLine = () => "", onUsage = () => {} }) {
+export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
   let cleanup = () => {};
   let agentId = null;
   let tab = "activity";
@@ -73,6 +76,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       return onWear();
     }
     if (b.dataset.act === "usage") return onUsage();
+    if (b.dataset.act === "say") return onChat(agentId);
     if (b.dataset.act === "follow" || b.dataset.act === "eyes") return onFollow(agentId, b.dataset.act === "eyes");
     if (b.dataset.act === "meet" || b.dataset.act === "talk") return onMeet(agentId, b.dataset.act === "talk");
     if (b.dataset.act === "rerun" && confirm(`Lancer ${b.dataset.label} de nouveau avec cet agent ?`)) {
@@ -106,13 +110,15 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       <h2>${face(a, "big")}<span>${esc(a.name)}</span></h2>
       <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
       <div class="meta">${a.today?.runs ? `<b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ${a.today.ok} terminée${a.today.ok > 1 ? "s" : ""}${a.today.failed ? ` · ${a.today.failed} en échec` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · ${a.review} en revue` : ""}</div>
+      ${winsLine(a.wins) ? `<div class="meta wins">${icon("trophy")} ${esc(winsLine(a.wins, isMuslim()))}</div>` : ""}
       ${isMuslim() ? clothesRow(a) : ""}
       ${usageLine(agentId)}
       <div class="head-actions">
+        <button type="button" data-act="say" title="Lui parler, sans créer de ticket">${icon("message-circle")} Discuter</button>
         <button type="button" data-act="follow" title="La caméra accompagne cet agent partout">${icon("locate-fixed")} Suivre</button>
         <button type="button" data-act="eyes" title="Voir ce que cet agent voit">${icon("eye")} Voir par ses yeux</button></div>
       ${canSee(auth) ? `<div class="head-actions">
-        <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">${icon("messages-square")} Discuter avec un autre agent</button>
+        <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">${icon("messages-square")} Le faire discuter avec un autre</button>
         <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">${icon("users-round")} Appeler en réunion</button></div>` : ""}
       ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
@@ -178,10 +184,12 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
       <div class="tab-body"></div>`;
     const tb = body.querySelector(".tab-body");
     if (tab === "new") return renderNew(tb);
-    const extra = { chat: renderConversation, chats: renderChats, config: renderConfig, look: renderLook }[tab];
+    const extra = { chat: "renderConversation", chats: "renderChats", config: "renderConfig", look: "renderLook" }[tab];
     if (extra) {
       const a = getAgent(agentId);
-      cleanup = extra(tb, { agent: a, api, flash, onChanged: (info) => onChanged(agentId, info) }) ?? (() => {});
+      let left = false, end = null; // l'onglet peut changer avant que son code soit arrivé
+      cleanup = () => ((left = true), end?.());
+      import("./agent-extra.js").then((m) => left || (end = m[extra](tb, { agent: a, api, flash, onChanged: (info) => onChanged(agentId, info) }) ?? null), () => left || (tb.innerHTML = `<p class="error">Cet onglet n’a pas pu se charger. Réessaie.</p>`));
       return;
     }
     if (!activity) {
@@ -281,6 +289,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
             )
             .join("")
         : `<p class="muted">Aucun ticket attribué.</p>`);
+    for (const f of tb.querySelectorAll("form.instruct")) bindDraft(f.querySelector("textarea"), `ticket:${f.dataset.issue}`);
   }
 
   function renderNew(tb) {
@@ -288,10 +297,16 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     tb.innerHTML = `<form class="new-task">
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
         <label>Consignes<textarea name="prompt" required rows="7" placeholder="Décris la tâche pour ${esc(a?.name ?? "l’agent")}…"></textarea></label>
+        <div class="x-files"><button type="button" data-join>${icon("paperclip")} Joindre une image ou un fichier</button> <small class="muted">ou colle-la dans les consignes</small><div class="tk-tray" hidden></div></div>
         <button type="submit" class="primary wide">${icon("send")} Créer la tâche et la lancer</button>
         <p class="muted small">Crée un ticket attribué à l’agent ; l’exécution démarre aussitôt.</p>
         <div class="result"></div>
       </form>`;
+    const form = tb.querySelector("form");
+    form.tray = createTray({ tray: form.querySelector(".tk-tray"), field: form.elements.prompt, drop: form, toast: flash });
+    form.querySelector("[data-join]").addEventListener("click", form.tray.choose);
+    bindDraft(tb.querySelector("[name=title]"), `agent:${agentId}:titre`);
+    bindDraft(tb.querySelector("[name=prompt]"), `agent:${agentId}:tache`);
   }
 
   async function loadActivity() {
@@ -385,19 +400,23 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
     btn.disabled = true;
     try {
       if (f.classList.contains("new-task")) {
-        const { issue } = await api(`/api/agents/${agentId}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value });
+        const to = agentId; // on peut ouvrir un autre agent pendant l’envoi
+        const { issue } = await api(`/api/agents/${to}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value, files: await uploadAll(f.tray.files) });
+        f.tray.set([]);
+        dropDraft(`agent:${to}:titre`), dropDraft(`agent:${to}:tache`);
         f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. L’agent a déjà reçu la tâche.</p>`;
         f.reset();
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
+        dropDraft(`ticket:${f.dataset.issue}`);
         flash("Consigne envoyée ; l’agent a été réveillé.");
         f.reset();
         f.hidden = true;
       }
     } catch (err) {
-      flash(err.message, false);
+      flash(failed(err), false);
     } finally {
       btn.disabled = false;
     }

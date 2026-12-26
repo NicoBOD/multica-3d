@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { animate, buildPerson, hueOf } from "./avatar.js";
 import { dressOf, isMuslim } from "./muslim.js";
 import { loading, makeRobot } from "./models.js";
+import { toolOf } from "./trade.js";
 
 const SIZE = 112;
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
@@ -12,7 +13,7 @@ const queue = [];
 let studio = null, timer = null;
 
 const robots = () => !isMuslim() && localStorage.getItem("painel-avatar") === "robo";
-const looksLike = (a) => [a.name, JSON.stringify(a.look ?? {}), isMuslim() ? Object.values(dressOf(a)).join() : robots() ? "robot" : ""].join("|");
+const looksLike = (a) => [a.id, a.name, JSON.stringify(a.look ?? {}), isMuslim() ? Object.values(dressOf(a)).join() : robots() ? "robot" : "", toolOf(a)].join("|");
 
 export function face(agent, cls = "") {
   if (!agent) return `<span class="face ${cls}"></span>`;

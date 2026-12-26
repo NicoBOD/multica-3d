@@ -1,9 +1,11 @@
 // Les chats : un par bâtiment, d'autres dans les rues, sur la promenade et près des mosquées.
-// Ils marchent, s'assoient, font leur toilette et dorment. Tous tiennent en cinq objets « instanciés ».
+// Ils marchent, s'assoient, font leur toilette et dorment. Tous tiennent en quelques lots, plus légers de loin (voir tiers.js).
 import * as THREE from "three";
 import { fur } from "./beasts.js";
 import { GAITS, footAt, reachLeg } from "./gait.js";
+import { roomLight } from "./roomlight.js";
 import { ball, loft, rod, weld } from "./shapes.js";
+import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
 const COATS = [0xd98a44, 0x8d8a83, 0x2b2a2c, 0xf4efe4, 0xc9a273, 0x6a5342, 0xe6b98a, 0x55565a];
 const EYES = [0x9dbb4e, 0xd9a93f, 0x7fb08a];
@@ -41,23 +43,17 @@ const POSES = {
   groom: { y: -0.148, pitch: 0.5, fore: 0.05, hind: -0.13, knee: 1, nod: 0.05, yaw: 0.25, tail: -0.46, curl: 0.24, wrap: 0.6, paw: 1 },
   loaf: { y: -0.158, pitch: 0.06, fore: -0.03, hind: -0.13, knee: 1, nod: 0.05, yaw: 0, tail: -0.36, curl: 0.18, wrap: 0.95, paw: 0 },
   sleep: { y: -0.166, pitch: -0.04, fore: -0.06, hind: -0.14, knee: 1, nod: -0.5, yaw: 0.7, tail: -0.36, curl: 0.18, wrap: 1.1, paw: 0 },
+  // Sous les caresses : assis, la tête levée vers la main.
+  purr: { y: -0.14, pitch: 0.6, fore: 0.05, hind: -0.13, knee: 1, nod: 0.3, yaw: 0, tail: -0.5, curl: 0.24, wrap: 0.55, paw: 0 },
 };
 const STRIDE = 0.4; // distance d'un tour de pas
 const KEYS = Object.keys(POSES.stand);
 
 /** max = nombre de chats au plus. */
 export function createCats(max = 48) {
-  const root = new THREE.Group(), coat = fur(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), { stretch: [7, 7, 2.2], depth: 0.003, shade: 0.3 });
-  const im = (geo, m, n) => {
-    const o = new THREE.InstancedMesh(geo, m, n);
-    o.castShadow = o.receiveShadow = true;
-    o.frustumCulled = false;
-    o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    o.count = 0;
-    root.add(o);
-    return o;
-  };
-  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 }), max);
+  const root = new THREE.Group(), coat = roomLight(fur(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), { stretch: [7, 7, 2.2], depth: 0.003, shade: 0.3 }));
+  const im = (geo, m, n, fine) => createTiers(root, forms(geo, SCALE, fine), m, n);
+  const bodies = im(bodyGeo(), coat, max), heads = im(headGeo(), coat, max), faces = im(faceGeo(), roomLight(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25 })), max, true);
   const shape = legGeos(), fores = im(shape.fore, coat, max * 2), hinds = im(shape.hind, coat, max * 2), lows = im(shape.low, coat, max * 4), tails = im(tailGeo(), coat, max * 5);
   const parts = [[bodies, 1], [heads, 1], [faces, 1], [fores, 2], [hinds, 2], [lows, 4], [tails, 5]];
   const color = new THREE.Color();
@@ -83,7 +79,7 @@ export function createCats(max = 48) {
       for (let n = 0; n < 5; n++) tails.setColorAt(i * 5 + n, color);
       faces.setColorAt(i, color.setHex(EYES[c.coat % EYES.length]));
     });
-    for (const [o, n] of parts) (o.count = cats.length * n), o.instanceColor && (o.instanceColor.needsUpdate = true);
+    for (const [o, n] of parts) for (let i = cats.length * n; i < max * n; i++) o.tier(i, -1);
   }
 
   const lerp = THREE.MathUtils.lerp, frame = new THREE.Matrix4(), base = new THREE.Matrix4(), body = new THREE.Matrix4(), part = new THREE.Matrix4(), out = new THREE.Matrix4(), chain = new THREE.Matrix4();
@@ -101,16 +97,43 @@ export function createCats(max = 48) {
     c.until = t + (c.mode === "groom" ? 5 + rnd() * 6 : c.mode === "sleep" ? 25 + rnd() * 40 : 6 + rnd() * 14);
   }
 
+  // ---------- caresses et courses (qui, où et quand : voir delights.js) ----------
+  const PURR = 5.5; // secondes
+  /** Le chat est pris par une caresse ou une course : il ne décide plus de sa promenade. */
+  function taken(c, t, dt) {
+    if (c.purr) {
+      c.a += Math.atan2(Math.sin(c.purr.a - c.a), Math.cos(c.purr.a - c.a)) * (1 - Math.exp(-dt * 4));
+      if (t > c.purr.until) (c.mode = c.purr.was), (c.until = Math.max(c.until, t + 3)), (c.purr = null);
+      return true;
+    }
+    const e = c.errand;
+    if (!e || c.mode === "walk") return Boolean(e);
+    if (e.step === "aller") (c.mode = e.pose), (e.step = "sur place"), (e.until = t + e.stay), e.onThere?.();
+    else if (e.step === "sur place") {
+      c.a += Math.atan2(Math.sin(e.a - c.a), Math.cos(e.a - c.a)) * (1 - Math.exp(-dt * 3));
+      if (t > e.until) (c.path = e.back), (c.mode = "walk"), (e.step = "retour");
+    } else (c.errand = null), (c.mode = "sit"), (c.until = t + 5), e.onDone?.();
+    return true;
+  }
+  /** Un bond, en arc de cercle, jusqu'à un point plus haut ou plus bas. */
+  function leap(c, to, dt) {
+    const l = (c.leap ??= { from: c.pos.clone(), k: 0 });
+    l.k = Math.min(1, l.k + dt * 2.2);
+    c.pos.lerpVectors(l.from, to, l.k * l.k * (3 - 2 * l.k)).y += Math.sin(l.k * Math.PI) * 0.3;
+    if (l.k === 1) c.pos.copy(to), c.path.shift(), (c.leap = null);
+  }
+
   function tick(t) {
     const dt = last === null ? 0.016 : Math.min(0.1, Math.max(0, t - last));
     last = t;
     if (!root.visible || !cats.length) return;
     cats.forEach((c, i) => {
-      if (t > c.until) decide(c, t);
+      if (!taken(c, t, dt) && t > c.until) decide(c, t);
       let want = 0;
       if (c.mode === "walk") {
         const to = c.path[0];
         if (!to) (c.mode = "stand"), (c.until = t + 0.8 + rnd());
+        else if (to.hop) leap(c, to, dt);
         else {
           dir.subVectors(to, c.pos);
           const d = dir.length();
@@ -118,7 +141,7 @@ export function createCats(max = 48) {
           else {
             const yaw = Math.atan2(-dir.x, -dir.z), off = Math.atan2(Math.sin(yaw - c.a), Math.cos(yaw - c.a));
             c.a += off * (1 - Math.exp(-dt * 5));
-            want = Math.abs(off) > 1.2 ? 0.2 : c.path.length > 1 || d > 1 ? 1.35 : 0.7; // il tourne avant d'avancer
+            want = Math.abs(off) > 1.2 ? 0.2 : c.errand?.pace ?? (c.path.length > 1 || d > 1 ? 1.35 : 0.7); // il tourne avant d'avancer
             c.pos.addScaledVector(dir.divideScalar(d), Math.min(d, c.speed * dt));
           }
         }
@@ -130,6 +153,8 @@ export function createCats(max = 48) {
 
       const go = Math.min(1, c.speed), breath = Math.sin(t * 1.7 + c.phase) * 0.006;
       base.compose(c.pos, q.setFromEuler(e.set(0, c.a, 0)), scl.setScalar(c.k));
+      const tier = tierAt(farFrom(root, base), bodies.tierOf(i));
+      if (tier !== bodies.tierOf(i)) for (const [o, n] of parts) for (let j = i * n; j < i * n + n; j++) o.tier(j, tier);
       body.multiplyMatrices(base, local(0, HIP + P.y + breath + Math.abs(Math.sin(c.step)) * 0.012 * go, BACK, P.pitch, 0, Math.sin(c.step) * 0.03 * go));
       bodies.setMatrixAt(i, body);
       // Tête : regarde autour, ou descend vers la patte pendant la toilette.
@@ -138,7 +163,7 @@ export function createCats(max = 48) {
       out.multiplyMatrices(body, local(0, 0.125, -0.475, -P.nod - lick * 0.45 - P.paw * 0.5, look, 0));
       heads.setMatrixAt(i, out);
       // Les yeux se ferment en clignant et pendant le sommeil.
-      const shut = c.mode === "sleep" || (c.mode === "loaf" && Math.sin(t * 0.3 + c.phase) > 0) || (t + c.phase) % 4.7 < 0.14;
+      const shut = c.mode === "sleep" || c.mode === "purr" || (c.mode === "loaf" && Math.sin(t * 0.3 + c.phase) > 0) || (t + c.phase) % 4.7 < 0.14;
       faces.setMatrixAt(i, chain.multiplyMatrices(out, local(0, shut ? 0.03 : 0, 0, 0, 0, 0, [1, shut ? 0.12 : 1, 1])));
       frame.compose(pos.set(0, HIP + P.y + breath, BACK), q.setFromEuler(e.set(P.pitch, 0, Math.sin(c.step) * 0.03 * go, "YXZ")), scl.setScalar(1));
       LEGS.forEach(([lx, lz], n) => {
@@ -160,13 +185,42 @@ export function createCats(max = 48) {
         if (n < 4) chain.multiply(local(0, 0, 0.09, -P.curl * 0.5, P.wrap * 0.44 + Math.sin(t * 1.6 + c.phase + n * 0.6) * 0.12, 0, 0.95));
       }
     });
-    for (const [o] of parts) o.instanceMatrix.needsUpdate = true;
+    for (const [o] of parts) o.flush();
   }
 
   return {
     root,
     setHomes,
     tick,
+    /** Un chat par son nom de lieu (id) : { pos, a, k, mode, home, coat… }, à lire seulement. */
+    get: (id) => cats.find((c) => c.home.id === id) ?? null,
+    /** Tous les chats, tels quels, sans rien copier. */
+    each: (f) => cats.forEach(f),
+    /** Caresse : il s'arrête, se tourne vers a et ronronne ; ensuite, il reprend ce qu'il faisait. */
+    pet(id, t, a) {
+      const c = cats.find((c) => c.home.id === id);
+      if (!c || c.leap) return null;
+      c.purr = { until: t + PURR, a, was: c.purr?.was ?? c.mode };
+      c.mode = "purr";
+      return c;
+    },
+    /**
+     * Course : le chat suit way ([x, y, z, bond]), reste sur place stay secondes dans une pose, tourné vers a,
+     * puis repart par back. pace = allure. Renvoie false s'il est déjà pris.
+     */
+    send(id, { way, back = [], a = 0, stay = 30, pose = "sleep", pace = 1.35, onThere, onDone }) {
+      const c = cats.find((c) => c.home.id === id), points = (list) => list.map(([x, y, z, hop]) => Object.assign(new THREE.Vector3(x, y, z), { hop: Boolean(hop) }));
+      if (!c || c.errand || c.purr) return false;
+      c.errand = { step: "aller", back: points(back), a, stay, pose, pace, onThere, onDone, until: 0 };
+      (c.path = points(way)), (c.mode = "walk");
+      return true;
+    },
+    /** Fin de la course : il se lève et rentre. */
+    recall(id) {
+      const e = cats.find((c) => c.home.id === id)?.errand;
+      if (e?.step === "sur place") e.until = 0;
+      else if (e?.step === "aller") e.stay = 0;
+    },
     /** Positions actuelles, pour les tests et les raccourcis. */
     get list() {
       return cats.map((c) => ({ id: c.home.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, a: c.a, mode: c.mode }));

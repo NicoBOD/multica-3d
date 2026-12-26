@@ -76,7 +76,7 @@ export function createFurnish(el, { office, onOpen = () => {} }) {
   const say = (text) => (el.querySelector("[role=status]").textContent = text);
 
   const styleRow = (set, title, styles) => `<fieldset data-set="${set}"><legend>${title}<small>${styles[interior()[set]].note}</small></legend><div class="fn-styles">${Object.entries(styles).map(([id, s]) => `
-    <label><input type="radio" name="fn-${set}" value="${id}"${interior()[set] === id ? " checked" : ""} /><img data-shot="${set}:${id}" src="${shots.get(`${set}:${id}`) ?? "data:,"}" alt="" width="160" height="80" /><b>${s.label}</b><span class="sr-only">, ${s.note}</span></label>`).join("")}</div></fieldset>`;
+    <label><input type="radio" name="fn-${set}" value="${id}"${interior()[set] === id ? " checked" : ""} /><img data-shot="${set}:${id}" src="${shots.get(`${set}:${id}`) ?? "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}" alt="" width="160" height="80" /><b>${s.label}</b><span class="sr-only">, ${s.note}</span></label>`).join("")}</div></fieldset>`;
   function roomButton(id) {
     const r = roomOf(id), size = office.rooms.get(id);
     return `<button type="button" data-room="${id}" aria-pressed="${picked === id}" class="${size ? "" : "none"}" style="flex-grow:${Math.round((size?.w ?? 6) * 10)}" title="${size ? "Fais glisser pour déplacer" : "Cette pièce apparaît quand une tâche est planifiée"}">${icon(r.icon)}<span>${r.label}${size?.n > 1 ? ` <i>×${size.n}</i>` : ""}</span></button>`;

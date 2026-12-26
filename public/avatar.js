@@ -1,20 +1,22 @@
 // Personnages humains : corps articulé (taille, coudes, genoux, nuque) animé par poses.js.
 import * as THREE from "three";
 import { OUTFITS, outfitTexture, sleeveColor } from "./looks.js";
-import { BAREFOOT, ON_SEAT, RIG, actPose, ease, heartPose, mixPose, newPose, sitOn, walkPose, wavePose } from "./poses.js";
+import { BAREFOOT, ON_SEAT, RIG, actPose, clapPose, ease, heartPose, mixPose, newPose, sitOn, walkPose, wavePose } from "./poses.js";
 import { dressMuslim } from "./muslim.js";
 import { readingSet } from "./quran.js";
 import { teaSet } from "./teapot.js";
 import { skin } from "./batch.js";
 import { robeSkirt, skirtTop } from "./robe.js";
 import { armWeights, lap, lapWeights, legWeights, pelvis, robeTorso, shirtTorso, skirtWeights, sleeve, trouser } from "./body.js";
-import { EYE, EYE_SCALE, browShape, fistShape, globeShape, hairShape, handShape, handTurn, headShape, irisShape, lidShape, mouthShape, shoeShape, talkShape } from "./features.js";
+import { EYE, EYES, EYE_SCALE, browShape, fistShape, globeShape, hairShape, handShape, handTurn, headShape, irisShape, lidShape, mouthShape, shoeShape, talkShape, traitsOf } from "./features.js";
 import { faceOf } from "./expression.js";
+import { giveTool } from "./props.js";
+import { toolOf } from "./trade.js";
 import { ball } from "./shapes.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 const at = (o, x, y, z) => (o.position.set(x, y, z), o);
-const SKIN = [0xf1c9a5, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
+const SKIN = [0xf3c5a6, 0xe2a97a, 0xc58558, 0x8c5535, 0xffd8bc, 0xda9f70];
 const HAIR = [0x2b1b0e, 0x4a2c17, 0x1b1512, 0x8b5a2b, 0xb98b5b, 0x6e6e6e];
 const SHOES = [0x231d19, 0xf1ece0, 0x6b4a30, 0x3a4450, 0x8c5f3c];
 const SHOULDER = RIG.shoulderX * 0.92, WRIST = RIG.fore - 0.045; // le milieu de la paume tombe sur la cible
@@ -43,8 +45,8 @@ const mesh = (geo, m, cast = true) => {
 /** Construit un humain. muslim = { wear: "barbe" | "hijab", outfit, hat } (voir wardrobe.js) ou null. */
 export function buildPerson(agent, muslim) {
   const h = hueOf(agent.name);
-  const hue = new THREE.Color().setHSL(h, 0.55, 0.55);
   const look = agent.look ?? {};
+  const hue = look.top != null ? new THREE.Color(look.top) : new THREE.Color().setHSL(h, 0.55, 0.55);
   const outfit = OUTFITS[look.outfit] ? look.outfit : "liso";
   const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
   const skinMat = tinted(look.skin ?? pick(SKIN, 0.13)), hairMat = tinted(look.hair ?? pick(HAIR, 0.71)), white = tinted(0xffffff);
@@ -100,27 +102,32 @@ export function buildPerson(agent, muslim) {
   });
 
   // Visage : crâne, yeux qui bougent, paupières, sourcils et bouche.
-  head.add(mesh(geo("head", () => headShape(false)), skinMat));
+  const face = traitsOf(agent.id ?? agent.name), look3 = EYES[face.eyes];
+  head.add(mesh(headShape(false, face.jaw, face.nose, face.freckles), skinMat));
   const iris = pick(skinMat.color.r + skinMat.color.g > 1.05 ? IRIS : IRIS.slice(0, 4), 0.47), eyes = [-1, 1].map((s) => {
-    const socket = at(new THREE.Group(), s * EYE.x, EYE.y, EYE.z);
-    socket.rotation.y = -s * EYE.turn, socket.scale.set(...EYE_SCALE), head.add(socket);
+    const socket = at(new THREE.Group(), s * (EYE.x + face.apart), EYE.y, EYE.z);
+    socket.rotation.set(0, -s * EYE.turn, s * look3.tilt, "YXZ"), socket.scale.set(EYE_SCALE[0] * look3.size[0], EYE_SCALE[1] * look3.size[1], EYE_SCALE[2]), head.add(socket);
     socket.add(mesh(geo("globe", globeShape), white, false));
     const ball = bone(socket), lid = bone(socket), brow = bone(head, s * 0.098, 0.103, -0.252);
     ball.add(mesh(geo(`iris${iris}`, () => irisShape(iris)), white, false)), lid.add(mesh(geo(`lid${woman}`, () => lidShape(woman)), skinMat, false));
-    const line = mesh(geo("brow", browShape), hairMat, false);
+    const line = mesh(browShape(face.brows), hairMat, false);
     line.rotation.set(0, -s * EYE.turn, -s * 0.08, "YXZ"), brow.add(line);
     return { ball, lid, brow, side: s };
   });
   const smile = bone(head, 0, -0.1, -0.268), talk = bone(head, 0, -0.103, -0.264);
-  smile.add(mesh(geo("mouth", () => mouthShape(1)), mat(woman ? 0xa84f48 : 0x8f463c), false)), talk.add(mesh(geo("talk", talkShape), white, false));
+  smile.add(mesh(geo(`mouth${face.mouth}`, () => mouthShape(1, face.mouth)), mat(woman ? 0xa84f48 : 0x8f463c), false)), talk.add(mesh(geo("talk", talkShape), white, false));
   const hair = new THREE.Group();
   head.add(hair);
-  if (!robe) hair.add(mesh(geo(`hair${pick(STYLES, 0.33)}`, () => hairShape(pick(STYLES, 0.33))), hairMat));
+  const style = STYLES.includes(look.style) ? look.style : pick(STYLES, 0.33);
+  if (!robe) hair.add(mesh(geo(`hair${style}`, () => hairShape(style)), hairMat));
 
-  const av = { person, torso, chest, neck, head, hair, smile, talk, legs, skirt, swing, arms, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
+  const av = { rest: look3.rest, person, torso, chest, neck, head, hair, smile, talk, legs, skirt, swing, arms, eyes, bodyMat, skinMat, hairMat, robe, hue: h, held: Math.floor(h * 977) % 3 === 0, color: new THREE.Color(0xffffff) };
   if (muslim) dressMuslim(av, muslim, h);
+  // L'objet de son métier (props.js) ; la main gauche se ferme dessus.
+  av.tool = giveTool(av, toolOf(agent), { material: white, tall: woman || muslim?.hat === "turban" });
+  if (av.tool && av.tool.id !== "casque") arms[0].shut.add(mesh(geo("shutL", () => fistShape(-1)), skinMat));
   // Une seule pièce à dessiner par personnage, qui suit ces articulations.
-  av.skin = skin(person, [person, torso, chest, neck, head, smile, talk, ...legs.flatMap((l) => [l.hip, l.knee, l.foot, l.shoe, l.sock]), ...arms.flatMap((a) => [a.shoulder, a.elbow, a.hand, a.open, a.shut, a.point]), ...eyes.flatMap((e) => [e.ball, e.lid, e.brow]), ...(skirt ? [skirt, ...swing] : []), ...(av.back ? [av.back] : [])]);
+  av.skin = skin(person, [person, torso, chest, neck, head, smile, talk, ...legs.flatMap((l) => [l.hip, l.knee, l.foot, l.shoe, l.sock]), ...arms.flatMap((a) => [a.shoulder, a.elbow, a.hand, a.open, a.shut, a.point]), ...eyes.flatMap((e) => [e.ball, e.lid, e.brow]), ...(skirt ? [skirt, ...swing] : []), ...(av.back ? [av.back] : []), ...(av.tool?.bones ?? [])]);
   Object.assign(av, { cur: newPose(), from: newPose(), goal: newPose(), kind: null, since: 0, blend: 0.4 });
   return av;
 }
@@ -132,7 +139,7 @@ const dir = new THREE.Vector3(), pole = new THREE.Vector3(), elbowAt = new THREE
 const qUpper = new THREE.Quaternion(), qFore = new THREE.Quaternion();
 
 /** Place la main à (x, y, z) dans le repère du buste : l'épaule, le coude et le poignet suivent. */
-function reach({ shoulder, elbow, hand, side }, x, y, z, p) {
+function reach({ shoulder, elbow, hand, side }, x, y, z, p, palm = p.palm) {
   const { upper: a, fore: b } = RIG;
   dir.set(x - side * SHOULDER, y - RIG.shoulderY, z);
   const d = Math.min(Math.max(dir.length(), 0.08), a + b - 0.002);
@@ -150,7 +157,7 @@ function reach({ shoulder, elbow, hand, side }, x, y, z, p) {
   shoulder.quaternion.copy(qUpper);
   elbow.quaternion.copy(qUpper.invert().multiply(qFore));
   hand.position.set(side * SHOULDER, RIG.shoulderY, 0).addScaledVector(elbowAt, a).addScaledVector(foreDir, WRIST);
-  handTurn(hand.quaternion, foreDir, p.lean, side, p.palm, p.flat, side < 0 ? p.cl : p.cr);
+  handTurn(hand.quaternion, foreDir, p.lean, side, palm, p.flat, side < 0 ? p.cl : p.cr);
 }
 
 function apply(av, p) {
@@ -176,10 +183,11 @@ function apply(av, p) {
   }
   // Assis contre un dossier, la cape et le capuchon s'aplatissent dans le dos.
   if (av.back) av.back.scale.z = 1 - 0.27 * ease((Math.max(p.hl, p.hr) - 0.55) / 0.25);
-  reach(av.arms[0], p.lx, p.ly, p.lz, p);
+  const holds = av.tool?.held ?? 0;
+  reach(av.arms[0], p.lx, p.ly, p.lz, p, p.palm * (1 - holds));
   reach(av.arms[1], p.rx, p.ry, p.rz, p);
   const point = p.finger > 0.6, grip = p.pour > 0.05;
-  for (const { side, open, shut, point: tip } of av.arms) show(open, side < 0 || !(point || grip)), show(shut, side > 0 && grip && !point), show(tip, side > 0 && point);
+  for (const { side, open, shut, point: tip } of av.arms) show(open, side < 0 ? holds < 0.5 : !(point || grip)), show(shut, side < 0 ? holds >= 0.5 : grip && !point), show(tip, side > 0 && point);
   if (p.book > 0.01) av.reading ??= readingSet(av, av.held, Math.floor(av.hue * 97));
   av.reading?.show(ease(p.book), p.page);
   if (p.tea > 0.01) av.tea ??= teaSet(av);
@@ -202,7 +210,7 @@ function drape(av, p, t, walking) {
 function express(av, f) {
   for (const { ball, lid, brow, side } of av.eyes) {
     ball.rotation.set(f.lookY, -f.lookX, 0);
-    lid.rotation.x = 0.98 - f.shut * 2.1;
+    lid.rotation.x = 0.98 - Math.max(f.shut, av.rest) * 2.1;
     brow.position.y = 0.103 + f.brow * 0.022, brow.rotation.z = side * f.frown * 0.34;
   }
   const open = f.talk > 0.03;
@@ -237,11 +245,12 @@ export function animate(av, kind, t, seed, { talking = false, greet = null, cloc
   if (av.wave > 0.01) {
     if (greet) av.lastGreet = greet;
     Object.assign(av.tmp ??= newPose(), g);
-    (av.lastGreet?.heart ? heartPose : wavePose)(av.tmp, t, av.lastGreet?.turn ?? 0);
+    (av.lastGreet?.clap ? clapPose : av.lastGreet?.heart ? heartPose : wavePose)(av.tmp, t, av.lastGreet?.turn ?? 0);
     mixPose(g, g, av.tmp, av.wave);
   }
   const k = av.blend ? ease((t - av.since) / av.blend) : 1;
   const p = k < 1 ? mixPose(av.cur, av.from, g, k) : Object.assign(av.cur, g);
+  av.tool?.tick(kind, p, t);
   drape(av, p, t, kind === "walk");
   apply(av, p);
   const breath = Math.sin(t * 1.5 + seed) * 0.011;

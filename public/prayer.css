@@ -89,9 +89,8 @@
 
 /* une fiche ouverte à droite laisse la place à la pastille */
 #stage:has(.drawer:not([hidden])) #prayer { left: calc((100% - 458px) / 2); }
-#stage:has(.issue-detail:not([hidden])) #prayer { left: calc((100% - 400px) / 2); }
 @media (max-width: 1180px) {
-  #stage:has(.drawer:not([hidden]), .issue-detail:not([hidden])) #prayer { display: none; }
+  #stage:has(.drawer:not([hidden])) #prayer { display: none; }
 }
 @media (max-width: 720px) {
   .pr-pill .pr-hijri { display: none; }

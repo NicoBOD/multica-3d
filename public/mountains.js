@@ -2,6 +2,7 @@
 // Un seul relief sert aux deux modes ; seules ses couleurs changent (Atlas ocre, ou forêts vertes).
 import * as THREE from "three";
 import { fbm, grain, grid, noise, ridges } from "./noise.js";
+import { finish } from "./stages.js";
 
 const K = THREE.MathUtils, TAU = Math.PI * 2;
 /** Sommet aplani où se pose la mosquée (mode muslim). */
@@ -45,10 +46,13 @@ const LOOKS = {
   rio: { low: [0x76a058, 0x5f8c4a], mid: [0x4f7d47, 0x41693e], high: [0x8a8580, 0x6b6967], wood: 0x3f6b3c, snow: 0xf7f9fb, line: 150, green: 0.8 },
 };
 
-export function createMountains() {
+export const createMountains = () => finish(mountainSteps());
+/** Le même relief, étape par étape (voir stages.js). */
+export function* mountainSteps() {
   const root = new THREE.Group(), COLS = 300, ROWS = 92, n = (COLS + 1) * (ROWS + 1);
   const pos = new Float32Array(n * 3), idx = [];
   for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++) {
+    if (!i && j && j % 18 === 0) yield;
     const a = K.lerp(FROM, TO, i / COLS), r = NEAR - 45 + (FAR - NEAR + 45) * Math.pow(j / ROWS, 1.25), k = (j * (COLS + 1) + i) * 3;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     pos[k] = x, pos[k + 1] = heightAt(x, z), pos[k + 2] = z;
@@ -62,15 +66,18 @@ export function createMountains() {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   if (geo.attributes.normal.getY(Math.floor(n / 2)) < 0) (geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + 2 - (i % 3)]))), geo.computeVertexNormals();
+  yield;
   // Creux : l'altitude comparée à celle des voisins, pour assombrir les ravins.
   const hollow = new Float32Array(n), W = COLS + 1;
   for (let i = 0; i < n; i++) {
     const c = i % W, j = Math.floor(i / W), y = (a, b) => pos[(K.clamp(b, 0, ROWS) * W + K.clamp(a, 0, COLS)) * 3 + 1];
     hollow[i] = K.clamp(((y(c - 2, j) + y(c + 2, j) + y(c, j - 2) + y(c, j + 2)) / 4 - pos[i * 3 + 1]) / 14, -1, 1);
   }
-  const paint = (look) => {
+  /** peaks = neige, de 0 à 1 : elle descend en hiver, et ne reste qu'aux sommets l'été ; gold = forêts rousses. */
+  const paint = (look, peaks, gold) => {
+    const line = look.line + 24 - peaks * 66;
     const col = new Float32Array(n * 3), c = new THREE.Color(), d = new THREE.Color(), nor = geo.attributes.normal;
-    const [l0, l1, m0, m1, h0, h1] = [...look.low, ...look.mid, ...look.high].map((h) => new THREE.Color(h)), wood = new THREE.Color(look.wood), snow = new THREE.Color(look.snow);
+    const [l0, l1, m0, m1, h0, h1] = [...look.low, ...look.mid, ...look.high].map((h) => new THREE.Color(h)), wood = new THREE.Color(look.wood).lerp(new THREE.Color(0xa2622c), gold * 0.6), snow = new THREE.Color(look.snow);
     for (let i = 0; i < n; i++) {
       const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], flat = nor.getY(i), v = noise(x * 0.03, z * 0.03, 21), w = noise(x * 0.09, z * 0.09, 22);
       // Strates : la roche change de ton par bandes presque horizontales.
@@ -78,7 +85,7 @@ export function createMountains() {
       c.copy(l0).lerp(l1, v).lerp(d.copy(m0).lerp(m1, band), K.smoothstep(y + v * 26, 26, 74)).lerp(d.copy(h0).lerp(h1, band), K.smoothstep(y + w * 34, 92, 150));
       const grove = K.smoothstep(fbm(x * 0.012, z * 0.012, 3, 60), 0.62 - look.green * 0.36, 0.74 - look.green * 0.3) * K.smoothstep(flat, 0.55, 0.8) * (1 - K.smoothstep(y, 85, 140));
       c.lerp(wood, grove * 0.85);
-      c.lerp(snow, K.smoothstep(y + (v - 0.5) * 46 + hollow[i] * 22, look.line, look.line + 26) * K.smoothstep(flat, 0.38, 0.62));
+      c.lerp(snow, K.smoothstep(y + (v - 0.5) * 46 + hollow[i] * 22, line, line + 26) * K.smoothstep(flat, 0.38, 0.62));
       c.multiplyScalar(1 - Math.max(0, hollow[i]) * 0.34 + Math.max(0, -hollow[i]) * 0.1);
       if (y < 1.5) c.lerp(d.setHex(0xd9c39a), 0.7); // rivage
       c.toArray(col, i * 3);
@@ -91,6 +98,7 @@ export function createMountains() {
   const mesh = new THREE.Mesh(geo, material);
   root.add(mesh);
 
+  yield;
   // Villages : des maisons serrées sur les premières pentes, dont les fenêtres s'allument le soir.
   const homes = [];
   for (let v = 0; v < 13; v++) {
@@ -122,8 +130,9 @@ export function createMountains() {
     root,
     material,
     lights: clay,
-    setWorld(name) {
-      geo.setAttribute("color", (looks[name] ??= paint(LOOKS[name])));
+    /** Couleurs d'un monde ; peaks = neige, gold = forêts rousses, de 0 à 1 (voir season.js). */
+    dress(name, peaks = 0.35, gold = 0) {
+      geo.setAttribute("color", (looks[`${name}|${peaks}|${gold}`] ??= paint(LOOKS[name], peaks, gold)));
       homes.forEach((o, i) => town.setColorAt(i, c.setHex(TONES[name][Math.floor(o.tone * 4) % 4])));
       town.instanceColor.needsUpdate = true;
     },

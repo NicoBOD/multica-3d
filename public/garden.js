@@ -125,7 +125,7 @@ export function createGardenScene() {
   const plates = new THREE.BufferGeometry();
   plates.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3)).setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)).setIndex(idx);
   plates.computeVertexNormals();
-  const signs = new THREE.Mesh(plates, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, alphaTest: 0.5 }));
+  const signs = new THREE.Mesh(plates, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, alphaTest: 0.5 }));
   root.add(signs);
   // Le jour en cours : un cadre doré.
   const frame = new THREE.Group();

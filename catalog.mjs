@@ -56,7 +56,7 @@ function quiet(e, args) {
   return e;
 }
 
-export function createCatalog({ multica: cli, clean, footer = "", onChange = () => {}, ttlMs = 30_000, now = () => Date.now(), appUrl = process.env.DEMO === "1" ? async () => null : readAppUrl }) {
+export function createCatalog({ multica: cli, clean, footer = "", onChange = () => {}, files: joined = null, ttlMs = 30_000, now = () => Date.now(), appUrl = process.env.DEMO === "1" ? async () => null : readAppUrl }) {
   const multica = async (args, options) => {
     try {
       return await cli(args, options);
@@ -309,7 +309,9 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     }
     let out;
     try {
-      out = await withFiles(a.args, params, withTempFile, (files) => run(a.args, params, files, a));
+      const go = (p) => withFiles(a.args, p, withTempFile, (files) => run(a.args, p, files, a));
+      // Fichiers joints : la page n'en connaît que le jeton, la commande reçoit le chemin.
+      out = params.files?.length ? await joined.use(params.files, (paths) => go({ ...params, files: paths })) : await go(params);
     } catch (e) {
       const why = clean(String(e.stderr || e.message)).trim();
       if (a.stale && !e.status && /revision|conflict|changed|modified|export/i.test(why)) throw Object.assign(new Error(a.stale), { status: 409 });

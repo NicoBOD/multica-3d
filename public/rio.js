@@ -9,24 +9,28 @@ import { TZ } from "./locale.js";
 import { createMedina, isMuslim } from "./muslim.js";
 import { bake } from "./batch.js";
 import { createBoats } from "./boats.js";
-import { createCaravan, trackRibbon } from "./caravan.js";
+import { caravanSteps, trackRibbon } from "./caravan.js";
 import { createTrack, inLot, lotsOf } from "./lots.js";
 import { createSouk } from "./souk.js";
 import { createGardenScene } from "./garden.js";
-import { createFlock } from "./flock.js";
+import { flockSteps } from "./flock.js";
 import { createBeasts } from "./beasts.js";
 import { createBirds } from "./birds.js";
 import { createCrowd } from "./crowd.js";
-import { setPeopleDetail } from "./people.js";
-import { createVehicles } from "./vehicles.js";
+import { easePeople, setPeopleDetail, shapeSteps } from "./people.js";
+import { vehicleSteps } from "./vehicles.js";
+import { setEye, setReach } from "./tiers.js";
+import { quarter } from "./quarters.js";
 import { createGrass } from "./grass.js";
-import { createLand, grassAt } from "./land.js";
-import { createMountains, heightAt } from "./mountains.js";
+import { createLand, grassAt, snowAt } from "./land.js";
+import { heightAt, mountainSteps } from "./mountains.js";
 import { beachAt, createSea } from "./sea.js";
 import { createSky, moonAge, paletteAt, sunAt } from "./sky.js";
 import { wind } from "./noise.js";
-import { oliveShape, palmShape, patch, treeShape } from "./plants.js";
-import { SQUARE, createStreet } from "./street.js";
+import { oliveShape, palmShape, patch, setSnow, treeShape } from "./plants.js";
+import { grassTint, leafTint, savedSeason, seasonLook } from "./season.js";
+import { SQUARE, streetSteps } from "./street.js";
+import { createSite } from "./stages.js";
 
 const K = THREE.MathUtils, WHITE = new THREE.Color(0xffffff), NIGHT = new THREE.Color(0x36446e);
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -75,16 +79,22 @@ function windowTextures(cols, rows, litRatio, seed = 1) {
   return { map: canvasTexture(256, 256, draw(false)), emissiveMap: canvasTexture(256, 256, draw(true)) };
 }
 
-export function createRio(scene, { hemi, sun, ambient }) {
+/**
+ * Le ciel, la mer et le sol sont là tout de suite ; le reste (montagnes, rue, arbres, gens, médina) est
+ * construit par étapes, entre les images (voir stages.js). onReady() : tout ce monde est en place.
+ */
+export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const shiny = []; // matières qui reflètent le ciel
   const cityMats = []; // materiais que acendem à noite: [material, intensidade máxima]
 
   // Ciel, mer et montagnes : chacun a son fichier.
-  const sky = createSky(), sea = createSea(), mountains = createMountains();
-  root.add(sky.mesh, sea.root, mountains.root);
-  cityMats.push([mountains.lights, 1.3]);
+  const sky = createSky(), sea = createSea();
+  root.add(sky.mesh, sea.root);
+  // Ce qui arrive ensuite, null en attendant.
+  let mountains = null, street = null, grass = null, vehicles = null, birds = null, team = null, boats = null, cable = null;
+  const site = createSite({ onDone: () => (settle(), onReady()) });
 
   // Le sol de la ville (voir land.js).
   const land = createLand();
@@ -100,19 +110,26 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const hidden = new THREE.Vector3(0, -50, 0);
   const zero = new THREE.Vector3(0.0001, 0.0001, 0.0001);
   // Rue, plantes et herbe. Chaque lot de plantes appartient à un monde ("rio", "islam") ou aux deux.
-  const street = createStreet(root, cityMats), grass = createGrass(root), groves = [];
-  const grove = (shape, items, world = null, pad = 4) => groves.push({ set: patch(root, shape, items), world, pad });
+  const groves = [];
+  /** sort = "parc" ou "amandier" : ces arbres suivent les saisons ; les autres restent verts. */
+  const grove = (shape, items, world = null, pad = 4, sort = null) => groves.push({ set: patch(root, shape, items), world, pad, sort });
   const spread = (list, n) => Array.from({ length: n }, (_, k) => list.filter((_, i) => i % n === k));
   const asItem = (k0, k1) => ([x, z, k], i) => ({ x, z, s: k0 + k * k1, r: i * 1.3, y: -0.05 });
-  spread(treeSpots, 3).forEach((list, k) => grove(treeShape(k + 1), list.map(asItem(0.55, 0.62)), "rio"));
-  // Mode muslim : surtout des dattiers et des oliviers.
-  const palmTrees = treeSpots.filter((_, i) => i % 5 < 3), oliveTrees = treeSpots.filter((_, i) => i % 5 === 3), shade = treeSpots.filter((_, i) => i % 5 === 4);
-  spread(palmTrees, 2).forEach((list, k) => grove(palmShape(k + 1), list.map(asItem(0.62, 0.42)), "islam"));
-  spread(oliveTrees, 2).forEach((list, k) => grove(oliveShape(k + 1), list.map(asItem(0.8, 0.5)), "islam"));
-  grove(treeShape(4), shade.map(asItem(0.5, 0.5)), "islam");
-  const shore = [];
-  for (let x = -290, i = 0; x < 300; x += 14, i++) if (Math.abs(x) > SQUARE.r + 4) shore.push({ x: x + (Math.abs(x) % 3), z: 61.6, y: -0.15, s: 0.92 + (i % 3) * 0.12, r: i * 0.9 });
-  spread(shore, 2).forEach((list, k) => grove(palmShape(k + 3), list, null, 0));
+  function* plantTrees() {
+    for (const [k, list] of spread(treeSpots, 3).entries()) grove(treeShape(k + 1), list.map(asItem(0.55, 0.62)), "rio", 4, "parc"), yield;
+    // Mode muslim : surtout des dattiers et des oliviers.
+    const palmTrees = treeSpots.filter((_, i) => i % 5 < 3), oliveTrees = treeSpots.filter((_, i) => i % 5 === 3), shade = treeSpots.filter((_, i) => i % 5 === 4);
+    for (const [k, list] of spread(palmTrees, 2).entries()) grove(palmShape(k + 1), list.map(asItem(0.62, 0.42)), "islam"), yield;
+    spread(oliveTrees, 2).forEach((list, k) => grove(oliveShape(k + 1), list.map(asItem(0.8, 0.5)), "islam"));
+    grove(treeShape(4), shade.map(asItem(0.5, 0.5)), "islam", 4, "amandier");
+    yield;
+    const shore = [];
+    for (let x = -290, i = 0; x < 300; x += 14, i++) if (Math.abs(x) > SQUARE.r + 4) shore.push({ x: x + (Math.abs(x) % 3), z: 61.6, y: -0.15, s: 0.92 + (i % 3) * 0.12, r: i * 0.9 });
+    for (const [k, list] of spread(shore, 2).entries()) grove(palmShape(k + 3), list, null, 0), yield;
+    grass = createGrass(root), soften();
+    yield;
+    placeTrees();
+  }
   let masks = [];
   let flock = null, souk = null, caravan = null, track = null, lots = null, path = null, garden = null, harvest = null; // pré, souk, caravane et jardin (mode muslim)
   let medina = null; // ville islamique (mode muslim), construite à la première activation
@@ -132,8 +149,8 @@ export function createRio(scene, { hemi, sun, ambient }) {
   const outdoors = (x, z, pad = 0) => Boolean(flock && ((lots.open && (flock.has(x, z, pad) || track.has(x, z, pad))) || inLot(lots.souk, x, z, pad) || inLot(lots.garden, x, z, pad)));
   /** Pose le pré, le souk et la piste autour de nos bâtiments (plan dans lots.js). */
   function placeLots() {
+    lots = lotsOf(masks); // les lieux ont leur place avant même d'être bâtis
     if (!flock) return;
-    lots = lotsOf(masks);
     track = createTrack(lots.track);
     flock.root.position.set(lots.flock.x, 0, lots.flock.z);
     souk.root.position.set(lots.souk.x, 0, lots.souk.z);
@@ -146,17 +163,46 @@ export function createRio(scene, { hemi, sun, ambient }) {
   function placeTrees() {
     for (const g of groves) g.set.visible = !g.world || (g.world === "islam") === islam, g.set.place(({ x, z }) => !masked(x, z, g.pad));
     const w = islam ? "islam" : "rio", holes = spots.filter((p) => !masked(p.x, p.z, 10)).map((p) => ({ x0: p.x - p.w * 0.6, x1: p.x + p.w * 0.6, z0: p.z - p.d * 0.6, z1: p.z + p.d * 0.6 }));
-    grass.setGround((x, z) => (islam && lots?.open && flock?.has(x, z, 0) ? 1 : masked(x, z, 1) ? 0 : grassAt(w, x, z)), holes);
+    grass?.setGround((x, z) => (islam && lots?.open && flock?.has(x, z, 0) ? 1 : masked(x, z, 1) ? 0 : grassAt(w, x, z) * (1 - snowAt(x, z, snow()))), holes);
+  }
+
+  // Saisons (voir season.js) : feuilles, fleurs et neige, d'après la date ou au choix.
+  let season = savedSeason(), look = seasonLook(season), worn = "";
+  const snow = () => (islam ? 0 : look.ground); // pas de neige dans la médina, seulement sur l'Atlas
+  function dressSeason() {
+    const name = islam ? "islam" : "rio", h = (i, k) => (Math.sin(i * 12.9898 + k * 4.137) * 43758.5453) % 1, unit = (x) => (x + 1) % 1;
+    land.dress(name, snow(), islam ? 0 : look.gold * 0.8);
+    mountains?.dress(name, look.peaks, islam ? 0 : look.gold);
+    setSnow(snow());
+    grass?.setTone(islam ? 0xf2e6b8 : 0xffffff, islam ? undefined : grassTint(look), look.flowers);
+    const sig = `${JSON.stringify(look)}|${groves.length}|${Boolean(street)}`;
+    if (sig === worn) return;
+    worn = sig;
+    const rows = [...groves.map((g) => [g.set, g.sort]), ...(street?.trees ?? []).map((set) => [set, "parc"])];
+    rows.forEach(([set, sort], n) => sort && set.dress((it, i) => leafTint(look, unit(h(i + n * 71, 1)), unit(h(i + n * 71, 2)), sort === "amandier" ? look.almond * 0.8 : undefined), look.leaves));
   }
 
   // Circulation et passants. Chaque monde a ses habitants, créés à la première visite.
   const crowds = {}, nobody = new Set(), crowd = () => crowds[islam ? "islam" : "rio"];
   const traffic_ = new THREE.Group(); // la vie de la rue : masquée en mode très léger
   root.add(traffic_);
-  let lean = false;
-  const vehicles = createVehicles(traffic_, { cityMats, shiny, walkers: (k) => (crowd()?.waiting ?? nobody).has(k), busy: (k) => (crowd()?.crossing ?? nobody).has(k) });
-  const birds = createBirds(traffic_), team = createBeasts(traffic_, "horse", vehicles.carts.length, { packs: { harnais: vehicles.carts.map((_, i) => i) } }), yoke = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(3.05, 0, 0), spot = new THREE.Matrix4();
-  vehicles.carts.forEach((_, i) => team.setColor(i, [0x7a4a2c, 0xe6ddd0][i % 2]));
+  let lean = false, finest = 1, ease = { passants: false, herbe: false };
+  /** Finesse des gens et de l'herbe, selon la qualité et la machine. */
+  function soften() {
+    setReach([0.65, 1, 1.5][finest] * (ease.passants ? 0.5 : 1)), easePeople(ease.passants), grass?.setDetail(ease.herbe ? 0 : finest);
+  }
+  function* roll() {
+    if (lean) return; // rue vide en « Très légère » : rien à préparer
+    const v = yield* vehicleSteps(traffic_, { cityMats, shiny, walkers: (k) => (crowd()?.waiting ?? nobody).has(k), busy: (k) => (crowd()?.crossing ?? nobody).has(k) });
+    yield;
+    team = createBeasts(traffic_, "horse", v.carts.length, { packs: { harnais: v.carts.map((_, i) => i) } });
+    v.carts.forEach((_, i) => team.setColor(i, [0x7a4a2c, 0xe6ddd0][i % 2]));
+    yield;
+    birds = createBirds(traffic_);
+    v.setWorld(islam ? "islam" : "rio"), v.setNight(current.city);
+    vehicles = v;
+  }
+  const yoke = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(3.05, 0, 0), spot = new THREE.Matrix4();
   /** Les chevaux des calèches trottent, vont au pas ou attendent, selon la vitesse. */
   const drive = (t) => {
     vehicles.carts.forEach((c, i) => {
@@ -165,10 +211,13 @@ export function createRio(scene, { hemi, sun, ambient }) {
     });
     team.flush();
   };
-  function peopleOf(name) {
+  function* peopleOf(name) {
+    if (!vehicles) return;
+    yield* shapeSteps();
     crowds[name] ??= createCrowd(traffic_, { traffic: vehicles.traffic, islam: name === "islam", carts: vehicles.carts });
-    for (const [k, crowd] of Object.entries(crowds)) crowd.visible = k === name;
+    showPeople();
   }
+  const showPeople = () => Object.entries(crowds).forEach(([k, crowd]) => (crowd.visible = (k === "islam") === islam));
 
   // Prédios da cidade (instanciados), longe da torre.
   const win = windowTextures(6, 10, 0.45, 7);
@@ -193,7 +242,6 @@ export function createRio(scene, { hemi, sun, ambient }) {
     city.instanceMatrix.needsUpdate = true;
   }
   placeCity();
-  placeTrees();
   let cityReady = false; // modèles chargés : les blocs simples ne servent plus
   city.castShadow = false;
   city.receiveShadow = true;
@@ -204,7 +252,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
   // Enquanto carregam (ou se falharem), ficam os blocos e as copas simples acima.
   const kitSets = []; // { meshes: [{ im, local }], items: [{ x, z, s, r, pad }] }
   const kitLoader = new GLTFLoader();
-  const tmpM = new THREE.Matrix4();
+  const tmpM = new THREE.Matrix4(), tmpP = new THREE.Matrix4();
   const tmpQ = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   /** world = "rio" ou "islam" : visible seulement dans ce monde ; absent = toujours visible. */
@@ -215,7 +263,7 @@ export function createRio(scene, { hemi, sun, ambient }) {
     const meshes = [];
     scene.traverse((o) => {
       if (!o.isMesh) return;
-      const im = new THREE.InstancedMesh(o.geometry, o.material, items.length);
+      const im = quarter(new THREE.InstancedMesh(o.geometry, o.material, items.length));
       im.castShadow = false;
       im.receiveShadow = true;
       meshes.push({ im, local: base.clone().multiply(o.matrixWorld) });
@@ -235,12 +283,14 @@ export function createRio(scene, { hemi, sun, ambient }) {
       const off = masked(it.x, it.z, it.pad);
       tmpQ.setFromAxisAngle(up, it.r);
       const place = tmpM.compose(off ? hidden : new THREE.Vector3(it.x, 0, it.z), tmpQ, off ? zero : new THREE.Vector3(it.s, it.s, it.s));
-      for (const m of set.meshes) m.im.setMatrixAt(i, place.clone().multiply(m.local));
+      for (const m of set.meshes) m.im.setMatrixAt(i, tmpP.multiplyMatrices(place, m.local));
     });
     for (const m of set.meshes) m.im.instanceMatrix.needsUpdate = true;
   }
   const loadKit = (url) => new Promise((ok) => kitLoader.load(url, (g) => ok(g.scene), undefined, () => ok(null)));
-  (async () => {
+  let kits = null;
+  /** Les immeubles ne sont chargés que si l'on voit la ville. */
+  const loadCity = () => (kits ??= (async () => {
     // Prédios: cada posição da cidade ganha um modelo (mais altos longe da orla).
     const LOW = ["a", "b", "c", "d", "e", "h", "k"];
     const MID = ["f", "g", "i", "j", "l", "n"];
@@ -272,13 +322,14 @@ export function createRio(scene, { hemi, sun, ambient }) {
           o.material.needsUpdate = true;
           cityMats.push([o.material, 0.5]);
         });
+      for (const set of kitSets) showSet(set);
       current = applyTime(fixedHour ?? liveHour());
     }
-  })();
+  })());
 
   // Téléphérique (mode normal) : de la rive jusqu'à un belvédère sur les pentes.
   const stations = [new THREE.Vector3(-10, 4, -176), new THREE.Vector3(74, heightAt(74, -505) + 9, -505)];
-  const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(stations), new THREE.LineBasicMaterial({ color: 0x222222 }));
+  cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(stations), new THREE.LineBasicMaterial({ color: 0x222222 }));
   root.add(cable);
   const cabinMat = mat(0xd84315, { emissive: 0xff7043, emissiveIntensity: 0 });
   cityMats.push([cabinMat, 1.2]);
@@ -289,43 +340,87 @@ export function createRio(scene, { hemi, sun, ambient }) {
     return c;
   });
 
-  const boats = createBoats(root); // barques et voiliers
 
   // ---------- Monde islamique (mode muslim) ----------
-  function setWorld(name) {
-    islam = name === "islam";
-    if (islam && !medina) {
-      flock = createFlock();
-      bake(flock.still);
-      root.add(flock.root);
-      souk = createSouk(cityMats);
-      bake(souk.still);
-      caravan = createCaravan();
-      garden = createGardenScene();
-      bake(garden.still);
-      if (harvest) garden.set(harvest);
-      path = new THREE.Mesh(new THREE.BufferGeometry(), mat(0xcdbb8c, { roughness: 1 }));
-      path.receiveShadow = true;
-      root.add(souk.root, caravan.root, garden.root, path);
-      placeLots();
-      medina = createMedina({ spots, lights: cityMats, masked: (x, z, pad) => nearOffice(x, z, pad) || outdoors(x, z, pad) });
-      bake(medina.root);
-      root.add(medina.root);
-    }
-    if (medina) for (const o of [medina.root, souk.root, garden.root]) o.visible = islam;
+  function* buildCountry() {
+    // Pré, souk, jardin et caravane : montrés ensemble, une fois tous prêts.
+    const f = yield* flockSteps();
+    yield;
+    const k = createSouk(cityMats);
+    yield;
+    bake(f.still);
+    bake(k.still);
+    yield;
+    const c = yield* caravanSteps();
+    yield;
+    const g = createGardenScene();
+    bake(g.still);
+    if (harvest) g.set(harvest);
+    yield;
+    path = new THREE.Mesh(new THREE.BufferGeometry(), mat(0xcdbb8c, { roughness: 1 }));
+    path.receiveShadow = true;
+    [flock, souk, caravan, garden] = [f, k, c, g];
+    for (const o of [souk, garden]) o.root.visible = islam;
+    root.add(flock.root, souk.root, caravan.root, garden.root, path);
     placeLots();
-    if (islam) medina.place();
-    cable.visible = !islam;
-    for (const c of cabins) c.visible = !islam;
-    mountains.setWorld(islam ? "islam" : "rio");
-    city.visible = !islam && !cityReady;
-    for (const o of [land, street, vehicles]) o.setWorld(islam ? "islam" : "rio");
-    peopleOf(islam ? "islam" : "rio");
-    grass.setTone(islam ? 0xf2e6b8 : 0xffffff);
+  }
+  function* buildMedina() {
+    const m = createMedina({ spots, lights: cityMats, masked: (x, z, pad) => nearOffice(x, z, pad) || outdoors(x, z, pad) });
+    yield;
+    bake(m.root);
+    root.add(m.root), (m.root.visible = islam);
+    m.place();
+    medina = m;
+    placeTrees();
+  }
+  /** Le chantier d'un monde : ce qui se voit de loin d'abord, les gens ensuite. */
+  let started = false;
+  function build() {
+    const name = islam ? "islam" : "rio";
+    started = true;
+    if (!mountains) site.add("montagnes", function* () {
+      const m = yield* mountainSteps();
+      yield;
+      m.root.userData.live = true;
+      root.add(m.root), cityMats.push([m.lights, 1.3]), (mountains = m);
+      dressSeason();
+      current = applyTime(fixedHour ?? liveHour());
+    });
+    if (islam && !medina) site.add("médina", buildMedina);
+    if (!street) site.add("rue", function* () {
+      const o = yield* streetSteps(root, cityMats);
+      yield;
+      bake(o.still);
+      o.setWorld(islam ? "islam" : "rio"), o.setMasks(masks), o.setNight(current.city), (street = o);
+    });
+    if (!grass) site.add("arbres", plantTrees);
+    if (!islam) loadCity();
+    if (!vehicles) site.add("voitures", roll);
+    if (!boats) site.add("barques", function* () { boats = createBoats(root); });
+    if (!crowds[name]) site.add(`gens ${name}`, () => peopleOf(name));
+    if (islam && !flock) site.add("pays", buildCountry);
+  }
+  /** Met chaque pièce déjà bâtie à sa place, selon le monde. */
+  function settle() {
+    placeLots();
+    if (medina) for (const o of [medina, souk, garden]) if (o) o.root.visible = islam;
+    if (islam) medina?.place();
     placeTrees();
     placeCity();
+    dressSeason();
     for (const set of kitSets) placeSet(set), showSet(set);
     current = applyTime(fixedHour ?? liveHour());
+  }
+  function setWorld(name) {
+    islam = name === "islam";
+    cable.visible = !islam;
+    for (const c of cabins) c.visible = !islam;
+    city.visible = !islam && !cityReady;
+    for (const o of [street, vehicles]) o?.setWorld(name);
+    showPeople();
+    build();
+    settle();
+    if (!site.busy) onReady();
   }
 
   let fixedHour = null;
@@ -363,25 +458,19 @@ export function createRio(scene, { hemi, sun, ambient }) {
     hemi.groundColor.setHex(islam ? 0x9a835f : 0x7c8060);
     ambient.intensity = 0.12 + p.city * 0.45; // lumière du bureau le soir
     // La lumière du bureau n'atteint ni les montagnes ni la plage : la nuit, elles bleuissent.
-    mountains.material.color.copy(WHITE).lerp(NIGHT, p.city * 0.94);
+    mountains?.material.color.copy(WHITE).lerp(NIGHT, p.city * 0.94);
     for (const m of [land.material, sea.sand]) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.62);
     for (const [m, max] of cityMats) m.emissiveIntensity = p.city * max;
-    street.setNight(p.city), vehicles.setNight(p.city);
+    street?.setNight(p.city), vehicles?.setNight(p.city);
     skyStamp = Math.round(hour * 6) + Math.round(air.grey * 8) / 10;
     return p;
   }
 
-  // Le décor fixe devient quelques blocs. Ce qui bouge ou change selon le monde reste à part.
-  for (const o of [sky.mesh, sea.root, mountains.root, land.mesh, ...cabins]) o.userData.live = true;
-  bake(root);
-
   let lastHourCheck = -1;
-  mountains.setWorld("rio");
-  land.setWorld("rio");
-  street.setWorld("rio");
-  if (!isMuslim()) peopleOf("rio");
+  dressSeason();
   sky.setMoon(moonAge());
   let current = applyTime(rioHour());
+  if (!isMuslim()) build();
 
   return {
     root,
@@ -391,13 +480,16 @@ export function createRio(scene, { hemi, sun, ambient }) {
     /** Tira árvores e prédios da cidade de dentro dos retângulos {x0,x1,z0,z1} (onde ficam os nossos prédios). */
     setMasks(rects) {
       masks = rects;
-      street.setMasks(rects);
-      placeLots();
-      placeTrees();
-      placeCity();
-      if (islam) medina.place();
-      for (const set of kitSets) placeSet(set);
+      street?.setMasks(rects);
+      settle();
     },
+    /** Vrai tant que le décor n'est pas fini ; finish() le termine tout de suite. */
+    get building() {
+      return site.busy;
+    },
+    finish: site.finish,
+    /** Avance le chantier, après le dessin d'une image : quelques millisecondes, sans gêner la vue. */
+    work: (ms) => site.work(ms),
     /** "rio" (par défaut) ou "islam" (mode muslim). */
     setWorld,
     /** null = hora real do Rio; número = hora fixa (prévia). */
@@ -413,6 +505,14 @@ export function createRio(scene, { hemi, sun, ambient }) {
     get air() {
       return air;
     },
+    /** Saison : "auto" (la date) ou l'une de SEASONS (voir season.js). */
+    setSeason(name = "auto") {
+      season = name, look = seasonLook(season);
+      placeTrees(), dressSeason();
+    },
+    get season() {
+      return look;
+    },
     /** Remplace l'horloge « en direct » (fonction), ou null pour l'heure du fuseau. */
     setClock(fn) {
       liveHour = fn ?? rioHour;
@@ -420,11 +520,11 @@ export function createRio(scene, { hemi, sun, ambient }) {
     },
     /** Cour de la grande mosquée (mode muslim), sinon null. */
     get jumua() {
-      return islam ? medina.jumua : null;
+      return islam && medina ? medina.jumua : null;
     },
     /** Petites mosquées de quartier (mode muslim). */
     get mosques() {
-      return islam ? medina.mosques : [];
+      return islam && medina ? medina.mosques : [];
     },
     get hour() {
       return fixedHour ?? liveHour();
@@ -446,13 +546,19 @@ export function createRio(scene, { hemi, sun, ambient }) {
     /** quiet = mode très léger : la rue est vide, et le souk, le pré ou la caravane ne s'animent que de près. */
     setDetail(d, quiet = false) {
       lean = quiet;
+      if (started && !lean) build(); // la rue n'avait pas été préparée
       traffic_.visible = !lean;
       sky.setDetail(d);
-      grass.setDetail(d);
       setPeopleDetail(d);
+      finest = d, soften();
+    },
+    /** La machine peine : gens simplifiés de plus près, plus d'herbe (voir ladder.js). */
+    setEase({ passants = false, herbe = false }) {
+      ease = { passants, herbe }, soften();
     },
     /** À pied, dehors : on contourne les maisons ; la cour de la grande mosquée se visite. */
     canWalk(x, z) {
+      site.finish(); // on marche : tout doit être là
       if (z < -172 || !street.canWalk(x, z)) return false;
       if (islam && medina.inRects(x, z, 0)) return medina.canWalk(x, z);
       if (islam && inLot(lots.souk, x, z)) return souk.free(x - lots.souk.x, z - lots.souk.z);
@@ -460,17 +566,17 @@ export function createRio(scene, { hemi, sun, ambient }) {
       const pad = islam ? 0.6 : 5.6;
       return !spots.some((p) => Math.abs(p.x - x) < (p.w * 1.15) / 2 + pad && Math.abs(p.z - z) < (p.d * 1.15) / 2 + pad && !masked(p.x, p.z, 10)); // le test rapide d'abord
     },
-    groundAt: (x, z) => street.groundAt(x, z) ?? (z > 59 ? beachAt(x, z) : islam ? medina.groundAt(x, z) : 0),
+    groundAt: (x, z) => site.finish() ?? street.groundAt(x, z) ?? (z > 59 ? beachAt(x, z) : islam ? medina.groundAt(x, z) : 0),
     /** Centre du pré aux moutons (mode muslim), sinon null. */
     get pasture() {
-      return islam && flock && lots.open ? flock.root.position : null;
+      return islam && lots?.open ? lots.flock : null;
     },
     /** Rue du souk et caravane (mode muslim), sinon null. */
     get souk() {
-      return islam && souk ? souk.root.position : null;
+      return islam && lots ? lots.souk : null;
     },
     get garden() {
-      return islam && garden ? garden.root.position : null;
+      return islam && lots ? lots.garden : null;
     },
     /** Tâches réussies du mois à faire pousser : { month, today, days }. */
     setGarden(data) {
@@ -480,6 +586,10 @@ export function createRio(scene, { hemi, sun, ambient }) {
     get caravan() {
       return islam && lots?.open ? caravan : null;
     },
+    /** La piste de la caravane est ouverte, même si le convoi n'est pas encore prêt. */
+    get trail() {
+      return Boolean(islam && lots?.open);
+    },
     /** camera : ce qui est hors champ ne bouge pas et n'est pas dessiné. walking : l'utilisateur visite à pied. */
     tick(t, dt = 0.016, camera = null, walking = false) {
       const gap = Object.keys(air).reduce((m, k) => Math.max(m, Math.abs(airTo[k] - air[k])), 0);
@@ -487,19 +597,20 @@ export function createRio(scene, { hemi, sun, ambient }) {
         for (const k in air) air[k] = gap < 0.004 ? airTo[k] : air[k] + (airTo[k] - air[k]) * Math.min(1, dt * 0.9);
         current = applyTime(fixedHour ?? liveHour());
       }
+      if (camera) setEye(camera.position);
       if (!root.visible) return; // « Sans décor » : rien ne bouge derrière
       lookFrom(camera);
       if (!lean) {
-        vehicles.tick(t, dt), drive(t), birds.tick(t);
+        if (vehicles) vehicles.tick(t, dt), drive(t), birds.tick(t);
         crowds[islam ? "islam" : "rio"]?.tick(t, seen, camera?.position);
       }
-      if (islam) {
-        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d, live = (o) => !lean || near(o, 75);
+      if (islam && flock) {
+        const eye = camera?.position, near = (o, d) => !eye || Math.hypot(eye.x - o.x, eye.z - o.z) < d, live = (o) => !lean || near(o, 75) || frame % 60 === 1; // figés de loin, mais remis de temps en temps à la bonne finesse (tiers.js)
         frame++;
         const c = caravan.lead;
-        caravan.root.visible = lots.open && seen(c.x, c.z, 46) && live(c);
+        caravan.root.visible = lots.open && seen(c.x, c.z, 46) && (!lean || near(c, 75));
         if (caravan.root.visible || (lots.open && frame % 20 === 1)) caravan.tick(t); // hors de vue, elle avance quand même
-        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(caravan.beasts), flock.tick(t));
+        if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(walking ? [...caravan.beasts, { x: eye.x, z: eye.z, r: 2.6 }] : caravan.beasts), flock.tick(t));
         if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t);
         // De loin, les passants du souk avancent une image sur deux.
         if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && live(lots.souk) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
@@ -508,14 +619,15 @@ export function createRio(scene, { hemi, sun, ambient }) {
       sea.tick(t);
       wind.time.value = t;
       wind.force.value += (0.7 + air.grey * 0.7 + air.rain * 0.6 - wind.force.value) * Math.min(1, dt);
-      grass.tick(camera);
-      street.tick(t, !camera || camera.position.distanceTo(viewAt.set(SQUARE.x, 0, SQUARE.z)) < 150);
+      grass?.tick(camera);
+      street?.tick(t, !camera || camera.position.distanceTo(viewAt.set(SQUARE.x, 0, SQUARE.z)) < 150);
       // Hora real: recalcula a cada ~20 s.
       if (fixedHour == null && t - lastHourCheck > 20) {
         lastHourCheck = t;
+        if (season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
         current = applyTime(liveHour());
       }
-      boats.tick(t);
+      boats?.tick(t);
       // Bondinho: cada cabine vai e volta no seu trecho.
       for (const c of cabins) {
         const [a, b] = stations, k = (Math.sin(t * 0.06 + c.userData.leg * Math.PI) + 1) / 2;

@@ -30,8 +30,10 @@ function fakeCli(answers = {}) {
 }
 const SAMPLE = {
   id: ID, issue: "ABC-12", slug: "todo", folder: "root", workflow: "default", handler: "none", limit: "3", day: "2026-12-24", color: "#2f7d50", email: "a@exemple.test", delay: "1h30m", cron: "0 9 * * 1-5", path: "references/a.md", url: "https://exemple.test/x", repo: "https://exemple.test/x", bool: true, int: 2, line: "choix",
-  person: `agent:${ID}`, mark: mark([]), event: "comment.created", key: "machine-1", zone: "Europe/Paris", actor: `agent:${ID}`, moment: "2026-12-24T09:00:00Z", emoji: "🌿", float: 1.5, folderPath: "/home/exemple/projet", definition: { display: { viewMode: "board" } }, config: "{\"cle\": 1}",
+  person: `agent:${ID}`, mark: mark([]), event: "comment.created", key: "machine-1", zone: "Europe/Paris", actor: `agent:${ID}`, moment: "2026-12-24T09:00:00Z", emoji: "🌿", float: 1.5, folderPath: "/home/exemple/projet", definition: { display: { viewMode: "board" } }, config: "{\"cle\": 1}", upload: "0123456789abcdef0123456789abcdef",
 };
+// Les fichiers reçus : un jeton devient un chemin.
+const STAGED = { use: (ids, fn) => fn(ids.map((t) => `/tmp/${t}/image.png`)) };
 // Champs composés : le texte libre y a sa place, à l'intérieur du JSON ou après « identifiant= ».
 const COMPOSED = {
   steps: (t) => [{ status_key: "todo", handler: `agent:${ID}`, instructions: t, next: "done" }], starters: (t) => [{ label: t.slice(0, 80), prompt: t }], args: (t) => [t], filters: (t) => [{ event: t, actions: t }],
@@ -116,7 +118,7 @@ test("injection : un texte tapé ne devient jamais une option ni une commande", 
     const named = { id: ID, name: "Nom", title: "Nom", identifier: "Nom" };
     const key = a.typed?.args?.slice(0, 2).join(" ");
     const { multica, calls } = fakeCli({ ...BATCH, ...BEFORE, [key]: a.typed?.args?.at(-1) === "list" ? [named] : named });
-    const c = createCatalog({ multica, clean });
+    const c = createCatalog({ multica, clean, files: STAGED });
     for (const params of paramSets(a, (f) => (f.max && f.max < nasty.length ? "--yes" : nasty))) {
       await c.act(name, { params, confirmed: true, typedName: a.typed?.phrase ? "supprimer 1 ticket" : "Nom" }, withTempFile);
       const args = calls.at(-1);
@@ -245,7 +247,7 @@ test("démonstration : chaque menu, chaque onglet et chaque choix a des données
 });
 
 test("démonstration : toutes les actions sont refusées", async () => {
-  const c = createCatalog({ multica: createDemoCli(), clean });
+  const c = createCatalog({ multica: createDemoCli(), clean, files: STAGED });
   for (const [name, a] of Object.entries(ACTIONS)) {
     if (a.typed || (a.before && !name.startsWith("project-"))) continue; // arrêtées avant : le nom ou l'état ne correspond pas
     for (const params of paramSets(a, () => "Texte")) {

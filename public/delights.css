@@ -1,0 +1,16 @@
+/* Petites scènes : chats, colis, fêtes. */
+.cat-name { pointer-events: none; padding: 1px 9px 2px; border-radius: 10px 10px 10px 3px; background: var(--panel); color: var(--text); font-size: var(--xs); font-weight: 600; white-space: nowrap; box-shadow: 0 1px 3px rgb(20 28 24 / 0.3); }
+.cat-card { width: 348px; margin: 0; }
+.drawer .wins { flex-wrap: nowrap; align-items: flex-start; }
+.wins .i { flex: none; margin-top: 0.15em; }
+.cat-card .sm-title .i { color: var(--accent); }
+.cat-name-row { display: flex; align-items: center; gap: 10px; font-size: var(--sm); }
+.cat-name-row input { flex: 1; min-width: 0; }
+.sm-actions .i { vertical-align: -0.15em; }
+.parcel-tag { pointer-events: none; display: flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: 6px; background: #fffdf6; color: #2b3330; font-size: 0.6875rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 3px rgb(20 28 24 / 0.3); }
+.parcel-tag .i { width: 13px; height: 13px; color: #a9763f; }
+.party-banner { position: absolute; top: 18px; left: 50%; translate: -50% 0; z-index: 10001; display: flex; align-items: center; gap: 9px; max-width: min(520px, calc(100% - 40px)); padding: 9px 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: var(--lg); font-weight: 600; box-shadow: var(--shadow); animation: pop 320ms cubic-bezier(0.16, 1, 0.3, 1); }
+body:has(#prayer:not([hidden], .off)) .party-banner { top: 66px; } /* sous l'heure de la prière */
+.party-banner[hidden] { display: none; }
+.party-banner .i { flex: none; color: #f2c14e; }
+.scene-say { pointer-events: none; width: max-content; max-width: 220px; margin-bottom: 3px; padding: 2px 9px; border-radius: 10px 10px 10px 2px; background: #fffdf6; color: #2b3330; font-size: var(--xs); font-weight: 600; text-align: center; box-shadow: 0 1px 3px rgb(20 28 24 / 0.3); }

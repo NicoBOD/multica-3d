@@ -4,7 +4,9 @@
 import * as THREE from "three";
 import { GAITS, footAt, reachLeg } from "./gait.js";
 import { noiseTexture } from "./noise.js";
-import { ball, instances, loft, rod, weld } from "./shapes.js";
+import { roomLight } from "./roomlight.js";
+import { ball, loft, rod, weld } from "./shapes.js";
+import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
 const C = (h) => new THREE.Color(h), mix = (a, b, k) => C(a).lerp(C(b), Math.min(1, Math.max(0, k)));
 const bare = (parts) => weld(parts.map(([g, c]) => (g.deleteAttribute("uv"), [g, c])));
@@ -145,17 +147,25 @@ const TRAPPINGS = { bat: camelPack, selle: horsePack, harnais: horseHarness };
  * cycle : tours de pas accomplis (distance / stride) ; go : 0 immobile … 1 en marche ; y : corps abaissé.
  */
 export function createBeasts(root, kind, n, { packs = {}, rams = 0 } = {}) {
-  const K = KINDS[kind], [body, neck, tail, legs] = K.parts, coat = fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), K.wool), cloth = fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), { stretch: [4, 1.2, 4], depth: 0.006, shade: 0.22 });
-  const shape = legs(), im = (geo, count, m = coat) => { const o = instances(geo, m, Math.max(1, count)); o.count = count; root.add(o); return o; };
+  const K = KINDS[kind], [body, neck, tail, legs] = K.parts, coat = roomLight(fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), K.wool)), cloth = roomLight(fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), { stretch: [4, 1.2, 4], depth: 0.006, shade: 0.22 }));
+  const shape = legs(), im = (geo, count, m = coat) => createTiers(root, forms(geo), m, Math.max(1, count));
   const lower = shape.fore[1], set = { body: im(body(), n), neck: im(neck(), n - rams), tail: im(tail(), n), fore: im(shape.fore[0], n * 2), hind: im(shape.hind[0], n * 2), low: im(lower, n * 4) };
   if (rams) set.horned = im(sheepHead(true)(), rams);
   const loads = Object.entries(packs).map(([name, who]) => ({ who, mesh: im(TRAPPINGS[name](), who.length, cloth) }));
-  const all = [...Object.values(set), ...loads.map((l) => l.mesh)], m = new THREE.Matrix4(), trunk = new THREE.Matrix4(), part = new THREE.Matrix4(), hip = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), color = new THREE.Color(), gone = new THREE.Matrix4().makeScale(1e-4, 1e-4, 1e-4).setPosition(0, -60, 0);
+  const all = [...Object.values(set), ...loads.map((l) => l.mesh)], m = new THREE.Matrix4(), trunk = new THREE.Matrix4(), part = new THREE.Matrix4(), hip = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), color = new THREE.Color(), tiers = new Int8Array(n).fill(-1);
   const at = (x, y, z, rx, ry = 0, rz = 0) => part.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, "YXZ")), one);
   const head = (i) => (i < rams ? [set.horned, i] : [set.neck, i - rams]);
+  /** Finesse de la bête i (voir tiers.js), pour toutes ses pièces. */
+  const rank = (i, t) => {
+    if (tiers[i] === t) return;
+    tiers[i] = t;
+    set.body.tier(i, t), set.tail.tier(i, t), head(i)[0].tier(head(i)[1], t);
+    for (let k = 0; k < 2; k++) set.fore.tier(i * 2 + k, t), set.hind.tier(i * 2 + k, t);
+    for (let k = 0; k < 4; k++) set.low.tier(i * 4 + k, t);
+    for (const l of loads) if (l.who.includes(i)) l.mesh.tier(l.who.indexOf(i), t);
+  };
   return {
     stride: K.stride,
-    meshes: all,
     setColor(i, hex, cloths) {
       color.setHex(hex);
       for (const o of [set.body, set.tail]) o.setColorAt(i, color);
@@ -166,6 +176,7 @@ export function createBeasts(root, kind, n, { packs = {}, rams = 0 } = {}) {
     },
     draw(i, place, { cycle = 0, go = 0, gait = K.gait, stride = K.stride, y = 0, pitch = 0, roll = 0, neck: [nod, turn] = [0, 0], drop = 0, tail: wag = [0, 0], fold = 0 } = {}) {
       const G = GAITS[gait], [a, b] = K.bones;
+      rank(i, tierAt(farFrom(root, place), tiers[i]));
       trunk.multiplyMatrices(place, at(0, K.hip + y, 0, pitch, 0, roll)).multiply(part.makeTranslation(0, -K.hip, 0));
       set.body.setMatrixAt(i, trunk), set.tail.setMatrixAt(i, m.multiplyMatrices(trunk, at(0, K.tail[0], K.tail[1], wag[0], 0, wag[1])));
       const [h, hi] = head(i);
@@ -181,15 +192,9 @@ export function createBeasts(root, kind, n, { packs = {}, rams = 0 } = {}) {
         set.low.setMatrixAt(i * 4 + k, m.multiplyMatrices(hip, at(0, -a, 0, down)));
       });
     },
-    hide(i) {
-      for (const o of [set.body, set.tail]) o.setMatrixAt(i, gone);
-      head(i)[0].setMatrixAt(head(i)[1], gone);
-      for (let k = 0; k < 2; k++) set.fore.setMatrixAt(i * 2 + k, gone), set.hind.setMatrixAt(i * 2 + k, gone);
-      for (let k = 0; k < 4; k++) set.low.setMatrixAt(i * 4 + k, gone);
-      for (const l of loads) if (l.who.includes(i)) l.mesh.setMatrixAt(l.who.indexOf(i), gone);
-    },
+    hide: (i) => rank(i, -1),
     flush() {
-      for (const o of all) o.instanceMatrix.needsUpdate = true;
+      for (const o of all) o.flush();
     },
     set visible(on) {
       for (const o of all) o.visible = on;

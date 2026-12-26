@@ -3,6 +3,7 @@
 // de les déplacer, de les colorer et de cliquer dessus comme avant.
 import * as THREE from "three";
 import { HIDDEN_LAYER } from "./batch.js";
+import { roomLight } from "./roomlight.js";
 
 const m4 = new THREE.Matrix4();
 /** parent = groupe où dessiner ; fade = chaque exemplaire a sa propre transparence. */
@@ -12,6 +13,7 @@ export function createGang(parent, { fade = false } = {}) {
   function room(src, size) {
     const old = lot, material = src.material.clone();
     material.color.set(0xffffff), (material.opacity = 1);
+    if (material.userData.room) (material.userData.room = false), roomLight(material); // une copie perd sa lumière
     lot = new THREE.InstancedMesh(src.geometry, material, size);
     lot.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3);
     lot.castShadow = src.castShadow, lot.receiveShadow = src.receiveShadow, lot.renderOrder = src.renderOrder;

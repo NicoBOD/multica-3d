@@ -1,91 +1,29 @@
 // Modelos 3D prontos, servidos pelo próprio painel (/models):
-// - móveis: Kenney Furniture Kit (CC0, kenney.nl)
 // - avatar: RobotExpressive de Tomás Laulhé / Quaternius (CC0), com animações
-// Se algum arquivo falhar, a cena continua com as peças geométricas antigas.
+// Les meubles sont fabriqués par le code (voir cozy.js), les immeubles sont chargés par rio.js.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { roomLight } from "./roomlight.js";
 
-const FURNITURE = [
-  "desk", "chairDesk", "computerKeyboard", "laptop", "loungeSofa", "loungeDesignSofa", "loungeChair", "tableCoffee",
-  "tableRound", "tableGlass", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3", "kitchenCoffeeMachine",
-  "kitchenBar", "kitchenFridgeLarge", "stoolBar", "rugRectangle", "rugRound", "bookcaseOpen", "lampSquareFloor",
-  "televisionModern", "trashcan", "sideTable", "bedSingle", "coatRackStanding", "speaker",
-];
-
-const store = new Map(); // nome → Object3D normalizado (base no chão, centralizado em x/z)
 let robot = null; // { scene, clips }
 export let ready = false;
 
 const loader = new GLTFLoader();
 const load = (url) => new Promise((ok, fail) => loader.load(url, ok, undefined, fail));
 
-// Teintes des meubles, par nom de matière : les modèles sont livrés en corail et bleu vif.
-const TINTS = {
-  normal: { carpet: 0x59625f, carpetBlue: 0xc08a68, carpetWhite: 0xe8e2d5, plant: 0x5a8a49 },
-  muslim: { carpet: 0x3f6a52, carpetBlue: 0xcdb58a, carpetWhite: 0xf1e8d4, plant: 0x71904f },
+/** Seul le style « Robots » s'en sert (le changer recharge la page) : sinon, un demi-méga de moins à l'ouverture. */
+const wanted = () => {
+  try {
+    return localStorage.getItem("painel-avatar") === "robo";
+  } catch {
+    return false;
+  }
 };
-/** À appeler avant de bâtir l'étage : teinte tous les meubles selon le mode. */
-export function tintFurniture(mode) {
-  for (const base of store.values()) base.traverse((o) => {
-    for (const m of o.isMesh ? [o.material].flat() : []) if (TINTS[mode][m.name] !== undefined) m.color.setHex(TINTS[mode][m.name]);
-  });
-}
-
-/** Deixa o modelo com a base em y=0 e o centro em x=z=0, sem escala. */
-function normalize(root) {
-  const wrap = new THREE.Group();
-  const box = new THREE.Box3().setFromObject(root);
-  const c = box.getCenter(new THREE.Vector3());
-  root.position.set(-c.x, -box.min.y, -c.z);
-  wrap.add(root);
-  wrap.userData.size = box.getSize(new THREE.Vector3());
-  root.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-  });
-  return wrap;
-}
-
 export const loading = (async () => {
-  const tasks = FURNITURE.map(async (n) => {
-    try {
-      store.set(n, normalize((await load(`/models/${n}.glb`)).scene));
-    } catch (e) {
-      console.warn("modèle", n, e.message);
-    }
-  });
-  tasks.push(
-    load("/models/robot.glb")
-      .then((g) => (robot = { scene: g.scene, clips: g.animations }))
-      .catch((e) => console.warn("robot", e.message)),
-  );
-  await Promise.all(tasks);
+  if (wanted()) await load("/models/robot.glb").then((g) => (robot = { scene: g.scene, clips: g.animations })).catch((e) => console.warn("robot", e.message));
   ready = true;
 })();
-
-/**
- * Cópia de um móvel com largura (eixo x) = width. rotY gira em volta do centro.
- * Retorna null se o modelo não carregou (o chamador usa a peça antiga).
- */
-export function kit(name, width, rotY = 0) {
-  const base = store.get(name);
-  if (!base) return null;
-  const g = base.clone(true);
-  g.scale.setScalar(width / base.userData.size.x);
-  g.rotation.y = rotY;
-  const holder = new THREE.Group();
-  holder.add(g);
-  return holder;
-}
-
-/** Altura (em unidades da cena) de um móvel escalado para a largura dada. */
-export function kitHeight(name, width) {
-  const base = store.get(name);
-  return base ? (base.userData.size.y * width) / base.userData.size.x : 0;
-}
 
 const ROBOT_SCALE = 0.4; // 4,8 de altura no arquivo → ~1,9 na cena
 
@@ -105,6 +43,7 @@ export function makeRobot(color) {
       o.material.roughness = 0.45;
       o.material.metalness = 0.15;
     }
+    if (o.material) roomLight(o.material);
   });
   const mixer = new THREE.AnimationMixer(scene);
   const actions = Object.fromEntries(robot.clips.map((c) => [c.name, mixer.clipAction(c)]));

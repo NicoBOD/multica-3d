@@ -117,3 +117,85 @@ export function instances(geo, material, n, { cast = true, receive = true, movin
   if (moving) o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return o;
 }
+
+/** Lignes de découpe entre -a et a : les bords arrondis (seg cases) puis le plat (cut cases). */
+const lines = (a, r, seg, cut) => {
+  const end = Array.from({ length: seg }, (_, i) => a - r * (i / seg)), flat = Array.from({ length: cut + 1 }, (_, i) => (a - r) * (1 - (2 * i) / cut));
+  return [...end, ...flat, ...end.map((v) => -v).reverse()].reverse();
+};
+/**
+ * Bloc tout rond : arêtes et coins adoucis d'un rayon r, normales lisses. seg = finesse de l'arrondi,
+ * cuts = cases du plat sur chaque axe (à augmenter pour le déformer avec bent). 108 triangles au minimum.
+ */
+export function soft(w, h, d, r = 0.05, { seg = 1, cuts = [1, 1, 1] } = {}) {
+  const half = [w / 2, h / 2, d / 2];
+  r = Math.min(r, ...half.map((v) => v - 0.001));
+  const L = half.map((v, i) => lines(v, r, seg, cuts[i])), pos = [], nor = [], idx = [], p = V([0, 0, 0]), n = V([0, 0, 0]);
+  for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
+    const a = (axis + 1) % 3, b = (axis + 2) % 3, o = pos.length / 3, W = L[a].length;
+    for (const y of L[b]) for (const x of L[a]) {
+      p.setComponent(axis, side * half[axis]), p.setComponent(a, x), p.setComponent(b, y);
+      for (let k = 0; k < 3; k++) n.setComponent(k, p.getComponent(k) - Math.max(r - half[k], Math.min(half[k] - r, p.getComponent(k))));
+      const inner = p.sub(n);
+      n.normalize(), inner.addScaledVector(n, r);
+      pos.push(inner.x, inner.y, inner.z), nor.push(n.x, n.y, n.z);
+    }
+    for (let j = 0; j < L[b].length - 1; j++) for (let i = 0; i < W - 1; i++) {
+      const q = o + j * W + i, [s, t] = side > 0 ? [q + 1, q + W] : [q + W, q + 1];
+      idx.push(q, s, t, s, q + W + 1, t);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Déforme une forme : move(v) change le point sur place ; les normales suivent la nouvelle surface. */
+export function bent(g, move) {
+  const { position: P, normal: N } = g.attributes, e = 1e-3, p = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), pa = new THREE.Vector3(), pb = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i), n.fromBufferAttribute(N, i);
+    a.set(Math.abs(n.y) > 0.9 ? 1 : 0, Math.abs(n.y) > 0.9 ? 0 : 1, 0).cross(n).normalize(), b.crossVectors(n, a);
+    pa.copy(p).addScaledVector(a, e), pb.copy(p).addScaledVector(b, e);
+    move(p), move(pa), move(pb);
+    n.crossVectors(pa.sub(p), pb.sub(p)).normalize();
+    P.setXYZ(i, p.x, p.y, p.z), N.setXYZ(i, n.x, n.y, n.z);
+  }
+  return g;
+}
+
+/** Objet tourné : profil [[rayon, hauteur], …] du bas vers le haut, bords doux. */
+export const turned = (profile, seg = 20) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+
+/**
+ * Plateau couché aux coins ronds (rayon r) et au chant doux : w × d au sol, h d'épaisseur, centré.
+ * around = points par coin, edge = arrondi du chant. Normales lisses, contrairement à slab().
+ */
+export function plate(w, h, d, r, { around = r > 0.5 ? 10 : 5, edge = 0.05 } = {}) {
+  r = Math.min(r, w / 2 - 0.001, d / 2 - 0.001);
+  const e = Math.min(r, h * 0.45, edge), pos = [], nor = [], idx = [], out = [], n = V([0, 0, 0]);
+  for (let c = 0; c < 4; c++) for (let i = 0; i < around; i++) {
+    const a = ((c + i / (around - 1)) * Math.PI) / 2, cx = (c === 0 || c === 3 ? 1 : -1) * (w / 2 - r), cz = (c < 2 ? 1 : -1) * (d / 2 - r);
+    out.push([cx, cz, Math.cos(a), Math.sin(a)]);
+  }
+  const rings = [90, 40, 0, 0, -40, -90].map((t, i) => [t * (Math.PI / 180), i < 3 ? h / 2 - e : e - h / 2]), N = out.length;
+  for (const [t, y] of rings) for (const [cx, cz, c, s] of out) {
+    const k = r - e + e * Math.cos(t);
+    n.set(c * Math.cos(t), Math.sin(t), s * Math.cos(t)), pos.push(cx + c * k, y + e * Math.sin(t), cz + s * k), nor.push(n.x, n.y, n.z);
+  }
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) {
+    const a = j * N + i, b = j * N + ((i + 1) % N);
+    idx.push(a, b, a + N, b, b + N, a + N);
+  }
+  for (const [ring, s] of [[0, 1], [rings.length - 1, -1]]) {
+    const c = pos.length / 3;
+    pos.push(0, (s * h) / 2, 0), nor.push(0, s, 0);
+    for (let i = 0; i < N; i++) s > 0 ? idx.push(c, ring * N + ((i + 1) % N), ring * N + i) : idx.push(c, ring * N + i, ring * N + ((i + 1) % N));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)), g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}

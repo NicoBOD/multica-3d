@@ -13,6 +13,24 @@ export const grassAt = (name, x, z) => {
   return z > 34.6 || z < Z0 + 2 || Math.abs(x) > X - 2 ? 0 : THREE.MathUtils.smoothstep(fbm(x * 0.022, z * 0.022, 4, 14), 0.72 - much * 0.42, 0.9 - much * 0.42);
 };
 
+/** Neige au sol : des plaques irrégulières (drift), plus larges quand amount monte ; line = où leur bord passe. */
+const drift = (x, z) => (z > 34 ? 0 : fbm(x * 0.034, z * 0.034, 3, 77)), line = (amount) => (amount <= 0 ? 9 : 0.75 - amount * 0.2);
+export const snowAt = (x, z, amount) => THREE.MathUtils.smoothstep(drift(x, z), line(amount) - 0.02, line(amount) + 0.02);
+/** Le bord des plaques est calculé pour chaque point de l'image : le quadrillage du sol ne se voit pas. */
+function snowy(material, edge) {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = (s, renderer) => {
+    before.call(material, s, renderer), (s.uniforms.snowLine = edge);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aDrift; varying float vDrift;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDrift = aDrift;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDrift; uniform float snowLine;")
+      .replace("#include <roughnessmap_fragment>", `{ float deep = vDrift + (grainA.g - 0.5) * 0.05 + (grainB.g - 0.5) * 0.02 * grainNear, soft = fwidth(deep);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.95) * diffuse, 0.92 * smoothstep(snowLine - 0.012 - soft, snowLine + 0.018 + soft, deep)); }
+        #include <roughnessmap_fragment>`);
+  };
+  material.customProgramCacheKey = () => `neige${key}`;
+  return material;
+}
+
 export function createLand() {
   const COLS = 155, ROWS = 56, n = (COLS + 1) * (ROWS + 1), geo = new THREE.PlaneGeometry(X * 2, Z1 - Z0, COLS, ROWS).rotateX(-Math.PI / 2).translate(0, 0, (Z0 + Z1) / 2), at = geo.attributes.position, looks = {};
   // Le bord descend en pente vers l'eau au lieu de tomber à pic.
@@ -21,20 +39,23 @@ export function createLand() {
     if (edge < 1.5) at.setY(i, -2.6), at.setX(i, x + Math.sign(x) * (X - Math.abs(x) < 1.5 ? 5 : 0)), at.setZ(i, z - (z - Z0 < 1.5 ? 5 : 0));
   }
   geo.computeVertexNormals();
-  const paint = (name) => {
-    const { a, b, grass } = LOOKS[name], col = new Float32Array(n * 3), c = new THREE.Color(), ca = new THREE.Color(a), cb = new THREE.Color(b), g = new THREE.Color(grass);
+  geo.setAttribute("aDrift", new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => drift(at.getX(i), at.getZ(i))), 1));
+  const paint = (name, dry) => {
+    const straw = new THREE.Color(0xb59a5a), { a, b, grass } = LOOKS[name], col = new Float32Array(n * 3), c = new THREE.Color(), ca = new THREE.Color(a), cb = new THREE.Color(b), g = new THREE.Color(grass);
     for (let i = 0; i < n; i++) {
       const x = at.getX(i), z = at.getZ(i);
       c.copy(ca).lerp(cb, noise(x * 0.06, z * 0.06, 5)).lerp(g, grassAt(name, x, Math.min(z, 34)) * 0.9);
+      c.lerp(straw, dry * 0.4 * noise(x * 0.05, z * 0.05, 31));
       c.toArray(col, i * 3);
     }
     return new THREE.BufferAttribute(col, 3);
   };
-  const mesh = new THREE.Mesh(geo, grain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 1.5));
+  const edge = { value: 9 }, mesh = new THREE.Mesh(geo, snowy(grain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 1.5), edge));
   mesh.receiveShadow = true;
   return {
     mesh,
     material: mesh.material,
-    setWorld: (name) => geo.setAttribute("color", (looks[name] ??= paint(name))),
+    /** Le sol d'un monde ; snow = neige par plaques, dry = herbe jaunie, de 0 à 1 (voir season.js). */
+    dress: (name, snow = 0, dry = 0) => ((edge.value = line(snow)), geo.setAttribute("color", (looks[`${name}|${dry}`] ??= paint(name, dry)))),
   };
 }

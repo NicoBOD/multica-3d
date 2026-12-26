@@ -3,7 +3,10 @@
 // femmes sont derrière ceux des hommes, aucun texte sacré au sol ni sur les tapis.
 import * as THREE from "three";
 import { circlePlaces } from "./circle.js";
+import { roomsMaterial } from "./facade.js";
+import { matter } from "./matter.js";
 import { createJumua } from "./jumua.js";
+import { quarter } from "./quarters.js";
 import { beardShape, capShape, drapeShape, hairShape, hijabShape } from "./features.js";
 import { placket, sew, turban } from "./tailor.js";
 import { clothesOf } from "./wardrobe.js";
@@ -83,23 +86,28 @@ const G = {
   veil: lazy(() => hijabShape(true)), drape: lazy(drapeShape),
 };
 
-/** Habille un personnage de avatar.js : dress = { wear, outfit, hat }, h = nombre de 0 à 1 propre à l'agent. */
+/**
+ * Habille un personnage de avatar.js : dress = { wear, outfit, hat }, h = nombre de 0 à 1 propre à l'agent.
+ * Ton personnage (me.js) choisit aussi { color, hair, beard } ; le burnous se porte alors sur un qamis clair.
+ */
 export function dressMuslim(av, dress, h) {
-  const { wear, hat = "kufi" } = dress;
-  const pick = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
+  const { wear, hat = "kufi", color: own = null } = dress;
+  const draw = (arr, k) => arr[Math.floor(((h * 997 + k) % 1) * arr.length) % arr.length];
+  const pick = own === null ? draw : (arr, k) => (k === 0.61 || ((k === 0.29 || k === 0.37) && dress.outfit !== "burnous") ? own : k === 0.29 ? QAMIS[0] : draw(arr, k));
   const tinted = (color) => mat(color, { roughness: 0.95, vertexColors: true });
   if (wear === "hijab") {
     av.color = new THREE.Color().setHSL(h, 0.32, 0.3);
-    const cloth = tinted(new THREE.Color().setHSL(h, 0.42, 0.66));
+    if (own !== null) av.color.set(own);
+    const cloth = tinted(own === null ? new THREE.Color().setHSL(h, 0.42, 0.66) : new THREE.Color(own).lerp(new THREE.Color(0xfff6e6), 0.45));
     av.head.add(mesh(G.veil(), cloth));
     av.torso.add(mesh(G.drape(), cloth));
     sew(av, dress, pick);
   } else {
     av.color = new THREE.Color(pick(QAMIS, 0.29));
-    const beardMat = tinted(pick(BEARDS, 0.53));
+    const beardMat = tinted(dress.hair ?? pick(BEARDS, 0.53)), long = ["courte", "moyenne", "longue"].indexOf(dress.beard);
     av.hairMat.color.copy(beardMat.color);
     // Barbe plus ou moins longue selon le personnage.
-    av.head.add(mesh([G.short, G.mid, G.long][Math.floor(h * 991) % 3](), beardMat));
+    if (dress.beard !== "sans") av.head.add(mesh([G.short, G.mid, G.long][long < 0 ? Math.floor(h * 991) % 3 : long](), beardMat));
     av.head.add(mesh(hat === "nue" ? G.hair() : G.nape(), av.hairMat));
     if (hat === "turban") turban(av, pick);
     if (hat === "kufi") {
@@ -209,7 +217,7 @@ export function prayerRug([base, gold] = ["#14523f", "#e6c375"]) {
       khatam(x, w / 2, 186, 17, gold);
     });
     const side = mat(base, { roughness: 1 });
-    const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+    const top = matter(new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }), "tapis", 0.8);
     rugMats.set(k, [side, side, top, side, side, side]);
   }
   const m = new THREE.Mesh(rugGeo(), rugMats.get(k));
@@ -237,7 +245,7 @@ export function lanternPost(tint = 0) {
   return g;
 }
 
-export const zelligeBandMat = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (x, w, h) => zellige(x, w, h, 32, PALETTES.zellige), [2, 1]), roughness: 0.45 }));
+export const zelligeBandMat = lazy(() => matter(new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, (x, w, h) => zellige(x, w, h, 32, PALETTES.zellige), [2, 1]), roughness: 0.3 }), "zellige"));
 /** Portique en arc brisé, posé devant une porte. */
 export function gate(w = 2.2, h = 2.9) {
   const s = new THREE.Shape();
@@ -348,7 +356,7 @@ export function prayerPlan(agents, prev = null) {
 }
 
 const wallMats = new Map(); // largeur et soubassement → fresque ; les dernières utilisées seulement
-const mihrabTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.45 }));
+const mihrabTiles = lazy(() => matter(new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => zellige(x, 256, 256, 64, { ...PALETTES.zellige, stars: ["#14523f", "#8fa677"] }), [0.8, 0.8]), roughness: 0.3 }), "zellige"));
 const nicheTiles = lazy(() => new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, (x, a, b) => zellige(x, a, b, 32, { ground: "#103d33", stars: ["#1f5540", "#14523f"], line: "#d9b35a", core: "#d9b35a" })), side: THREE.BackSide, roughness: 0.4, emissive: 0x2a1c08, emissiveIntensity: 1 }));
 /** Mur du mihrab : fresque dessinée, niche en relief, minbar, lanternes. base = soubassement uni (sinon zellige). */
 export function qiblaWall(w, { minbar: steps = true, base = null } = {}) {
@@ -644,8 +652,12 @@ function arcade(w, h, lights, floors = 1) {
   }
   return lit(lights, arcades.get(key), 1.3);
 }
-/** Façade à étages d'arcades pour la tour du bureau. */
-export const towerFacade = (w, floors, lights) => arcade(w, 7, lights, floors);
+/** Façade à étages d'arcades pour la tour du bureau, avec des pièces derrière les arcs (voir facade.js). */
+export function towerFacade(w, floors, seed) {
+  const n = Math.max(1, Math.round(w / 14)), [map, glow] = arcadeTex().map((t) => t.clone());
+  map.repeat.set(n, floors), glow.repeat.set(n, floors);
+  return roomsMaterial({ cols: n * 4, rows: floors, wide: w / n / 4, high: 7, seed, map, glow });
+}
 function hall(w, h, d, lights) {
   const f = arcade(w, h, lights), s = arcade(d, h, lights), top = mat(0xe3d3b0);
   return mesh(new THREE.BoxGeometry(w, h, d), [s, s, top, top, f, f]);
@@ -718,6 +730,7 @@ export function createMedina({ spots, lights, masked }) {
     cups.setColorAt(i, c.setHex(tops[(i * 3) % tops.length]));
   });
   houses.receiveShadow = true;
+  for (const o of [houses, attic, cups]) quarter(o);
   root.add(houses, attic, cups);
 
   const grand = at(grandMosque(lights), -112, 0, -118);

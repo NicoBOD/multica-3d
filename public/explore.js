@@ -8,10 +8,15 @@ import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
+import { draftOf, dropDraft, keepDraft } from "./drafts.js";
+import { createTray, uploadAll } from "./attach.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
 const PAGE = 100;
+// Formulaires où l’on écrit vraiment : ces champs gardent leur brouillon jusqu’à l’envoi réussi.
+const DRAFTS = { "issue-create": ["title", "description"], "comment-add": ["content"] };
+const draftKeyOf = (d, f) => (d.action === "comment-add" ? ["ticket", d.with?.id, d.with?.parent].filter(Boolean).join(":") : ["nouveau", d.with?.parent, f].filter(Boolean).join(":"));
 const NEW_SCHEDULE = { label: "Nouvelle tâche planifiée", icon: "plus", tone: "primary", fields: [] };
 
 const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
@@ -290,7 +295,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const isFirst = d.alone || !section.tabs || t === first;
     const body = isFirst ? d : tabView;
     const acts = d.do ?? [];
-    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${section.sheet === "issue" ? "Fiche rapide" : "Fiche complète"}</span></button>` : "";
+    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${section.sheet === "issue" ? "Fiche du ticket" : "Fiche complète"}</span></button>` : "";
     const toBoard = !d.alone && { projets: onBoard, vues: onBoardView }[section.id] ? `<button type="button" data-board>${icon("square-kanban")}<span>Voir en tableau</span></button>` : "";
     detailEl.innerHTML = `${back}
       <header class="x-dhead">
@@ -410,6 +415,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   function fieldHtml(f, value, editing) {
     const name = `name="${f.name}"`, req = f.required ? " required" : "", ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : "";
     const label = `<span>${esc(f.label)}${optional(f, editing)}</span>`;
+    if (f.type === "upload") return `<div class="x-files" data-files="${f.name}"><button type="button" class="x-small" data-join>${icon("paperclip")}<span>Joindre une image ou un fichier</span></button> <small class="muted">ou colle-la dans le texte</small><div class="tk-tray" hidden></div></div>`;
     if (f.type === "bool") return `<label class="x-check"><input type="checkbox" ${name}${value ? " checked" : ""} /> ${esc(f.label)}</label>`;
     if (f.cols) return `<fieldset class="x-lines" data-rows="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><ol>${(value ?? []).map((row, k) => lineHtml(f, row, k)).join("")}</ol><button type="button" class="x-small" data-add="${f.name}">${icon("plus")}<span>${esc(f.add ?? "Ajouter")}</span></button></fieldset>`;
     if (lines(f)) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 3}" spellcheck="false" class="x-code">${esc((value ?? []).join("\n"))}</textarea></label>`;
@@ -461,6 +467,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   const chosen = (x) => (x.dataset.ref && !("ready" in x.dataset) ? x.dataset.value : x.value); // liste pas encore arrivée
   function readField(form, f) {
+    if (f.type === "upload") return undefined; // voir « trays »
     if (f.cols) {
       return [...form.querySelectorAll(`[data-rows="${f.name}"] > ol > li`)].map((li) => {
         const row = JSON.parse(li.dataset.keep);
@@ -523,6 +530,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const plain = (f, v) => (typeof v !== "string" ? v : f.ref === "assignees" ? v.replace(/^(agent|squad|member):/, "") : v.replace(/\r\n?/g, "\n")); // comme le fera le champ de texte
     const locked = d.owner?.locked ?? {}; // champ → raison
     const start = Object.fromEntries(open.map((f) => [f.name, plain(f, d.with?.[f.name] ?? (d.blank ? undefined : d.owner?.values?.[f.name]) ?? (a.diff ? undefined : f.value))]));
+    const kept = DRAFTS[d.action] ?? [];
+    for (const f of kept) start[f] ||= draftOf(draftKeyOf(d, f));
     // Rien à remplir ni à confirmer : on agit tout de suite.
     if (!open.length && !a.confirm) return send(d, a, fixed);
     const count = fixed[a.phraseOf]?.length;
@@ -549,6 +558,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const form = dlg.querySelector("form"), submit = form.querySelector("[type=submit]"), typed = form.querySelector("[data-typed]");
     typed?.addEventListener("input", () => (submit.disabled = typed.value.trim() !== String(target ?? "").trim()));
     fillRefs(form);
+    // Fichiers joints : gardés dans la page, envoyés au bureau seulement quand le formulaire part.
+    const trays = [...form.querySelectorAll("[data-files]")].map((box) => {
+      const tray = createTray({ tray: box.querySelector(".tk-tray"), field: form.querySelector("textarea"), drop: form, toast });
+      box.querySelector("[data-join]").addEventListener("click", tray.choose);
+      return [box.dataset.files, tray];
+    });
     const live = open.filter((f) => !locked[f.name]);
     const current = (f) => readField(form, f);
     const initial = Object.fromEntries(live.map((f) => [f.name, current(f)]));
@@ -614,7 +629,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     };
     unsaved = () => {
       const { now, on } = settle();
-      return on.some((f) => !sameValue(f, now[f.name], initial[f.name]));
+      return trays.some(([, t]) => t.files.length) || on.some((f) => !kept.includes(f.name) && !sameValue(f, now[f.name], initial[f.name]));
     };
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -624,12 +639,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       box.hidden = true;
       try {
         const params = read();
+        for (const [name, t] of trays) if (t.files.length) params[name] = await uploadAll(t.files);
         let r = await send(d, a, params, { typedName: typed?.value, rethrow: true });
         // Le serveur a une question de plus (des choix qui vont disparaître).
         if (r?.ask) {
           if (!await ask(r.ask, "Enregistrer quand même", "Revenir au formulaire")) return void (submit.disabled = false);
-          r = await send(d, a, params, { typedName: typed?.value, rethrow: true, sure: true });
+          r = await send(d, a, params, { typedName: typed?.value, rethrow: true, sure: true }); // aucune action qui questionne ainsi ne joint de fichier
         }
+        for (const f of kept) dropDraft(draftKeyOf(d, f));
         dlg.close();
       } catch (err) {
         box.hidden = false;
@@ -638,6 +655,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         submit.disabled = false;
       }
     });
+    form.addEventListener("input", (e) => kept.includes(e.target.name) && keepDraft(draftKeyOf(d, e.target.name), e.target.value));
     dlg.showModal();
     (form.querySelector("label input:not([type=checkbox]):not(:disabled), textarea:not(:disabled), select:not(:disabled)") ?? submit).focus();
   }

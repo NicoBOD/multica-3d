@@ -6,12 +6,12 @@ export const canSee = (auth) => Boolean(auth?.auth || auth?.read);
 
 // Ce qui sert à lire ou à naviguer reste actif.
 const READING = [
-  ".close", "summary", "[data-sched]", "[data-tab]", "[data-f]", "[data-unified]", "[data-agent]", ".chat-turn > button", "input[type=search]", ".h-search", ".meet-search",
-  ...["login", "steps", "reload", "agent", "wear", "follow", "eyes", "usage"].map((k) => `[data-act="${k}"]`),
+  "[data-ok]", ".close", "summary", "[data-sched]", "[data-tab]", "[data-f]", "[data-unified]", "[data-agent]", ".chat-turn > button", "input[type=search]", ".h-search", ".meet-search",
+  ...["login", "steps", "reload", "agent", "wear", "follow", "eyes", "usage", "say"].map((k) => `[data-act="${k}"]`),
   ...["close", "steps", "agent", "run-reload", "reload"].map((k) => `[data-m="${k}"]`),
   ...["login", "more", "reload", "unfind", "unselect"].map((k) => `[data-h="${k}"]`),
   ...["close", "list", "new", "suggest", "copy", "download"].map((k) => `[data-x="${k}"]`), "[data-watch]", "[data-minutes]", "[data-clothes]",
-  ...["close", "login", "agent", "open", "schedule", "more", "later", "now", "toggle-later"].map((k) => `[data-td="${k}"]`),
+  ...["close", "login", "agent", "open", "schedule", "more", "later", "now", "toggle-later", "pick", "until", "date", "reload"].map((k) => `[data-td="${k}"]`), ".td-when input",
 ].join(",");
 
 /** Éteint les actions d'un panneau tant que `getAuth()` n'autorise que la lecture. */

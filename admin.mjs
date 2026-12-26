@@ -6,6 +6,7 @@
 // fechada; segredos (env, MCP) não são lidos nem escritos por aqui.
 
 import { TIMEZONE } from "./config.mjs";
+import { isTool } from "./public/trade.js";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
 const THINKING = new Set(["", "off", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -246,7 +247,8 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (b.reset) await looks.set(m[1], null);
       else {
         if (!OUT.includes(b.outfit)) return bad(res, "tenue invalide"), true;
-        await looks.set(m[1], { outfit: b.outfit, skin: color(b.skin), hair: color(b.hair) });
+        if (b.tool != null && !isTool(b.tool)) return bad(res, "objet invalide"), true;
+        await looks.set(m[1], { outfit: b.outfit, skin: color(b.skin), hair: color(b.hair), tool: b.tool ?? undefined });
       }
       await changed();
       return ok(res), true;

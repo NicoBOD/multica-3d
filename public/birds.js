@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { fur } from "./beasts.js";
 import { hash } from "./people.js";
 import { beachAt } from "./sea.js";
-import { ball, instances, loft, rod, weld } from "./shapes.js";
+import { ball, loft, rod, weld } from "./shapes.js";
+import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 
 const C = (h) => new THREE.Color(h), GREY = C(0xa7b1b8), WHITE = C(0xfbfaf6), BLACK = C(0x23262a), BEAK = 0xe8982c;
 const bare = (parts) => weld(parts.map(([g, c]) => (g.deleteAttribute("uv"), [g, c])));
@@ -21,8 +22,8 @@ export function createBirds(root, { flying = 13, standing = 10 } = {}) {
   const n = flying + standing, paint = fur(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { stretch: [4, 4, 1.4], depth: 0.002, shade: 0.12 }), left = paint.clone();
   left.onBeforeCompile = paint.onBeforeCompile, left.customProgramCacheKey = paint.customProgramCacheKey;
   const mirror = (g) => { const p = g.attributes.position, m = g.attributes.normal, i = g.index.array; for (let k = 0; k < p.count; k++) p.setX(k, -p.getX(k)), m.setX(k, -m.getX(k)); for (let k = 0; k < i.length; k += 3) [i[k], i[k + 1]] = [i[k + 1], i[k]]; return g; };
-  const bodies = instances(bodyShape(), paint, n), wings = [[inner(), 1], [mirror(inner()), -1]].map(([g, s]) => [instances(g, paint, n), instances(s > 0 ? outer() : mirror(outer()), paint, n), s]), legs = instances(legsShape(), paint, standing), all = [bodies, legs, ...wings.flatMap(([a, b]) => [a, b])];
-  root.add(...all);
+  const instances = (geo, m, count, fine = false) => createTiers(root, forms(geo, 1.5, fine), m, count);
+  const bodies = instances(bodyShape(), paint, n), wings = [[inner(), 1], [mirror(inner()), -1]].map(([g, s]) => [instances(g, paint, n), instances(s > 0 ? outer() : mirror(outer()), paint, n), s]), legs = instances(legsShape(), paint, standing, true), all = [bodies, legs, ...wings.flatMap(([a, b]) => [a, b])];
   const flock = Array.from({ length: n }, (_, i) => {
     const h = hash(i * 5.3), k = hash(i * 9.1 + 2);
     return i < flying ? { x: -190 + ((i * 53 + h * 30) % 380), z: 74 + k * 26, r: 11 + h * 16, y: 8 + k * 15, v: 6.2 + h * 1.8, dir: i % 3 ? 1 : -1, ph: h * 40, s: 1.5 } : { x: -150 + ((i * 71 + h * 24) % 300), z: 77 + k * 5.5, a: h * 6.28, goal: h * 6.28, until: 0, ph: h * 40, s: 1.25, walk: 0, step: 0 };
@@ -53,8 +54,10 @@ export function createBirds(root, { flying = 13, standing = 10 } = {}) {
           const peck = b.walk ? 0 : Math.max(0, Math.sin(t * 1.4 + b.ph)) ** 6;
           near = -0.5, far = -0.25, sweep = 1.25;
           base.compose(p.set(b.x, beachAt(b.x, b.z) + 0.2 * b.s, b.z), q.setFromEuler(e.set(0.16 - peck * 0.75 + (b.walk ? Math.sin(b.step) * 0.05 : 0), b.a, 0, "YXZ")), s3.setScalar(b.s));
-          legs.setMatrixAt(i - flying, joint.copy(base));
         }
+        const tier = tierAt(farFrom(root, base), bodies.tierOf(i));
+        for (const o of all) o === legs ? i >= flying && o.tier(i - flying, tier) : o.tier(i, tier);
+        if (i >= flying) legs.setMatrixAt(i - flying, base);
         bodies.setMatrixAt(i, base);
         for (const [a, b2, s] of wings) {
           joint.multiplyMatrices(base, at(s * 0.055, 0.045, -0.02, 0, -s * sweep, s * near));
@@ -63,7 +66,7 @@ export function createBirds(root, { flying = 13, standing = 10 } = {}) {
           b2.setMatrixAt(i, joint);
         }
       });
-      for (const o of all) o.instanceMatrix.needsUpdate = true;
+      for (const o of all) o.flush();
     },
   };
 }

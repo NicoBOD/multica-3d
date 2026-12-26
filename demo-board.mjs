@@ -38,12 +38,14 @@ export function createDemoTickets({ agents, base, catalog, start }) {
   for (const [status, titles] of FAR) for (const t of titles) add(status, t);
   const home = list.find((i) => i.title === "Refaire la page d’accueil");
   for (const [status, t] of [["done", "Dessiner la maquette de l’accueil"], ["in_progress", "Écrire les textes de l’accueil"], ["todo", "Choisir les trois actualités à la une"], ["todo", "Relire l’accueil sur téléphone"]]) add(status, t, { parent_issue_id: home.id, project_id: home.project_id });
+  for (const [status, t] of [["done", "Choisir les trois sujets de la lettre"], ["in_progress", "Écrire l’édito de la lettre"]]) add(status, t, { parent_issue_id: base[0].id });
   // Les tickets que les agents fictifs ont en main : les mêmes que dans le reste de la démonstration.
   const known = base.map((i, k) => ({ position: -20 + k, creator_type: "member", creator_id: me.user_id, project_id: projects[k % 3]?.id ?? null, parent_issue_id: null, blocked_count: i.status === "blocked" ? 1 : 0, start_date: null, due_date: k % 3 ? null : day(k - 2), labels: labels.slice(k % 3, (k % 3) + 1), properties: {}, ...i }));
   const all = [...known, ...list];
 
   const flag = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : args.find((x) => String(x).startsWith(`${name}=`))?.slice(name.length + 1));
   return {
+    named: (q) => all.filter((i) => `${i.identifier} ${i.title}`.toLowerCase().includes(q)),
     find: (id) => all.find((i) => i.id === id || i.identifier === id),
     all,
     /** La lecture paginée du tableau ; undefined pour toute autre commande. */

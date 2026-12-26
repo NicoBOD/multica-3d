@@ -70,6 +70,9 @@ export function createDemoCatalog({ agents, issues }) {
 
   const inbox = [["agent_question", "Deux chiffres diffèrent selon les sources : 12 % ou 14 % de visiteurs en plus. Lequel je publie ?\n\nJe conseille 12 % : c’est celui de l’office du tourisme.", 3], ["new_comment", "Le rapport est prêt, je l’ai joint au ticket.", 6], ["task_failed", "L’outil n’a pas répondu à temps.", 5], ["mentioned", "@Camille, peux-tu valider le titre ?", 7]].map(([type, summary, n], i) => ({ id: uid(950 + i, "9"), type, title: issues[n].title, summary, issue_id: issues[n].id, issue_identifier: issues[n].identifier, actor_type: "agent", actor_id: agents[n].id, actor: agents[n].name, read: i > 1, created_at: ago(i * 5 + 1) }));
 
+  const wasRead = new Map(inbox.map((n) => [n.id, n.read]));
+  const wakeUp = () => inbox.filter((n) => n.touched && (Date.now() - n.touched > 15 * 60_000 || Date.parse(n.until ?? NaN) <= Date.now())).forEach((n) => Object.assign(n, { box: undefined, until: undefined, touched: 0, read: wasRead.get(n.id) }));
+
   const comments = (issue) => [
     { id: uid(1100, "d"), type: "comment", author_type: "member", author_id: me.user_id, content: "Commence par le résumé, puis la liste des **actions**.", created_at: ago(9), revision: 1, pinned_at: ago(8), parent_id: null },
     { id: uid(1101, "d"), type: "comment", author_type: "agent", author_id: issue?.assignee_id ?? agents[0].id, content: "Compris. Voici le plan :\n\n1. Relire les notes\n2. Écrire le résumé\n3. Te poser une question si un point manque", created_at: ago(7), revision: 1, parent_id: uid(1100, "d") },
@@ -112,7 +115,7 @@ export function createDemoCatalog({ agents, issues }) {
       case "quick-action list": return args.includes("--include-archived") ? quick : quick.filter((q) => q.status === "active");
       case "quick-action get": return got(byId(quick, c));
       case "doc list": { const seen = (x) => !flag(args, "--scope") || x.visibility === flag(args, "--scope"); return { docs: docs.filter(seen), folders: folders.filter(seen) }; }
-      case "doc search": { const q = String(args.at(-1)).toLowerCase(); return docs.filter((x) => `${x.title} ${x.content}`.toLowerCase().includes(q)); }
+      case "doc search": { const q = String(args.at(-1)).toLowerCase(); return docs.filter((x) => `${x.title} ${x.content}`.toLowerCase().includes(q)).map((x) => (x.title.toLowerCase().includes(q) ? x : { ...x, match_source: "content", matched_snippet: x.content.slice(Math.max(0, x.content.toLowerCase().indexOf(q) - 40)).slice(0, 120) })); }
       case "doc get": return got(byId(docs, c));
       case "doc history": return flag(args, "--version") ? { ...got(byId(docs, c)), number: Number(flag(args, "--version")) } : [3, 2, 1].map((number) => ({ number, title: byId(docs, c)?.title, message: ["Correction de fautes", "Ajout de la liste", "Première version"][3 - number], author_type: number === 3 ? "agent" : "member", author_id: number === 3 ? agents[1].id : me.user_id, created_at: ago((4 - number) * 24) }));
       case "view list": return views;
@@ -130,10 +133,23 @@ export function createDemoCatalog({ agents, issues }) {
       case "runtime usage": return Array.from({ length: 12 }, (_, k) => ({ date: ago((k + 1) * 24).slice(0, 10), model: k % 3 ? "modele-rapide" : "modele-precis", provider: "demo", input_tokens: 90_000 + k * 7000, output_tokens: 8000 + k * 400, cache_read_tokens: 600_000 - k * 30_000, cache_write_tokens: 40_000 }));
       case "runtime activity": return Array.from({ length: 24 }, (_, hour) => ({ hour, count: hour < 6 ? 1 : Math.round(8 + 6 * Math.sin(hour / 3)) }));
       case "inbox list": {
-        if (args.includes("--archived") || args.includes("--snoozed")) return [];
+        wakeUp();
+        if (args.includes("--snoozed")) return inbox.filter((n) => n.box === "snoozed").map((n) => ({ id: n.id, issue_id: n.issue_id, issue_identifier: n.issue_identifier, title: n.title, snoozed_until: n.until, updates: 0 }));
+        const box = args.includes("--archived") ? "archived" : undefined;
         const type = flag(args, "--type"), on = flag(args, "--issue"), project = flag(args, "--project");
         const days = { "1d": 1, "1w": 7, "4w": 28 }[flag(args, "--since")];
-        return inbox.filter((n) => (!project || projectOf(issues.find((i) => i.id === n.issue_id))?.id === project) && (!days || Date.parse(n.created_at) > Date.now() - days * 86_400_000) && (!type || n.type === type) && (!on || n.issue_id === on || n.issue_identifier === on) && (!args.includes("--unread") || !n.read));
+        return inbox.filter((n) => n.box === box && (!project || projectOf(issues.find((i) => i.id === n.issue_id))?.id === project) && (!days || Date.parse(n.created_at) > Date.now() - days * 86_400_000) && (!type || n.type === type) && (!on || n.issue_id === on || n.issue_identifier === on) && (!args.includes("--unread") || !n.read));
+      }
+      // La boîte de réception de la démonstration se range pour de vrai, en mémoire, et se remplit de nouveau toute seule.
+      case "inbox read": case "inbox unread": case "inbox archive": case "inbox unarchive": case "inbox snooze": case "inbox unsnooze": {
+        const hits = inbox.filter((n) => args.includes(n.id));
+        if (!hits.length) return undefined;
+        for (const n of hits) {
+          if (b === "read" || b === "unread") n.read = b === "read";
+          else Object.assign(n, { box: { archive: "archived", snooze: "snoozed" }[b], until: flag(args, "--until") });
+          n.touched = Date.now();
+        }
+        return { action: b, count: hits.length };
       }
       case "agent get": { const g = got(byId(agents, c)); const i = agents.indexOf(g); return { ...g, status: "idle", model: i % 3 ? "" : "modele-precis", instructions: `# Ton rôle\n\n${g.description}\n\n## Règles\n\n- Pose une question si une information manque\n- Termine par un résumé court`, max_concurrent_tasks: 2 + (i % 3), permission_mode: i % 3 === 2 ? "private" : "public_to", invocation_targets: i % 3 === 2 ? [] : i % 3 ? [{ target_type: "member", target_id: members[1].user_id }] : [{ target_type: "workspace" }], thinking_level: i % 2 ? "" : "high", service_tier: "", custom_args: i % 5 ? [] : ["--verbose"], runtime_config: {}, conversation_starters: i ? [] : [{ label: "Prépare la réunion", prompt: "Prépare l’ordre du jour de la réunion de lundi." }], custom_env_key_count: i % 4, has_custom_env: i % 4 > 0, created_at: ago(1800 - i * 10), skills: skills.slice(0, 1 + (i % 3)) }; }
       case "agent skills": return c === "list" ? skills.slice(0, 1 + (agents.findIndex((x) => x.id === d) % 3)).map((s) => ({ ...s, enabled: true })) : undefined;
@@ -142,7 +158,10 @@ export function createDemoCatalog({ agents, issues }) {
       case "issue search": {
         if (!args.includes("--")) return undefined;
         const q = String(args.at(-1)).toLowerCase();
-        return { issues: issues.filter((i) => `${i.identifier} ${i.title}`.toLowerCase().includes(q)).map(full) };
+        // Comme Multica : les titres d'abord, puis les commentaires, avec un extrait.
+        const said = (i) => inbox.find((n) => n.issue_id === i.id && n.summary.toLowerCase().includes(q));
+        const named = issues.filter((i) => `${i.identifier} ${i.title}`.toLowerCase().includes(q));
+        return { issues: [...named.map((i) => ({ ...full(i), match_source: "title" })), ...issues.filter((i) => !named.includes(i) && said(i)).map((i) => ({ ...full(i), match_source: "comment", matched_comment_snippet: said(i).summary.slice(0, 120) }))] };
       }
       case "issue children": return { total: 2, stages: [], unstaged: issues.filter((i) => i !== issue).slice(3, 5).map(full) };
       case "issue-status list": return statuses;
