@@ -5,8 +5,10 @@ import { GOLD, at, box, lit, mat, mesh, teaTray } from "./muslim.js";
 
 const cache = new Map();
 const once = (key, make) => (cache.has(key) || cache.set(key, make()), cache.get(key));
-const cloth = (color) => once(`cloth${color}`, () => mat(color, { roughness: 0.95 }));
-const wood = () => once(`wood${wallStyle().wood}`, () => mat(wallStyle().wood, { roughness: 0.55 }));
+/** La trame et le veinage sont ajoutés par bake() : voir matter.js. */
+const of = (m, kind) => ((m.userData.matter = kind), m);
+const cloth = (color) => once(`cloth${color}`, () => of(mat(color, { roughness: 0.95 }), "tissu"));
+const wood = () => once(`wood${wallStyle().wood}`, () => of(mat(wallStyle().wood, { roughness: 0.55 }), "bois"));
 
 /** Coussin : bloc aux bords arrondis, largeur w, hauteur h, épaisseur d, centré. */
 const cushion = (w, h, d) => once(`cushion${w}:${h}:${d}`, () => {

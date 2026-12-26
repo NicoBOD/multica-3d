@@ -15,6 +15,7 @@ import { createWorld } from "./world.js";
 import * as cozy from "./cozy.js";
 import { createLabels } from "./labels.js";
 import { createRoomLight, roomLight } from "./roomlight.js";
+import { FLOOR_MATTER, matter, setMatter } from "./matter.js";
 import { placeTags, remeasure } from "./tags.js";
 import { face } from "./faces.js";
 import { createNavigation } from "./navigate.js";
@@ -272,7 +273,11 @@ function floorTex(kind, rx, rz) {
   texCache.set(key, t);
   return t;
 }
-const floorMat = (kind, w, d, scale = 4) => new THREE.MeshStandardMaterial({ map: floorTex(kind, Math.max(1, Math.round(w / scale)), Math.max(1, Math.round(d / scale))), roughness: kind === "tile" || kind === "marble" ? 0.4 : kind === "stone" ? 0.7 : 0.85 });
+/** Sol d'une salle : son image, et le relief de sa matière (voir matter.js). */
+function floorMat(kind, w, d, scale = 4) {
+  const m = new THREE.MeshStandardMaterial({ map: floorTex(kind, Math.max(1, Math.round(w / scale)), Math.max(1, Math.round(d / scale))), roughness: kind === "tile" || kind === "marble" ? 0.4 : kind === "stone" ? 0.7 : 0.85 });
+  return FLOOR_MATTER[kind] ? matter(m, FLOOR_MATTER[kind]) : m;
+}
 
 /** Couleurs du bâtiment : graphite et pierre d'ordinaire, vert profond et sable en mode muslim. */
 const tones = () => (isMuslim()
@@ -484,7 +489,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const rio = createRio(scene, { hemi, sun, ambient });
   rio.cityMats.push([lampGlow, 1.1]);
   const glowing = createRoomLight(); // soleil des baies et lampes du soir (voir roomlight.js)
-  const glowLevel = () => glowing.setLevel(view.level === "eco" ? 0 : view.level === "legere" ? 1 : 2);
+  const glowLevel = () => (glowing.setLevel(view.level === "eco" ? 0 : view.level === "legere" ? 1 : 2), setMatter(view.detail > 0));
   // Reflexos realistas no vidro e no metal (mapa de ambiente).
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -2354,7 +2359,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   resize();
 
   // Étiquettes : pastille de loin, nom de près, jamais en pile (voir tags.js).
-  let lastDeclutter = 0;
+  let lastDeclutter = 0, farAway = -1;
   const firstName = (n) => String(n ?? "").split(/[\s—–-]+/)[0];
   const hello = () => {
     if (isMuslim()) return "Salam aleykoum";
@@ -2540,8 +2545,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const inside = nav.walking || Boolean(follow.state?.eyes); // à hauteur d'yeux
     const camDist = inside ? 10 : camera.position.distanceTo(controls.target);
     visits.tick(t);
-    host.classList.toggle("far", camDist > 42);
-    host.classList.toggle("very-far", camDist > 110);
+    const away = camDist > 110 ? 2 : camDist > 42 ? 1 : 0;
+    if (away !== farAway) host.classList.toggle("far", away > 0), host.classList.toggle("very-far", away > 1), (farAway = away), (lastDeclutter = -1); // les étiquettes changent de forme tout de suite
     rio.tick(t, dt, camera, nav.walking);
     // La pluie suit le point regardé ; plus on est loin, plus la zone est grande.
     rain.tick(t, replaying ? 0 : rio.air.rain, rainAt.set(controls.target.x, Math.max(-4, controls.target.y - 26), controls.target.z), Math.min(260, Math.max(90, camera.position.distanceTo(controls.target) * 1.7)), 1 - rio.palette.city);

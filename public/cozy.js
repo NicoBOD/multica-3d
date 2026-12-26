@@ -7,7 +7,9 @@ const kept = new Map();
 const once = (key, make) => (kept.has(key) || kept.set(key, make()), kept.get(key));
 /** Matières en commun, pour que bake() les fonde en quelques blocs. */
 const mat = (color, roughness, extra) => once(`m${color}:${roughness}:${JSON.stringify(extra ?? 0)}`, () => new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
-const fabric = (c) => mat(c, 0.95), wood = (c = WOOD) => mat(c, 0.6), glaze = (c) => mat(c, 0.4), metal = (c = 0xb9bfbd) => mat(c, 0.4, { metalness: 0.5 });
+/** La surface est ajoutée par bake() : voir matter.js. */
+const of = (m, kind) => ((m.userData.matter = kind), m);
+const fabric = (c) => of(mat(c, 0.95), "tissu"), wool = (c) => of(mat(c, 1), "tapis"), wood = (c = WOOD) => of(mat(c, 0.6), "bois"), glaze = (c) => mat(c, 0.4), metal = (c = 0xb9bfbd) => mat(c, 0.4, { metalness: 0.5 });
 export const WOOD = 0xb98650, CREAM = 0xf4ecdd;
 const mesh = (key, make, m, cast = true) => {
   const o = new THREE.Mesh(once(key, make), m);
@@ -152,7 +154,7 @@ export function stool(up, cloth) {
 /** Tapis aux coins ronds avec un liseré, posé à plat. */
 export function rug(w, d, color, edge, r = 0.6) {
   const g = new THREE.Group();
-  g.add(top(w, 0.02, d, r, fabric(edge), false), at(top(w - 0.24, 0.02, d - 0.24, Math.max(0.1, r - 0.1), fabric(color), false), 0, 0.006));
+  g.add(top(w, 0.02, d, r, wool(edge), false), at(top(w - 0.24, 0.02, d - 0.24, Math.max(0.1, r - 0.1), wool(color), false), 0, 0.006));
   return g;
 }
 

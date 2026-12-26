@@ -5,6 +5,7 @@
 // (qui cherchent le bureau, l'agent…) continuent donc de fonctionner comme avant.
 import * as THREE from "three";
 import { grain } from "./noise.js";
+import { matter } from "./matter.js";
 import { roomLight } from "./roomlight.js";
 
 /** Calque des objets remplacés par un bloc. À activer dans le Raycaster. */
@@ -22,8 +23,10 @@ function plainMaterial(m, rough = 0) {
   };
   // Pierre, enduit, bois : du grain de près (jamais sur ce qui bouge, car il suit la position dans le monde).
   if (o.roughness <= 0.7 || o.transparent || o.metalness >= 0.2) rough = 0;
-  const key = JSON.stringify(o) + rough, make = () => new THREE.MeshStandardMaterial({ ...o, vertexColors: true });
-  if (!plainCache.has(key)) plainCache.set(key, roomLight(rough ? grain(make(), rough) : make()));
+  const kind = m.userData.matter; // bois et tissus : leur trame remplace le grain (voir matter.js)
+  if (kind) rough = 0;
+  const key = JSON.stringify(o) + (kind ?? rough), make = () => new THREE.MeshStandardMaterial({ ...o, vertexColors: true });
+  if (!plainCache.has(key)) plainCache.set(key, roomLight(kind ? matter(make(), kind) : rough ? grain(make(), rough) : make()));
   return plainCache.get(key);
 }
 
