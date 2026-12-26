@@ -14,7 +14,10 @@ let seed = Number(process.argv[2] ?? 7);
 const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, pick = (l) => l[Math.floor(rnd() * l.length)];
 const { scene, data, run, settle } = await open({ quality: "belle" }), team = data.agents;
 const work = (n) => [{ kind: "issue", runId: `r${n}`, startedAt: new Date().toISOString(), status: "running", issue: { id: `t${n}`, identifier: `ESSAI-${n}`, title: "Une tâche" } }];
+const { COLORS, FACADES, LOGOS, LOOKS, PLACES } = await import("../public/facade-prefs.js");
 const acts = {
+  facade: () => scene.setFacade({ normal: pick(FACADES.normal), muslim: pick(FACADES.muslim) }), rue: () => scene.showFront(pick(["facade", "enseigne", "entree"])),
+  enseigne: () => scene.setFacade({ sign: { text: pick(["", "Atelier", "Un nom vraiment très long, coupé"]), logo: pick(Object.keys(LOGOS)), look: pick(Object.keys(LOOKS)), color: pick(Object.keys(COLORS)), where: pick(Object.keys(PLACES)) } }),
   lieu: () => scene.goTo(pick(scene.places()).id), muslim: () => scene.setMuslim(rnd() < 0.5), decor: () => scene.setTheme(pick(["minimal", "classico", "premium"])), qualite: () => scene.setQuality(pick(["eco", "legere", "belle", "maximale"])),
   quartier: () => scene.setCampus({ mode: "bairro", groupBy: "machine", key: null }), siege: () => scene.setCampus({ mode: "sede", key: null }), marche: () => scene.walk(!scene.walking), dos: () => scene.setBehind(rnd() < 0.5),
   surprise: () => scene.delights.surprise(), fete: () => scene.delights.celebrate(), colis: () => scene.delights.deliver(), sieste: () => scene.delights.nap(), caresse: () => scene.cats.length && scene.delights.pet(pick(scene.cats).id),
@@ -24,7 +27,7 @@ const acts = {
   equipe: () => ((data.agents = team.slice(Math.floor(rnd() * 4))), scene.update(data)), tenue: () => ((pick(data.agents).look = { hair: Math.floor(rnd() * 6), tool: pick(["casque", "aucun", "loupe"]) }), scene.update(data)), modeles: settle,
 };
 for (let i = 0; i < 48; i++) {
-  const k = i < 24 ? Object.keys(acts)[i] : pick(Object.keys(acts));
+  const k = i < 27 ? Object.keys(acts)[i] : pick(Object.keys(acts));
   try {
     await acts[k](), run(1 + Math.floor(rnd() ** 3 * 90));
   } catch (e) {
@@ -33,13 +36,13 @@ for (let i = 0; i < 48; i++) {
 }
 
 // Retour au calme, puis le même tour, plusieurs fois.
-scene.walk(false), scene.unfollow(), scene.setTheme("premium"), scene.setQuality("belle"), scene.setCampus({ mode: "sede", key: null }), scene.setDiscreet(false), scene.setHour(12);
+scene.walk(false), scene.unfollow(), scene.setTheme("premium"), scene.setQuality("belle"), scene.setCampus({ mode: "sede", key: null }), scene.setFacade({ normal: "verre", muslim: "medina", sign: { text: "", logo: "marque", look: "panneau", color: "auto", where: "partout" } }), scene.setDiscreet(false), scene.setHour(12);
 for (const [i, a] of team.entries()) (a.state = i % 3 ? "working" : "idle"), (a.wins = 300), (a.work = i % 3 ? work(i) : []);
 data.agents = team;
 const lap = () => { for (const on of [true, false]) scene.setMuslim(on), scene.goTo("travail"), scene.update(data), run(25), scene.delights.celebrate(), run(15); };
 lap(), lap(), run(120), lap();
-const before = { ...gpu.info.memory };
-for (let i = 0; i < 5; i++) lap();
+const before = { ...gpu.info.memory }, street = () => { for (const normal of FACADES.normal) scene.setFacade({ normal, sign: { look: pick(Object.keys(LOOKS)) } }), run(2); };
+for (let i = 0; i < 5; i++) lap(), street();
 const more = { formes: gpu.info.memory.geometries - before.geometries, images: gpu.info.memory.textures - before.textures };
 if (more.formes > 15 || more.images > 3) wrong.push(`La mémoire graphique grossit à chaque changement de mode : ${JSON.stringify(more)} en cinq tours (${gpu.info.memory.geometries} formes).`);
 

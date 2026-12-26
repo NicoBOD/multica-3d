@@ -117,7 +117,7 @@ export async function install({ store = {}, origins = false } = {}) {
   g.requestAnimationFrame = (f) => (frames.push({ id: ++count_, f }), count_);
   g.cancelAnimationFrame = (id) => (frames = frames.filter((x) => x.id !== id));
   g.setTimeout = (f, ms, ...a) => later(f, ms, a), g.setInterval = (f, ms, ...a) => later(f, ms, a, Math.max(1, ms)), g.clearTimeout = g.clearInterval = (id) => (timers = timers.filter((t) => t.id !== id));
-  Object.assign(g, { window: g, self: g, document: page, innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1, HTMLElement: Element, HTMLCanvasElement: Element, Element, Node: Element, Image: Picture, WebGL2RenderingContext: class {}, ProgressEvent: Event });
+  Object.assign(g, { window: g, self: g, document: page, innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1, HTMLElement: Element, HTMLCanvasElement: Element, Element, Node: Element, Image: Picture, WebGL2RenderingContext: class {}, Path2D: class {}, ProgressEvent: Event });
   define(g, "localStorage", { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) });
   define(g, "navigator", { userAgent: "Chrome/140", platform: "Linux", language: "fr", maxTouchPoints: 0 });
   define(g, "location", new URL("http://127.0.0.1/"));

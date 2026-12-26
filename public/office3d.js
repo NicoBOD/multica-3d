@@ -26,7 +26,7 @@ import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
 import { animate, buildPerson, hueOf } from "./avatar.js";
 import { icon } from "./icons.js";
 import { HIDDEN_LAYER, bake, reach, release } from "./batch.js";
-import { assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, dressOf, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray, towerFacade } from "./muslim.js";
+import { assignPrayer, buildPrayerRoom, dome, domeTiles, doorArch, dressOf, fountain, isMuslim, lanternPost, minaret, prayerPlan, setMuslim, teaTray } from "./muslim.js";
 import { drawPlain, floorStyle, gallery, olive, partition, salonRug, wallStyle } from "./decor.js";
 import { interior, setInterior } from "./interior.js";
 import { banquette, hangingLantern, teaCounter, woodFrame } from "./salon.js";
@@ -48,8 +48,8 @@ import { drawVerse } from "./verse.js";
 import { drawVeil } from "./photo-draw.js";
 import { muralOf } from "./mural-data.js";
 import { seatCircle } from "./circle.js";
-import { relief, roomsMaterial, storeys } from "./facade.js";
-import { plate } from "./shapes.js";
+import { createOutside } from "./outside.js";
+import { setFacade as keepFacade } from "./facade-prefs.js";
 import { createRites } from "./rites.js";
 import { SOLE, waiting } from "./poses.js";
 import { dayAt } from "./beds.js";
@@ -394,7 +394,6 @@ function signTexture(lines) {
 
 // ---------------- Avatares ----------------
 
-const PILLAR = new THREE.CylinderGeometry(0.42, 0.55, 5, 14), CANOPY = plate(20, 0.4, 8, 2);
 const HIT_BOX = new THREE.BoxGeometry(0.95, 1.2, 1.9);
 let RING = null; // anneau d'état au sol, le même pour tous les agents
 function buildAvatar(agent) {
@@ -685,15 +684,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     return 1;
   }
 
-  const signs = []; // enseignes au nom d'une machine : f(masquer)
-  const facadeLights = []; // vitres du bâtiment en mode normal, refaites avec lui
+  // Façades et enseignes (voir outside.js) : elles changent sans que l'étage soit rebâti.
+  const fronts = createOutside({ lights: rio.cityMats, night: () => rio.palette.city, walls, level: () => view.level, muslim: isMuslim, hide: () => discreet, roofAt: ELEV + WALL_H + 0.5, base: ELEV, redraw: () => (applyMode(), loop.wake()) });
   /** Monta todos os prédios lado a lado (fileiras na orla) e liga cada um ao seu grupo. */
   function buildAll(groups) {
-    planted = signs.length = 0;
+    planted = 0, fronts.clear();
     const gone = sites.flatMap((s) => [s.group, s.tower]);
     for (const g of gone) g.traverse((o) => o.userData.isLabel && o.element.remove());
     scene.remove(...gone);
-    for (const m of facadeLights.splice(0)) rio.cityMats.splice(rio.cityMats.indexOf(m), 1);
     sites = [];
     counters.length = roomLabels.length = 0;
     walls.exterior = [];
@@ -750,7 +748,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       bake(site, { rough: 0.2 });
       site.traverse((o) => o.isMesh && o.layers.isEnabled(0) && [o.material].flat().forEach(roomLight));
       bake(tower, { rough: 0.25 });
-      sites.push({ key: it.g.key, name: it.g.name ?? "Siège", p: it.p, ox: it.ox, oz: it.oz, group: site, tower });
+      const s = { key: it.g.key, name: it.g.name ?? "Siège", title: it.g.name, count: new Set(it.g.vis.agents.map((a) => a.id)).size, p: it.p, ox: it.ox, oz: it.oz, group: site, tower };
+      sites.push(s), fronts.dress(s);
     });
     layout = sites[0]?.p ?? plan({ agents: [], machines: [] });
     bounds = sites.length
@@ -896,38 +895,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       return l;
     };
     const trim = mat(tones().trim);
-    // Letreiro com brilho próprio (emissiveMap = a arte), legível de dia e de noite.
-    const brandSign = (w, h) => {
-      const brand = ["Multica 3D", "Bureau des agents"], lines = name ? [name.length > 18 ? `${name.slice(0, 17)}…` : name, `${count} agent${count === 1 ? "" : "s"} · Multica 3D`] : brand;
-      const tex = signTexture(name && discreet ? brand : lines), front = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55 });
-      // Mode photo discret : le nom de la machine laisse la place à celui du bureau.
-      if (name) signs.push((hide) => (front.map.dispose(), (front.map = front.emissiveMap = signTexture(hide ? brand : lines))));
-      return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), [trim, trim, trim, trim, front, trim]);
-    };
-
-    // Torre de vidro até a cobertura, com térreo de pilotis na orla.
+    // La tour sous les bureaux : son parvis. Murs, reliefs et enseignes viennent d'outside.js.
     tower = new THREE.Group();
     tower.position.set(ox - p.W / 2, 0, oz - p.D / 2);
     scene.add(tower);
-    // Vitres habitées (voir facade.js) : la profondeur des pièces est calculée dans la matière.
-    const rowsN = 7, storey = (ELEV - 5) / rowsN, across = (len) => Math.max(1, Math.round(len / 3.2));
-    const glaze = (len, seed) => (isMuslim() ? towerFacade(len, 3, seed) : roomsMaterial({ cols: across(len), rows: rowsN, wide: len / across(len), high: storey, seed }));
-    const fm = glaze(p.W, 17), sm = glaze(p.D, 43);
-    facadeLights.push([fm, 0.85], [sm, 0.85]), rio.cityMats.push(...facadeLights.slice(-2));
-    const shaftH = ELEV - 5;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(p.W, shaftH, p.D), [sm, sm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
-    shaft.position.set(p.W / 2, 5 + shaftH / 2, p.D / 2);
-    shaft.castShadow = shaft.receiveShadow = true;
-    tower.add(shaft);
-    if (isMuslim()) tower.add(storeys(p.W, p.D));
-    else for (const [len, x, z, turn, seed] of [[p.W, 0, p.D, 0, 1], [p.D, p.W, p.D, Math.PI / 2, 2], [p.D, 0, 0, -Math.PI / 2, 3]]) {
-      const cols = across(len), side = relief({ w: len, cols, rows: rowsN, high: storey, seed, free: (i, j) => seed !== 1 || j > 1 || Math.abs((i + 0.5) / cols - 0.5) * len > 11 });
-      side.rotation.y = turn, tower.add(at(side, x, 5, z));
-    }
-    tower.add(at(box(p.W - 8, 5, p.D - 8, glass(), { cast: false }), p.W / 2, 2.5, p.D / 2)); // lobby
-    for (let x = 4; x <= p.W - 4; x += 9) for (const z of [4, p.D - 4]) tower.add(at(new THREE.Mesh(PILLAR, mat(0xe9e0cf)), x, 2.5, z));
-    tower.add(at(new THREE.Mesh(CANOPY, mat(tones().wood, { roughness: 0.6 })), p.W / 2, 5.2, p.D + 3));
-    tower.add(at(brandSign(14, 2.6), p.W / 2, 6.9, p.D + 0.4));
     tower.add(at(box(p.W + 40, 0.15, 14, mat(0xd8d2c4), { cast: false }), p.W / 2, 0.05, p.D + 7)); // praça
     for (const x of [-14, 14]) tower.add(at(isMuslim() ? olive(1.7) : plant(2.4), p.W / 2 + x, 0.1, p.D + 6));
 
@@ -986,7 +957,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     // Cobertura (só na vista da fachada): laje, letreiro e heliponto.
     const roof = new THREE.Group();
     roof.add(at(box(p.W + 1.2, 0.5, p.D + 1.2, mat(0x9aa3ad)), p.W / 2, WALL_H + 0.25, p.D / 2));
-    roof.add(at(brandSign(24, 5), p.W / 2, WALL_H + 3.2, p.D - 0.4));
     const padTex = document.createElement("canvas");
     padTex.width = padTex.height = 256;
     const pc = padTex.getContext("2d");
@@ -2632,7 +2602,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     visits.tick(t);
     const away = camDist > 110 ? 2 : camDist > 42 ? 1 : 0;
     if (away !== farAway) host.classList.toggle("far", away > 0), host.classList.toggle("very-far", away > 1), (farAway = away), (lastDeclutter = -1); // les étiquettes changent de forme tout de suite
-    rio.tick(t, dt, camera, nav.walking);
+    rio.tick(t, dt, camera, nav.walking), fronts.look(camera.position);
     // La pluie suit le point regardé ; plus on est loin, plus la zone est grande.
     rain.tick(t, replaying ? 0 : rio.air.rain, rainAt.set(controls.target.x, Math.max(-4, controls.target.y - 26), controls.target.z), Math.min(260, Math.max(90, camera.position.distanceTo(controls.target) * 1.7)), 1 - rio.palette.city);
     if (!replaying && !film && chatterOn()) {
@@ -2879,7 +2849,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         for (const C of s.p.confs ?? []) if (C.board) C.board.sig = null;
       }
       if (mural) mural.sig = null;
-      for (const redraw of signs) redraw(on);
+      fronts.refresh({ walls: false });
       drawBoard();
       if (data) update(data);
       loop.wake();
@@ -3019,6 +2989,19 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (data) update(data);
       if (moved && place && !nav.walking && !follow.state) goTo(place); // le lieu regardé a pu changer de place
     },
+    /** Style de façade ou enseigne : { normal, muslim, sign } (voir facade-prefs.js). La vue ne bouge pas. */
+    setFacade(change) {
+      keepFacade(change), fronts.refresh({ walls: Boolean(change.normal || change.muslim) });
+    },
+    /** L'image de l'enseigne a changé. */
+    refreshSign: () => fronts.refresh({ walls: false }),
+    /** Se place dans la rue : « facade » (toute la tour), « enseigne » ou « entree ». */
+    showFront(id) {
+      const s = sites.find((x) => x.key === focusKey) ?? sites[0];
+      if (id === "facade" || !s) return setMode("facade");
+      const z = s.oz + s.p.D / 2, y = id === "enseigne" ? ELEV + WALL_H + 3.6 : 5.4, far = id === "enseigne" ? 44 : 27;
+      mode = "facade", (place = null), nav.setWalking(false), applyMode(), fly(new THREE.Vector3(s.ox, y, z), new THREE.Vector3(s.ox + far * 0.3, y + (id === "enseigne" ? 3 : 0.6), z + far)), onPlace();
+    },
     /** Nombre de rangées de l'étage. */
     get rows() {
       return layout?.rows.length ?? 2;
@@ -3040,7 +3023,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       loop.pause(Boolean(on));
     },
     setQuality(q) {
-      view.setLevel(q), glowLevel();
+      view.setLevel(q), glowLevel(), fronts.level();
       rio.setDetail(view.detail, view.lean);
     },
     get quality() {

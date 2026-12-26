@@ -168,7 +168,7 @@ function syncPlaces() {
   if (typeof office === "undefined") return; // premier rendu, avant la fin de createOffice
   const list = office.places(), el = $("#places");
   const [inside, outside] = [false, true].map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`));
-  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button><button type="button" data-furnish aria-pressed="${Boolean(furnish?.open)}" title="Sol, séparations et place des pièces (P)">${icon("armchair")}<span>Aménager</span></button><button type="button" data-photo title="Photo ou vidéo du bureau (C)">${icon("camera")}<span>Photo</span></button>`, sep = '<span class="sep"></span>';
+  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button><button type="button" data-furnish aria-pressed="${Boolean(furnish?.open)}" title="Façade, enseigne, sol, séparations et place des pièces (P)">${icon("armchair")}<span>Aménager</span></button><button type="button" data-photo title="Photo ou vidéo du bureau (C)">${icon("camera")}<span>Photo</span></button>`, sep = '<span class="sep"></span>';
   // Beaucoup de lieux dehors (mode muslim) : deux rangées, dedans puis dehors.
   const two = outside.length > 3;
   el.classList.toggle("two", two);
@@ -1092,15 +1092,15 @@ $("#muslim-wear").addEventListener("change", (e) => {
 });
 $("#muslim-room").addEventListener("click", showPrayerRoom);
 furnish = lazy(() => import("./furnish.js"), (m) => m.createFurnish($("#furnish"), {
-  office,
-  onOpen: (on, inside) => {
+  office, toast: (m) => toast(m, false),
+  onOpen: (on, inside, where = "tout") => {
     if (on) {
       setView("3d");
       film.close();
       photo.close();
       office.unfollow();
       if (office.walking) office.walk(false);
-      if (office.place !== "tout") office.goTo("tout"); // tout l'étage sous les yeux
+      if (office.place !== where) office.goTo(where); // tout l'étage, ou toute la tour, sous les yeux
     }
     syncPlaces();
     nameToggle();
@@ -1196,7 +1196,9 @@ const palette = createPalette({
     { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
     { icon: "history", label: "Revoir la journée en accéléré", run: () => openReplay() },
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
-    { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show() },
+    { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show("interieur") },
+    { icon: "building-2", label: "Changer la façade : styles de bâtiment", run: () => furnish.show("facade") },
+    { icon: "type", label: "Personnaliser l’enseigne : texte, logo, couleurs", run: () => furnish.show("facade") },
     { icon: "camera", label: "Prendre une photo ou une vidéo du bureau", run: () => photo.open() },
     { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },

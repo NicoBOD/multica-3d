@@ -137,6 +137,26 @@ Le bouton **« Aménager »** de la barre du bas (ou la touche P) ouvre la fenê
 
 Chaque navigateur garde son propre aménagement. Quand une rangée devient trop longue, elle passe à la ligne.
 
+### Façade et enseigne
+
+L’onglet **« Façade et enseigne »** change l’extérieur. Le bâtiment se transforme aussitôt, et trois boutons montrent l’ensemble, l’enseigne ou l’entrée.
+
+![Changer la façade et l’enseigne](docs/facade-enseigne.jpg)
+
+- **Six façades en mode normal** : Balcons fleuris, Haussmannien, Art déco, Brique et acier, Jardin suspendu, Verre et laiton.
+- **Quatre en mode muslim** : Arcades de la médina, Palais andalou, Kasbah, Dentelle d’étoiles. Chaque mode garde la sienne.
+- **Votre enseigne** : un texte (32 caractères, accents et arabe compris), une petite ligne, un logo parmi quatorze ou votre image, cinq matières, neuf choix de couleurs, sur le toit, à l’entrée ou nulle part.
+
+![Les dix façades](docs/facades.jpg)
+
+Ces choix restent dans le navigateur. Votre image (PNG, JPEG ou WebP, 10 Mo au plus) est redessinée en petit par la page et n’est jamais envoyée au serveur. Une photo aux noms masqués remet l’enseigne d’origine, et dans la vue « Quartier » chaque bâtiment porte le nom de sa machine.
+
+| Qualité | Façade |
+| --- | --- |
+| Très légère, Légère | Murs, fenêtres, balcons et enseigne ; ni pièces derrière les vitres, ni relief peint, ni fleurs |
+| Belle | Pièces derrière les vitres et relief ; les fleurs et les petites moulures apparaissent à moins de 60 mètres |
+| Maximale | La même chose, visible de deux fois plus loin, et une enseigne plus fine |
+
 ## Rechercher
 
 `Ctrl+K` cherche partout : agents, actions du bureau, tickets (jusque dans les commentaires), documents et projets. Champ vide, vos derniers éléments ouverts sont en tête.
@@ -452,7 +472,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
-- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture.
+- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne ; `npm run banc -- --facades` pèse chaque style.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 
 ```bash

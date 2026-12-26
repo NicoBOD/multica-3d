@@ -3,7 +3,6 @@
 // femmes sont derrière ceux des hommes, aucun texte sacré au sol ni sur les tapis.
 import * as THREE from "three";
 import { circlePlaces } from "./circle.js";
-import { roomsMaterial } from "./facade.js";
 import { matter } from "./matter.js";
 import { createJumua } from "./jumua.js";
 import { quarter } from "./quarters.js";
@@ -651,12 +650,6 @@ function arcade(w, h, lights, floors = 1) {
     arcades.set(key, new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85 }));
   }
   return lit(lights, arcades.get(key), 1.3);
-}
-/** Façade à étages d'arcades pour la tour du bureau, avec des pièces derrière les arcs (voir facade.js). */
-export function towerFacade(w, floors, seed) {
-  const n = Math.max(1, Math.round(w / 14)), [map, glow] = arcadeTex().map((t) => t.clone());
-  map.repeat.set(n, floors), glow.repeat.set(n, floors);
-  return roomsMaterial({ cols: n * 4, rows: floors, wide: w / n / 4, high: 7, seed, map, glow });
 }
 function hall(w, h, d, lights) {
   const f = arcade(w, h, lights), s = arcade(d, h, lights), top = mat(0xe3d3b0);

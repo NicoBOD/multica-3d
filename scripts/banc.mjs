@@ -4,6 +4,7 @@
 //   npm run banc                                     les vues des deux modes, à côté de leurs plafonds
 //   npm run banc -- --mode=muslim --views=souk --who=20   d'où viennent les triangles d'une vue
 //   npm run banc -- --quality=maximale --hour=20 --json
+//   npm run banc -- --facades                        chaque style de façade, dans chaque qualité
 import { fileURLToPath } from "node:url";
 import "../test/three.mjs";
 import { clear, drawn, install, step } from "./faux-navigateur.mjs";
@@ -61,6 +62,43 @@ export async function measure({ mode = "normal", quality, hour, views = null, wh
     out[view] = { triangles: Math.round(drawn.triangles / frames), calls: Math.round(drawn.calls / frames), ...(who ? { who: from } : {}) };
   }
   return out;
+}
+
+/**
+ * Pèse chaque style de façade, seul : triangles, appels de dessin et mémoire, du loin et du pied de l'immeuble.
+ * Le bâtiment est celui de la démonstration (83 × 42 m), avec ses deux enseignes.
+ */
+export async function weighFacades() {
+  await install({});
+  const { dressTower } = await import("../public/facade.js"), { FACADES, PLAIN_SIGN } = await import("../public/facade-prefs.js"), { buildSign } = await import("../public/sign.js"), out = [];
+  for (const [mode, styles] of Object.entries(FACADES)) for (const style of styles) for (const level of ["eco", "legere", "belle", "maximale"]) {
+    const d = dressTower({ W: 83.2, D: 42, style, level }), rich = { belle: 1, maximale: 2 }[level] ?? 0, text = { ...PLAIN_SIGN, text: "Multica 3D", line: "Bureau des agents" };
+    const signs = [[5, 25.5, 0.9], [d.entry.h, d.entry.w, 0]].map(([h, room, legs]) => buildSign(text, style, { h, room, legs, rich }));
+    const count = () => { const n = { triangles: 0, calls: 0, bytes: 0 }; for (const g of [d.group, d.crown, ...signs.map((s) => s.root)]) g.traverseVisible((o) => { if (o.isMesh) n.triangles += o.geometry.index.count / 3, n.calls++; }); return n; };
+    d.look(1e4);
+    const far = count();
+    d.look(0);
+    const near = count(), seen = new Set();
+    let shapes = 0, images = 0;
+    for (const g of [d.group, d.crown, ...signs.map((s) => s.root)]) g.traverse((o) => {
+      if (!o.isMesh || seen.has(o.geometry)) return;
+      seen.add(o.geometry), (shapes += Object.values(o.geometry.attributes).reduce((s, a) => s + a.array.byteLength, o.geometry.index.array.byteLength));
+      const map = o.material.map;
+      if (map && !seen.has(map)) seen.add(map), (images += map.image.width * map.image.height * 4 * 1.33);
+    });
+    out.push({ mode, style, level, far: far.triangles, near: near.triangles, calls: far.calls, callsNear: near.calls, shapes, images }), d.free(), signs.forEach((s) => s.free());
+  }
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--facades")) {
+  const pad = (s, n) => String(s).padStart(n), rows = await weighFacades();
+  if (process.argv.includes("--json")) process.stdout.write(JSON.stringify(rows) + "\n");
+  else {
+    console.log("Façade et enseignes         qualité      triangles de loin   de près   appels   formes (Mo)   images (Mo)");
+    for (const r of rows) console.log(`  ${`${r.style} (${r.mode})`.padEnd(26)}${r.level.padEnd(11)}${pad(r.far, 18)}${pad(r.near, 10)}${pad(`${r.calls}–${r.callsNear}`, 9)}${pad((r.shapes / 1e6).toFixed(1), 14)}${pad((r.images / 1e6).toFixed(1), 14)}`);
+  }
+  process.exit(0);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
