@@ -1,11 +1,17 @@
 // La place des petites choses sur un poste de travail, et le chemin pour y arriver. Repère d'un poste :
 // x vers la droite de l'agent assis, z vers lui, l'origine au milieu de son côté du plateau. L'écran est
-// au fond (z = -0,3), le clavier devant (z = 0,12), la tasse à droite (0,6 ; 0,2).
+// au fond (z = -0,3), le clavier devant (z = 0,12), la tasse à droite, devant (0,66 ; 0,34).
 import { lanePath, rowAt } from "./floorplan.js";
 
 export const TOP = 1.1; // dessus du plateau, au-dessus du sol de l'étage
 /** Souvenirs, au fond de part et d'autre de l'écran ; colis, à droite ; le chat dort à gauche du clavier. */
 export const SPOTS = { keepsakes: [[-0.63, -0.3], [0.77, -0.33], [-0.91, -0.31]], parcel: [0.84, 0.02] };
+
+/** Le poste voisin, à gauche de l'agent assis (là où le chat s'étale), ou rien au bout de la table. */
+export function leftOf(st, seats) {
+  const s = st.rot ? -1 : 1;
+  return seats.find((o) => o !== st && Math.abs(o.pos.z - st.pos.z) < 0.5 && (st.pos.x - o.pos.x) * s > 0 && (st.pos.x - o.pos.x) * s < 2.6) ?? null;
+}
 
 /** Point du poste st (x, hauteur au-dessus du plateau, z) dans le monde. */
 export function deskPoint(st, elev, x, y, z) {

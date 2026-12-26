@@ -11,7 +11,7 @@ import { createParty } from "./party.js";
 import { createScenes } from "./scenes.js";
 import { createStickers } from "./stickers.js";
 import { nextOf, surpriseOf } from "./surprise.js";
-import { deskPoint, deskWay } from "./desk.js";
+import { deskPoint, deskWay, leftOf } from "./desk.js";
 import { tell } from "./trail.js";
 
 /** Réglages de ce navigateur : petites scènes (émotions, colis, fêtes, chat sur les bureaux) et surprise du jour. */
@@ -39,7 +39,7 @@ export function createDelights(ctx) {
   const plate = new CSS2DObject(document.createElement("div"));
   plate.element.className = "cat-name", plate.center.set(0.5, 1), plate.visible = false;
   root.add(plate);
-  let hovered = null, chosen = null, napAt = NAP.first;
+  let hovered = null, chosen = null, napAt = NAP.first, nest = null; // nest = le bureau où dort le chat
   const nameOf = (id) => ctx.data()?.cats?.[id] ?? null;
 
   /** Le chat sous la souris, s'il est assez grand à l'écran et que rien ne le cache : { id, far, size (demi-taille en points) } ou null. */
@@ -88,12 +88,23 @@ export function createDelights(ctx) {
       return av && !av.path.length && av.spot?.seat === st && av.agent?.state === "working";
     });
     if (!seats.length) return false;
+    // De préférence là où rien ne dépasse chez le voisin de gauche : bout de table, ou voisin sans colis.
+    const all = s.p.rooms[0].seats, roomy = seats.filter((st) => !courier.holds(leftOf(st, all)?.owner));
+    if (roomy.length) seats.splice(0, seats.length, ...roomy);
     // Tout de suite : le bureau le plus proche. Sinon, au hasard.
     const st = force ? seats.reduce((a, b) => (b.pos.distanceToSquared(c.pos) < a.pos.distanceToSquared(c.pos) ? b : a)) : seats[Math.floor(rnd(0, seats.length))];
     const way = deskWay(s, st, c.pos, ctx.elev, c.home.start[1]), bed = deskPoint(st, ctx.elev, -0.93, 0, 0.17);
     const back = [...way].reverse().map((p) => p.slice(0, 3));
     back[0].push(true); // il saute du bureau
-    return cats.send(id, { way: [...way, [...bed, true]], back, a: st.rot - Math.PI / 2, stay: rnd(...NAP.stay), pose: "sleep", pace: 2.4 }); // l'agent peut s'en aller : le clavier est encore chaud
+    if (!cats.send(id, { way: [...way, [...bed, true]], back, a: st.rot - Math.PI / 2, stay: rnd(...NAP.stay), pose: "sleep", pace: 2.4 })) return false; // l'agent peut s'en aller : le clavier est encore chaud
+    nest = { c, st, av: avatars.get(st.owner), errand: c.errand };
+    return true;
+  }
+  /** Tant que le chat est sur le bureau, l'agent range son objet de métier pour lui faire de la place. */
+  function makeRoom() {
+    const { c, st, av, errand } = nest, over = c.errand !== errand || cats.get(c.home.id) !== c, tool = av.tool;
+    if (tool) tool.shy = !over && c.pos.y > ctx.elev + 0.5 && av.spot?.seat === st && !av.path.length;
+    if (over) nest = null;
   }
   function snore({ mode, pos: p, phase }) {
     if (mode !== "sleep" || p.distanceToSquared(camera.position) > 26 * 26) return;
@@ -102,6 +113,7 @@ export function createDelights(ctx) {
   }
   function tickCats(t) {
     if (t > napAt) (napAt = t + rnd(...NAP.every)), scenesOn.get() && nap();
+    if (nest) makeRoom();
     for (let i = hearts.length - 1; i >= 0; i--) {
       const h = hearts[i], k = (t - h.at) / 1.9, c = cats.get(h.id);
       if (!c || k >= 1) hearts.splice(i, 1);

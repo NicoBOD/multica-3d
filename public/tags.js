@@ -124,7 +124,7 @@ export function placeTags(list, { faceOf, far = false, tiny = false, names = fal
   }
   arrange(shown, tiny ? 20 : PIN).forEach(({ form, dy, hush }, i) => {
     const { e, agent } = shown[i];
-    if (agent && !e._faced && (far || form === "pin")) (e.querySelector(".pin").innerHTML = faceOf(e.dataset.id) ?? ""), (e._faced = true);
+    if (agent && !e._faced && (far || form === "pin")) (e.querySelector(".pin").innerHTML = (e._faced = faceOf(e.dataset.id)) || "");
     setForm(e, form);
     if (agent) setLift(e, dy), e.classList.contains("hush") !== Boolean(hush) && e.classList.toggle("hush", Boolean(hush));
   });

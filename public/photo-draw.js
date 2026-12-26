@@ -54,6 +54,15 @@ export function paintLabels(x, root, k) {
   const list = [...root.children].filter((el) => el.style.display !== "none" && !el.classList.contains("occl") && el.offsetParent !== null);
   list.sort((a, b) => (Number(a.style.zIndex) || 0) - (Number(b.style.zIndex) || 0));
   x.save(), x.scale(k, k), x.translate(-base.left, -base.top);
+  // De loin, une étiquette est une pastille : le portrait dans son liseré de couleur.
+  for (const label of list) {
+    const pin = label.querySelector(".pin"), r = pin?.getBoundingClientRect(), img = pin?.querySelector("img");
+    if (!r?.width || r.right < base.left || r.left > base.right || r.bottom < base.top || r.top > base.bottom) continue;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2, disc = (k) => (x.beginPath(), x.arc(cx, cy, k, 0, 7));
+    x.save(), (x.shadowColor = "rgb(20 28 24 / 0.35)"), (x.shadowBlur = 3 * k), (x.fillStyle = look(pin).backgroundColor), disc(R), x.fill(), (x.shadowColor = "transparent");
+    if (img?.naturalWidth > 1 && look(img).display !== "none") (x.fillStyle = look(img).backgroundColor), disc(R - 2), x.fill(), x.clip(), x.drawImage(img, cx - R + 2, cy - R + 2, R * 2 - 4, R * 2 - 4);
+    x.restore();
+  }
   for (const label of list) for (const box of label.matches(".zone-label, .alarm") ? [label] : label.querySelectorAll(".nm, .bubble")) {
     const r = box.getBoundingClientRect(), s = look(box);
     if (!r.width || r.right < base.left || r.left > base.right || r.bottom < base.top || r.top > base.bottom) continue;

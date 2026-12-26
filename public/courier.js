@@ -8,6 +8,7 @@ import { SPOTS, deskPoint, deskWay } from "./desk.js";
 import { lanePath, rowAt } from "./floorplan.js";
 import { icon } from "./icons.js";
 import { createParcels } from "./parcels.js";
+import { roomLight } from "./roomlight.js";
 import { ball, block, instances, loft, rod, slab, weld } from "./shapes.js";
 import { tell, trail } from "./trail.js";
 
@@ -52,7 +53,7 @@ function createTickets(root, max) {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aCell;").replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vec2((uv.x + aCell.x) / ${COLS}.0, 1.0 - (1.0 - uv.y + aCell.y) / ${ROWS}.0);`);
   };
   material.customProgramCacheKey = () => "etiquettes-colis";
-  const lot = instances(geo, material, max, { cast: false });
+  const lot = instances(geo, roomLight(material), max, { cast: false });
   lot.count = 0;
   root.add(lot);
   /** Écrit la référence dans une case libre, ou dans celle qui sert depuis le plus longtemps. */
@@ -82,7 +83,7 @@ const ease = (k) => ((k = Math.max(0, Math.min(1, k))), k * k * (3 - 2 * k));
 export function createCourier(ctx, { stickers, calm, on }) {
   const root = new THREE.Group(), parcels = createParcels({ max: TEAM, now: () => Date.now() / 1000 });
   ctx.scene.add(root);
-  const coat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), paper = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  const coat = roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })), paper = roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   let birds = null, boxes = null, tickets = null, camel = null, dirty = true, sites = null, world = null, time = 0;
   const trips = []; // manchots en route
   const hops = []; // colis qui sautillent, ou qui passent des mains au bureau
@@ -340,6 +341,8 @@ export function createCourier(ctx, { stickers, calm, on }) {
       hatch(), trips.push({ gift, face, onGive, slot: slot(), way: trail(points), d: 0, step: "aller", age: 0, a: null, beat: 0 });
       return true;
     },
+    /** Y a-t-il un colis posé sur le bureau de cet agent ? */
+    holds: (id) => parcels.on(id).length > 0,
     /** Où en sont les livraisons, pour les essais. */
     state: () => ({
       trips: trips.map((o) => ({ ref: o.ref, step: o.step, given: Boolean(o.given), at: { ...o.way.at(o.d) } })), hops: hops.map((o) => ({ ref: o.ref, step: o.step, at: o.way && { ...o.way.at(o.d) } })),
@@ -363,6 +366,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
           if (jobs.length) lead(jobs);
         }
       }
+      if (tickets) tickets.lot.visible = tickets.lot.count > 0 && !ctx.discreet?.(); // en photo, aucune référence à lire
       const moving = trips.length || hops.length || camel?.trip || puffs.length;
       n = written = 0;
       if (birds) tickBirds(dt);
@@ -370,7 +374,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
       dirty = false;
       tickCamel(dt), tickHops(dt), tickPuffs(), still();
       boxes.count = n, tickets.lot.count = written;
-      boxes.visible = n > 0, tickets.lot.visible = written > 0;
+      boxes.visible = n > 0, tickets.lot.visible = written > 0 && !ctx.discreet?.();
       boxes.instanceMatrix.needsUpdate = tickets.lot.instanceMatrix.needsUpdate = true;
     },
   };

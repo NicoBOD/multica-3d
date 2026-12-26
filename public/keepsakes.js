@@ -2,6 +2,7 @@
 // mode muslim. Trois lots au plus, refaits seulement quand un agent s'installe, s'en va ou gagne un objet.
 import * as THREE from "three";
 import { SPOTS, deskPoint } from "./desk.js";
+import { roomLight } from "./roomlight.js";
 import { ball, block, instances, loft, rod, slab, weld } from "./shapes.js";
 import { STEPS, tierOf } from "./wins.js";
 
@@ -49,7 +50,7 @@ function frame(paint) {
   paint(c.getContext("2d"), c.width, c.height);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace, map.anisotropy = 4;
-  return { geo: new THREE.BoxGeometry(FRAME.w, FRAME.h, 0.022).translate(0, FRAME.h / 2, 0).rotateX(-0.16).translate(0, 0.004, 0.01), material: new THREE.MeshStandardMaterial({ map, roughness: 0.55 }) };
+  return { geo: new THREE.BoxGeometry(FRAME.w, FRAME.h, 0.022).translate(0, FRAME.h / 2, 0).rotateX(-0.16).translate(0, 0.004, 0.01), material: roomLight(new THREE.MeshStandardMaterial({ map, roughness: 0.55 })) };
 }
 /** Baguette du cadre : elle fait aussi la tranche, dont l'image ne montre que le bord. */
 const border = (x, w, h, a, b, m = 20) => ((x.fillStyle = a), x.fillRect(0, 0, w, h), (x.fillStyle = b), x.fillRect(m * 0.6, m * 0.6, w - m * 1.2, h - m * 1.2));
@@ -83,7 +84,7 @@ export function createKeepsakes(ctx, root) {
 
   function build(muslim) {
     for (const o of lots) o.removeFromParent(), o.geometry.dispose(), o.material.map?.dispose(), o.dispose();
-    const plain = (extra) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, ...extra });
+    const plain = (extra) => roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, ...extra }));
     const { geo, material } = muslim ? calligraphy() : seaside();
     const second = [geo, material], metal = { roughness: 0.3, metalness: 0.45 };
     const shapes = muslim ? [[teapot(), plain(metal)], [lamp(), plain({ roughness: 0.4, metalness: 0.2 })], second] : [[plant(), plain()], second, [trophy(), plain(metal)]];

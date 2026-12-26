@@ -5,11 +5,12 @@ import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { animate, buildPerson } from "./avatar.js";
 import { lanePath, rowAt } from "./floorplan.js";
 import { SOLE } from "./poses.js";
+import { roomLight } from "./roomlight.js";
 import { ball, instances, loft, rod, weld } from "./shapes.js";
 import { trail } from "./trail.js";
 
 const bare = (parts) => weld(parts.map(([g, c]) => (g.deleteAttribute("uv"), [g, c])));
-const paint = (extra) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, ...extra });
+const paint = (extra) => roomLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, ...extra }));
 const TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, ease = (k) => ((k = clamp(k, 0, 1)), k * k * (3 - 2 * k));
 const solid = (geo, m = paint()) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; return o; };
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), color = new THREE.Color();

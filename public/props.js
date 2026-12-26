@@ -202,13 +202,15 @@ export function giveTool(av, id, { material, tall = false }) {
   }
   return {
     id,
+    /** Vrai quand la place est prise (le chat dort là) : l'objet reste rangé. */
+    shy: false,
     bones: base ? [bone, base] : [bone],
     /** Part du bras gauche qui tient l'objet, de 0 à 1. */
     get held() {
       return !onHead && at === "main" ? ease(shown) : 0;
     },
     tick(kind, p, t) {
-      const want = onHead ? (placeOf(kind) === "range" ? "range" : "tete") : placeOf(kind), dt = last === null ? 9 : Math.min(0.1, Math.max(0, t - last));
+      const want = onHead ? (placeOf(kind) === "range" ? "range" : "tete") : this.shy ? "range" : placeOf(kind), dt = last === null ? 9 : Math.min(0.1, Math.max(0, t - last));
       last = t;
       const same = want === at && (at !== "pose" || this.kind === kind);
       if (!same && shown > 0 && dt < 9) shown = Math.max(0, shown - dt / SHOW); // on range d'abord
