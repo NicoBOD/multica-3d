@@ -27,6 +27,7 @@ import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
+import { createDismiss } from "./dismiss.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { later, lazy, only, preload } from "./lazy.js";
 
@@ -1154,6 +1155,13 @@ $("#feed-btn").addEventListener("click", () => {
   feed.toggle();
   $("#feed-count").hidden = true;
 });
+
+// ---------- cliquer ailleurs ferme le menu ouvert ----------
+createDismiss([
+  { inside: "#todo, #todo-btn, #issue-detail, .tk-pop", isOpen: () => todo.isOpen, close: () => todo.close() }, // un ticket ouvert depuis la liste y ramène
+  { inside: "#feed, #feed-btn", isOpen: () => !$("#feed").hidden, close: () => ($("#feed").hidden = true) },
+  { inside: ".settings", isOpen: () => $(".settings").open, close: () => ($(".settings").open = false) },
+]);
 
 // ---------- busca rápida ----------
 const palette = createPalette({
