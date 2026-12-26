@@ -12,7 +12,7 @@ const queue = [];
 let studio = null, timer = null;
 
 const robots = () => !isMuslim() && localStorage.getItem("painel-avatar") === "robo";
-const looksLike = (a) => [a.name, JSON.stringify(a.look ?? {}), isMuslim() ? Object.values(dressOf(a)).join() : robots() ? "robot" : ""].join("|");
+const looksLike = (a) => [a.id, a.name, JSON.stringify(a.look ?? {}), isMuslim() ? Object.values(dressOf(a)).join() : robots() ? "robot" : ""].join("|");
 
 export function face(agent, cls = "") {
   if (!agent) return `<span class="face ${cls}"></span>`;

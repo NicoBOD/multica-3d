@@ -9,27 +9,41 @@ const once = (make) => {
   const kept = new Map();
   return (...a) => (kept.has(a.join()) || kept.set(a.join(), make(...a)), kept.get(a.join()));
 };
-/** Crâne arrondi, joues pleines et menton fin ; nez et oreilles compris. Blanc : la teinte vient de la peau. */
-export const headShape = once((lite = false) => {
-  const g = new THREE.SphereGeometry(HEAD, lite ? 18 : 28, lite ? 14 : 22), p = g.attributes.position, c = new Float32Array(p.count * 3), v = new THREE.Vector3();
+/** Formes du bas du visage : menton (finesse), joues (plein), longueur. Ronde, ovale, en cœur, carrée douce. */
+const JAWS = [{ chin: 0.1, cheek: 0.1, long: 0.95 }, { chin: 0.24, cheek: 0.015, long: 1.07 }, { chin: 0.36, cheek: 0.075, long: 1.02 }, { chin: 0.05, cheek: 0.03, long: 1 }];
+/** Petits nez : bouton, retroussé, rond, fin. */
+const noseOf = (kind, lite) => {
+  const seg = lite ? 6 : 10, warm = (t) => new THREE.Color(1, 1 - 0.09 * t, 1 - 0.11 * t), tip = new THREE.Color(1, 0.93, 0.91);
+  if (kind === 0) return [ball(0.0215, 0, -0.022, -0.264, 1.12, 0.88, 0.8, seg), tip];
+  if (kind === 2) return [ball(0.0235, 0, -0.024, -0.261, 1.4, 0.92, 0.82, seg), tip];
+  return [loft(kind === 1 ? [[0, 0.012, -0.262, 0.006, 0.005], [0, -0.01, -0.271, 0.0135, 0.011], [0, -0.024, -0.274, 0.0185, 0.013], [0, -0.036, -0.262, 0.011, 0.007]]
+    : [[0, 0.036, -0.259, 0.005, 0.005], [0, 0.004, -0.268, 0.0095, 0.009], [0, -0.02, -0.2755, 0.0155, 0.012], [0, -0.035, -0.262, 0.009, 0.007]], { seg, steps: lite ? 1 : 3, color: warm }), null];
+};
+/**
+ * Crâne arrondi, joues pleines et roses, menton doux ; nez et oreilles compris. Blanc : la teinte vient de
+ * la peau. jaw et nose = 0 à 3 (voir JAWS et noseOf), freckles = taches de rousseur.
+ */
+export const headShape = once((lite = false, jaw = 1, nose = 0, freckles = false) => {
+  const g = new THREE.SphereGeometry(HEAD, lite ? 18 : 32, lite ? 14 : 26), p = g.attributes.position, c = new Float32Array(p.count * 3), v = new THREE.Vector3(), { chin, cheek, long } = JAWS[jaw];
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const down = Math.max(0, -v.y / HEAD), front = Math.max(0, -v.z / HEAD);
-    v.x *= 1 - 0.2 * down * down + 0.03 * front * (1 - Math.abs(v.y / HEAD + 0.25));
+    v.x *= 1 - chin * down * down + cheek * front * Math.max(0, 1 - Math.abs(v.y / HEAD + 0.28) * 1.4);
     v.z = v.z * (1 - 0.1 * down * down) - 0.012 * down * front;
-    v.y *= 1.02;
+    v.y *= v.y < 0 ? 1.02 * (1 + (long - 1) * front) : 1.02;
     p.setXYZ(i, v.x, v.y, v.z);
-    // Joues légèrement rosées.
-    const blush = Math.max(0, 1 - Math.hypot(Math.abs(v.x) - 0.135, v.y + 0.06) / 0.07) * front;
-    c[i * 3] = 1, c[i * 3 + 1] = 1 - blush * 0.13, c[i * 3 + 2] = 1 - blush * 0.15;
+    // Joues roses, fondues dans la peau.
+    const blush = soft(1 - Math.hypot(Math.abs(v.x) - 0.145, (v.y + 0.062) * 1.15) / 0.1) * Math.min(1, front * 1.6);
+    c[i * 3] = 1 + blush * 0.03, c[i * 3 + 1] = 1 - blush * 0.28, c[i * 3 + 2] = 1 - blush * 0.24;
   }
   g.deleteAttribute("uv"), g.setAttribute("color", new THREE.BufferAttribute(c, 3)), g.computeVertexNormals();
-  const warm = new THREE.Color(1, 0.94, 0.92), ears = [-1, 1].flatMap((s) => [[ball(0.062, s * 0.262, -0.005, 0.012, 0.5, 1.15, 0.85, 10), 0xffffff], [ball(0.036, s * 0.283, -0.005, 0.002, 0.45, 1.1, 0.8, 8), warm]]);
-  return weld([[g, null], ...ears, [loft([[0, 0.05, -0.254, 0.009, 0.01], [0, 0.018, -0.268, 0.015, 0.014], [0, -0.01, -0.28, 0.025, 0.021], [0, -0.028, -0.279, 0.028, 0.019], [0, -0.042, -0.262, 0.018, 0.011]], { seg: lite ? 8 : 12, steps: lite ? 2 : 4, color: (t) => new THREE.Color(1, 1 - 0.07 * t, 1 - 0.09 * t) }), null]]);
+  const warm = new THREE.Color(1, 0.92, 0.9), dot = new THREE.Color(0.8, 0.62, 0.52), ears = [-1, 1].flatMap((s) => [[ball(0.058, s * 0.262, -0.005, 0.012, 0.5, 1.12, 0.85, 10), 0xffffff], [ball(0.034, s * 0.281, -0.005, 0.002, 0.45, 1.05, 0.8, 8), warm]]);
+  const spots = freckles ? [-1, 1].flatMap((s) => [[0.07, -0.03], [0.095, -0.05], [0.118, -0.028], [0.14, -0.046]].map(([x, y]) => [ball(0.0052, s * x, y, -Math.sqrt(HEAD * HEAD - x * x - y * y) * 0.998, 1, 1, 0.5, 5), dot])) : [];
+  return weld([[g, null], ...ears, noseOf(nose, lite), ...spots]);
 });
 /** Un œil, centré à l'origine : blanc, iris, pupille et reflet. */
 const eyeShape = (iris = 0x4a2f1c) => weld([
-  [ball(0.047, 0, 0, 0, 0.86, 1.12, 0.42, 12), 0xfdfbf6], [ball(0.032, 0, -0.002, -0.0105, 0.92, 1.14, 0.42, 12), iris], [ball(0.019, 0, -0.002, -0.0185, 0.95, 1.15, 0.4, 10), 0x0d0a08], [ball(0.0085, 0.011, 0.015, -0.0235, 1, 1, 0.5, 6), 0xffffff],
+  [ball(0.047, 0, 0, 0, 0.88, 1.12, 0.42, 12), 0xfdfbf6], [ball(0.036, 0, -0.001, -0.0095, 0.92, 1.12, 0.42, 12), iris], [ball(0.0235, 0, -0.001, -0.017, 0.95, 1.12, 0.4, 10), 0x0d0a08], [ball(0.0105, 0.011, 0.016, -0.0235, 1, 1, 0.5, 6), 0xffffff],
 ]);
 export const EYE = { x: 0.094, y: 0.028, z: -0.243, turn: 0.33 };
 const arcRod = (w, h, r, bend) => loft(Array.from({ length: 5 }, (_, i) => {
@@ -38,20 +52,42 @@ const arcRod = (w, h, r, bend) => loft(Array.from({ length: 5 }, (_, i) => {
 }), { seg: 6, steps: 2 });
 /** Pièces d'un œil vivant, dans une orbite de rayon 1 aplatie (EYE_SCALE) : globe, iris mobile, paupière. */
 export const EYE_SCALE = [0.0405, 0.0525, 0.0205];
+/** Yeux : ronds, grands, en amande, doux. size = sur EYE_SCALE, tilt = coin extérieur levé, rest = paupière au repos. */
+export const EYES = [{ size: [1.04, 1.04], tilt: 0, rest: 0 }, { size: [1.12, 1.16], tilt: 0.02, rest: 0 }, { size: [1.16, 0.92], tilt: 0.2, rest: 0.1 }, { size: [1.08, 1], tilt: -0.17, rest: 0.14 }];
 export const globeShape = once(() => weld([[new THREE.SphereGeometry(1, 16, 12), 0xfdfbf6]]));
 const disc = (r, reach) => new THREE.SphereGeometry(r, 16, 5, 0, Math.PI * 2, 0, reach).rotateX(-Math.PI / 2);
-export const irisShape = once((color) => weld([[disc(1.03, 0.76), new THREE.Color(color).multiplyScalar(0.55)], [disc(1.055, 0.66), color], [disc(1.09, 0.4), 0x0c0908], [ball(0.15, 0.3, 0.36, -1.02, 1, 0.8, 0.5, 7), 0xffffff], [ball(0.075, -0.26, -0.3, -1.04, 1, 0.8, 0.5, 6), 0xe9eef2]]));
-export const lidShape = once((lash) => weld([[new THREE.SphereGeometry(1.13, 16, 7, 0, Math.PI * 2, 0, Math.PI / 2), 0xffffff], [new THREE.TorusGeometry(1.13, lash ? 0.105 : 0.05, 5, 22, Math.PI).rotateX(-Math.PI / 2), lash ? 0x15100c : 0x5a3c2c]]));
+export const irisShape = once((color) => weld([[disc(1.03, 0.92), new THREE.Color(color).multiplyScalar(0.5)], [disc(1.055, 0.81), color], [disc(1.09, 0.5), 0x0c0908], [ball(0.2, 0.31, 0.37, -0.975, 1, 0.8, 0.26, 8), 0xffffff], [ball(0.1, -0.29, -0.33, -1.0, 1, 0.8, 0.3, 6), 0xf1f4f6]]));
+/** Paupière. L'orbite est aplatie : ses normales sont réglées pour qu'une fois fermée elle s'éclaire comme la joue. */
+export const lidShape = once((lash) => {
+  const dome = new THREE.SphereGeometry(1.17, 16, 7, 0, Math.PI * 2, 0, Math.PI / 2), n = dome.attributes.normal, v = new THREE.Vector3(), [a, b, c] = EYE_SCALE;
+  for (let i = 0; i < n.count; i++) v.fromBufferAttribute(n, i).multiplyScalar(0.35).add({ x: 0, y: 0.9, z: -0.435 }).multiply({ x: a * a, y: b * b, z: c * c }).normalize(), n.setXYZ(i, v.x, v.y, v.z);
+  return weld([[dome, 0xffffff], [new THREE.TorusGeometry(1.17, lash ? 0.105 : 0.06, 5, 22, Math.PI).rotateX(-Math.PI / 2), lash ? 0x15100c : 0x4a2f22]]);
+});
 /** Bouche ouverte qui parle : lèvres, fond sombre et langue. */
 export const talkShape = once(() => weld([[ball(0.034, 0, 0, 0, 1.15, 0.8, 0.36, 12), 0x9a4b42], [ball(0.028, 0, 0, -0.0045, 1.15, 0.78, 0.36, 12), 0x3a1512], [ball(0.018, 0, -0.012, -0.0095, 1.2, 0.5, 0.36, 8), 0xc9685f]]));
-export const browShape = once(() => arcRod(0.088, 0.013, 0.0105, 0.012));
-export const mouthShape = (smile = 1) => arcRod(0.1, -0.026 * smile, 0.0085, 0.026);
+/** Sourcils : 0 fins, 1 pleins, 2 bien arqués. */
+export const browShape = once((kind = 0) => arcRod(...[[0.082, 0.012, 0.0088], [0.086, 0.01, 0.0122], [0.08, 0.019, 0.0098]][kind], 0.012));
+/** Bouche ; wide = 0 petite, 1 moyenne, 2 large. */
+export const mouthShape = (smile = 1, wide = 1) => arcRod([0.08, 0.094, 0.108][wide], -0.026 * smile, 0.0082, 0.024);
+
+/** Tirage stable de 0 à 1, propre à l'agent et au trait demandé. */
+const draw = (id, salt) => {
+  let h = 2166136261;
+  for (const c of `${salt}:${id}`) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+};
+/** Les traits d'un agent, toujours les mêmes : { jaw, nose, eyes, brows, mouth, apart, freckles }. */
+export function traitsOf(id) {
+  const one = (salt, n) => Math.floor(draw(id, salt) * n);
+  return { jaw: one("visage", 4), nose: one("nez", 4), eyes: one("yeux", 4), brows: one("sourcils", 3), mouth: one("bouche", 3), apart: (draw(id, "écart") - 0.5) * 0.01, freckles: draw(id, "rousseur") < 0.18 };
+}
 /** Yeux, sourcils et bouche d'un passant, en une seule pièce. */
 export const faceShape = (woman) => weld([-1, 1].flatMap((s) => [
   [eyeShape().rotateY(-s * EYE.turn).translate(s * EYE.x, EYE.y, EYE.z), null],
   [browShape().clone().rotateZ(-s * 0.08).rotateY(-s * EYE.turn).translate(s * 0.098, 0.103, -0.25), 0x2a1c12],
   ...(woman ? [[arcRod(0.084, 0.02, 0.008, 0.01).rotateY(-s * EYE.turn).translate(s * EYE.x, EYE.y + 0.032, EYE.z - 0.018), 0x17110c]] : []),
-]).concat([[mouthShape().translate(0, -0.1, -0.262), woman ? 0xa84f48 : 0x8f463c]]));
+]).concat([[mouthShape(1, 1).translate(0, -0.1, -0.262), woman ? 0xa84f48 : 0x8f463c]]));
 
 /** Main ouverte vers le bas, doigts à demi pliés ; side = -1 gauche, 1 droite. Origine au poignet. */
 export const handShape = (side) => {
