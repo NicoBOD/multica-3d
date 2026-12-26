@@ -74,7 +74,7 @@ export function createDelights(ctx) {
     const c = cats.get(id);
     if (!c) return null;
     cats.pet(id, time, Math.atan2(c.pos.x - camera.position.x, c.pos.z - camera.position.z));
-    for (let i = 0; i < 4; i++) hearts.push({ id, at: time + i * 0.38, dx: rnd(-0.3, 0.3), dz: rnd(-0.15, 0.15), tilt: rnd(-0.35, 0.35), size: rnd(0.24, 0.36) });
+    for (let i = 0; i < 4; i++) hearts.push({ id, at: time + i * 0.42, dx: rnd(-0.3, 0.3), dz: rnd(-0.15, 0.15), tilt: rnd(-0.35, 0.35), size: rnd(0.24, 0.36) });
     hearts.splice(0, hearts.length - 24);
     const detail = { id, name: nameOf(id), action: "caresse", x: c.pos.x, y: c.pos.y, z: c.pos.z, muslim: ctx.muslim() };
     tell("chat", detail);
@@ -106,7 +106,7 @@ export function createDelights(ctx) {
     for (let i = hearts.length - 1; i >= 0; i--) {
       const h = hearts[i], k = (t - h.at) / 1.9, c = cats.get(h.id);
       if (!c || k >= 1) hearts.splice(i, 1);
-      else if (k > 0) stickers.put("coeur", c.pos.x + h.dx + Math.sin(k * 7 + h.dz * 20) * 0.09, c.pos.y + 0.75 + k * 1.15, c.pos.z + h.dz, h.size * Math.min(1, k * 6), Math.min(1, (1 - k) * 3), h.tilt);
+      else if (k > 0) stickers.put("coeur", c.pos.x + h.dx + Math.sin(k * 7 + h.dz * 20) * 0.09, c.pos.y + 0.95 + k * 1.05, c.pos.z + h.dz, h.size * Math.min(1, k * 6), Math.min(1, (1 - k) * 3), h.tilt);
     }
     // De petits « z » au-dessus des chats qui dorment, de près seulement.
     if (camera.position.y < ctx.elev + 24) cats.each(snore);
@@ -196,6 +196,8 @@ export function createDelights(ctx) {
     celebrate: () => party.play({ kind: "equipe", n: Math.max(100, Math.floor((ctx.data()?.agents ?? []).reduce((s, a) => s + (a.wins ?? 0), 0) / 100) * 100) }),
     claps: party.claps,
     /** Remet la caméra sur la scène en cours. */
+    /** La scène en cours et son temps écoulé : { scene, u }, ou null. */
+    now: () => play,
     review: () => play && ctx.look(...play.scene.view()),
     /** Une surprise est-elle en cours ? */
     get playing() {

@@ -40,11 +40,11 @@ export function createParty(ctx, { stickers, calm }) {
   function build(muslim) {
     const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
     if (muslim) {
-      const glow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: 0xffa63d, emissiveIntensity: 0.5 });
+      const glow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: 0xff8a1f, emissiveIntensity: 0.22 });
       return { lamps: instances(fanous(), glow, 11), table: new THREE.Mesh(dates(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })) };
     }
     const paper = new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.06 });
-    return { bits: instances(new THREE.PlaneGeometry(0.13, 0.085), paper, 190, { cast: false }), balls: instances(balloon(), cloth, 9) };
+    return { bits: instances(new THREE.PlaneGeometry(0.17, 0.11), paper, 240, { cast: false }), balls: instances(balloon(), cloth, 9) };
   }
   const color = new THREE.Color();
   /** Où : près de ce que l'on regarde, dans l'allée la plus proche. */
@@ -52,7 +52,7 @@ export function createParty(ctx, { stickers, calm }) {
     const f = ctx.focus(), sites = ctx.sites(), s = sites.find((s) => Math.abs(f.x - s.ox) < s.p.W / 2 && Math.abs(f.z - s.oz) < s.p.D / 2) ?? sites[0];
     if (!s) return null;
     const p = s.p, x0 = s.ox - p.W / 2, z0 = s.oz - p.D / 2, clamp = THREE.MathUtils.clamp;
-    return { x: clamp(f.x, x0 + 6, x0 + p.W - 6), z: clamp(f.z, z0 + 5, z0 + p.D - 5), lane: z0 + p.rows[rowAt(p, f.z - z0 - 1)].lane + 0.5 };
+    return { x: clamp(f.x, x0 + 6, x0 + p.W - 6), z: clamp(f.z, z0 + 5, z0 + p.D - 5), table: { x: clamp(f.x + 2.8, x0 + 5, x0 + p.W - 5), z: Math.min(f.z + 3.6, z0 + p.rows[rowAt(p, f.z - z0 - 1)].lane + 0.5) } };
   }
   function start(party) {
     const at = spot(), muslim = ctx.muslim();
@@ -62,11 +62,11 @@ export function createParty(ctx, { stickers, calm }) {
       sets = { ...build(muslim), muslim };
       for (const o of [sets.lamps, sets.table, sets.bits, sets.balls]) o && root.add(o);
       if (sets.table) sets.table.castShadow = sets.table.receiveShadow = true;
-      (sets.balls ?? sets.lamps) && Array.from({ length: (sets.balls ?? sets.lamps).count }, (_, i) => (sets.balls ? sets.balls.setColorAt(i, color.setHex(PAPER[i % 6])) : sets.lamps.setColorAt(i, color.setHex([0xffc27a, 0xffe3a0, 0x9fe0c4][i % 3]))));
-      if (sets.bits) for (let i = 0; i < 190; i++) sets.bits.setColorAt(i, color.setHex(PAPER[i % PAPER.length]));
+      (sets.balls ?? sets.lamps) && Array.from({ length: (sets.balls ?? sets.lamps).count }, (_, i) => (sets.balls ? sets.balls.setColorAt(i, color.setHex(PAPER[i % 6])) : sets.lamps.setColorAt(i, color.setHex([0xffa24d, 0xffcf62, 0x63c9a0][i % 3]))));
+      if (sets.bits) for (let i = 0; i < 240; i++) sets.bits.setColorAt(i, color.setHex(PAPER[i % PAPER.length]));
     }
     const hash = (i, k) => (((Math.sin(i * 127.1 + k * 311.7) * 43758.5453) % 1) + 1) % 1;
-    const n = ctx.light() ? 70 : 190;
+    const n = ctx.light() ? 80 : 240;
     show = {
       t: 0, at, muslim, n, voices: 0,
       bits: muslim ? [] : Array.from({ length: n }, (_, i) => ({ x: at.x + (hash(i, 1) - 0.5) * 15, z: at.z + (hash(i, 2) - 0.5) * 11, y: 4.6 + hash(i, 3) * 5, v: 0.85 + hash(i, 4) * 0.6, a: hash(i, 5) * 6.28, w: 2 + hash(i, 6) * 5, wait: hash(i, 7) * 3.2 })),
@@ -107,7 +107,7 @@ export function createParty(ctx, { stickers, calm }) {
       lot.setMatrixAt(i, m);
     });
     lot.instanceMatrix.needsUpdate = true;
-    if (sets.table) sets.table.visible = true, sets.table.position.set(o.at.x, floor - 0.03, o.at.lane), sets.table.scale.setScalar(Math.max(0.001, grow((o.t - 0.6) / 0.7) * end * 1.25));
+    if (sets.table) sets.table.visible = true, sets.table.position.set(o.at.table.x, floor - 0.03, o.at.table.z), sets.table.scale.setScalar(Math.max(0.001, grow((o.t - 0.6) / 0.7) * end * 1.25));
     // Quelques voix, l'une après l'autre.
     const words = o.muslim ? ["Macha Allah !", "Alhamdoulillah !", "Tbarkallah !", "Allah y barek !"] : ["Bravo !", "On l’a fait !", "Bien joué !", "Hourra !"];
     if (o.t > 0.8 + o.voices * 0.9 && o.voices < 5) {

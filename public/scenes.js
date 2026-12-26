@@ -232,7 +232,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
     bulles(root, o) {
       const { p, x0, z0, front } = o, N = 34, who = [...ctx.avatars.values()].find((av) => av.spot && !av.path.length && ["sofa", "chat"].includes(av.spot.kind));
       const from = who ? [who.pos.x, elev + 1.5, who.pos.z] : [x0 + p.W / 2, elev + 1.3, front];
-      const lot = instances(bare([[loft([[0, -0.1, 0, 0.004, 0.004], [0, -0.087, 0, 0.05, 0.05], [0, -0.05, 0, 0.087, 0.087], [0, 0, 0, 0.1, 0.1], [0, 0.05, 0, 0.087, 0.087], [0, 0.087, 0, 0.05, 0.05], [0, 0.1, 0, 0.004, 0.004]], { seg: 18, steps: 3, color: (t, a) => new THREE.Color().setHSL((0.5 + t * 0.45 + Math.sin(a) * 0.12) % 1, 0.75, 0.78) }), null]]), paint({ transparent: true, opacity: 0.4, roughness: 0.02, metalness: 0.25, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.05 }), N, { cast: false, receive: false });
+      const lot = instances(bare([[loft([[0, -0.1, 0, 0.004, 0.004], [0, -0.087, 0, 0.05, 0.05], [0, -0.05, 0, 0.087, 0.087], [0, 0, 0, 0.1, 0.1], [0, 0.05, 0, 0.087, 0.087], [0, 0.087, 0, 0.05, 0.05], [0, 0.1, 0, 0.004, 0.004]], { seg: 18, steps: 3, color: (t, a) => new THREE.Color().setHSL((0.5 + t * 0.45 + Math.sin(a) * 0.12) % 1, 0.75, 0.78) }), null]]), paint({ transparent: true, opacity: 0.52, roughness: 0.02, metalness: 0.25, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.05 }), N, { cast: false, receive: false });
       const shine = instances(ball(0.016, -0.045, 0.052, 0.07, 1.5, 1, 0.5, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), N, { cast: false, receive: false });
       root.add(lot, shine);
       const h = (i, k) => (((Math.sin(i * 91.3 + k * 47.7) * 43758.5453) % 1) + 1) % 1;

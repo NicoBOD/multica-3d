@@ -5,7 +5,7 @@ import { lanePath, rowAt } from "./floorplan.js";
 
 export const TOP = 1.1; // dessus du plateau, au-dessus du sol de l'étage
 /** Souvenirs, au fond de part et d'autre de l'écran ; colis, à droite ; le chat dort à gauche du clavier. */
-export const SPOTS = { keepsakes: [[-0.72, -0.27], [0.74, -0.31], [-0.95, -0.02]], parcel: [0.84, 0.02] };
+export const SPOTS = { keepsakes: [[-0.63, -0.3], [0.77, -0.33], [-0.91, -0.31]], parcel: [0.84, 0.02] };
 
 /** Point du poste st (x, hauteur au-dessus du plateau, z) dans le monde. */
 export function deskPoint(st, elev, x, y, z) {
