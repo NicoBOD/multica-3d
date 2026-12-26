@@ -16,7 +16,7 @@ export function readUntil(value, now) {
 export function createAside({ file = null, now = () => Date.now() } = {}) {
   let list = new Map(); // clé du point → { kind: "later" | "done" | "answered", at, until?, where: "multica" | "bureau", inbox, issueId, keys, point }
   let writing = Promise.resolve();
-  const save = () => (file ? (writing = writing.catch(() => {}).then(() => writeJson(file, Object.fromEntries(list)))) : null);
+  const save = () => (file ? (writing = writing.catch(() => {}).then(() => writeJson(file, Object.fromEntries(list), { mode: 0o600 }))) : null);
   const over = (e) => Boolean(e.until) && Date.parse(e.until) <= now();
 
   /** Ce que cette mise de côté cache : le point lui-même, celui qu'il recouvre, et tout le ticket si Multica l'a mis en attente. */

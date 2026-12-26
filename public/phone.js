@@ -18,6 +18,26 @@ async function idOf(endpoint) {
 }
 
 /**
+ * Le geste « retour » d'Android ferme la fiche ouverte, puis revient à l'accueil, au lieu de quitter l'application.
+ * back() fait un pas en arrière ; depth() dit s'il y a de quoi reculer. Sans CloseWatcher (iPhone…), rien ne change.
+ */
+export function createBack({ depth, back, watch }) {
+  if (!touch || !("CloseWatcher" in window)) return;
+  let watcher = null, soon = null, key = -1e4; // soon : un même geste ne recule que d'un pas
+  addEventListener("keydown", (e) => e.key === "Escape" && (key = performance.now()), true); // au clavier, Échap a déjà ses propres effets
+  const sync = () => {
+    if (soon) return;
+    if (!depth()) return watcher?.destroy(), void (watcher = null);
+    if (watcher) return;
+    watcher = new CloseWatcher();
+    watcher.onclose = () => ((watcher = null), (soon = setTimeout(() => ((soon = null), sync()), 60)), performance.now() - key > 200 && back());
+  };
+  const seen = new MutationObserver(sync);
+  for (const el of watch) seen.observe(el, { attributes: true, attributeFilter: ["hidden", "data-view"] });
+  sync();
+}
+
+/**
  * appRow : « Application sur cet appareil » ; pushRow : « Prévenir cet appareil » ; detailRow : avec le nom et le ticket.
  * Chaque ligne = { row, input, note }.
  */

@@ -37,7 +37,7 @@ import { scenesOn, surpriseOn } from "./delights.js";
 import { createPhoto } from "./photo.js";
 import { createMePanel } from "./me-panel.js";
 import { createHome } from "./home.js";
-import { createPhone } from "./phone.js";
+import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 
@@ -1343,6 +1343,13 @@ spotMenu.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => e.key === "Escape" && (spotMenu.hidden = true));
 document.addEventListener("pointerdown", (e) => {
   if (!spotMenu.hidden && !spotMenu.contains(e.target) && e.target.tagName !== "CANVAS") spotMenu.hidden = true;
+});
+
+const SHEETS = ["#issue-detail", "#todo", "#detail", "#sched-detail"].map($), sheet = () => SHEETS.find((el) => !el.hidden);
+createBack({
+  watch: [document.body, ...SHEETS],
+  depth: () => Boolean(sheet()) || (startsLight() && view !== "home"),
+  back: () => (sheet() ? sheet().querySelector(".close")?.click() : setView("home")),
 });
 
 // Tout est prêt : l'accueil peut s'afficher.

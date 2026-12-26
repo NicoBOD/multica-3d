@@ -3,11 +3,11 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-/** Écrit à côté, puis remplace. */
-export async function writeJson(file, data) {
+/** Écrit à côté, puis remplace. mode : 0o600 pour ce que toi seul dois lire. */
+export async function writeJson(file, data, { mode = 0o644 } = {}) {
   await mkdir(dirname(file), { recursive: true });
   const next = `${file}.${process.pid}.tmp`;
-  await writeFile(next, JSON.stringify(data));
+  await writeFile(next, JSON.stringify(data), { mode });
   await rename(next, file);
 }
 
