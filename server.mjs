@@ -453,8 +453,8 @@ let snapshot = null;
 const health = createHealth({ onChange: () => announce() });
 // Qui regarde, et donc à quel rythme lire Multica (voir rhythm.mjs).
 const presence = createPresence();
-const rhythm = () => plan({ watched: presence.watched, direct: link.state === "on", boosted: Date.now() < boostUntil, failures: health.missed(presence.watched && snapshot ? "fast" : "full") }, { fullMs: POLL_SECONDS * 1000, fastMs: FAST_SECONDS * 1000, restMs: REST_SECONDS * 1000 });
-/** Une page vient de s'ouvrir alors que le bureau se reposait : tout relire, puis reprendre le rythme normal. */
+const rhythm = () => plan({ watched: presence.watched, idle: presence.idle, direct: link.state === "on", boosted: Date.now() < boostUntil, failures: health.missed(presence.watched && snapshot ? "fast" : "full") }, { fullMs: POLL_SECONDS * 1000, fastMs: FAST_SECONDS * 1000, restMs: REST_SECONDS * 1000 });
+/** Une page s'ouvre alors que le bureau se reposait, ou quelqu'un revient : tout relire, puis reprendre le rythme normal. */
 function wake() {
   poll({ full: true }).then(fastPoll);
   if (!warmed && snapshot) warm();
@@ -881,7 +881,8 @@ createServer(async (req, res) => {
     else res.write(`event: health\ndata: ${JSON.stringify(health.of())}\n\n`);
     clients.add(res);
     // calm=1 : la page est cachée depuis longtemps, elle reste prévenue mais n'accélère pas les lectures.
-    if (presence.join(res, { calm: url.searchParams.get("calm") === "1" })) wake();
+    // idle=1 : elle est affichée, mais personne n'y touche depuis dix minutes.
+    if (presence.join(res, { calm: url.searchParams.get("calm") === "1", idle: url.searchParams.get("idle") === "1" })) wake();
     res.on("close", () => (clients.delete(res), presence.leave(res)));
     return;
   }

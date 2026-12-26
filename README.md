@@ -10,7 +10,7 @@
 
 ## Ce que vous voyez
 
-- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes, ou [suivi en direct](#suivre-et-discuter-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
+- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](#suivre-et-discuter-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
@@ -107,7 +107,7 @@ En qualité « Belle », votre réglage ne change pas, mais le bureau s’allèg
 
 Ce qui est loin est toujours dessiné plus simplement, et ce qui est derrière vous ne l’est pas du tout. À l’ouverture, le bureau et les agents apparaissent d’abord, puis la ville et les montagnes se posent autour.
 
-Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 30 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Dans un onglet caché ou en vue « Liste », la 3D est en pause. Chaque image est dessinée du premier plan vers le fond, ciel en dernier : ce qui est caché derrière un mur ou un meuble n’est presque plus calculé.
+Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 20 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Le premier geste rend aussitôt la pleine cadence et fait tout relire. Dans un onglet caché ou en vue « Liste », la 3D est en pause. Chaque image est dessinée du premier plan vers le fond, ciel en dernier : ce qui est caché derrière un mur ou un meuble n’est presque plus calculé.
 
 ## Se déplacer
 
@@ -476,7 +476,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des menus « Multica » : une commande figée par ligne, chaque champ contrôlé.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
-- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `order.js` dessine du premier plan vers le fond, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne, `forecourt.js` et `paving.js` le parvis et ses dalles, `mosque.js` les mosquées ; `npm run banc -- --facades` pèse chaque style.
+- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `presence.js` dit au serveur si quelqu’un est là, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `order.js` dessine du premier plan vers le fond, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `lazy.js` charge un écran à sa première ouverture. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne, `forecourt.js` et `paving.js` le parvis et ses dalles, `mosque.js` les mosquées ; `npm run banc -- --facades` pèse chaque style.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
 
 ```bash

@@ -26,6 +26,7 @@ import { createHome } from "./home.js";
 import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
+import { createPresence } from "./presence.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { later, lazy, only, preload } from "./lazy.js";
 
@@ -880,11 +881,13 @@ async function refresh(now = false) {
 const health = createHealth($("#health"), { retry: () => refresh(true) });
 addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
-let live = false, stream = null, calm = false;
+let live = false, stream = null;
+// Personne depuis dix minutes, ou page cachée : le serveur est prévenu, et lit Multica moins souvent.
+const presence = createPresence({ onChange: () => connectLive() });
 function connectLive() {
   if (!window.EventSource || stopped) return;
   stream?.close();
-  const es = (stream = new EventSource(`/api/events${calm ? "?calm=1" : ""}`));
+  const es = (stream = new EventSource(`/api/events${{ calm: "?calm=1", idle: "?idle=1" }[presence.state] ?? ""}`));
   es.onopen = () => (live = true);
   es.onmessage = (ev) => {
     try {
@@ -911,13 +914,6 @@ function connectLive() {
     if (es.readyState === EventSource.CLOSED) setTimeout(connectLive, 10_000);
   };
 }
-// Page cachée depuis 5 minutes : le serveur continue de la prévenir, mais lit Multica bien moins souvent.
-let hiding = null;
-document.addEventListener("visibilitychange", () => {
-  clearTimeout(hiding);
-  if (document.hidden) hiding = setTimeout(() => ((calm = true), connectLive()), 5 * 60_000);
-  else if (calm) (calm = false), connectLive();
-});
 function apply(json) {
   const before = liveData;
   liveData = json;

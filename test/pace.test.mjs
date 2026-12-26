@@ -87,3 +87,19 @@ for (const hz of [60, 144]) for (const stale of [false, true]) {
     assert.ok(r.calls < r.fps * 1.5 + 6, `${r.calls} réveils par seconde`);
   });
 }
+
+test("au repos : 20 images par seconde en « Belle », sur un écran de 60 Hz comme de 144 Hz, et le geste rend la pleine cadence", async () => {
+  await import("./three.mjs");
+  const { LEVELS } = await import("../public/render.js"), rates = LEVELS.belle.fps;
+  assert.deepEqual([rates.active, rates.calm], [60, 20]);
+  for (const hz of [60, 144]) {
+    const p = createPace();
+    for (let i = 0; i < 30; i++) p.beat((i * 1000) / hz);
+    assert.ok(Math.abs(1000 / p.every(rates.calm) - 20) < 1, `${hz} Hz`);
+  }
+  const p = createPace();
+  p.notice(0);
+  assert.equal(p.state(5000), "calm");
+  p.touch(5001);
+  assert.equal(p.state(5002), "active");
+});
