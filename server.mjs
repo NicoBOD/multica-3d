@@ -507,6 +507,7 @@ function warm() {
 let link = { state: "off", note: "" };
 let line = null; // { api } une fois l'adresse, le jeton et l'espace réunis : les discussions s'en servent
 const relay = createRelay({ send: (ev) => emit(`event: direct\ndata: ${JSON.stringify(ev)}\n\n`) });
+const statusOf = new Map(); // ticket → dernier statut annoncé
 const later = new Map(), lastly = new Map();
 const GAP = { full: 20_000, todo: 5000, pulse: Math.max(1000, FAST_SECONDS * 1000) }; // jamais plus souvent que sans le direct
 /** Une rafale d'événements ne déclenche qu'une lecture, et deux lectures du même genre restent espacées. */
@@ -536,8 +537,10 @@ function heard(ev) {
     if (watched && Date.now() - (contextCache.get(ev.runId)?.at ?? 0) > WORK_FRESH) soon("pulse", 1500, pulseNow);
   } else if (ev.type === "issue") {
     // Un titre retouché attendra la relecture suivante ; un statut qui change déplace des agents et des compteurs.
-    const known = issueCache.get(ev.issueId)?.issue.status;
+    const known = statusOf.get(ev.issueId) ?? issueCache.get(ev.issueId)?.issue.status;
     issueCache.delete(ev.issueId);
+    if (ev.status) statusOf.delete(ev.issueId), statusOf.set(ev.issueId, ev.status);
+    if (statusOf.size > 2000) statusOf.delete(statusOf.keys().next().value);
     if (watched && ev.status !== known && (ev.status || ev.action === "deleted")) soon("full", 2500, () => poll({ full: true }));
   } else if (ev.type === "agent" && ev.action === "status") {
     if (watched) soon("pulse", 300, pulseNow);
