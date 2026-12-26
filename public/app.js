@@ -10,7 +10,7 @@ import { api } from "./agent-panel.js";
 import { createFeed, createPalette, readHash, writeHash } from "./extras.js";
 import { createMeetings } from "./meetings.js";
 import { createHistory } from "./history.js";
-import { createIssueDrawer } from "./manage.js";
+import { createTicketSheet } from "./ticket.js";
 import { createBoard } from "./board.js";
 import { createExplore } from "./explore.js";
 import { canSee, guard } from "./readonly.js";
@@ -399,6 +399,7 @@ const panel = createAgentPanel($("#detail"), {
     sched?.authChanged();
     if (view === "history") historyView?.load();
     explore.authChanged();
+    issueDrawer.authChanged();
     board.authChanged();
     todo.authChanged();
     notices.sync();
@@ -465,8 +466,8 @@ document.addEventListener(
   true,
 );
 
-// Painel de gestão de issue/execução (abre por cima de qualquer visão).
-const issueDrawer = createIssueDrawer($("#issue-detail"), {
+// La fiche ticket, ouverte par-dessus n'importe quelle vue.
+const issueDrawer = createTicketSheet($("#issue-detail"), {
   getData: () => data,
   getAuth: () => panel.auth,
   toast,
@@ -477,7 +478,8 @@ const issueDrawer = createIssueDrawer($("#issue-detail"), {
     select(id, true);
   },
   onFull: (id) => (issueDrawer.close(), setView("multica", `tickets/${id}`)),
-  onAssign: (issue) => explore.act({ action: "issue-assign", with: { id: issue.id } }, { onDone: () => (issueDrawer.open(issue.id), refreshNow(), board.reload()) }),
+  login: () => panel.login(),
+  onForm: (d, onDone) => explore.act(d, { onDone: () => (onDone(), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),
 });
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
@@ -1065,7 +1067,7 @@ const feed = createFeed($("#feed"), {
     select(id, true);
   },
   onSchedule: (id) => selectSchedule(id),
-  toast,
+  toast: (...a) => issueDrawer.isOpen || toast(...a), // pendant la lecture d’un ticket, le compteur suffit
 });
 $("#feed-btn").addEventListener("click", () => {
   feed.toggle();
@@ -1204,6 +1206,7 @@ function applyHashOnce() {
   hashApplied = true;
   const h = readHash();
   if (h.todo) todo.open();
+  if (h.ticket) issueDrawer.open(h.ticket);
   if (h.building) setCampusValue(h.building);
   if (h.view && ["2d", "agenda", "history", "multica", "board"].includes(h.view)) setView(h.view, h.place);
   if (h.agent && data.agents.some((a) => a.id === h.agent)) {

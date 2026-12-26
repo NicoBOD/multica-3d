@@ -18,6 +18,7 @@ import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
 import { createManage } from "./manage.mjs";
 import { createFiles } from "./files.mjs";
+import { createTicket } from "./ticket.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
@@ -50,7 +51,7 @@ const FAST_SECONDS = Number(process.env.FAST_SECONDS ?? 2);
 const MULTICA = process.env.MULTICA_BIN ?? "multica";
 // DEMO=1: agentes fictícios de uma CLI simulada (para conhecer o painel sem um workspace Multica).
 const DEMO = process.env.DEMO === "1";
-const demoCli = DEMO ? createDemoCli() : null;
+const demoCli = DEMO ? createDemoCli({ writable: process.env.DEMO_WRITE === "1" }) : null;
 const PUBLIC_DIR = fileURLToPath(new URL("./public/", import.meta.url));
 // Marca configurável: cada instalação define nome e logo (BRAND_NAME, BRAND_LOGO).
 const BRAND_NAME = process.env.BRAND_NAME ?? "";
@@ -644,7 +645,8 @@ await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
 const files = createFiles({ multica });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, more: [files, board, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
+const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon, onStart });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, more: [ticket, files, board, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

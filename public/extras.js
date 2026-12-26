@@ -165,9 +165,15 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
 
 export function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m"), todo: h.has("t") };
+  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m"), todo: h.has("t") && !h.get("t"), ticket: h.get("t") || null };
 }
 
+let ticket = null, last = {}; // la fiche ticket ouverte s'ajoute à l'adresse de la vue où l'on est
+export function setTicket(id) {
+  if (ticket === id) return;
+  ticket = id;
+  writeHash(last);
+}
 let place = ""; // rubrique ouverte dans la vue « Multica » : tickets/<id>/<onglet>
 export function setPlace(next) {
   place = next;
@@ -175,12 +181,14 @@ export function setPlace(next) {
 }
 
 export function writeHash(state) {
+  last = state;
   const h = new URLSearchParams();
   if (state.agent) h.set("a", state.agent);
   if (state.sched) h.set("s", state.sched);
   if (state.building) h.set("p", state.building);
   if (state.view && state.view !== "3d") h.set("v", state.view);
   if (state.view === "multica" && place) h.set("m", place);
+  if (ticket) h.set("t", ticket);
   const next = h.toString() ? `#${h}` : " ";
   if (location.hash !== next.trim()) history.replaceState(null, "", next === " " ? location.pathname + location.search : next);
 }

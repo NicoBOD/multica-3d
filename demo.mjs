@@ -5,6 +5,7 @@
 
 import { createDemoTickets } from "./demo-board.mjs";
 import { createDemoCatalog } from "./demo-catalog.mjs";
+import { createDemoSheet } from "./demo-ticket.mjs";
 
 const NOW = () => Date.now();
 const iso = (ms) => new Date(ms).toISOString();
@@ -80,7 +81,7 @@ const TALK = {
 };
 const MODELS = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "modele-rapide"];
 
-export function createDemoCli() {
+export function createDemoCli({ writable = false } = {}) {
   const start = NOW();
   const agents = ROSTER.map(([emoji, name, description], i) => ({
     id: uid(100 + i, "a"),
@@ -163,13 +164,14 @@ export function createDemoCli() {
 
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
+  const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, runId, start, writable }); // leur fiche : discussions, images, étapes
 
   return async function multica(args) {
     const [a, b, c] = args;
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }
-    const answer = tickets.answer(args) ?? catalog(args);
+    const answer = tickets.answer(args) ?? (await sheet(args)) ?? catalog(args);
     if (answer !== undefined) return answer;
     const working = workingAt(NOW());
     if (a === "agent" && b === "list") {
