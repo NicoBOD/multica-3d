@@ -271,7 +271,10 @@ function createCall() {
       r.onerror = () => (no(r.error), base.close());
     });
   };
+  // Pendant l'appel, les sons du bureau se taisent (voir sounds.js).
+  const tell = (on, seconds) => dispatchEvent(new CustomEvent("bureau:appel", { detail: { on, seconds } }));
   function stop() {
+    if (audio || ctx) tell(false);
     audio?.pause();
     audio = null;
     ctx?.close().catch(() => {});
@@ -279,6 +282,7 @@ function createCall() {
   }
   function flute() {
     ctx = new AudioContext();
+    tell(true, 10);
     const out = ctx.createGain(), soft = ctx.createBiquadFilter();
     out.gain.value = 0.16;
     soft.type = "lowpass";
@@ -311,7 +315,9 @@ function createCall() {
         if (!file) return flute();
         audio = new Audio(URL.createObjectURL(file));
         audio.volume = 0.6;
+        audio.onended = () => tell(false);
         await audio.play();
+        tell(true);
       } catch {
         /* le navigateur attend un premier clic avant tout son */
       }

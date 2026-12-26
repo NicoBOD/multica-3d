@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/activity.css" />
     <link rel="stylesheet" href="/furnish.css" />
     <link rel="stylesheet" href="/delights.css" />
+    <link rel="stylesheet" href="/photo.css" />
     <script type="importmap">
       {
         "imports": {
@@ -53,6 +54,7 @@
           <label class="set-row" id="muslim-wear-row" hidden><span>Barbe ou hijab</span><select id="muslim-wear"><option value="mixte">Mixte</option><option value="barbe">Barbe pour tous</option><option value="hijab">Hijab pour tous</option></select></label>
           <button type="button" id="muslim-room" class="wide" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
           <button type="button" id="furnish-btn" class="wide" title="Sol, séparations et place des pièces (P)"><i data-icon="armchair"></i> Aménager le bureau</button>
+          <button type="button" id="me-open" class="wide" title="Celui avec qui tu visites le bureau à pied"><i data-icon="user"></i> Mon personnage</button>
           <hr />
           <label class="set-row switch-row" id="notify-row"><span>Notifications<small id="notify-note"></small></span><input type="checkbox" id="notify" class="switch" role="switch" /></label>
           <label class="set-row switch-row" id="remind-row" hidden><span>Rappel de prière<small id="remind-note"></small></span><input type="checkbox" id="remind" class="switch" role="switch" /></label>
@@ -60,6 +62,8 @@
           <label class="set-row switch-row"><span>Bavardages<small>Saluts en se croisant, discussions autour du thé</small></span><input type="checkbox" id="chatter" class="switch" role="switch" /></label>
           <label class="set-row switch-row"><span>Petites scènes<small>Émotions, colis livrés, fêtes, chat sur un bureau</small></span><input type="checkbox" id="scenes" class="switch" role="switch" /></label>
           <label class="set-row switch-row"><span>Surprise du jour<small>Une petite scène, la même pour tous</small></span><input type="checkbox" id="surprise" class="switch" role="switch" /></label>
+          <label class="set-row switch-row"><span>Sons du bureau<small>Claviers, vagues, eau, oiseaux. Pas de musique</small></span><input type="checkbox" id="sounds" class="switch" role="switch" /></label>
+          <label class="set-row" id="sounds-row" hidden><span>Volume des sons</span><input type="range" id="sounds-volume" min="0" max="100" step="5" /></label>
           <label class="set-row"><span>Heure de la scène</span><select id="clock-mode"><option value="live">En direct</option><option value="6.4">Lever du soleil</option><option value="12">Midi</option><option value="17.9">Coucher du soleil</option><option value="21">Nuit</option></select></label>
           <label class="set-row"><span>Saison<small id="season-note"></small></span><select id="season"></select></label>
           <label class="set-row"><span>Météo<small id="weather-note" aria-live="polite"></small></span><select id="weather"></select></label>
@@ -99,10 +103,12 @@
         <section id="garden" aria-label="Jardin des tâches réussies" hidden></section>
         <section id="replay" class="deck" aria-label="Journée revue en accéléré" hidden></section>
         <section id="film" class="deck" aria-label="Réunion filmée" hidden></section>
+        <section id="photo" aria-label="Photo et vidéo" hidden></section>
         <div id="follow-bar" role="status" hidden></div>
         <nav id="places" aria-label="Lieux"></nav>
         <div id="nav-pad" role="group" aria-label="Se déplacer dans le bureau">
           <button type="button" id="walk-btn" aria-pressed="false" title="Se promener à hauteur d’yeux (V)"><i data-icon="footprints"></i><span>Visiter à pied</span></button>
+          <div class="walk-row"><button type="button" id="behind-btn" aria-pressed="false" title="Voir ton personnage de dos, ou par ses yeux (Y)"><i data-icon="user"></i><span>De dos</span></button><button type="button" id="me-btn" title="Mon personnage : prénom, cheveux, tenue" aria-label="Mon personnage"><i data-icon="shirt"></i></button></div>
           <div class="pad">
             <button type="button" data-hold="turnLeft" title="Tourner à gauche" aria-label="Tourner à gauche"><i data-icon="rotate-ccw"></i></button>
             <button type="button" data-hold="up" title="Avancer" aria-label="Avancer"><i data-icon="arrow-up"></i></button>
@@ -129,6 +135,7 @@
             <dt>Clic au sol</dt><dd>y aller à pied</dd>
             <dt>Glisser</dt><dd>regarder autour de soi</dd>
             <dt>Flèches ou ZQSD</dt><dd>marcher (Maj pour courir)</dd>
+            <dt>Y</dt><dd>se voir de dos, ou par ses yeux</dd>
             <dt>Échap</dt><dd>quitter la visite</dd>
           </dl>
           <button type="button" class="primary">J’ai compris</button>

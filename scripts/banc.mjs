@@ -13,7 +13,7 @@ import { clear, drawn, install, step } from "./faux-navigateur.mjs";
  * au-dessus de la mesure du 26 décembre 2026 : de la place pour des nouveautés, pas pour un oubli.
  */
 export const BUDGETS = {
-  normal: { facade: [1200, 435], tout: [740, 270], travail: [560, 140] },
+  normal: { facade: [1480, 435], tout: [1040, 275], travail: [820, 145] },
   muslim: { facade: [1560, 640], tout: [1190, 390], souk: [1160, 330] },
 };
 

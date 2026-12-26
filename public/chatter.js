@@ -15,6 +15,9 @@ export function hello(muslim, a, b, hour = 10) {
   return [`${hi}, ${first(b)} !`, `${hi}, ${first(a)} !`];
 }
 
+/** Ce qu'un agent te dit quand tu passes près de lui, à pied. */
+export const helloYou = (muslim, name, hour = 10) => `${muslim ? "Salam aleykoum" : hour >= 18 || hour < 5 ? "Bonsoir" : "Bonjour"}${name ? `, ${name}` : ""} !`;
+
 /**
  * Tout ce que a et b peuvent se dire en ce moment, en suites de répliques (a parle en premier).
  * agents = tous les agents ; sky = temps qu'il fait ; next = { label, minutes } prochaine prière.
@@ -40,6 +43,7 @@ export function talks({ a, b, agents = [], meetings = [], muslim = false, tea = 
 
 const TEA = new Set(["chat", "sofa", "eat", "serve"]);
 const REACH = 2.4; // on se salue à cette distance
+const NEAR_YOU = 4.2; // on te salue d'un peu plus loin
 const PAIR = 300, SELF = 25; // secondes avant de resaluer la même personne, ou de reparler
 
 /**
@@ -48,7 +52,7 @@ const PAIR = 300, SELF = 25; // secondes avant de resaluer la même personne, ou
  */
 export function createChatter({ say, ctx, quiet, random = Math.random }) {
   const pairs = new Map(), spoke = new Map(), said = new Map();
-  let queue = [], nextLook = 0, nextTalk = 6;
+  let queue = [], nextLook = 0, nextTalk = 6, nextYou = 0;
 
   const free = (av, t) => av.agent && !av.greetUntil && !quiet(av) && (spoke.get(av.agent.id) ?? -SELF) + SELF <= t;
   /** Fait dire les répliques à tour de rôle ; tout s'arrête si l'un des deux s'en va. */
@@ -62,6 +66,22 @@ export function createChatter({ say, ctx, quiet, random = Math.random }) {
       return queue.length > 0;
     },
     clear: () => (queue = []),
+    /** Tu passes à pied, à la position pos : le plus proche te salue. Renvoie son personnage, ou null. */
+    greetYou(t, avatars, pos, name) {
+      if (t < nextYou) return null;
+      nextYou = t + 0.4;
+      let best = null, near = NEAR_YOU;
+      for (const av of avatars) {
+        const d = Math.hypot(av.pos.x - pos.x, av.pos.z - pos.z);
+        if (d < near && Math.abs(av.pos.y - pos.y) < 3 && free(av, t) && (pairs.get(`toi|${av.agent.id}`) ?? -PAIR) + PAIR <= t) (best = av), (near = d);
+      }
+      if (!best) return null;
+      const c = ctx();
+      pairs.set(`toi|${best.agent.id}`, t), spoke.set(best.agent.id, t);
+      say(best, helloYou(c.muslim, name, c.hour), pos, t);
+      nextYou = t + 4.5; // un à la fois : pas de concert de bonjours
+      return best;
+    },
     tick(t, avatars) {
       while (queue.length && queue[0].at <= t) {
         const { who, to, text, seated } = queue.shift();

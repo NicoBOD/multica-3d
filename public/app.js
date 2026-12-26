@@ -27,12 +27,15 @@ import { createMural } from "./mural.js";
 import { createReplay } from "./replay.js";
 import { chatterOn, setChatter } from "./chatter.js";
 import { SEASONS, savedSeason, saveSeason } from "./season.js";
+import { createSounds, soundsOn, soundsVolume } from "./sounds.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { createFilm } from "./film.js";
 import { createFurnish } from "./furnish.js";
 import { createCatCard } from "./cat-card.js";
 import { scenesOn, surpriseOn } from "./delights.js";
+import { createPhoto } from "./photo.js";
+import { createMePanel } from "./me-panel.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 
 const STATES = {
@@ -110,6 +113,8 @@ let prayer = null; // heures de prière (mode muslim), créé plus bas
 let furnish = null; // fenêtre « Aménagement », créée plus bas
 let usage = null; // consommation, créée plus bas
 let board = null; // tableau des tickets, créé plus bas
+let sounds = null; // sons du bureau, créés plus bas
+let photo = null; // mode photo et vidéo, créé plus bas
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
@@ -151,7 +156,7 @@ function syncPlaces() {
   if (typeof office === "undefined") return; // premier rendu, avant la fin de createOffice
   const list = office.places(), el = $("#places");
   const [inside, outside] = [false, true].map((out) => list.filter((p) => Boolean(p.outside) === out).map((p) => `<button type="button" data-place="${p.id}">${icon(p.icon)}<span>${esc(p.label)}</span></button>`));
-  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button><button type="button" data-furnish aria-pressed="${Boolean(furnish?.open)}" title="Sol, séparations et place des pièces (P)">${icon("armchair")}<span>Aménager</span></button>`, sep = '<span class="sep"></span>';
+  const replay = `<button type="button" data-replay title="Revoir la journée en accéléré (R)">${icon("history")}<span>Revoir</span></button><button type="button" data-furnish aria-pressed="${Boolean(furnish?.open)}" title="Sol, séparations et place des pièces (P)">${icon("armchair")}<span>Aménager</span></button><button type="button" data-photo title="Photo ou vidéo du bureau (C)">${icon("camera")}<span>Photo</span></button>`, sep = '<span class="sep"></span>';
   // Beaucoup de lieux dehors (mode muslim) : deux rangées, dedans puis dehors.
   const two = outside.length > 3;
   el.classList.toggle("two", two);
@@ -166,11 +171,13 @@ function syncPlaces() {
   // Petit écran : la barre défile jusqu'au lieu choisi.
   if (el.dataset.at !== String(office.place)) (el.dataset.at = office.place), el.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   garden?.show(office.place === "jardin");
+  photo?.sync();
   $("#nav-pad").classList.toggle("walking", office.walking);
   const w = $("#walk-btn");
   w.setAttribute("aria-pressed", String(office.walking));
   w.querySelector("span").textContent = office.walking ? "Quitter la visite" : "Visiter à pied";
   $("#nav-help").dataset.mode = office.walking ? "walk" : "orbit";
+  $("#behind-btn").setAttribute("aria-pressed", String(office.behind));
 }
 function goPlace(id) {
   setView("3d");
@@ -181,8 +188,13 @@ $("#places").addEventListener("click", (e) => {
   if (b) office.goTo(b.dataset.place);
   if (e.target.closest("[data-replay]")) openReplay();
   if (e.target.closest("[data-furnish]")) furnish.toggle();
+  if (e.target.closest("[data-photo]")) photo.open();
 });
 $("#walk-btn").addEventListener("click", () => office.walk(!office.walking));
+// Ton personnage : on le voit de dos, ou l'on regarde par ses yeux.
+const mePanel = createMePanel({ onChange: () => office.refreshMe(), onWalk: () => (setView("3d"), office.setBehind(true), office.walk(true)) });
+$("#behind-btn").addEventListener("click", () => office.setBehind(!office.behind));
+for (const id of ["#me-btn", "#me-open"]) $(id).addEventListener("click", () => (($(".settings").open = false), mePanel.open()));
 // Boutons de déplacement : ils agissent tant qu'on les tient.
 for (const b of document.querySelectorAll("#nav-pad [data-hold]")) {
   const set = (on) => (e) => {
@@ -238,12 +250,13 @@ function applyOfficeFilter() {
 
 // ---------- visões ----------
 function setView(v, place) {
-  if (v !== "3d") replay?.close(), film?.close(), furnish?.close(), office.unfollow();
+  if (v !== "3d") replay?.close(), film?.close(), furnish?.close(), photo?.close(), office.unfollow();
   view = v;
   document.body.dataset.view = v;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === v));
   $("#scene").hidden = v !== "3d";
   office.setPaused(v !== "3d");
+  sounds?.sync();
   $("#places").hidden = $("#nav-pad").hidden = v !== "3d";
   $("#prayer").classList.toggle("off", v !== "3d");
   $("#grid2d").hidden = v !== "2d";
@@ -587,6 +600,7 @@ replay = createReplay($("#replay"), {
     selectSchedule(null);
     todo.close();
     film.close();
+    photo.close();
     setView("3d");
     if (office.mode === "facade" || office.walking) office.goTo("tout");
     document.body.classList.add("replaying");
@@ -615,6 +629,7 @@ film = createFilm($("#film"), {
   onOpen: () => {
     replay.close();
     furnish.close();
+    photo.close();
     select(null);
     selectSchedule(null);
     todo.close();
@@ -658,6 +673,14 @@ $("#visits").addEventListener("change", (e) => {
 });
 $("#chatter").checked = chatterOn();
 $("#chatter").addEventListener("change", (e) => setChatter(e.target.checked));
+
+// ---------- sons du bureau ----------
+sounds = createSounds({ ears: () => office.ears(), visible: () => view === "3d" });
+const syncSounds = () => (($("#sounds").checked = soundsOn()), ($("#sounds-row").hidden = !soundsOn()));
+$("#sounds-volume").value = soundsVolume();
+$("#sounds").addEventListener("change", (e) => (sounds.set(e.target.checked), syncSounds()));
+$("#sounds-volume").addEventListener("input", (e) => sounds.setVolume(Number(e.target.value)));
+syncSounds();
 
 // ---------- temps qu'il fait ----------
 let skyKnown = false;
@@ -714,7 +737,7 @@ $("#auth").addEventListener("click", async () => {
 function select(id, fly = false) {
   selectedId = id;
   writeHash({ agent: id, building: office.campus.mode !== "sede" ? campusValue() : null, view });
-  if (id) selectSchedule(null), todo.close();
+  if (id) selectSchedule(null), todo.close(), photo?.close();
   office.setSelected(id);
   panel.show(id);
   renderSide();
@@ -979,6 +1002,7 @@ furnish = createFurnish($("#furnish"), {
     if (on) {
       setView("3d");
       film.close();
+      photo.close();
       office.unfollow();
       if (office.walking) office.walk(false);
       if (office.place !== "tout") office.goTo("tout"); // tout l'étage sous les yeux
@@ -991,6 +1015,19 @@ furnish = createFurnish($("#furnish"), {
 $("#furnish-btn").addEventListener("click", () => {
   $(".settings").open = false;
   furnish.show();
+});
+photo = createPhoto($("#photo"), {
+  office, toast,
+  stage: $("#stage"),
+  scene: $("#scene"),
+  clock: $("#clock-mode"),
+  onOpen: () => {
+    setView("3d");
+    replay.close(), film.close(), furnish.close(), todo.close();
+    select(null), selectSchedule(null), issueDrawer.close();
+    $(".settings").open = false;
+  },
+  onClose: () => syncPlaces(),
 });
 const verse = createVerse({ onChange: () => office.refreshVerses() }), calendar = createCalendar();
 garden = createGardenCard($("#garden"), { onShow: (g) => office.setGarden(g), onError: (m) => toast(m, false) });
@@ -1058,8 +1095,10 @@ const palette = createPalette({
     { icon: "history", label: "Revoir la journée en accéléré", run: () => openReplay() },
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
     { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show() },
+    { icon: "camera", label: "Prendre une photo ou une vidéo du bureau", run: () => photo.open() },
     { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
+    { icon: "user", label: "Mon personnage : prénom, silhouette, cheveux, tenue", run: () => mePanel.open() },
     { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
     { icon: "clock", label: "Heures de prière et date hégirienne", run: () => showRite() },
     { icon: "calendar-days", label: "Calendrier hégirien : fêtes et jours de jeûne", run: () => calendar.open() },
@@ -1073,6 +1112,7 @@ const palette = createPalette({
     { icon: "package", label: "Voir une livraison : un colis part de l’accueil", run: () => showScene(() => office.delights.deliver(), "Personne n’a de colis pour l’instant : il en arrive un à chaque nouveau travail.") },
     { icon: "party-popper", label: "Voir la fête des grandes étapes", run: () => showScene(() => office.delights.celebrate(), "Pas maintenant : c’est l’heure de la prière, ou une fête est déjà en cours.") },
     { icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
+    { icon: "volume-2", label: "Activer ou couper les sons du bureau", run: () => (sounds.set(!soundsOn()), syncSounds(), toast(soundsOn() ? "Sons du bureau activés." : "Sons du bureau coupés.")) },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
     { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
@@ -1120,6 +1160,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === "escape") {
     if (view === "board" && !selectedId && board.escape()) return;
+    if (photo.active) return photo.close();
     if (furnish.open && !selectedId) return furnish.close();
     if (office.following) return office.unfollow();
     if (replay.active && !selectedId) return replay.close();
@@ -1128,6 +1169,7 @@ document.addEventListener("keydown", (e) => {
     return select(null), selectSchedule(null), todo.close();
   }
   if (k === "v" && view === "3d") return office.walk(!office.walking);
+  if (k === "y" && office.walking) return office.setBehind(!office.behind);
   if (k === "1") return setView("3d");
   if (k === "2") return setView("2d");
   if (k === "3") return setView("agenda");
@@ -1137,12 +1179,14 @@ document.addEventListener("keydown", (e) => {
     setView("3d");
     return office.setMode({ m: "facade", b: "interior" }[k]);
   }
+  if (k === "c") return photo.toggle();
+  if (k === " " && photo.active && !["BUTTON", "INPUT", "SELECT"].includes(at?.tagName)) return e.preventDefault(), photo.photo();
   if (k === "p") return furnish.toggle();
   if (k === "f") return feed.toggle();
   if (k === "t") return todo.toggle();
   if (k === "r") return replay.active ? replay.close() : openReplay();
   if (k === " " && replay.active && at?.tagName !== "BUTTON" && !["checkbox", "radio"].includes(at?.type)) return e.preventDefault(), replay.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied, P aménager, T à toi de jouer, R revoir la journée, F fil");
+  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 3D, 2 Liste, 3 Agenda, 4 Multica, K Kanban, M façade, B bureau, V visite à pied (Y : de dos ou par tes yeux), P aménager, C photo, T à toi de jouer, R revoir la journée, F fil");
 });
 
 // ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
