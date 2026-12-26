@@ -99,7 +99,7 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; color: inh
 
 /* les bulles des visiteurs montent en entier, pour ne pas se cacher les unes les autres */
 #scene .tag.visit { translate: 0 calc(var(--lift, 0) * -1px); }
-#scene .tag.visit > :is(.nm, .bubble) { transform: none; }
+#scene .tag.visit :is(.nm, .bubble) { transform: none; }
 
 /* ---------- barres de lecture (journée revue, réunion filmée) ---------- */
 .deck {

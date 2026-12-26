@@ -13,6 +13,8 @@ import { createLoop } from "./pace.js";
 import { createGang, createTwins } from "./gang.js";
 import { createWorld } from "./world.js";
 import { createLabels } from "./labels.js";
+import { placeTags, remeasure } from "./tags.js";
+import { face } from "./faces.js";
 import { createNavigation } from "./navigate.js";
 import { LOCALE, TZ } from "./locale.js";
 import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
@@ -457,6 +459,8 @@ function buildAvatar(agent) {
   const g = new THREE.Group();
   const tagEl = document.createElement("div");
   tagEl.className = "tag";
+  tagEl.dataset.id = agent.id;
+  tagEl.innerHTML = `<div class="tag-text"></div><span class="pin" title="${esc(agent.name)}"></span>`; // le texte, et le portrait dessous
   const tag = new CSS2DObject(tagEl);
   tag.center.set(0.5, 1); // posée au-dessus de la tête, sans cacher le visage
   tag.userData.isLabel = true;
@@ -480,7 +484,7 @@ function buildAvatar(agent) {
   hit.position.set(0, 0.6, -0.3);
   hit.layers.disableAll();
   g.add(hit);
-  return Object.assign(av, { g, hit, tag, tagEl, robot, pos: new THREE.Vector3(), path: [], spot: null, placed: false });
+  return Object.assign(av, { g, hit, tag, tagEl, textEl: tagEl.firstChild, robot, pos: new THREE.Vector3(), path: [], spot: null, placed: false });
 }
 
 /**
@@ -1897,9 +1901,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
           ? ""
           : `<div class="nm" title="${esc(todayHint(a))}">${a.state === "blocked" ? `<i class="dot blocked"></i>` : ""}<span>${esc(a.name)}</span></div>`);
       if (av.tagEl.dataset.html !== html) {
-        av.tagEl.innerHTML = html;
+        av.textEl.innerHTML = html;
         av.tagEl.dataset.html = html;
+        remeasure(av.tagEl);
       }
+      av.tagEl.dataset.state = a.state; // liseré de la pastille
       av.tagEl.classList.toggle("selected", a.id === selectedId);
       av.tagEl.classList.toggle("dim", offline);
       av.tagEl.classList.toggle("small", a.state === "idle" || offline);
@@ -1940,6 +1946,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         ? agents.filter((a) => a.state === el.dataset.zone).length
         : agents.filter((a) => a.machine === el.dataset.room && a.state === "working").length;
     }
+    for (const l of roomLabels) if (l.text !== l.element.textContent) (l.text = l.element.textContent), remeasure(l.element);
     host.classList.toggle("overview", sites.length > 1 && !focusKey);
     applyMode();
   }
@@ -2038,6 +2045,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (b.el.dataset.html !== html) {
         b.el.innerHTML = html;
         b.el.dataset.html = html;
+        remeasure(b.el);
       }
     }
   }
@@ -2388,13 +2396,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   new ResizeObserver(() => (resize(), loop.wake())).observe(host); // la page vide l'image : on redessine tout de suite
   resize();
 
-  // Etiquetas: as mais importantes ficam; as que colidiriam somem (voltam ao passar o mouse
-  // no agente ou ao aproximar a câmera, quando passam a caber).
+  // Étiquettes : pastille de loin, nom de près, jamais en pile (voir tags.js).
   let lastDeclutter = 0;
-  const PRIORITY = [
-    [".tag.hl", 120], [".tag.visit", 110], [".tag.selected", 100], [".zone-label", 90], [".zone-label.building", 95],
-    [".tag:has(.bubble)", 70], [".alarm", 65], [".tag", 20],
-  ];
   const firstName = (n) => String(n ?? "").split(/[\s—–-]+/)[0];
   const hello = () => {
     if (isMuslim()) return "Salam aleykoum";
@@ -2499,48 +2502,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     return route(still ? from : null, to, av.pos);
   }
 
-  /**
-   * Étiquettes : une bulle qui en gênerait une autre se réduit au nom, puis monte d'un ou plusieurs
-   * crans. S'il n'y a plus de place, les moins importantes s'effacent ; elles reviennent en
-   * s'approchant ou au survol.
-   */
-  const NAME_H = 22;
-  function declutter() {
-    const els = [...css.domElement.querySelectorAll(".tag, .zone-label, .alarm")].filter((e) => e.style.display !== "none" && e.offsetParent !== null);
-    const items = els.map((e) => {
-      let pr = 10;
-      for (const [sel, v] of PRIORITY) if (e.matches(sel)) pr = Math.max(pr, v);
-      let r = e.getBoundingClientRect(); // opacité et décalage ne changent pas cette mesure…
-      const up = e.classList.contains("visit") ? Number(e.dataset.lift ?? 0) : 0; // …sauf chez les visiteurs, qui montent avec leur bulle
-      if (up) r = { left: r.left, right: r.right, width: r.width, height: r.height, top: r.top + up, bottom: r.bottom + up };
-      if (!e.classList.contains("mini")) e._h = r.height;
-      return { e, pr, r, h: e._h ?? r.height };
-    });
-    items.sort((a, b) => b.pr - a.pr || a.r.left - b.r.left);
-    const far = host.classList.contains("far"), placed = [];
-    for (const { e, pr, r, h } of items) {
-      if (!r.width) continue;
-      const agent = e.classList.contains("tag"), bottom = r.bottom;
-      const free = (height, dy) => !placed.some((p) => r.left < p.right - 2 && r.right > p.left + 2 && bottom - height - dy < p.bottom - 1 && bottom - dy > p.top + 1);
-      const tall = agent && h > NAME_H + 8 && !e.matches(".visit, .selected, .hl, :hover");
-      let height = h, dy = 0, ok = free(h, 0), mini = false;
-      if (!ok && agent) {
-        height = tall ? NAME_H : h;
-        mini = tall;
-        const k = [0, 1, 2, 3, 4].find((n) => free(height, n * (height + 2)));
-        ok = k !== undefined;
-        dy = (k ?? 0) * (height + 2);
-      }
-      const hide = !ok && !e.matches(":hover") && !(agent && (pr >= 70 || !far));
-      if (e.classList.contains("occl") !== hide) e.classList.toggle("occl", hide);
-      if (agent) {
-        if (e.classList.contains("mini") !== mini) e.classList.toggle("mini", mini);
-        const lift = String(Math.round(dy));
-        if (e.dataset.lift !== lift) e.style.setProperty("--lift", (e.dataset.lift = lift));
-      }
-      if (!hide) placed.push({ left: r.left, right: r.right, top: bottom - height - dy, bottom: bottom - dy });
-    }
-  }
+  const faceOf = (id) => avatars.get(id)?.agent && face(avatars.get(id).agent);
+  const declutter = () => placeTags(world.labels, { faceOf, far: host.classList.contains("far"), tiny: host.classList.contains("very-far"), names: Boolean(filterIds) && filterIds.size <= 10 });
 
   const greeting = (av, t) => (av.greetUntil && t < av.greetUntil ? { turn: av.greetTurn ?? 0, heart: isMuslim() } : null);
   /** Tourne vers l'angle voulu par le chemin le plus court. */
