@@ -2898,6 +2898,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         for (const d of s.p.rooms[0].seats ?? []) d.sig = null;
         for (const C of s.p.confs ?? []) if (C.board) C.board.sig = null;
       }
+      if (mural) mural.sig = null;
       drawBoard();
       if (data) update(data);
       loop.wake();

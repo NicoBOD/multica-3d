@@ -61,12 +61,12 @@ test("par ses yeux, la caméra est à la place des yeux ; de dos, derrière et a
   nav.behind = false, run(2);
   assert.ok(camera.position.distanceTo(nav.body) < 0.05);
 });
-test("un mur dans le dos rapproche la caméra aussitôt ; la collision reste celle de la visite", () => {
+test("un mur dans le dos rapproche vite la caméra ; la collision reste celle de la visite", () => {
   let wall = 1;
   const { nav, camera, run } = walkabout(() => wall);
   nav.behind = true, run(2);
   const free = camera.position.distanceTo(nav.body);
-  wall = 0.3, run(0.05);
+  wall = 0.3, run(0.25);
   assert.ok(camera.position.distanceTo(nav.body) < free * 0.6);
   wall = 1, run(3);
   assert.ok(Math.abs(camera.position.distanceTo(nav.body) - free) < 0.1);

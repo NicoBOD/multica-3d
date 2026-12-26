@@ -144,9 +144,9 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
     me.back += ((behind ? 1 : 0) - me.back) * (1 - Math.exp(-dt * 7));
     if (Math.abs(me.back - (behind ? 1 : 0)) < 0.004) me.back = behind ? 1 : 0;
     if (me.back) {
-      // Un mur derrière soi : la caméra se rapproche aussitôt, puis reprend doucement son recul.
+      // Un mur derrière soi : la caméra se rapproche vite, puis reprend doucement son recul.
       const k = clear(body, seat(spot, 1));
-      me.room = k < me.room ? k : me.room + (k - me.room) * (1 - Math.exp(-dt * 2.5));
+      me.room += (k - me.room) * (1 - Math.exp(-dt * (k < me.room ? 16 : 2.5)));
     }
     camera.position.copy(seat(spot));
     if (!me.back && !calm.matches) camera.position.y += Math.sin(eye.pace * 2.4) * 0.035 * Math.min(1, me.speed);
