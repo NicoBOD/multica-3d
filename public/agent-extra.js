@@ -82,7 +82,7 @@ export function renderConversation(tb, { agent, api, flash }) {
 
 export function renderChats(tb, { agent, api }) {
   let alive = true;
-  tb.innerHTML = `<p class="muted small">Discussions ouvertes dans Multica avec cet agent. Ses réponses et ses étapes s’affichent ici ; Multica ne permet pas d’ouvrir une discussion depuis l’extérieur : pour lui parler depuis le panneau, utilise l’onglet <b>Conversation</b>.</p><div class="chat-sessions"><p class="muted">Chargement…</p></div>`;
+  tb.innerHTML = `<p class="muted small">Discussions ouvertes dans Multica avec cet agent. Ses réponses et ses étapes s’affichent ici. Pour lui parler, utilise le bouton <b>Discuter</b>, en haut de sa fiche.</p><div class="chat-sessions"><p class="muted">Chargement…</p></div>`;
   const box = tb.querySelector(".chat-sessions");
   api(`/api/agents/${agent.id}/chats`)
     .then(({ sessions }) => {

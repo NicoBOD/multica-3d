@@ -277,7 +277,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       }
       if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile, clean }))) return true;
       if (history && (await history.handle(req, res, path, url, { send }))) return true;
-      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean })) return true;
+      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean, access })) return true;
       if (manage && (await manage.handle(req, res, path, url, { readJson, send }))) return true;
       if (await catalog.handle(req, res, path, url, { readJson, send, withTempFile, access })) return true;
       if (await admin(req, res, path, { masked: reader })) return true;

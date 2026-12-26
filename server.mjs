@@ -39,6 +39,8 @@ import { createHealth, readVersion } from "./health.mjs";
 import { createStatic, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
+import { createChats } from "./chats.mjs";
+import { createDemoChats } from "./demo-chats.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
@@ -500,7 +502,7 @@ function warm() {
 // ---------- Multica en direct (en option) ----------
 // state : off (pas de jeton), on, waiting (coupé, nouvel essai bientôt), refused ; note : pourquoi, en une phrase.
 let link = { state: "off", note: "" };
-let direct = null;
+let line = null; // { api } une fois l'adresse, le jeton et l'espace réunis : les discussions s'en servent
 const relay = createRelay({ send: (ev) => emit(`event: direct\ndata: ${JSON.stringify(ev)}\n\n`) });
 const later = new Map(), lastly = new Map();
 const GAP = { full: 12_000, todo: 5000, pulse: 1000 };
@@ -550,9 +552,12 @@ async function connect() {
     return;
   }
   if (exposed(got.url)) console.error("MULTICA_URL commence par http:// : le jeton circule en clair sur le réseau. Préfère une adresse https://.");
-  direct = createDirect({ ...got, onEvent: heard, onState: setLink });
-  direct.start();
+  line = got;
+  createDirect({ ...got, onEvent: heard, onState: setLink }).start();
+  broadcast();
 }
+const chats = createChats({ link: () => line, why: () => link.note, clean: (t) => redactSecrets(redact(t)), onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
+if (DEMO) line = { api: createDemoChats({ agents: await demoCli(["agent", "list"]), tell: (ev) => relay(ev) }) };
 
 // Execuções de hoje por agente: relê a cada 5 min e avisa os navegadores.
 const today = createToday({ multica, tz: TIMEZONE });
@@ -600,7 +605,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, health: health.of(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
+    ? { ...snapshot, health: health.of(), direct: link.state === "on", link, chat: Boolean(line), meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */
@@ -784,7 +789,7 @@ const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange
 await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, more: [board, chats, todo, notifier, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

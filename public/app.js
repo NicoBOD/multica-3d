@@ -38,6 +38,7 @@ import { createPhoto } from "./photo.js";
 import { createMePanel } from "./me-panel.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createHealth, status as linkStatus } from "./health.js";
+import { createChat } from "./chat.js";
 
 const STATES = {
   working: { label: "Au travail", group: "Au travail" },
@@ -402,6 +403,7 @@ const panel = createAgentPanel($("#detail"), {
     explore.authChanged();
     board.authChanged();
     todo.authChanged();
+    chat.authChanged();
     notices.sync();
     prayer?.reload();
     usage?.load(true);
@@ -413,6 +415,7 @@ const panel = createAgentPanel($("#detail"), {
   onMeet: (id, pair) => meetings.open({ agents: [id], pair }),
   onWear: () => (office.refreshWear(), renderSide()),
   onFollow: (id, eyes) => followAgent(id, eyes),
+  onChat: (id) => chat.show(id),
   usageLine: (id) => usage?.line(id) ?? "",
   onUsage: () => usage.open(),
 });
@@ -573,6 +576,21 @@ const todo = createTodoPanel($("#todo"), {
 });
 const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => todo.open() });
 $("#todo-btn").addEventListener("click", () => todo.toggle());
+
+// ---------- discuter avec un agent, sans ticket ----------
+const chat = createChat($("#chat"), {
+  api, toast,
+  getData: () => data,
+  getAuth: () => panel.auth,
+  login: () => panel.login(),
+  onAgent: (id) => (setSide("agents"), select(id, view === "3d")),
+  onTicket: (id) => {
+    setSide("agents");
+    select(id, view === "3d");
+    if (!canSee(panel.auth)) return panel.login();
+    panel.showTab(id, "chat");
+  },
+});
 
 // ---------- consommation et tableau mural ----------
 const showAgent = (id) => {
@@ -1120,7 +1138,9 @@ const palette = createPalette({
   },
   onBuilding: (k) => setCampusValue(k),
   getMore: () => explore.commands((place) => (setView("multica"), explore.show(place))),
+  getLast: () => (data?.agents ?? []).map((a) => ({ type: "Discuter", icon: "message-circle", label: `Discuter avec ${a.name}`, run: () => chat.show(a.id) })),
   actions: [
+    { icon: "message-circle", label: "Discuter avec un agent, sans ticket", run: () => chat.show() },
     { icon: "hand", label: "À toi de jouer : ce qui attend ta réponse", run: () => todo.open() },
     { icon: "clipboard-list", label: "Tableau du bureau : objectifs, blocages, tickets en cours", run: () => mural.open() },
     { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
@@ -1191,6 +1211,7 @@ document.addEventListener("keydown", (e) => {
     return $("#search").focus();
   }
   if (k === "escape") {
+    if (chat.open) return chat.close();
     if (view === "board" && !selectedId && board.escape()) return;
     if (photo.active) return photo.close();
     if (furnish.open && !selectedId) return furnish.close();
@@ -1294,6 +1315,7 @@ spotMenu.addEventListener("click", (e) => {
   if (!b) return;
   const id = b.dataset.id ?? spotMenu.querySelector(".sm-pick").value;
   spotMenu.hidden = true;
+  if (b.dataset.sm === "chat") return chat.show(id);
   setSide("agents");
   select(id, true);
   if (b.dataset.sm !== "activity") {
