@@ -1,0 +1,76 @@
+// Lance le vrai serveur avec la fausse commande « multica », ses fichiers rangés dans un dossier d'essai.
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const FILES = ["LOOK_FILE", "MEETING_FILE", "ACK_FILE", "NOTIFY_FILE", "REMINDER_FILE", "USAGE_FILE", "GARDEN_FILE", "FEATS_FILE", "CAT_FILE", "TRANSLATION_FILE"];
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+
+export async function launch(port, env = {}, { root = here("../") } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "bureau-essai-"));
+  const { MULTICA_TOKEN, MULTICA_URL, DEMO, ADMIN_PASSWORD_HASH, ...base } = process.env;
+  const child = spawn(process.execPath, ["server.mjs"], {
+    cwd: root, stdio: ["ignore", "pipe", "pipe"],
+    env: { ...base, HOST: "127.0.0.1", PORT: String(port), MULTICA_BIN: here("faux-multica.mjs"), FAUX_DIR: dir, ...Object.fromEntries(FILES.map((f) => [f, join(dir, `${f}.json`)])), ...env },
+  });
+  let log = "";
+  child.stderr.on("data", (d) => (log += d));
+  await new Promise((ok, ko) => {
+    child.stdout.on("data", (d) => ((log += d), /Bureau des agents sur/.test(log) && ok()));
+    child.once("exit", () => ko(new Error(log)));
+  });
+  const ask = (path, { method = "GET", headers = {}, body } = {}) => new Promise((ok, ko) => {
+    const req = request({ host: "127.0.0.1", port, path, method, headers: { host: "localhost", ...headers } }, ok).on("error", ko);
+    req.end(body);
+  });
+  return {
+    child, dir, ask, log: () => log,
+    async text(path, options) {
+      const res = await ask(path, options), parts = [];
+      for await (const d of res) parts.push(d);
+      return { status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) };
+    },
+    async json(path, options) {
+      const r = await this.text(path, options);
+      return { ...r, json: JSON.parse(r.body.toString()) };
+    },
+    /** Une page ouverte : rend les messages reçus, et de quoi la fermer. */
+    async page(path = "/api/events") {
+      const res = await ask(path), got = [];
+      let rest = "";
+      res.on("data", (d) => {
+        const parts = (rest + d).split("\n\n");
+        rest = parts.pop();
+        for (const p of parts) {
+          const data = /^data: (.*)$/m.exec(p)?.[1];
+          if (data) got.push({ name: /^event: (.*)$/m.exec(p)?.[1] ?? "message", data: JSON.parse(data) });
+        }
+      });
+      res.on("error", () => {});
+      return { got, close: () => res.destroy() };
+    },
+    calls: () => {
+      try {
+        return readFileSync(join(dir, "appels.log"), "utf8").trim().split("\n").map((l) => ({ at: Number(l.split(" ")[0]), args: l.slice(l.indexOf(" ") + 1) }));
+      } catch {
+        return [];
+      }
+    },
+    async stop() {
+      if (child.exitCode === null) await new Promise((ok) => (child.once("exit", ok), child.kill("SIGKILL")));
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+/** Attend qu'une condition soit vraie, sans boucle serrée. */
+export async function until(fn, ms = 10_000, step = 50) {
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, step));
+  }
+  throw new Error(`rien au bout de ${ms} ms`);
+}

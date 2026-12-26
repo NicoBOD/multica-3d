@@ -13,7 +13,7 @@ const VERSION = 2; // 2 : chaque ligne dit si l'exécution a réussi (k)
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const zero = () => ({ runs: 0, unmetered: 0, tokens: 0, in: 0, out: 0, cache: 0, cost: 0, priced: 0 });
 
-export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, now = () => Date.now(), lanes = 2, everyMs = 10 * 60_000, pauseMs = 60, onChange = () => {} }) {
+export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, now = () => Date.now(), lanes = 2, everyMs = 10 * 60_000, pauseMs = 60, onChange = () => {}, calm = () => false }) {
   const dayOf = dayIn(tz);
   const monthOf = (d) => dayOf(d).slice(0, 7);
   let month = monthOf(now());
@@ -143,7 +143,9 @@ export function createUsage({ multica, file, tz = "Europe/Paris", prices = {}, n
     load, refresh, report, rowsOf, successes, successesBy, get ready() { return readAt !== null; },
     start: (ids) => {
       idsOf = ids;
-      const tick = () => refresh(ids());
+      let last = -Infinity;
+      // calm : personne ne regarde, une lecture par heure suffit au jardin et aux souvenirs.
+      const tick = () => calm() && now() - last < 6 * everyMs ? null : ((last = now()), refresh(ids()));
       setTimeout(tick, 20_000).unref?.();
       setInterval(tick, everyMs).unref?.();
     },

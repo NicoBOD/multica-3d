@@ -5,38 +5,26 @@ import { face } from "./faces.js";
 import { isMuslim, setWearMode, wearMode } from "./muslim.js";
 import { createAgentPanel } from "./agent-panel.js";
 import { createOffice } from "./office3d.js";
-import { createScheduleDrawer, renderAgenda, renderScheduleList } from "./schedules.js";
 import { api } from "./agent-panel.js";
 import { createFeed, createPalette, readHash, writeHash } from "./extras.js";
-import { createMeetings } from "./meetings.js";
-import { createHistory } from "./history.js";
-import { createIssueDrawer } from "./manage.js";
-import { createBoard } from "./board.js";
-import { createExplore } from "./explore.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
 import { LOCALE, TZ } from "./locale.js";
-import { createPrayerPanel } from "./prayer-panel.js";
 import { createVerse, loadFrench } from "./verse.js";
-import { createCalendar } from "./calendar.js";
 import { createGardenCard } from "./garden-card.js";
 import { setStatuses } from "./statuses.js";
 import { createNotices, createTodoPanel, saysOf } from "./todo.js";
 import { createUsage, costOf, short } from "./usage.js";
 import { createMural } from "./mural.js";
-import { createReplay } from "./replay.js";
 import { chatterOn, setChatter } from "./chatter.js";
 import { SEASONS, savedSeason, saveSeason } from "./season.js";
 import { createSounds, soundsOn, soundsVolume } from "./sounds.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
-import { createFilm } from "./film.js";
-import { createFurnish } from "./furnish.js";
-import { createCatCard } from "./cat-card.js";
 import { scenesOn, surpriseOn } from "./delights.js";
-import { createPhoto } from "./photo.js";
-import { createMePanel } from "./me-panel.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
+import { createHealth, status as linkStatus } from "./health.js";
+import { later, lazy, only, preload } from "./lazy.js";
 
 const STATES = {
   working: { label: "Au travail", group: "Au travail" },
@@ -94,6 +82,11 @@ function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}
   const timer = setTimeout(close, ms);
   return close;
 }
+
+// ---------- écrans chargés à la demande (voir lazy.js) ----------
+const nop = () => {}, shut = { close: nop, active: false };
+const onError = () => toast("Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
+const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
 const office = createOffice($("#scene"), {
   onSelect: (id) => select(id, true),
@@ -200,7 +193,7 @@ $("#places").addEventListener("click", (e) => {
 });
 $("#walk-btn").addEventListener("click", () => office.walk(!office.walking));
 // Ton personnage : on le voit de dos, ou l'on regarde par ses yeux.
-const mePanel = createMePanel({ onChange: () => office.refreshMe(), onWalk: () => (setView("3d"), office.setBehind(true), office.walk(true)) });
+const mePanel = lazy(() => import("./me-panel.js"), (m) => m.createMePanel({ onChange: () => office.refreshMe(), onWalk: () => (setView("3d"), office.setBehind(true), office.walk(true)) }), {}, { onError });
 $("#behind-btn").addEventListener("click", () => office.setBehind(!office.behind));
 for (const id of ["#me-btn", "#me-open"]) $(id).addEventListener("click", () => (($(".settings").open = false), mePanel.open()));
 // Boutons de déplacement : ils agissent tant qu'on les tient.
@@ -350,7 +343,7 @@ function renderSide() {
   if (!data) return;
   renderFilters();
   if (side === "schedules") {
-    renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id });
+    schedUi.renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id });
     return;
   }
   // Par état, ceux qui travaillent en premier : c'est ce qu'on vient voir.
@@ -384,7 +377,7 @@ function renderMain() {
       .map(({ m, agents }) => `<tbody><tr class="machine"><th colspan="${usage?.ready ? 7 : 5}"><i class="dot ${m.online ? "working" : "offline"}"></i>${esc(m.name)} <small>${agents.length} agent${agents.length > 1 ? "s" : ""}${m.online ? "" : ", machine éteinte"}</small></th></tr>${agents.map(row).join("")}</tbody>`)
       .join("")}</table>`;
   } else if (view === "agenda") {
-    renderAgenda($("#agenda"), { data, selectedId: sched.id });
+    schedUi.renderAgenda($("#agenda"), { data, selectedId: sched.id });
   }
 }
 
@@ -401,6 +394,7 @@ const panel = createAgentPanel($("#detail"), {
     explore.authChanged();
     board.authChanged();
     todo.authChanged();
+    chat.authChanged();
     notices.sync();
     prayer?.reload();
     usage?.load(true);
@@ -412,12 +406,13 @@ const panel = createAgentPanel($("#detail"), {
   onMeet: (id, pair) => meetings.open({ agents: [id], pair }),
   onWear: () => (office.refreshWear(), renderSide()),
   onFollow: (id, eyes) => followAgent(id, eyes),
+  onChat: (id) => chat.show(id),
   usageLine: (id) => usage?.line(id) ?? "",
   onUsage: () => usage.open(),
 });
 
 // Reuniões de agentes (e conversa entre dois agentes).
-const meetings = createMeetings({
+const meetings = lazy(() => import("./meetings.js"), (m) => m.createMeetings({
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
@@ -429,9 +424,9 @@ const meetings = createMeetings({
     if (view !== "3d") setView("3d");
     select(id, true);
   },
-});
+}), { refresh: nop }, { onError });
 // Histórico: execuções, agendadas que rodaram e issues por ordem de atividade.
-const historyView = createHistory($("#history"), {
+const historyView = lazy(() => import("./history.js"), (m) => m.createHistory($("#history"), {
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
@@ -444,7 +439,7 @@ const historyView = createHistory($("#history"), {
   onSchedule: (id) => selectSchedule(id),
   onIssue: (id) => issueDrawer.open(id),
   onRun: (r) => issueDrawer.openRun(r),
-});
+}), {}, { el: $("#history"), onError });
 /** Abre o detalhe de um trabalho em andamento: a issue (painel de gestão) ou os passos do chat/execução. */
 function openWork({ runId, issueId, agentId }) {
   if (issueId) return issueDrawer.open(issueId);
@@ -466,7 +461,7 @@ document.addEventListener(
 );
 
 // Painel de gestão de issue/execução (abre por cima de qualquer visão).
-const issueDrawer = createIssueDrawer($("#issue-detail"), {
+const issueDrawer = lazy(() => import("./manage.js"), (m) => m.createIssueDrawer($("#issue-detail"), {
   getData: () => data,
   getAuth: () => panel.auth,
   toast,
@@ -479,7 +474,7 @@ const issueDrawer = createIssueDrawer($("#issue-detail"), {
   onFull: (id) => (issueDrawer.close(), setView("multica", `tickets/${id}`)),
   onAssign: (issue) => explore.act({ action: "issue-assign", with: { id: issue.id } }, { onDone: () => (issueDrawer.open(issue.id), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),
-});
+}), { close: nop }, { onError });
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
 $("#theme").value = office.theme;
 $("#theme").onchange = (e) => {
@@ -488,7 +483,7 @@ $("#theme").onchange = (e) => {
 };
 $("#meet-btn").onclick = () => meetings.open({ list: (data?.meetings ?? []).length > 0 });
 
-const sched = createScheduleDrawer($("#sched-detail"), {
+const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer($("#sched-detail"), {
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
@@ -501,7 +496,7 @@ const sched = createScheduleDrawer($("#sched-detail"), {
   },
   toast,
   onChanged: () => refreshNow(),
-});
+}), { id: null, refresh: nop, authChanged: nop, show: only((id) => id) }, { onError });
 
 function createSchedule() {
   if (!panel.auth.auth) return panel.login();
@@ -512,7 +507,7 @@ function createSchedule() {
 }
 
 // ---------- menus « Multica » ----------
-const explore = createExplore($("#multica"), {
+const explore = lazy(() => import("./explore.js"), (m) => m.createExplore($("#multica"), {
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
@@ -525,9 +520,9 @@ const explore = createExplore($("#multica"), {
   onBoard: (id) => (setView("board"), board.openProject(id)),
   onBoardView: (id) => (setView("board"), board.openView(id)),
   onChanged: () => (refreshNow(), board?.reload()),
-});
+}), { commands: () => [], authChanged: nop }, { el: $("#multica"), onError });
 // ---------- tableau des tickets ----------
-board = createBoard($("#board"), {
+board = lazy(() => import("./board.js"), (m) => m.createBoard($("#board"), {
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
@@ -536,7 +531,7 @@ board = createBoard($("#board"), {
   onIssue: (id) => issueDrawer.open(id),
   onViews: (id) => setView("multica", `vues/${id}`),
   onChanged: () => refreshNow(),
-});
+}), { hide: nop, sync: nop, reload: nop, authChanged: nop, escape: () => false }, { el: $("#board"), onError });
 // ---------- à toi de jouer ----------
 const nameOf = (id) => data?.agents.find((a) => a.id === id)?.name ?? null;
 const todo = createTodoPanel($("#todo"), {
@@ -573,6 +568,21 @@ const todo = createTodoPanel($("#todo"), {
 const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => todo.open() });
 $("#todo-btn").addEventListener("click", () => todo.toggle());
 
+// ---------- discuter avec un agent, sans ticket ----------
+const chat = lazy(() => import("./chat.js"), (m) => m.createChat($("#chat"), {
+  api, toast,
+  getData: () => data,
+  getAuth: () => panel.auth,
+  login: () => panel.login(),
+  onAgent: (id) => (setSide("agents"), select(id, view === "3d")),
+  onTicket: (id) => {
+    setSide("agents");
+    select(id, view === "3d");
+    if (!canSee(panel.auth)) return panel.login();
+    panel.showTab(id, "chat");
+  },
+}), { open: false, close: nop, authChanged: nop }, { onError });
+
 // ---------- consommation et tableau mural ----------
 const showAgent = (id) => {
   setSide("agents");
@@ -596,7 +606,7 @@ const mural = createMural({
 });
 
 // ---------- journée revue en accéléré ----------
-replay = createReplay($("#replay"), {
+replay = lazy(() => import("./replay.js"), (m) => m.createReplay($("#replay"), {
   api,
   office,
   toast,
@@ -628,9 +638,9 @@ replay = createReplay($("#replay"), {
     if (liveData) apply(liveData);
     if (view === "3d") office.goTo("tout");
   },
-});
+}), shut, { onError });
 // ---------- réunion filmée ----------
-film = createFilm($("#film"), {
+film = lazy(() => import("./film.js"), (m) => m.createFilm($("#film"), {
   api: quietApi,
   office,
   toast,
@@ -645,7 +655,7 @@ film = createFilm($("#film"), {
   },
   onClose: () => view === "3d" && office.goTo("reunion"),
   onMinutes: (id) => meetings.minutes(id),
-});
+}), shut, { onError });
 /** Joue une petite scène dans l'espace de travail ; non = ce qu'on dit si elle ne peut pas se jouer maintenant. */
 function showScene(play, non) {
   if (!scenesOn.get()) return toast("Les petites scènes sont coupées dans les réglages.", false);
@@ -664,11 +674,11 @@ function openVisit(v) {
   if (v.issue?.id && canSee(panel.auth)) return issueDrawer.open(v.issue.id);
   select(v.agentId);
 }
-const catCard = createCatCard({
+const catCard = lazy(() => import("./cat-card.js"), (m) => m.createCatCard({
   getName: (id) => office.delights.nameOf(id), names: () => (data.cats ??= {}), muslim: isMuslim,
   pet: (id) => office.delights.pet(id), onChoose: (id) => office.delights.choose(id),
   mayWrite: () => panel.auth.auth || !panel.auth.enabled, login: () => panel.login(), toast,
-});
+}), {}, { onError });
 for (const [id, set] of [["#scenes", scenesOn], ["#surprise", surpriseOn]]) {
   $(id).checked = set.get();
   $(id).addEventListener("change", (e) => set.set(e.target.checked));
@@ -820,28 +830,35 @@ let refreshTimer = null;
 function refreshNow() {
   setTimeout(refresh, 400);
 }
-async function refresh() {
+async function refresh(now = false) {
   clearTimeout(refreshTimer);
   if (stopped) return;
   let wait = 20;
   try {
-    const res = await fetch("/api/office", { cache: "no-store" });
+    // Sans flux en direct, cette page dit qu'elle regarde (watch) : le serveur garde son rythme normal.
+    const res = await fetch(`/api/office${now === true ? "?now=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error);
-    wait = json.pollSeconds;
-    apply(json);
-  } catch (e) {
-    $("#error").hidden = false;
-    $("#error").textContent = `Pas de données de Multica : ${e.message}`;
+    if (res.ok) (wait = json.pollSeconds), apply(json);
+    else if (json.health) health.update(json.health);
+    else {
+      $("#error").hidden = false;
+      $("#error").textContent = res.status === 401 ? "Ta connexion a expiré. Recharge la page pour te reconnecter." : `Le bureau a refusé la lecture : ${json.error ?? res.status}`;
+    }
+  } catch {
+    health.lost();
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
+  clearTimeout(refreshTimer);
   refreshTimer = setTimeout(refresh, (live ? 60 : wait) * 1000);
 }
+// Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
+const health = createHealth($("#health"), { retry: () => refresh(true) });
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
-let live = false;
+let live = false, stream = null, calm = false;
 function connectLive() {
-  if (!window.EventSource) return;
-  const es = new EventSource("/api/events");
+  if (!window.EventSource || stopped) return;
+  stream?.close();
+  const es = (stream = new EventSource(`/api/events${calm ? "?calm=1" : ""}`));
   es.onopen = () => (live = true);
   es.onmessage = (ev) => {
     try {
@@ -849,6 +866,9 @@ function connectLive() {
       if (!json.error) apply(json);
     } catch {}
   };
+  es.addEventListener("health", (ev) => health.update(JSON.parse(ev.data)));
+  // Ce qui vient de changer dans Multica, pour l'écran qui le montre (voir direct.mjs).
+  es.addEventListener("direct", (ev) => window.dispatchEvent(new CustomEvent("multica:direct", { detail: JSON.parse(ev.data) })));
   es.addEventListener("stopped", () => {
     stopped = true;
     es.close();
@@ -857,11 +877,21 @@ function connectLive() {
     $("#error").textContent = "Le bureau est arrêté. Recharge la page pour le rallumer.";
   });
   es.onerror = () => {
+    if (es !== stream) return;
+    // Le flux est coupé : une lecture tout de suite dit si c'est le bureau qui ne répond plus.
+    if (live || health.lostAt) clearTimeout(refreshTimer), (refreshTimer = setTimeout(refresh, 1000));
     live = false;
     // Sessão expirada: para de tentar (a próxima consulta mostra o login).
     if (es.readyState === EventSource.CLOSED) setTimeout(connectLive, 10_000);
   };
 }
+// Page cachée depuis 5 minutes : le serveur continue de la prévenir, mais lit Multica bien moins souvent.
+let hiding = null;
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(hiding);
+  if (document.hidden) hiding = setTimeout(() => ((calm = true), connectLive()), 5 * 60_000);
+  else if (calm) (calm = false), connectLive();
+});
 function apply(json) {
   const before = liveData;
   liveData = json;
@@ -872,6 +902,8 @@ function apply(json) {
   for (const g of data.agents ?? []) for (const w of g.work ?? []) if (w.now) w.now = w.now.replace(/^[^\p{L}\p{N}«"'(\[]+/u, "");
   setStatuses(data.statuses);
   $("#error").hidden = true;
+  health.update(data.health);
+  $("#multica-link").textContent = linkStatus(data);
   office.update(data);
   furnish?.sync();
   office.setSchedules(data.schedules);
@@ -902,6 +934,7 @@ function apply(json) {
 function keepLive(json) {
   json.schedules ??= [];
   json.stale = true; // au retour, on n'annonce pas ce qui s'est passé entre-temps
+  health.update(json.health);
   setStatuses(json.statuses);
 }
 syncPlaces();
@@ -1004,7 +1037,7 @@ $("#muslim-wear").addEventListener("change", (e) => {
   renderSide();
 });
 $("#muslim-room").addEventListener("click", showPrayerRoom);
-furnish = createFurnish($("#furnish"), {
+furnish = lazy(() => import("./furnish.js"), (m) => m.createFurnish($("#furnish"), {
   office,
   onOpen: (on, inside) => {
     if (on) {
@@ -1019,12 +1052,12 @@ furnish = createFurnish($("#furnish"), {
     nameToggle();
     if (!on && inside) $("[data-furnish]")?.focus({ preventScroll: true });
   },
-});
+}), { open: false, close: nop, sync: nop }, { onError });
 $("#furnish-btn").addEventListener("click", () => {
   $(".settings").open = false;
   furnish.show();
 });
-photo = createPhoto($("#photo"), {
+photo = lazy(() => import("./photo.js"), (m) => m.createPhoto($("#photo"), {
   office, toast,
   stage: $("#stage"),
   scene: $("#scene"),
@@ -1036,11 +1069,11 @@ photo = createPhoto($("#photo"), {
     $(".settings").open = false;
   },
   onClose: () => syncPlaces(),
-});
-const verse = createVerse({ onChange: () => office.refreshVerses() }), calendar = createCalendar();
+}), { ...shut, sync: nop }, { onError });
+const verse = createVerse({ onChange: () => office.refreshVerses() }), calendar = lazy(() => import("./calendar.js"), (m) => m.createCalendar(), {}, { onError });
 garden = createGardenCard($("#garden"), { onShow: (g) => office.setGarden(g), onError: (m) => toast(m, false) });
 if (liveData) garden.update(liveData.garden);
-prayer = createPrayerPanel($("#prayer"), {
+prayer = lazy(() => import("./prayer-panel.js"), (m) => m.createPrayerPanel($("#prayer"), {
   office, toast,
   onShow: () => setView("3d"),
   onPlace: () => (forecast.sync(), office.refreshVerses()),
@@ -1048,7 +1081,7 @@ prayer = createPrayerPanel($("#prayer"), {
   onCalendar: () => calendar.open(),
   onReminder: (conf) => syncReminder(conf),
   getAuth: () => panel.auth,
-});
+}), { reminder: undefined, onRite: nop, reload: nop, setVisible: only((on) => on) }, { onError });
 /** Ouvre le mode muslim si besoin, puis joue une scène ou montre les heures. */
 function showRite(id) {
   if (!isMuslim()) switchMuslim(true);
@@ -1096,7 +1129,9 @@ const palette = createPalette({
   },
   onBuilding: (k) => setCampusValue(k),
   getMore: () => explore.commands((place) => (setView("multica"), explore.show(place))),
+  getLast: () => (data?.agents ?? []).map((a) => ({ type: "Discuter", icon: "message-circle", label: `Discuter avec ${a.name}`, run: () => chat.show(a.id) })),
   actions: [
+    { icon: "message-circle", label: "Discuter avec un agent, sans ticket", run: () => chat.show() },
     { icon: "hand", label: "À toi de jouer : ce qui attend ta réponse", run: () => todo.open() },
     { icon: "clipboard-list", label: "Tableau du bureau : objectifs, blocages, tickets en cours", run: () => mural.open() },
     { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
@@ -1131,7 +1166,10 @@ const palette = createPalette({
     { icon: "sun", label: "Heure réelle", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
   ],
 });
-$("#palette-btn").addEventListener("click", () => palette.open());
+/** Les menus de Multica s'ajoutent à la recherche dès que leur liste est arrivée. */
+let menus = null;
+const openPalette = () => (palette.open(), (menus ??= explore.load().then(() => palette.refresh())));
+$("#palette-btn").addEventListener("click", openPalette);
 
 // ---------- arquivar todas as falhas (Agenda) ----------
 document.addEventListener("click", async (e) => {
@@ -1155,7 +1193,7 @@ document.addEventListener("keydown", (e) => {
   const at = document.activeElement, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? "") && !["range", "checkbox", "radio"].includes(at.type);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    return palette.open();
+    return void openPalette();
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase();
@@ -1167,6 +1205,7 @@ document.addEventListener("keydown", (e) => {
     return $("#search").focus();
   }
   if (k === "escape") {
+    if (chat.open) return chat.close();
     if (view === "board" && !selectedId && board.escape()) return;
     if (photo.active) return photo.close();
     if (furnish.open && !selectedId) return furnish.close();
@@ -1270,6 +1309,7 @@ spotMenu.addEventListener("click", (e) => {
   if (!b) return;
   const id = b.dataset.id ?? spotMenu.querySelector(".sm-pick").value;
   spotMenu.hidden = true;
+  if (b.dataset.sm === "chat") return chat.show(id);
   setSide("agents");
   select(id, true);
   if (b.dataset.sm !== "activity") {
@@ -1281,3 +1321,12 @@ document.addEventListener("keydown", (e) => e.key === "Escape" && (spotMenu.hidd
 document.addEventListener("pointerdown", (e) => {
   if (!spotMenu.hidden && !spotMenu.contains(e.target) && e.target.tagName !== "CANVAS") spotMenu.hidden = true;
 });
+
+// ---------- le reste du code, une fois la page au calme ----------
+later(() => import("./agent-extra.js"));
+if (!navigator.connection?.saveData) setTimeout(async () => {
+  await preload();
+  menus ??= explore.load();
+  await prayer.sync(); // hors du mode muslim, le rappel de prière se coupe depuis les réglages
+  prayer.reload();
+}, 2500);

@@ -95,7 +95,7 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 
 // ---------- busca rápida (Ctrl+K) ----------
 
-export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, actions, getMore }) {
+export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, actions, getMore, getLast }) {
   const dlg = document.createElement("dialog");
   dlg.className = "palette";
   dlg.innerHTML = `<input type="search" placeholder="Chercher un agent, une tâche planifiée, un bâtiment ou une action…" /><ul></ul><div class="muted small hint">Flèches pour choisir, Entrée pour ouvrir, Échap pour fermer</div>`;
@@ -114,6 +114,7 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
       ...(getMore?.() ?? []),
       ...d.agents.map((a) => ({ type: "Agent", face: face(a), label: a.name, sub: `${a.machine} · ${a.provider}${a.work?.[0]?.issue ? ` · ${a.work[0].issue.identifier}` : ""}`, run: () => onAgent(a.id) })),
       ...d.schedules.map((s) => ({ type: "Planifiée", icon: "alarm-clock", label: s.title, sub: s.status === "active" ? "active" : "en pause", run: () => onSchedule(s.id) })),
+      ...(input.value.trim() ? (getLast?.() ?? []) : []), // après tout le reste, et seulement si l'on cherche
     ];
   }
 
@@ -151,6 +152,8 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
   dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
 
   return {
+    /** De nouvelles entrées viennent d'arriver. */
+    refresh: () => dlg.open && render(),
     open() {
       input.value = "";
       sel = 0;

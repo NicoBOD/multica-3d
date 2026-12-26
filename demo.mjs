@@ -80,8 +80,7 @@ const TALK = {
 };
 const MODELS = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "modele-rapide"];
 
-export function createDemoCli() {
-  const start = NOW();
+export function createDemoCli({ start = NOW() } = {}) {
   const agents = ROSTER.map(([emoji, name, description], i) => ({
     id: uid(100 + i, "a"),
     name,
@@ -166,6 +165,7 @@ export function createDemoCli() {
 
   return async function multica(args) {
     const [a, b, c] = args;
+    if (a === "version") return { version: "0.17.1" };
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }

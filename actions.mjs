@@ -14,6 +14,7 @@ import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
 import { hostAllowed, readHosts } from "./config.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
+import { sendJson } from "./static.mjs";
 
 const SESSION_HOURS = Number(process.env.SESSION_HOURS ?? 168); // 7 dias
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
@@ -63,10 +64,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
     return `painel=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
   }
 
-  function send(res, status, body, headers = {}) {
-    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...headers });
-    res.end(JSON.stringify(body));
-  }
+  const send = sendJson;
 
   async function readJson(req) {
     let size = 0;
@@ -279,7 +277,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       }
       if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile, clean }))) return true;
       if (history && (await history.handle(req, res, path, url, { send }))) return true;
-      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean })) return true;
+      for (const m of more) if (await m.handle(req, res, path, url, { readJson, send, clean, access })) return true;
       if (manage && (await manage.handle(req, res, path, url, { readJson, send }))) return true;
       if (await catalog.handle(req, res, path, url, { readJson, send, withTempFile, access })) return true;
       if (await admin(req, res, path, { masked: reader })) return true;
