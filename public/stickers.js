@@ -143,7 +143,8 @@ export function createStickers(parent, max = 96) {
     end() {
       if (!n && !lot.count) return;
       lot.count = n, lot.visible = n > 0;
-      lot.instanceMatrix.needsUpdate = what.needsUpdate = true;
+      // On n'envoie que les images affichées, pas toute la planche.
+      for (const [o, size] of [[lot.instanceMatrix, 16], [what, 4]]) o.clearUpdateRanges(), o.addUpdateRange(0, n * size), (o.needsUpdate = true);
     },
   };
 }
