@@ -61,7 +61,7 @@ function kite(colors) {
     root,
     /** (x, y, z) = place ; (dx, dz) = d'où vient le vent ; hand = main qui tient le fil. */
     place(x, y, z, dx, dz, t, hand, size = 1) {
-      g.position.set(x, y, z), g.rotation.set(-0.45 + Math.sin(t * 1.7) * 0.1, Math.sin(t * 0.9) * 0.25, Math.sin(t * 1.3) * 0.2 - dx * 0.25), g.scale.setScalar(size);
+      g.position.set(x, y, z), g.rotation.set(-0.45 + Math.sin(t * 1.7) * 0.1, Math.sin(t * 0.9) * 0.2, Math.sin(t * 1.3) * 0.16 - dx * 0.2), g.scale.setScalar(size);
       for (let i = 0; i < 9; i++) {
         const k = (i + 1) * 0.34 * size;
         bows.setMatrixAt(i, matrix(x + dx * k * 0.75 + Math.sin(t * 3 - i * 0.7) * 0.1 * i * 0.6, y - 1.0 * size - k * 0.55 + Math.cos(t * 2.3 - i * 0.6) * 0.09, z + dz * k * 0.75, 0, 0.3 * i, Math.sin(t * 3 - i) * 0.4, size));
@@ -100,7 +100,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
       const { p, x0, z0, s } = o, id = `bureau:${s.key}`, cat = cats.get(id), L = p.lounge;
       if (!cat) return null;
       if (cat.errand) cats.recall(id);
-      const loot = solid(croissant(pale)), y = cat.pos.y, row = rowAt(p, L.z + L.d - 1), door = [x0 + L.x + L.w / 2, y, z0 + p.rows[row].lane];
+      const loot = solid(croissant(pale)), y = cat.home.start[1], row = rowAt(p, L.z + L.d - 1), door = [x0 + L.x + L.w / 2, y, z0 + p.rows[row].lane];
       loot.scale.setScalar(1.5), (loot.visible = false), root.add(loot);
       const hide = [L.x > p.W / 2 ? 9 : p.W - 9, row], lanes = (a, b) => lanePath(p, a[1], a[0], b[1], b[0]).map(([x, z]) => [x0 + x, y, z0 + z]);
       let step = "approche", eaten = 0;
@@ -158,14 +158,14 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Le cerf-volant d'un promeneur de la plage passe au-dessus de la terrasse. */
     "cerf-volant"(root, o) {
-      const { s, p, front } = o, k = kite([0xe9654f, 0xf2b93b, 0x4fb4a0, 0x5b8def]);
+      const { s, p, front } = o, k = kite([0xd23a2a, 0xeda31a, 0x1c9c86, 0x2f66d8]);
       root.add(k.root);
-      const at = (u) => [s.ox + p.W / 2 + 14 - u * ((p.W + 28) / 30), elev + 6.4 + Math.sin(u * 0.5) * 1.5, front - 3 + Math.sin(u * 0.37) * 4];
+      const at = (u) => [s.ox + p.W / 2 + 14 - u * ((p.W + 28) / 30), elev + 5.6 + Math.sin(u * 0.5) * 1.2, front + 2 + Math.sin(u * 0.37) * 2.5];
       return {
-        view: () => { const [x, , z] = at(12); return [[x, elev + 4, z - 2], [x + 3, elev + 9, z + 21]]; },
+        view: () => { const [x, , z] = at(12); return [[x, elev + 3.6, z - 2], [x + 2, elev + 7.5, z + 17]]; },
         tick(u, _dt, t) {
           const [x, y, z] = at(u);
-          k.place(x, y, z, 1, 0.15, t, [x - 3, 2.5, front + 38], 1.25 * ease(u / 1.5) * ease((30 - u) / 1.5) + 0.001);
+          k.place(x, y, z, 1, 0.15, t, [x - 3, 2.5, front + 38], 1.7 * ease(u / 1.5) * ease((30 - u) / 1.5) + 0.001);
           if (Math.abs(u - 13) < dt2(_dt)) reply(["Regardez là-haut !"], x, z, t);
           return u < 30;
         },
@@ -174,7 +174,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Un enfant traverse la terrasse en courant, son cerf-volant derrière lui. */
     enfant(root, o) {
-      const { p, x0, z0 } = o, k = kite([0x2f7d5b, 0xf2c14e, 0xfaf3e3, 0xc0523a]), kid = buildPerson({ id: "enfant-du-cerf-volant", name: "Adam", look: { outfit: "liso" } }, null), g = new THREE.Group(), SIZE = 0.66;
+      const { p, x0, z0 } = o, k = kite([0x1f7a52, 0xeeb02c, 0xfaf3e3, 0xb8402a]), kid = buildPerson({ id: "enfant-du-cerf-volant", name: "Adam", look: { outfit: "liso" } }, null), g = new THREE.Group(), SIZE = 0.66;
       g.add(kid.person, kid.skin), g.scale.setScalar(SIZE), root.add(g, k.root);
       const say = bubble(g, 2.75), b = Math.min(1, p.rows.length - 1);
       const way = trail([...lanePath(p, b, 3, 0, p.W - 3).map(([x, z]) => [x0 + x, Y, z0 + z])]);
@@ -200,8 +200,10 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Le manchot apporte un gâteau à la pause ; on souffle les bougies. */
     gateau(root, o) {
-      const { p, x0, z0 } = o, L = p.lounge, R = p.reception;
-      if (!L.spots?.length) return null;
+      // Là où il y a le plus de monde : la pause, ou le repos.
+      const { p, x0, z0 } = o, R = p.reception, crowd = (L) => [...ctx.avatars.values()].filter((av) => av.spot?.site === o.s && av.pos.x > x0 + L.x && av.pos.x < x0 + L.x + L.w && av.pos.z > z0 + L.z && av.pos.z < z0 + L.z + L.d).length;
+      const L = [p.lounge, p.rest].filter((L) => !L.prayer && L.spots?.[0]?.kind === "sofa").sort((a, b) => crowd(b) - crowd(a))[0];
+      if (!L) return null;
       const set = L.spots.slice(0, 4), cx = set.reduce((n, s) => n + s.x, 0) / 4, cz = set.reduce((n, s) => n + s.z, 0) / 4;
       const it = solid(cake()), flames = instances(new THREE.ConeGeometry(0.013, 0.05, 8).translate(0, 0.025, 0), new THREE.MeshBasicMaterial({ color: 0xffc04a }), CANDLES.length, { cast: false, receive: false });
       it.add(flames), root.add(it), (it.visible = false);

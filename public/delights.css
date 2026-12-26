@@ -1,6 +1,8 @@
 /* Petites scènes : chats, colis, fêtes. */
 .cat-name { pointer-events: none; padding: 1px 9px 2px; border-radius: 10px 10px 10px 3px; background: var(--panel); color: var(--text); font-size: var(--xs); font-weight: 600; white-space: nowrap; box-shadow: 0 1px 3px rgb(20 28 24 / 0.3); }
-.cat-card { width: 300px; margin: 0; }
+.cat-card { width: 348px; margin: 0; }
+.drawer .wins { flex-wrap: nowrap; align-items: flex-start; }
+.wins .i { flex: none; margin-top: 0.15em; }
 .cat-card .sm-title .i { color: var(--accent); }
 .cat-name-row { display: flex; align-items: center; gap: 10px; font-size: var(--sm); }
 .cat-name-row input { flex: 1; min-width: 0; }

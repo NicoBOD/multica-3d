@@ -138,7 +138,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
     const av = ctx.avatars.get(job.id);
     if (av && !av.path.length && !av.greetUntil) ctx.say(av, ctx.muslim() ? "Barak Allahou fik !" : ["Merci !", "Oh, un colis !", "Merci bien !"][Math.floor(Math.random() * 3)], new THREE.Vector3(p[0], p[1], p[2] + (st.rot ? -1 : 1)), time);
   }
-  /** Tout s'arrête (plan changé, journée revue…) : les colis sont posés sans attendre. */
+  /** Tout s'arrête (plan changé, prière, journée revue…) : les colis sont posés sans attendre. */
   function stop() {
     trips.length = hops.length = 0;
     if (camel) camel.trip = null, camel.herd.visible = false;
@@ -355,7 +355,7 @@ export function createCourier(ctx, { stickers, calm, on }) {
       if (!root.visible && !show) return;
       build();
       if (sites !== ctx.sites()) (sites = ctx.sites()), stop(), last.clear();
-      if (ctx.paused() && (trips.length || hops.length || camel?.trip)) stop();
+      if (!calm() && (trips.length || hops.length || camel?.trip)) stop(); // la prière commence, une journée se rejoue : tout est posé
       if (calm() && ctx.inside()) {
         if (!ctx.muslim()) for (const job of parcels.next(free, TEAM - trips.filter((o) => !o.gift).length)) hatch(), start(job);
         else if (!camel?.trip) {

@@ -3,6 +3,7 @@
 // prière. Chaque étape ne se fête qu'une fois par navigateur ; l'étape elle-même vient de feats.mjs.
 import * as THREE from "three";
 import { icon } from "./icons.js";
+import { keep, kept } from "./kept.js";
 import { announce, isNew } from "./party-data.js";
 import { rowAt } from "./floorplan.js";
 import { ball, instances, loft, rod, weld } from "./shapes.js";
@@ -29,13 +30,10 @@ const dates = () => bare([
 export function createParty(ctx, { stickers, calm }) {
   const root = new THREE.Group();
   ctx.scene.add(root);
-  let waiting = null, show = null, sets = null, seen = null;
+  let waiting = null, show = null, sets = null, seen = kept(KEY);
   const banner = document.createElement("div");
   banner.className = "party-banner", (banner.hidden = true), banner.setAttribute("role", "status");
   ctx.host.append(banner);
-  try {
-    seen = localStorage.getItem(KEY);
-  } catch {}
 
   function build(muslim) {
     const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
@@ -140,10 +138,7 @@ export function createParty(ctx, { stickers, calm }) {
       if (waiting && !show && allowed && calm() && ctx.inside()) {
         const party = waiting;
         if (start(party)) {
-          waiting = null, (seen = party.id);
-          try {
-            localStorage.setItem(KEY, seen);
-          } catch {}
+          waiting = null, keep(KEY, (seen = party.id));
         }
       }
       root.visible = ctx.inside();

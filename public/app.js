@@ -100,7 +100,7 @@ const office = createOffice($("#scene"), {
   onRite: (s) => prayer?.onRite(s),
   onVisit: (v) => openVisit(v),
   onFollow: (s) => renderFollow(s),
-  onCat: ({ id, x, y }) => catCard.show(id, x, y),
+  onCat: ({ id, x, y, size }) => catCard.show(id, x, y, size),
   onSurprise: (text) => toast(`Surprise du jour. ${text}`),
 });
 let unified = false;

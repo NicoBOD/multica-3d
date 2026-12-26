@@ -62,11 +62,11 @@ export function createCatCard({ getName, names, muslim, pet, onChoose, mayWrite,
       return !el.hidden;
     },
     /** Ouvre la fiche près du clic, sans jamais cacher le chat. */
-    show(cat, x, y) {
+    show(cat, x, y, size = 40) {
       if (id !== cat || el.hidden) (id = cat), render();
       el.hidden = false, onChoose(cat);
-      const r = el.getBoundingClientRect();
-      el.style.left = `${x + 60 + r.width > innerWidth - 10 ? Math.max(10, x - r.width - 60) : x + 60}px`;
+      const r = el.getBoundingClientRect(), gap = Math.min(innerWidth * 0.3, 24 + size * 1.7);
+      el.style.left = `${x + gap + r.width > innerWidth - 10 ? Math.max(10, x - r.width - gap) : x + gap}px`;
       el.style.top = `${Math.max(10, Math.min(y - r.height / 2, innerHeight - r.height - 10))}px`;
     },
   };

@@ -2202,7 +2202,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   renderer.domElement.addEventListener("click", (e) => {
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
     const cat = delights.catUnder(e.clientX, e.clientY);
-    if (cat && !(mode === "interior" && agentUnder(e.clientX, e.clientY))) return delights.pet(cat.id), onCat({ id: cat.id, x: e.clientX, y: e.clientY });
+    if (cat && !(mode === "interior" && agentUnder(e.clientX, e.clientY))) return delights.pet(cat.id), onCat({ id: cat.id, x: e.clientX, y: e.clientY, size: cat.size });
     if (mode !== "interior") {
       const day = bedUnder(e);
       if (day) return onBed(day);
@@ -2426,6 +2426,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     /** Va voir un endroit ; outside = depuis la rue ou le ciel, sinon dans le bureau. */
     look(target, from, outside = false) {
       mode = outside ? "facade" : "interior", (place = null);
+      if (nav.walking && !outside) from = [from[0], ELEV + 0.1 + nav.eye, from[2]]; // à pied, on reste au sol
       applyMode(), fly(new THREE.Vector3(...target), new THREE.Vector3(...from)), onPlace();
     },
   });

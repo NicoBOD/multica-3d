@@ -2,6 +2,7 @@
 // jour. Ce module les réunit et fait le lien avec la scène (office3d.js) ; chaque sujet a son fichier.
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { flag, keep, kept } from "./kept.js";
 import { TZ } from "./locale.js";
 import { OFFSET, moodOf, noteEnds, pulse } from "./moods.js";
 import { createCourier } from "./courier.js";
@@ -13,8 +14,6 @@ import { nextOf, surpriseOf } from "./surprise.js";
 import { deskPoint, deskWay } from "./desk.js";
 import { tell } from "./trail.js";
 
-const store = globalThis.localStorage;
-const flag = (key) => ({ get: () => store?.getItem(key) !== "non", set: (on) => store?.setItem(key, on ? "oui" : "non") });
 /** Réglages de ce navigateur : petites scènes (émotions, colis, fêtes, chat sur les bureaux) et surprise du jour. */
 export const scenesOn = flag("painel-scenes"), surpriseOn = flag("painel-surprise");
 
@@ -43,7 +42,7 @@ export function createDelights(ctx) {
   let hovered = null, chosen = null, napAt = NAP.first;
   const nameOf = (id) => ctx.data()?.cats?.[id] ?? null;
 
-  /** Le chat sous la souris, s'il est assez grand à l'écran et que rien ne le cache : { id, far } ou null. */
+  /** Le chat sous la souris, s'il est assez grand à l'écran et que rien ne le cache : { id, far, size (demi-taille en points) } ou null. */
   function catUnder(x, y) {
     if (!cats.root.visible) return null;
     const r = ctx.dom.getBoundingClientRect(), eye = camera.position;
@@ -56,7 +55,7 @@ export function createDelights(ctx) {
       const px = (r.height * 0.45) / (far * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); // demi-taille du chat à l'écran
       if (px < 4 || Math.hypot(r.left + ((w.x + 1) / 2) * r.width - x, r.top + ((1 - w.y) / 2) * r.height - y) > Math.max(9, px * 1.15)) continue;
       if (c.y < ctx.elev / 2 && hidden(v, far)) continue;
-      best = { id: c.id, far };
+      best = { id: c.id, far, size: px };
     }
     return best;
   }
@@ -91,7 +90,7 @@ export function createDelights(ctx) {
     if (!seats.length) return false;
     // Tout de suite : le bureau le plus proche. Sinon, au hasard.
     const st = force ? seats.reduce((a, b) => (b.pos.distanceToSquared(c.pos) < a.pos.distanceToSquared(c.pos) ? b : a)) : seats[Math.floor(rnd(0, seats.length))];
-    const way = deskWay(s, st, c.pos, ctx.elev, c.pos.y), bed = deskPoint(st, ctx.elev, -0.93, 0, 0.17);
+    const way = deskWay(s, st, c.pos, ctx.elev, c.home.start[1]), bed = deskPoint(st, ctx.elev, -0.93, 0, 0.17);
     const back = [...way].reverse().map((p) => p.slice(0, 3));
     back[0].push(true); // il saute du bureau
     return cats.send(id, { way: [...way, [...bed, true]], back, a: st.rot - Math.PI / 2, stay: rnd(...NAP.stay), pose: "sleep", pace: 2.4 }); // l'agent peut s'en aller : le clavier est encore chaud
@@ -119,9 +118,8 @@ export function createDelights(ctx) {
     }
   }
 
-  const courier = createCourier(ctx, { stickers, calm, on: scenesOn.get });
-
-  const keepsakes = createKeepsakes(ctx, root), party = createParty(ctx, { stickers, calm });
+  // ---------- colis, souvenirs et fêtes ----------
+  const courier = createCourier(ctx, { stickers, calm, on: scenesOn.get }), keepsakes = createKeepsakes(ctx, root), party = createParty(ctx, { stickers, calm });
 
   // ---------- surprise du jour ----------
   const scenes = createScenes(ctx, { cats, courier, stickers }), SEEN = "painel-surprise-vue";
@@ -134,7 +132,7 @@ export function createDelights(ctx) {
     const scene = scenes.make(what.id);
     if (!scene) return null;
     play = { scene, u: 0 }, (lastPlayed = what);
-    if (what.id === surpriseOf(today(), ctx.muslim()).id) store?.setItem(SEEN, stamp()); // vue une fois, elle ne revient pas toute seule
+    if (what.id === surpriseOf(today(), ctx.muslim()).id) keep(SEEN, stamp()); // vue une fois, elle ne revient pas toute seule
     if (show) ctx.look(...scene.view());
     tell("surprise", { id: what.id, muslim: ctx.muslim() });
     return what;
@@ -148,7 +146,7 @@ export function createDelights(ctx) {
     }
     if (t < dueAt || !ctx.inside()) return;
     dueAt = t + 60;
-    if (!surpriseOn.get() || party.on || store?.getItem(SEEN) === stamp()) return;
+    if (!surpriseOn.get() || party.on || kept(SEEN) === stamp()) return;
     const what = surprise(surpriseOf(today(), ctx.muslim()));
     if (what) ctx.onSurprise(what.text);
   }
@@ -195,9 +193,9 @@ export function createDelights(ctx) {
     /** Voir une fête tout de suite. */
     celebrate: () => party.play({ kind: "equipe", n: Math.max(100, Math.floor((ctx.data()?.agents ?? []).reduce((s, a) => s + (a.wins ?? 0), 0) / 100) * 100) }),
     claps: party.claps,
-    /** Remet la caméra sur la scène en cours. */
     /** La scène en cours et son temps écoulé : { scene, u }, ou null. */
     now: () => play,
+    /** Remet la caméra sur la scène en cours. */
     review: () => play && ctx.look(...play.scene.view()),
     /** Une surprise est-elle en cours ? */
     get playing() {

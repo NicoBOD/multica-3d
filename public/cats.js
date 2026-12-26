@@ -196,7 +196,7 @@ export function createCats(max = 48) {
     root,
     setHomes,
     tick,
-    /** Un chat par son nom de lieu (id) : { pos, a, k, mode, coat… }, à lire seulement. */
+    /** Un chat par son nom de lieu (id) : { pos, a, k, mode, home, coat… }, à lire seulement. */
     get: (id) => cats.find((c) => c.home.id === id) ?? null,
     /** Tous les chats, tels quels, sans rien copier. */
     each: (f) => cats.forEach(f),
