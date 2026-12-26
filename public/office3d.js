@@ -2774,7 +2774,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       glowing.light(lit, Math.min(1, t - lastDeclutter));
       lastDeclutter = t;
       for (const l of roomLabels) l.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || l.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13);
-      for (const b of dormBeds) b.tag.visible = !inside || b.tag.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13; // à pied, on ne lit pas les réveils à travers les murs
+      for (const b of dormBeds) b.tag.visible = mode !== "facade" && place !== "tableau" && !film && (!inside || b.tag.getWorldPosition(feet).distanceToSquared(camera.position) < 13 * 13); // comme les noms des salles : pas à travers les murs
       declutter(), watchBoards();
     }
     glowing.flush();
