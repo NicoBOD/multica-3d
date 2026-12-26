@@ -17,4 +17,13 @@
 .ph-go { display: flex; gap: 8px; }
 .ph-go button { flex: 1; min-height: 38px; }
 @media (prefers-reduced-motion: reduce) { #scene.flash::after { animation: none; content: none; } }
-@container stage (max-width: 720px) { #photo { left: 14px; right: 14px; top: auto; bottom: 10px; width: auto; gap: 8px; } }
+/* Petit écran : une bande basse en bas, pour garder de la place à l'image. */
+@container stage (max-width: 720px) {
+  #photo { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; padding: 8px 10px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+  #photo :is(header, .segmented, .ph-go) { grid-column: 1 / -1; }
+  #photo :is(small, .set-help:not(.busy)) { display: none; }
+  #photo h2 { font-size: var(--sm); }
+  #photo header button { min-height: 24px; }
+  #photo .set-row select { width: 100%; min-width: 0; }
+  .ph-hour { gap: 0; }
+}

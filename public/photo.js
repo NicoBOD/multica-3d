@@ -28,8 +28,8 @@ export function fileName(date, ext) {
   return `multica-3d-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}h${p(date.getMinutes())}.${ext}`;
 }
 const TYPES = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E028", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
-/** Premier genre de vidéo que le navigateur sait enregistrer (le MP4 d'abord, seul accepté par Instagram), sinon null. */
-export const videoType = (Recorder = globalThis.MediaRecorder) => (Recorder?.isTypeSupported ? TYPES.find((t) => Recorder.isTypeSupported(t)) ?? null : null);
+/** Genres de vidéo que le navigateur dit savoir enregistrer, le MP4 d'abord : Instagram n'accepte que lui. */
+export const videoTypes = (Recorder = globalThis.MediaRecorder) => (Recorder?.isTypeSupported ? TYPES.filter((t) => Recorder.isTypeSupported(t)) : []);
 
 const hourText = (h) => `${Math.floor(h) % 24} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
 
@@ -39,6 +39,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
     Object.assign(look, JSON.parse(localStorage.getItem(KEY)));
   } catch {}
   if (!FORMATS[look.format]) look.format = "vertical";
+  let types = videoTypes(); // un genre annoncé, mais qui échoue, est retiré
   const keep = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(look));
@@ -50,7 +51,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
   const framed = () => look.frame && isMuslim();
 
   function render() {
-    const type = videoType() && HTMLCanvasElement.prototype.captureStream, busy = Boolean(take);
+    const type = types.length && HTMLCanvasElement.prototype.captureStream, busy = Boolean(take);
     const box = (key, label, small, on) => `<label class="set-row switch-row"><span>${label}${small ? `<small>${small}</small>` : ""}</span><input type="checkbox" class="switch" role="switch" data-ph-look="${key}" ${on ? "checked" : ""} /></label>`;
     el.innerHTML = `
       <header><h2>Photo et vidéo</h2><button type="button" class="icon-btn" data-ph="close" aria-label="Quitter le mode photo" title="Quitter (C)">${icon("x")}</button></header>
@@ -62,7 +63,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
       ${type ? box("turn", "Tour lent pendant la vidéo", "La caméra tourne autour du bureau", look.turn) : ""}
       <div class="ph-go"><button type="button" class="primary" data-ph="photo" ${busy ? "disabled" : ""}>${icon("camera")} Photo</button>
       <button type="button" data-ph="video" ${type ? "" : "disabled"}>${icon(busy ? "x" : "video")} ${busy ? "Annuler" : `Filmer ${SECONDS} s`}</button></div>
-      <p class="set-help" role="status">${busy ? "Ça tourne…" : type ? "Glisse et zoome pour cadrer. Espace prend la photo." : "Ce navigateur ne sait pas enregistrer de vidéo. Les photos marchent ; pour filmer, ouvre le bureau dans Chrome, Edge ou Safari à jour."}</p>`;
+      <p class="set-help ${busy || !type ? "busy" : ""}" role="status">${busy ? "Ça tourne…" : type ? "Glisse et zoome pour cadrer. Espace prend la photo." : "Ce navigateur ne sait pas enregistrer de vidéo. Les photos marchent ; pour filmer, ouvre le bureau dans Chrome, Edge ou Safari à jour."}</p>`;
   }
   /** Place la scène au format choisi, au milieu de la place libre. */
   function layout() {
@@ -107,7 +108,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
 
   function video() {
     if (take) return stop(false);
-    const type = videoType(), [w, h] = sizeOf(look.format, "video", office.quality), c = sheet(w, h), x = c.getContext("2d"), border = borderOf(w, h), chunks = [];
+    const type = types[0], [w, h] = sizeOf(look.format, "video", office.quality), c = sheet(w, h), x = c.getContext("2d"), border = borderOf(w, h), chunks = [];
     let recorder, stream;
     try {
       stream = c.captureStream(30);
@@ -119,14 +120,21 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
     const note = () => el.querySelector("[role=status]");
     take = { recorder, stream, keep: false, start: 0 };
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.onerror = () => (stop(false), toast("L’enregistrement s’est arrêté.", false));
+    recorder.onerror = () => take?.recorder === recorder && stop(true); // on garde ce qui est déjà filmé
     recorder.onstop = () => {
-      const done = take?.recorder === recorder ? take : null;
-      stream.getTracks().forEach((t) => t.stop());
+      const done = take;
+      if (done?.recorder !== recorder) return; // déjà rangé
+      clearTimeout(done.late), stream.getTracks().forEach((t) => t.stop());
       office.onFrame(null), office.setOutput(null);
       take = null;
       if (on) render();
-      if (!done?.keep || !chunks.length) return;
+      if (!done.keep) return;
+      if (!chunks.length) {
+        // Ce navigateur annonce un format qu'il ne sait pas écrire : on essaie le suivant.
+        types = types.slice(1);
+        if (on) render(), types.length ? (toast("Ce format de vidéo n’a pas marché, j’en essaie un autre."), video()) : toast("Ce navigateur n’a pas pu enregistrer la vidéo.", false);
+        return;
+      }
       const mp4 = type.startsWith("video/mp4");
       save(new Blob(chunks, { type: type.split(";")[0] }), mp4 ? "mp4" : "webm");
       toast(mp4 ? "Vidéo enregistrée dans tes téléchargements." : "Vidéo enregistrée au format WebM. Instagram demande du MP4 : filme avec Chrome à jour, ou convertis-la.");
@@ -150,8 +158,10 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
     if (!take) return;
     take.keep = kept;
     office.onFrame(null);
-    if (take.recorder.state === "inactive") take.recorder.onstop();
-    else take.recorder.stop();
+    const { recorder } = take;
+    if (recorder.state !== "inactive") recorder.stop();
+    else if (!take.start) return recorder.onstop();
+    take.late ??= setTimeout(() => recorder.onstop(), 6000); // au cas où le navigateur ne dirait jamais que c'est fini
   }
 
   function open() {

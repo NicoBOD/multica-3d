@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "./three.mjs";
 
-const { FORMATS, fileName, fit, sizeOf, videoType } = await import("../public/photo.js");
+const { FORMATS, fileName, fit, sizeOf, videoTypes } = await import("../public/photo.js");
 const { drawFrame, drawVeil, frameWidth } = await import("../public/photo-draw.js");
 
 test("tailles : le bon rapport, des nombres pairs, et 1080 × 1920 pour un Reel", () => {
@@ -24,10 +24,10 @@ test("l’aperçu tient toujours dans la place libre, au bon format", () => {
 
 test("le MP4 passe avant le WebM, et un vieux navigateur est reconnu", () => {
   const knows = (...list) => ({ isTypeSupported: (t) => list.some((l) => t.startsWith(l)) });
-  assert.match(videoType(knows("video/webm", "video/mp4")), /^video\/mp4/);
-  assert.match(videoType(knows("video/webm")), /^video\/webm/);
-  assert.equal(videoType(knows()), null);
-  assert.equal(videoType(undefined), null);
+  assert.match(videoTypes(knows("video/webm", "video/mp4"))[0], /^video\/mp4/);
+  assert.match(videoTypes(knows("video/webm"))[0], /^video\/webm/);
+  assert.deepEqual(videoTypes(knows()), []);
+  assert.deepEqual(videoTypes(undefined), []);
   assert.equal(fileName(new Date(2026, 11, 26, 9, 5), "png"), "multica-3d-2026-12-26-09h05.png");
 });
 
