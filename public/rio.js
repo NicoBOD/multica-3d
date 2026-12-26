@@ -315,7 +315,12 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     });
     for (const m of set.meshes) m.im.instanceMatrix.needsUpdate = true;
   }
-  const loadKit = (url) => new Promise((ok) => kitLoader.load(url, (g) => ok(g.scene), undefined, () => ok(null)));
+  // Les 19 immeubles ont tous la même image de couleurs et la même matière : une seule copie de chacune.
+  let palette = null, wall = null;
+  kitLoader.register((parser) => ({ name: "palette commune", loadTexture: () => (palette ??= parser.loadTexture(0)) }));
+  const loadKit = (url) => new Promise((ok) => kitLoader.load(url, (g) => (g.scene.traverse((o) => {
+    if (o.isMesh) (o.material = wall ??= o.material), o.geometry.deleteAttribute("tangent"); // les tangentes ne servent qu'au relief
+  }), ok(g.scene)), undefined, () => ok(null)));
   let kits = null;
   /** Les immeubles ne sont chargés que si l'on voit la ville. */
   const loadCity = () => (kits ??= (async () => {

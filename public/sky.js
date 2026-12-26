@@ -49,7 +49,7 @@ const SYNODIC = 29.530588;
 /** Âge de la lune en jours (0 = nouvelle lune), sans calendrier. */
 export const moonAge = (date = new Date()) => (((date / 864e5 - 10962.76) % SYNODIC) + SYNODIC) % SYNODIC;
 
-const VERT = "varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const VERT = "varying vec3 vDir; void main() { vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }"; // au fond : rien n'est derrière lui
 const FRAG = /* glsl */ `
   varying vec3 vDir; uniform sampler2D tNoise; uniform float time, cover, star, disc, moonUp, far; uniform int steps;
   uniform vec3 top, mid, hor, warm, lit, dark, ray, sunDir, moonDir, phase;
@@ -124,7 +124,7 @@ export function createSky() {
   const material = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u, vertexShader: VERT, fragmentShader: FRAG.replace(", far;", ";") });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1900, 48, 24), material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
+  material.userData.last = true; // dessiné après tout ce qui le cache (voir order.js)
   const reflect = new THREE.Scene();
   reflect.add(new THREE.Mesh(mesh.geometry, material));
   return {

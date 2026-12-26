@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { createLadder } from "./ladder.js";
+import { useOrder } from "./order.js";
 import { createShadows } from "./shadows.js";
 import { setLens } from "./tiers.js";
 
@@ -149,6 +150,7 @@ export function createRender(renderer, scene, camera, sun, world) {
   const draw = (p, to) => (renderer.setRenderTarget(to), p.render(renderer));
 
   const shadows = createShadows(renderer, sun, world);
+  useOrder(renderer);
   function size() {
     const ratio = Math.min(devicePixelRatio, Q.ratio) * (Q.adapt ? scale : 1);
     renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
@@ -156,6 +158,7 @@ export function createRender(renderer, scene, camera, sun, world) {
     renderer.setSize(w, h);
     if (main.samples !== (Q.samples ?? 4)) main.dispose(), (main.samples = Q.samples ?? 4);
     const W = Math.max(4, Math.round(w * ratio)), H = Math.max(4, Math.round(h * ratio));
+    main.resolveDepthBuffer = Q.post; // seuls les creux et l'effet maquette relisent la profondeur
     main.setSize(W, H), setLens(H);
     if (Q.post) {
       for (const t of ao) t.setSize(Math.ceil(W / 2), Math.ceil(H / 2));

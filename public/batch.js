@@ -60,7 +60,7 @@ function merge(parts, place, { color = false, uv = false, bone = null, tint = fa
     nv += p.nv;
     ni += p.count;
   }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new (nv < 65536 ? Uint16Array : Uint32Array)(ni);
   const col = color ? new Float32Array(nv * 3) : null, uvs = uv ? new Float32Array(nv * 2) : null;
   const bi = bone ? new Uint16Array(nv * 4) : null, bw = bone ? new Float32Array(nv * 4) : null;
   let ov = 0, oi = 0;
@@ -100,6 +100,11 @@ function merge(parts, place, { color = false, uv = false, bone = null, tint = fa
  */
 function shed(g) {
   g.computeBoundingSphere();
+  const { skinIndex: bones, skinWeight: weights } = g.attributes;
+  if (bones) { // numéros d'os sur un octet, poids sur deux : deux fois moins à lire pour chaque point
+    if (bones.array.every((v) => v < 256)) g.setAttribute("skinIndex", new THREE.BufferAttribute(Uint8Array.from(bones.array), 4));
+    g.setAttribute("skinWeight", new THREE.BufferAttribute(Uint16Array.from(weights.array, (v) => Math.round(v * 65535)), 4, true));
+  }
   const drop = function () {
     this.array = null;
   };
