@@ -17,7 +17,7 @@ import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
 import { createHistory } from "./history.mjs";
 import { createManage } from "./manage.mjs";
-import { createDemoCli, demoGarden, demoMeetings } from "./demo.mjs";
+import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
@@ -27,6 +27,8 @@ import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
 import { createUsage } from "./usage.mjs";
 import { createGarden } from "./garden.mjs";
+import { createCatNames } from "./cat-names.mjs";
+import { createFeats } from "./feats.mjs";
 import { loadPrices } from "./prices.mjs";
 import { createWeather } from "./weather.mjs";
 import { createReminder } from "./reminder.mjs";
@@ -154,6 +156,7 @@ async function projectNames() {
       .map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
       .filter((p) => p.total).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8).map(({ at, ...p }) => p),
   };
+  if (feats.projects(list.map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? ""), status: p.status })))) broadcast();
   return projectCache.names;
 }
 
@@ -454,15 +457,24 @@ setInterval(() => snapshot && today.refresh(snapshot.agents.map((a) => a.id)).th
 // Jardin des tâches réussies : il pousse dès qu'un agent réussit une tâche.
 const garden = createGarden({ today, usage: DEMO ? null : usage, file: DEMO ? null : dataFile("garden.json", "GARDEN_FILE"), initial: DEMO ? demoGarden(today.dayOf(Date.now())) : {} });
 await garden.load();
-/** Relit le jardin et prévient les navigateurs s'il a poussé. */
+// Réussites de chaque agent (souvenirs sur son bureau) et grandes étapes de l'équipe.
+const feats = createFeats({ sources: DEMO ? [] : [today, usage], file: DEMO ? null : dataFile("feats.json", "FEATS_FILE"), dayOf: today.dayOf, initial: DEMO ? demoFeats() : {} });
+await feats.load();
+/** Relit le jardin et les réussites, et prévient les navigateurs s'ils ont changé. */
 function tend() {
-  if (garden.gather()) broadcast();
+  const grown = garden.gather();
+  if (feats.gather({ complete: today.ready && usage.ready }) || grown) broadcast();
 }
 const ending = new Map(); // agent → relecture prévue
 function harvest(id) {
   clearTimeout(ending.get(id));
   ending.set(id, setTimeout(() => (ending.delete(id), today.reread(id).then(tend, () => {})), 2500));
 }
+const catNames = createCatNames({ file: dataFile("cats.json", "CAT_FILE"), onChange: () => broadcast() });
+await catNames.load();
+/** Nommer un chat : les personnes connectées ; sans mot de passe, seulement depuis cet ordinateur (jamais à travers un proxy). */
+const mayName = (req) => DEMO || (handleActions.enabled ? handleActions.sessionOk(req)
+  : (/^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])) || "Ici, les chats se nomment seulement depuis l’ordinateur du bureau.");
 const changedAt = new Map(); // agentId → quando a leitura rápida viu o status mudar
 
 // ---------- tempo real ----------
@@ -470,7 +482,7 @@ const changedAt = new Map(); // agentId → quando a leitura rápida viu o statu
 const clients = new Set();
 function officeBody() {
   return snapshot
-    ? { ...snapshot, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id) })) }
+    ? { ...snapshot, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
     : { error: lastError ?? "chargement" };
 }
 let lastSent = "";
@@ -496,7 +508,7 @@ if (IDLE_EXIT_MINUTES) {
     console.log(`Bureau arrêté : ${why}.`);
     for (const res of clients) res.write("event: stopped\ndata: {}\n\n");
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    await Promise.all([wait(150), Promise.race([garden.saved(), wait(2000)])]); // le jardin finit de s'écrire
+    await Promise.all([wait(150), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved()]), wait(2000)])]); // le jardin finit de s'écrire
     process.exit(0);
   };
   for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));
@@ -712,6 +724,7 @@ createServer(async (req, res) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
     return res.end(JSON.stringify(body));
   }
+  if (await catNames.handle(req, res, url.pathname, mayName)) return;
   if (await handleActions(req, res, url)) return;
   const rel = normalize(url.pathname === "/" ? "index.html" : url.pathname.slice(1));
   if (rel.startsWith("..")) return res.writeHead(400).end();

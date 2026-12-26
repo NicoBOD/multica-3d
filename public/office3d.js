@@ -31,6 +31,7 @@ import { banquette, hangingLantern, teaCounter, woodFrame } from "./salon.js";
 import { loading as modelsLoading, makeRobot } from "./models.js";
 import { BASIN_HALF, TABLE_HALF, TAPS, ablutionBasin, bigLantern, feastTable, garland, garlandPole } from "./feast.js";
 import { createCats, stroll } from "./cats.js";
+import { createDelights } from "./delights.js";
 import { single } from "./plants.js";
 import { createFollow } from "./follow.js";
 import { chatterOn, createChatter } from "./chatter.js";
@@ -458,7 +459,7 @@ const UNIFIED = "Bureau unique";
 const ANNEX_GAP = 26; // distância entre a torre e a Central de Agendamentos
 const POD = 4.6; // espaço de cada quiosque de tarefa agendada
 
-export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {} }) {
+export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false }) /* la scène est lissée dans sa propre image (voir render.js) */;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
@@ -1868,6 +1869,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       av.tagEl.classList.toggle("dim", offline);
       av.tagEl.classList.toggle("small", a.state === "idle" || offline);
     }
+    delights.update();
     drawConf();
     if (mural) drawMural(mural, muralOf(data), inks());
     // Monitores acesos só para quem está na mesa trabalhando.
@@ -1957,9 +1959,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   renderer.domElement.addEventListener("pointermove", (e) => {
     if (e.buttons || performance.now() - hoverAt < 60) return;
     hoverAt = performance.now();
-    const id = mode === "facade" ? null : agentUnder(e.clientX, e.clientY);
+    const id = mode === "facade" ? null : agentUnder(e.clientX, e.clientY), cat = id ? null : delights.catUnder(e.clientX, e.clientY);
+    delights.hover(cat?.id ?? null);
+    renderer.domElement.style.cursor = id || cat ? "pointer" : "";
     if (id === hlId) return;
-    renderer.domElement.style.cursor = id ? "pointer" : "";
     highlight(id);
   });
 
@@ -2184,6 +2187,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   renderer.domElement.addEventListener("pointerdown", (e) => (downAt = { x: e.clientX, y: e.clientY }));
   renderer.domElement.addEventListener("click", (e) => {
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
+    const cat = delights.catUnder(e.clientX, e.clientY);
+    if (cat && !(mode === "interior" && agentUnder(e.clientX, e.clientY))) return delights.pet(cat.id), onCat({ id: cat.id, x: e.clientX, y: e.clientY, size: cat.size });
     if (mode !== "interior") {
       const day = bedUnder(e);
       if (day) return onBed(day);
@@ -2395,6 +2400,18 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     who.tagEl.dataset.greet = text;
     who.tagEl.classList.add("greet");
   }
+  // Chats, émotions, colis, souvenirs, fêtes et surprise du jour.
+  const delights = createDelights({
+    scene, camera, host, dom: renderer.domElement, elev: ELEV, cats, avatars, rio, say, sites: () => sites, data: () => data, rite: () => rite, muslim: isMuslim,
+    paused: () => replaying || Boolean(film), inside: () => mode !== "facade", walking: () => nav.walking, focus: () => (nav.walking ? camera.position : controls.target), light: () => view.level === "eco",
+    onSurprise,
+    /** Va voir un endroit ; outside = depuis la rue ou le ciel, sinon dans le bureau. */
+    look(target, from, outside = false) {
+      mode = outside ? "facade" : "interior", (place = null);
+      if (nav.walking && !outside) from = [from[0], ELEV + 0.1 + nav.eye, from[2]]; // à pied, on reste au sol
+      applyMode(), fly(new THREE.Vector3(...target), new THREE.Vector3(...from)), onPlace();
+    },
+  });
   // Salutations en se croisant, et conversations autour du thé.
   const HUSH = new Set(["pray", "wash", "sermon", "listen", "teach", "study", "sleep", "visit", "meet"]);
   const chatter = createChatter({
@@ -2484,7 +2501,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const faceOf = (id) => avatars.get(id)?.agent && face(avatars.get(id).agent);
   const declutter = () => placeTags(world.labels, { faceOf, far: host.classList.contains("far"), tiny: host.classList.contains("very-far"), names: Boolean(filterIds) && filterIds.size <= 10 });
 
-  const greeting = (av, t) => (av.greetUntil && t < av.greetUntil ? { turn: av.greetTurn ?? 0, heart: isMuslim() } : null);
+  const greeting = (av, t) => (delights.claps(av) ? { clap: true } : av.greetUntil && t < av.greetUntil ? { turn: av.greetTurn ?? 0, heart: isMuslim() } : null);
   /** Tourne vers l'angle voulu par le chemin le plus court. */
   function turnTo(g, angle, dt) {
     const d = Math.atan2(Math.sin(angle - g.rotation.y), Math.cos(angle - g.rotation.y));
@@ -2705,6 +2722,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
     glowing.flush();
     view.toy = miniature && !inside && !film;
+    delights.tick(t, dt);
     world.update(camera);
     drawBeds?.();
     rings.begin();
@@ -2813,6 +2831,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     get cats() {
       return cats.list;
     },
+    /** Petites scènes : caresses, colis, fêtes, surprise (voir delights.js). */
+    delights,
     /** Boutons de déplacement : "up", "down", "left", "right", "in", "out", "turnLeft", "turnRight". */
     hold: nav.hold,
     get walking() {

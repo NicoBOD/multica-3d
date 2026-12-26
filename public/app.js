@@ -31,6 +31,8 @@ import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { createFilm } from "./film.js";
 import { createFurnish } from "./furnish.js";
+import { createCatCard } from "./cat-card.js";
+import { scenesOn, surpriseOn } from "./delights.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 
 const STATES = {
@@ -99,6 +101,8 @@ const office = createOffice($("#scene"), {
   onRite: (s) => prayer?.onRite(s),
   onVisit: (v) => openVisit(v),
   onFollow: (s) => renderFollow(s),
+  onCat: ({ id, x, y, size }) => catCard.show(id, x, y, size),
+  onSurprise: (text) => toast(`Surprise du jour. ${text}`),
 });
 let unified = false;
 let garden = null; // fiche du jardin (mode muslim), créée plus bas
@@ -619,6 +623,12 @@ film = createFilm($("#film"), {
   onClose: () => view === "3d" && office.goTo("reunion"),
   onMinutes: (id) => meetings.minutes(id),
 });
+/** Joue une petite scène dans l'espace de travail ; non = ce qu'on dit si elle ne peut pas se jouer maintenant. */
+function showScene(play, non) {
+  if (!scenesOn.get()) return toast("Les petites scènes sont coupées dans les réglages.", false);
+  goPlace("travail");
+  if (!play()) toast(non, false);
+}
 function openReplay(date) {
   if (!canSee(panel.auth)) return panel.login();
   replay.open(date);
@@ -630,6 +640,15 @@ function openVisit(v) {
   if (["question", "decision", "blocked", "failed"].includes(v.kind)) return todo.open();
   if (v.issue?.id && canSee(panel.auth)) return issueDrawer.open(v.issue.id);
   select(v.agentId);
+}
+const catCard = createCatCard({
+  getName: (id) => office.delights.nameOf(id), names: () => (data.cats ??= {}), muslim: isMuslim,
+  pet: (id) => office.delights.pet(id), onChoose: (id) => office.delights.choose(id),
+  mayWrite: () => panel.auth.auth || !panel.auth.enabled, login: () => panel.login(), toast,
+});
+for (const [id, set] of [["#scenes", scenesOn], ["#surprise", surpriseOn]]) {
+  $(id).checked = set.get();
+  $(id).addEventListener("change", (e) => set.set(e.target.checked));
 }
 $("#visits").innerHTML = VISIT_MODES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
 $("#visits").value = visitMode();
@@ -827,7 +846,9 @@ function apply(json) {
   office.setSchedules(data.schedules);
   garden?.update(data.garden);
   renderCampusOptions();
-  if (before && !before.stale) for (const v of finished(before.agents, data.agents)) office.visit(v);
+  const ends = before && !before.stale ? finished(before.agents, data.agents) : [];
+  office.delights.ended(ends);
+  for (const v of ends) office.visit(v);
   const unread = feed.onData(data, Boolean(before?.stale || json.stale));
   $("#feed-count").hidden = !unread || !$("#feed").hidden;
   $("#feed-count").textContent = unread;
@@ -1048,6 +1069,10 @@ const palette = createPalette({
     { icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },
     { icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
     { icon: "moon-star", label: "Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
+    { icon: "gift", label: "Voir la surprise du jour", run: () => (setView("3d"), office.delights.surprise() || toast("Pas maintenant : une surprise est déjà en route, ou c’est l’heure de la prière.", false)) },
+    { icon: "package", label: "Voir une livraison : un colis part de l’accueil", run: () => showScene(() => office.delights.deliver(), "Personne n’a de colis pour l’instant : il en arrive un à chaque nouveau travail.") },
+    { icon: "party-popper", label: "Voir la fête des grandes étapes", run: () => showScene(() => office.delights.celebrate(), "Pas maintenant : c’est l’heure de la prière, ou une fête est déjà en cours.") },
+    { icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
     { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
     { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
     { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },

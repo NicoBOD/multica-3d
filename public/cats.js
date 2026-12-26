@@ -42,6 +42,8 @@ const POSES = {
   groom: { y: -0.148, pitch: 0.5, fore: 0.05, hind: -0.13, knee: 1, nod: 0.05, yaw: 0.25, tail: -0.46, curl: 0.24, wrap: 0.6, paw: 1 },
   loaf: { y: -0.158, pitch: 0.06, fore: -0.03, hind: -0.13, knee: 1, nod: 0.05, yaw: 0, tail: -0.36, curl: 0.18, wrap: 0.95, paw: 0 },
   sleep: { y: -0.166, pitch: -0.04, fore: -0.06, hind: -0.14, knee: 1, nod: -0.5, yaw: 0.7, tail: -0.36, curl: 0.18, wrap: 1.1, paw: 0 },
+  // Sous les caresses : assis, la tête levée vers la main.
+  purr: { y: -0.14, pitch: 0.6, fore: 0.05, hind: -0.13, knee: 1, nod: 0.3, yaw: 0, tail: -0.5, curl: 0.24, wrap: 0.55, paw: 0 },
 };
 const STRIDE = 0.4; // distance d'un tour de pas
 const KEYS = Object.keys(POSES.stand);
@@ -94,16 +96,43 @@ export function createCats(max = 48) {
     c.until = t + (c.mode === "groom" ? 5 + rnd() * 6 : c.mode === "sleep" ? 25 + rnd() * 40 : 6 + rnd() * 14);
   }
 
+  // ---------- caresses et courses (qui, où et quand : voir delights.js) ----------
+  const PURR = 5.5; // secondes
+  /** Le chat est pris par une caresse ou une course : il ne décide plus de sa promenade. */
+  function taken(c, t, dt) {
+    if (c.purr) {
+      c.a += Math.atan2(Math.sin(c.purr.a - c.a), Math.cos(c.purr.a - c.a)) * (1 - Math.exp(-dt * 4));
+      if (t > c.purr.until) (c.mode = c.purr.was), (c.until = Math.max(c.until, t + 3)), (c.purr = null);
+      return true;
+    }
+    const e = c.errand;
+    if (!e || c.mode === "walk") return Boolean(e);
+    if (e.step === "aller") (c.mode = e.pose), (e.step = "sur place"), (e.until = t + e.stay), e.onThere?.();
+    else if (e.step === "sur place") {
+      c.a += Math.atan2(Math.sin(e.a - c.a), Math.cos(e.a - c.a)) * (1 - Math.exp(-dt * 3));
+      if (t > e.until) (c.path = e.back), (c.mode = "walk"), (e.step = "retour");
+    } else (c.errand = null), (c.mode = "sit"), (c.until = t + 5), e.onDone?.();
+    return true;
+  }
+  /** Un bond, en arc de cercle, jusqu'à un point plus haut ou plus bas. */
+  function leap(c, to, dt) {
+    const l = (c.leap ??= { from: c.pos.clone(), k: 0 });
+    l.k = Math.min(1, l.k + dt * 2.2);
+    c.pos.lerpVectors(l.from, to, l.k * l.k * (3 - 2 * l.k)).y += Math.sin(l.k * Math.PI) * 0.3;
+    if (l.k === 1) c.pos.copy(to), c.path.shift(), (c.leap = null);
+  }
+
   function tick(t) {
     const dt = last === null ? 0.016 : Math.min(0.1, Math.max(0, t - last));
     last = t;
     if (!root.visible || !cats.length) return;
     cats.forEach((c, i) => {
-      if (t > c.until) decide(c, t);
+      if (!taken(c, t, dt) && t > c.until) decide(c, t);
       let want = 0;
       if (c.mode === "walk") {
         const to = c.path[0];
         if (!to) (c.mode = "stand"), (c.until = t + 0.8 + rnd());
+        else if (to.hop) leap(c, to, dt);
         else {
           dir.subVectors(to, c.pos);
           const d = dir.length();
@@ -111,7 +140,7 @@ export function createCats(max = 48) {
           else {
             const yaw = Math.atan2(-dir.x, -dir.z), off = Math.atan2(Math.sin(yaw - c.a), Math.cos(yaw - c.a));
             c.a += off * (1 - Math.exp(-dt * 5));
-            want = Math.abs(off) > 1.2 ? 0.2 : c.path.length > 1 || d > 1 ? 1.35 : 0.7; // il tourne avant d'avancer
+            want = Math.abs(off) > 1.2 ? 0.2 : c.errand?.pace ?? (c.path.length > 1 || d > 1 ? 1.35 : 0.7); // il tourne avant d'avancer
             c.pos.addScaledVector(dir.divideScalar(d), Math.min(d, c.speed * dt));
           }
         }
@@ -133,7 +162,7 @@ export function createCats(max = 48) {
       out.multiplyMatrices(body, local(0, 0.125, -0.475, -P.nod - lick * 0.45 - P.paw * 0.5, look, 0));
       heads.setMatrixAt(i, out);
       // Les yeux se ferment en clignant et pendant le sommeil.
-      const shut = c.mode === "sleep" || (c.mode === "loaf" && Math.sin(t * 0.3 + c.phase) > 0) || (t + c.phase) % 4.7 < 0.14;
+      const shut = c.mode === "sleep" || c.mode === "purr" || (c.mode === "loaf" && Math.sin(t * 0.3 + c.phase) > 0) || (t + c.phase) % 4.7 < 0.14;
       faces.setMatrixAt(i, chain.multiplyMatrices(out, local(0, shut ? 0.03 : 0, 0, 0, 0, 0, [1, shut ? 0.12 : 1, 1])));
       frame.compose(pos.set(0, HIP + P.y + breath, BACK), q.setFromEuler(e.set(P.pitch, 0, Math.sin(c.step) * 0.03 * go, "YXZ")), scl.setScalar(1));
       LEGS.forEach(([lx, lz], n) => {
@@ -162,6 +191,35 @@ export function createCats(max = 48) {
     root,
     setHomes,
     tick,
+    /** Un chat par son nom de lieu (id) : { pos, a, k, mode, home, coat… }, à lire seulement. */
+    get: (id) => cats.find((c) => c.home.id === id) ?? null,
+    /** Tous les chats, tels quels, sans rien copier. */
+    each: (f) => cats.forEach(f),
+    /** Caresse : il s'arrête, se tourne vers a et ronronne ; ensuite, il reprend ce qu'il faisait. */
+    pet(id, t, a) {
+      const c = cats.find((c) => c.home.id === id);
+      if (!c || c.leap) return null;
+      c.purr = { until: t + PURR, a, was: c.purr?.was ?? c.mode };
+      c.mode = "purr";
+      return c;
+    },
+    /**
+     * Course : le chat suit way ([x, y, z, bond]), reste sur place stay secondes dans une pose, tourné vers a,
+     * puis repart par back. pace = allure. Renvoie false s'il est déjà pris.
+     */
+    send(id, { way, back = [], a = 0, stay = 30, pose = "sleep", pace = 1.35, onThere, onDone }) {
+      const c = cats.find((c) => c.home.id === id), points = (list) => list.map(([x, y, z, hop]) => Object.assign(new THREE.Vector3(x, y, z), { hop: Boolean(hop) }));
+      if (!c || c.errand || c.purr) return false;
+      c.errand = { step: "aller", back: points(back), a, stay, pose, pace, onThere, onDone, until: 0 };
+      (c.path = points(way)), (c.mode = "walk");
+      return true;
+    },
+    /** Fin de la course : il se lève et rentre. */
+    recall(id) {
+      const e = cats.find((c) => c.home.id === id)?.errand;
+      if (e?.step === "sur place") e.until = 0;
+      else if (e?.step === "aller") e.stay = 0;
+    },
     /** Positions actuelles, pour les tests et les raccourcis. */
     get list() {
       return cats.map((c) => ({ id: c.home.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, a: c.a, mode: c.mode }));
