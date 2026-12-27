@@ -61,9 +61,20 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
     },
     async stop() {
       if (child.exitCode === null) await new Promise((ok) => (child.once("exit", ok), child.kill("SIGKILL")));
-      rmSync(dir, { recursive: true, force: true });
+      await clear(dir);
     },
   };
+}
+/** Une commande lancée juste avant l'arrêt lui survit un instant et peut encore écrire dans le dossier : on recommence. */
+export async function clear(dir, tries = 40) {
+  for (;;) {
+    try {
+      return rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      if (e.code !== "ENOTEMPTY" || !--tries) throw e;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
 }
 /** Attend qu'une condition soit vraie, sans boucle serrée. */
 export async function until(fn, ms = 10_000, step = 50) {
