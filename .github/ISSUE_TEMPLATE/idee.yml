@@ -1,0 +1,21 @@
+name: Proposer une idée
+description: Une fonction, un décor, une amélioration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Quel est le besoin ?
+      description: Ce que vous cherchez à faire, et ce qui vous gêne aujourd’hui.
+    validations:
+      required: true
+  - type: textarea
+    id: idee
+    attributes:
+      label: Votre idée
+  - type: checkboxes
+    id: aide
+    attributes:
+      label: Participer
+      options:
+        - label: Je veux bien essayer de la réaliser

@@ -10,6 +10,20 @@ npm test           # la CLI Multica est simulée
 npm run banc       # compte ce qui est dessiné dans chaque vue
 ```
 
+## Par où commencer
+
+- **Sans coder** : essayez la démonstration sur votre machine et signalez ce qui surprend, avec le navigateur et la carte graphique utilisés.
+- **Un texte** : les explications des boutons sont dans `public/tips-data.js`.
+- **Un décor** : une façade se décrit dans `public/facade-styles.js`, un logo d’enseigne dans `public/logos.js`.
+- **Une ville** pour les heures de prière : la liste est dans `public/prayer.js`.
+- **Plus gros** : ouvrez d’abord une issue pour en parler. [docs/architecture.md](docs/architecture.md) dit à quoi sert chaque fichier.
+
+## Proposer une pull request
+
+1. Créez une branche à partir de `main`.
+2. Un sujet par pull request, avec une capture en mode démonstration si l’écran change.
+3. Vérifiez que `npm test` passe : les mêmes essais tournent sur GitHub.
+
 ## Repères
 
 - Aucune dépendance npm et aucune étape de compilation : c’est voulu, merci de garder ce principe.

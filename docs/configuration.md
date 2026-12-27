@@ -1,0 +1,81 @@
+# Configuration
+
+Connexion à Multica, actions, suivi en direct, exposition sur le réseau et variables.
+
+[← Retour au README](../README.md)
+
+## Activer les actions
+
+Un mot de passe administrateur permet de créer des tâches, commenter, relancer, planifier, réunir des agents ou modifier leur configuration.
+
+```bash
+node server.mjs --hash-password 'votre-mot-de-passe'   # affiche une empreinte à copier
+MULTICA_WORKSPACE_ID=<identifiant-de-votre-espace> \
+ADMIN_PASSWORD_HASH='<empreinte>' \
+SESSION_SECRET="$(openssl rand -hex 32)" \
+npm start
+```
+
+Tout le site demande alors une connexion.
+
+## Suivre et discuter en direct
+
+En option, le bureau peut écouter Multica au lieu de le relire : un agent qui commence ou finit bouge aussitôt, et les notifications partent tout de suite. Vous pouvez aussi **discuter avec un agent sans créer de ticket** : bouton « Discuter » sur sa fiche, ou Ctrl+K. La réponse s’écrit sous vos yeux, et vous pouvez l’arrêter.
+
+1. Dans Multica, ouvrez **Paramètres → Accès développeur → Jetons API** et créez un jeton. Il commence par `mul_` et ne s’affiche qu’une fois.
+2. Donnez-le au bureau par la variable `MULTICA_TOKEN`, dans un fichier lisible par vous seul (celui de `EnvironmentFile`, par exemple). Ajoutez `MULTICA_URL` si la commande `multica` ne connaît pas l’adresse de votre serveur.
+3. Redémarrez le bureau. La dernière ligne des réglages ⚙️ dit « suivi en direct », ou ce qui manque.
+
+Ce jeton agit en votre nom, dans tous vos espaces de travail. Il reste sur le serveur du bureau : il n’arrive jamais dans la page ni dans les journaux. **Toute personne qui a le mot de passe du bureau peut lire vos discussions avec les agents et y répondre**, alors que Multica les réserve à vous seul. Pour revenir en arrière, retirez la variable, redémarrez, puis supprimez le jeton dans Multica.
+
+L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions marchent, et l’état reste relu toutes les 2 secondes.
+
+## À savoir avant d’exposer le bureau
+
+- Le bureau agit **avec le compte Multica connecté sur la machine**. Toute personne qui a le mot de passe agit donc en votre nom.
+- Sans mot de passe, toute personne qui atteint l’adresse voit les noms des agents, les titres des tickets et des extraits de leur travail.
+- Par défaut, il n’écoute que sur la machine locale (`127.0.0.1`). Pour l’ouvrir plus largement, placez-le derrière HTTPS (exemple dans `deploy/Caddyfile.example`) et ajoutez `COOKIE_SECURE=1`.
+
+## Réglages
+
+| Variable | Par défaut | Rôle |
+| --- | --- | --- |
+| `PORT` / `HOST` | `3050` / `127.0.0.1` | Adresse d’écoute |
+| `ALLOWED_HOSTS` | tous | Seuls noms acceptés dans l’adresse, en plus de `localhost`, séparés par des virgules (ex. `multica.3d`) |
+| `IDLE_EXIT_MINUTES` | jamais | Éteint le serveur après ce nombre de minutes sans onglet ouvert, pour un usage à la demande |
+| `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
+| `MULTICA_BIN` | `multica` | Chemin de la CLI |
+| `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
+| `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct et les discussions |
+| `MULTICA_URL` | celle de la CLI | Adresse du serveur Multica, utile seulement avec `MULTICA_TOKEN` |
+| `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` | Délai entre deux lectures complètes / deux lectures de l’état |
+| `REST_SECONDS` | `60` | Délai entre deux lectures légères quand aucune page n’est ouverte |
+| `ADMIN_PASSWORD_HASH` | aucun | Empreinte du mot de passe ; active la connexion et les actions |
+| `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement |
+| `SESSION_SECRET` | aléatoire à chaque démarrage | Clé des sessions ; à fixer pour rester connecté après un redémarrage |
+| `SESSION_HOURS` | `168` | Durée d’une session |
+| `COOKIE_SECURE` | automatique | `1` impose des cookies réservés à HTTPS |
+| `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture |
+| `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville, si elle n’est pas dans la liste |
+| `PRAYER_METHOD` | `lmi` | Méthode de calcul : `maroc`, `france`, `lmi` (Ligue islamique mondiale), `mecque` ou `egypte` |
+| `DESKTOP_NOTIFY` | aucun | `1` = notifications du PC avec `notify-send` (Linux) |
+| `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
+| `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
+| `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
+| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
+| `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
+| `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
+| `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, clés et appareils des notifications, gardés sur la machine |
+| `PHONE_APP` | activé | `0` retire l’application et les notifications de tous les appareils |
+| `PUSH_CONTACT` | adresse du dépôt | Contact donné au service de notification (`mailto:…` ou `https://…`) |
+| `DEMO` | aucun | `1` = agents fictifs, sans Multica |
+| `DEMO_WRITE` | aucun | `1` = en démonstration, permettre d’écrire dans les tickets (rien n’est enregistré) |
+
+**Deux options seulement appellent un site externe pendant que le bureau tourne**, et elles sont coupées par défaut :
+
+- **La météo réelle** : le serveur interroge [open-meteo.com](https://open-meteo.com) avec la position de la ville des heures de prière, arrondie à environ 10 km.
+- **Les notifications sur téléphone** : le serveur appelle le service de votre navigateur (Google, Mozilla, Apple ou Microsoft). Le message est chiffré et ne contient ni nom ni ticket, sauf si vous le demandez. Ce service voit qu’un message passe, et quand.
+
+Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Très légère » dans les réglages ⚙️.
+
+Le dossier `deploy/` contient un modèle de service systemd et un script de mise à jour facultatif.

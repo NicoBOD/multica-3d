@@ -1,0 +1,35 @@
+name: Signaler un bug
+description: Quelque chose ne marche pas comme prévu
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Ne collez jamais de jeton, d’identifiant d’espace de travail ni de capture montrant de vraies données.
+  - type: textarea
+    id: constat
+    attributes:
+      label: Que se passe-t-il ?
+      description: Ce que vous voyez, et ce que vous attendiez.
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Comment le reproduire ?
+      placeholder: |
+        1. Lancer avec DEMO=1
+        2. Ouvrir…
+    validations:
+      required: true
+  - type: dropdown
+    id: demo
+    attributes:
+      label: Le bug apparaît-il en mode démonstration ?
+      options: ["Oui", "Non", "Pas essayé"]
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Système, navigateur et version de Node.js
+      placeholder: Ubuntu 26.04, Firefox, Node 22

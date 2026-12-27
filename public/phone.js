@@ -85,9 +85,9 @@ export function createPhone({ app, push, detail, getAuth, toast, onOpen, onChang
   function show() {
     app.input.checked = secure && wanted();
     app.input.disabled = !secure;
-    app.note.textContent = secure ? (ios || touch ? "S’ouvre sans réseau ; sert aux notifications" : "S’ouvre dans sa fenêtre, même sans réseau") : "Il faut une adresse HTTPS (voir le README)";
+    app.note.textContent = secure ? (ios || touch ? "S’ouvre sans réseau ; sert aux notifications" : "S’ouvre dans sa fenêtre, même sans réseau") : "Il faut une adresse HTTPS (voir docs/telephone.md)";
     const why = !getAuth()?.auth ? "Connecte-toi pour changer ce réglage"
-      : !secure ? "Il faut une adresse HTTPS (voir le README)"
+      : !secure ? "Il faut une adresse HTTPS (voir docs/telephone.md)"
       : !able ? (ios && !installed() ? "Ajoute d’abord le bureau à l’écran d’accueil" : "Ce navigateur ne sait pas le faire")
       : server && !server.available ? server.reason
       : Notification.permission === "denied" ? "Bloquées par le navigateur : autorise-les dans ses réglages" : "";
