@@ -18,6 +18,7 @@
 .subnav button:hover { background: var(--panel-2); color: var(--text); }
 .subnav button[aria-current] { background: var(--soft); color: var(--text); font-weight: 600; }
 .subnav button[aria-current] .i { color: var(--accent); }
+.subnav .sub-all { font-size: var(--xs); text-decoration: underline; text-underline-offset: 3px; }
 .sub-tools { padding-left: 12px; border-left: 1px solid var(--line); }
 .subnav .count-badge { background: var(--accent); color: var(--on-accent); }
 

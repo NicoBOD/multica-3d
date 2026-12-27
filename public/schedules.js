@@ -140,9 +140,10 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     el.querySelector(".close").onclick = onClose;
     const form = el.querySelector("form");
     const preview = el.querySelector(".cron-preview");
-    import("./templates.js").then(({ SCHEDULES, bindChips, chipsHtml }) => {
-      form.querySelector(".tpl-at").outerHTML = chipsHtml(SCHEDULES, icon, esc);
-      bindChips(form, SCHEDULES, (m) => ({ title: m.label, description: m.text, cron: m.cron, titleTemplate: m.ticket }));
+    Promise.all([import("./templates.js"), import("./packs.js")]).then(([{ bindChips, chipsHtml }, { models }]) => {
+      const list = models("schedules");
+      form.querySelector(".tpl-at").outerHTML = chipsHtml(list, icon, esc);
+      bindChips(form, list, (m) => ({ title: m.label, description: m.text, cron: m.cron, titleTemplate: m.ticket }));
     }, () => {}); // sans modèles, le formulaire marche pareil
     form.elements.cron.addEventListener("input", (e) => (preview.textContent = e.target.value.trim() ? `→ ${cronText(e.target.value)}` : ""));
     form.addEventListener("submit", async (e) => {
