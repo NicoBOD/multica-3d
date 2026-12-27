@@ -29,7 +29,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /** here() = la clé de l'écran affiché, pour ce qui n'a pas d'explication à lui. */
 export function createTips({ button, here, load = () => import("./tips-data.js") }) {
-  let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, closedAt = 0, asking = false;
+  let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, watch = null, closedAt = 0, asking = false;
   const ready = () => (data ? Promise.resolve(data) : load().then((m) => (data = m)));
 
   /** Une fenêtre ouverte éteint tout ce qui est dehors : la bulle et le bandeau y entrent avec elle. */
@@ -84,11 +84,14 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     const was = t.el.getAttribute("aria-describedby");
     t.el.setAttribute("aria-describedby", [was, "tip"].filter(Boolean).join(" "));
     if (asking) t.el.classList.add("tip-lit");
+    // L'élément a pu être redessiné : sa bulle ne reste pas seule, posée sur un bouton.
+    watch = setInterval(() => t.el.isConnected || hide(), 300);
     shown = { el: t.el, undo: () => (loud(), was ? t.el.setAttribute("aria-describedby", was) : t.el.removeAttribute("aria-describedby"), t.el.classList.remove("tip-lit")) };
   }
   function hide() {
     clearTimeout(timer);
     if (!shown) return;
+    clearInterval(watch);
     shown.undo();
     shown = null;
     closedAt = Date.now();

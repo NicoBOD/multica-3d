@@ -575,3 +575,14 @@ dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line)
   #nav-help { right: 14px !important; bottom: 88px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 1ms !important; animation-duration: 1ms !important; } }
+
+/* Les modèles, en tête d'un formulaire */
+.tpl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tpl > span { flex: 1 0 100%; color: var(--muted); font-size: var(--xs); }
+.tpl button { min-height: 32px; padding: 4px 11px; font-size: var(--sm); }
+.tpl button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+.tpl-miss { display: grid; justify-items: start; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: var(--sm); }
+.tpl-miss p { display: flex; gap: 8px; margin: 0; }
+.tpl-miss .i { flex: none; margin-top: 2px; }
+.tpl-miss small { display: block; color: var(--muted); }
+@media (pointer: coarse) { .tpl button { min-height: 40px; } }

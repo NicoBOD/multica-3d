@@ -32,6 +32,10 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 .tk-parent { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: var(--sm); }
 .tk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .tk-acts button { min-height: 32px; padding: 4px 11px; }
+.tk-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.tk-quick button { min-height: 32px; max-width: 240px; padding: 4px 11px; }
+.tk-quick button:not(.tk-more) { border-style: dashed; }
+.tk-quick button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-live { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: var(--ok-soft); font-size: var(--sm); }
 .tk-live > div { flex: 1 1 220px; min-width: 0; }
 .tk-live small { display: block; min-height: 1.4em; overflow: hidden; color: var(--muted); font-size: var(--xs); text-overflow: ellipsis; white-space: nowrap; }
@@ -220,6 +224,9 @@ dialog.tk-view { width: 100vw; height: 100dvh; max-width: none; max-height: none
 :is(.tk-pick, .tk-names) li small { display: block; color: var(--muted); font-size: var(--xs); }
 .tk-pick li small { display: inline; float: right; }
 :is(.tk-pick, .tk-names) .face { width: 26px; height: 26px; }
+.tk-pick.notes { width: 330px; }
+.tk-pick.notes ul { max-height: min(440px, 64vh); }
+.tk-pick li em { display: block; clear: both; color: var(--muted); font-size: var(--xs); font-style: normal; line-height: 1.4; }
 .tk-pick li kbd { min-width: 30px; padding: 1px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); text-align: center; opacity: 1; }
 .tk-pick li > .i { flex: none; color: var(--muted); }
 .tk-group { padding: 10px 10px 4px; color: var(--muted); font-size: var(--xs); font-weight: 600; }

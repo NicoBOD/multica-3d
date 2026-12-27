@@ -59,6 +59,9 @@ export const TIPS = {
   consigne: t("Glisser une consigne", "Donne une précision à l’agent sans l’arrêter. Il la lit dès qu’il peut.", { keys: "G" }),
   arreter: t("Arrêter", "Coupe le travail en cours de l’agent sur ce ticket.", { note: "L’agent ne reprend pas seul : il faudra le relancer." }),
   relancer: t("Relancer", "L’agent refait une exécution sur ce ticket, en repartant de la discussion.", { note: "Cela consomme à nouveau." }),
+  plus: t("Plus d’actions", "Les gestes plus rares sur ce ticket : doublon, attente, abonnés, jetons, données techniques."),
+  modeles: t("Modèles", "Remplit le formulaire avec un exemple. Relis-le et change ce que tu veux : rien n’est créé avant ton accord."),
+  actionrapide: t("Actions rapides", "Tes demandes fréquentes en un clic. L’agent connaît déjà le ticket.", { note: "Une question te dit qui se met au travail.", keys: "Q" }),
   reveil: t("Faire revenir l’agent", "Demande à un agent de revenir sur ce ticket plus tard, ou quand un événement se produit."),
   pr: t("Pull requests", "Les modifications de code proposées pour ce ticket, et leur état."),
   joindre: t("Joindre", "Ajoute une image ou un fichier. Cinq au plus, 10 Mo chacun."),
@@ -379,7 +382,7 @@ export const WHERE = [
   // La fiche d'un ticket
   ["statut", '.tk [data-k="status"], .x-dlg [name="status"]'], ["responsable", '.tk [data-k="assign"], .x-dlg [name="assignee"]'], ["priorite", '.tk [data-k="priority"], .x-dlg [name="priority"]'], ["projet", '.tk [data-k="project"], .x-dlg [name="project"]'],
   ["etiquettes", '.tk [data-k="labels"]'], ["archiverechecs", "[data-ack-all]"], ["fannuler", ".x-dlg footer [data-close]"], ["echeance", '.tk [data-k="due"], .x-dlg [name="due"]'], ["proprietes", '.tk [data-k="prop"], .tk [data-k="addprop"], .x-dlg [name="properties"]'], ["soustickets", '.tk [data-k="kid"], .tk-kids, .x-dlg [name="parent"]'], ["attente", '.x-dlg [name="blockedBy"]'],
-  ["terminer", '.tk [data-k="done"]'], ["annulerticket", '.tk [data-k="cancel"]'], ["relancer", '.tk [data-k="rerun"]'], ["voiragent", '.tk [data-k="agent"], [data-td="agent"], #sched-detail [data-act="agent"]'], ["modifierdesc", '.tk [data-k="desc"]'], ["ftitre", '.tk [data-k="title"]'], ["pr", ".tk-refs a"],
+  ["reveil", '.tk [data-k="wake"]'], ["plus", '.tk [data-k="plus"]'], ["actionrapide", ".tk-quick"], ["terminer", '.tk [data-k="done"]'], ["annulerticket", '.tk [data-k="cancel"]'], ["relancer", '.tk [data-k="rerun"]'], ["voiragent", '.tk [data-k="agent"], [data-td="agent"], #sched-detail [data-act="agent"]'], ["modifierdesc", '.tk [data-k="desc"]'], ["ftitre", '.tk [data-k="title"]'], ["pr", ".tk-refs a"],
   ["repondremsg", '.tk [data-k="reply"]'], ["plusmessage", '.tk [data-k="more"]'], ["etapes", '[data-k="steps"], [data-act="steps"]'], ["relire", '.tk [data-k="reload"], [data-act="reload"], [data-td="reload"]'], ["lire", '.tk [data-k="close"], .tk [data-k="back"]'],
   ["discussion", '.tk [data-id="talk"]'], ["executions", '.tk [data-id="runs"]'], ["chronologie", '.tk [data-id="time"]'],
   ["consigne", '[data-k="guide"]'], ["arreter", '[data-k="stop"], [data-act="cancel"]'], ["relancer", '[data-act="rerun"]'], ["lien", '.tk [data-k="copy"], .tk [data-k="link"]'],
@@ -394,7 +397,7 @@ export const WHERE = [
   // Les tâches planifiées
   ["horaire", '[name="cron"], .trig'], ["sortie", '#sched-detail [name="mode"]'], ["do:schedule-edit", '#sched-detail [data-act="edit"]'], ["do:schedule-delete", '#sched-detail [data-act="delete"]'], ["essai", '[data-act="trigger"]'], ["pause", '[data-act="pause"], [data-act="resume"]'], ["filtretaches", '[data-f="active"], [data-f="paused"]'], ["planifiees", ".arow, .sched"],
   // Les rubriques de Multica et leurs formulaires
-  ["ligne", ".x-row"], ["chercherliste", ".x-search, .b-search, .h-search"], ["plusfiltres", ".x-more, .x-filters"], ["plusactions", ".x-menu > summary, .tk [data-k=\"full\"]"], ["fiche", "[data-sheet]"], ["entableau", "[data-board]"],
+  ["ligne", ".x-row"], ["chercherliste", ".x-search, .b-search, .h-search"], ["plusfiltres", ".x-more, .x-filters"], ["plusactions", ".x-menu > summary"], ["fiche", "[data-sheet]"], ["entableau", "[data-board]"],
   ["fplus", ".x-extra > summary"], ["fnepaslancer", '.x-dlg [name="noStart"]'], ["ftitre", '[name="title"]'], ["fconsignes", '[name="description"], [name="prompt"]'], ["fnom", '[name="name"]'], ["fvalider", '.x-dlg [type="submit"], .cfg [type="submit"], .cfg-copy [type="submit"], .cfg-skills [type="submit"]'],
   ["actualiser", "[data-reload], [data-reload-item]"], ["lire", ".close, [data-close], .feed-close, .sm-close"],
   ["agent", ".agent, .list tr[data-id], .hm-work .hm-row"], ["encours", ".hm-work"], ["activites", ".hm-done"], ["todo", ".hm-todo, #todo"], ["demande", ".hm-ask"], ["recherche", ".hm-search, dialog.palette"], ["bureau3d", ".hm-3d"],

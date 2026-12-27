@@ -8,9 +8,9 @@ import { PRIORITY, prio, propText } from "./ticket-view.js";
 import { plainDay, quickDays, readDay, todayIs } from "./when.js";
 
 const kept = new Map(); // listes de choix, gardées une minute
-export function choices(kind) {
+export function choices(kind, { fresh = false } = {}) {
   const hit = kept.get(kind);
-  if (hit && Date.now() - hit.at < 60_000) return hit.list;
+  if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.list;
   const list = api(`/api/catalog/options/${kind}`).then((r) => r.options).catch((e) => (kept.delete(kind), Promise.reject(e)));
   kept.set(kind, { at: Date.now(), list });
   return list;
