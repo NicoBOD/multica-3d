@@ -10,11 +10,12 @@ import { icon } from "./icons.js";
 import { ask, closePick, pick, pickOpen } from "./pick.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { act, createEditor } from "./ticket-edit.js";
+import { createMore, quickActions, quickKnown } from "./ticket-more.js";
 import { createView, esc, patch } from "./ticket-view.js";
 import { createUndo } from "./undo.js";
 import { ago, lasted, when } from "./when.js";
 
-const HELP = [["S", "Statut"], ["A", "Responsable"], ["P", "Priorité"], ["R", "Répondre au dernier message"], ["C", "Écrire un nouveau message"], ["G", "Glisser une consigne à l’agent au travail"], ["E", "Suivre les exécutions"], ["Z", "Annuler la dernière action"], ["Ctrl + Entrée", "Envoyer"], ["Échap", "Fermer"]];
+const HELP = [["S", "Statut"], ["A", "Responsable"], ["P", "Priorité"], ["R", "Répondre au dernier message"], ["C", "Écrire un nouveau message"], ["Q", "Lancer une action rapide"], ["G", "Glisser une consigne à l’agent au travail"], ["E", "Suivre les exécutions"], ["Z", "Annuler la dernière action"], ["Ctrl + Entrée", "Envoyer"], ["Échap", "Fermer"]];
 const TABS = ["talk", "runs", "time"];
 // L'onglet demandé par les autres vues, avec les noms de l'ancienne fiche.
 const TAB_OF = { comments: "talk", runs: "runs", timeline: "time", talk: "talk", time: "time" };
@@ -103,6 +104,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       if (tab === "runs" && !shown.size && d.runs[0]) shown.add(d.runs[0].id);
     }
     if (first || around) readAround();
+    if (first && can()) quickActions().then(() => d?.issue && render());
     if (tab === "time") readTimeline();
     if (first) build();
     render();
@@ -143,7 +145,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     }));
     if (el.hidden || !(d?.issue || chat)) return;
     if (chat) renderChat();
-    else (keep("head", headHtml()), tab === "runs" && renderRuns());
+    else (keep("now", nowHtml()), tab === "runs" && renderRuns());
   }
 
   // ---------- dessin ----------
@@ -151,12 +153,12 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
   function build() {
     el.classList.toggle("solo", Boolean(chat));
     el.innerHTML = `<header class="tk-bar"></header>
-      <div class="tk-scroll"><div class="tk-cols"><div class="tk-head"></div><aside class="tk-side" aria-label="Propriétés"></aside>
+      <div class="tk-scroll"><div class="tk-cols"><div class="tk-head"><div class="tk-top1"></div><div class="tk-now"></div></div><aside class="tk-side" aria-label="Propriétés"></aside>
         <div class="tk-main"><section class="tk-about"></section><section class="tk-below"></section>
           <nav class="tabs tk-tabs" role="tablist"></nav><div class="tk-body" role="tabpanel"></div></div></div></div>
       <footer class="tk-foot"><button type="button" class="tk-new" data-ok data-k="newest" hidden></button><div class="tk-composer"></div></footer>`;
     const $ = (s) => el.querySelector(s);
-    parts = { bar: $(".tk-bar"), head: $(".tk-head"), side: $(".tk-side"), about: $(".tk-about"), below: $(".tk-below"), tabs: $(".tk-tabs"), body: $(".tk-body"), foot: $(".tk-foot"), fresh: $(".tk-new"), scroll: $(".tk-scroll"), projects: parts?.projects };
+    parts = { bar: $(".tk-bar"), head: $(".tk-top1"), now: $(".tk-now"), side: $(".tk-side"), about: $(".tk-about"), below: $(".tk-below"), tabs: $(".tk-tabs"), body: $(".tk-body"), foot: $(".tk-foot"), fresh: $(".tk-new"), scroll: $(".tk-scroll"), projects: parts?.projects };
     parts.scroll.addEventListener("scroll", () => arrived && atEnd() && ((arrived = 0), pillNew()), { passive: true });
     if (chat) return void (parts.foot.hidden = true);
     composer = createComposer($(".tk-composer"), {
@@ -185,7 +187,8 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     const r = d.runs.find((x) => x.live), s = r && steps.get(r.id)?.list.findLast?.((x) => (x.type === "text" || x.type === "tool") && (x.text || x.what));
     return !s ? null : s.type === "tool" ? `${s.tool} : ${s.what || s.text.split("\n")[0]}`.slice(0, 160) : s.text.replace(/[*_`#]/g, "").replace(/\s+/g, " ").slice(0, 160);
   };
-  const headHtml = () => view.head({ issue: d.issue, runs: d.runs, around: d.around, latest: latest() });
+  const headHtml = () => view.head({ issue: d.issue, around: d.around, quick: can() ? quickKnown() : null });
+  const nowHtml = () => view.now({ runs: d.runs, latest: latest() });
   function render() {
     if (el.hidden || chat) return;
     if (!d?.issue) {
@@ -199,6 +202,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     parts.foot.hidden = !can();
     keep("bar", view.bar({ issue: d.issue, back: back.at(-1) }));
     if (editing !== "title") keep("head", headHtml());
+    keep("now", nowHtml());
     keep("side", view.side({ issue: d.issue, around: d.around, project: parts.projects?.find((p) => p.value === d.issue.projectId)?.label }));
     if (editing !== "desc" && keep("about", view.desc({ issue: d.issue }))) fold();
     if (editing !== "kid") keep("below", view.kids({ around: d.around }));
@@ -269,6 +273,13 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
 
   // ---------- modifier ----------
   const editor = createEditor({ get: () => d, render: () => (render(), composer?.refresh()), nameOf, portrait, people: () => folk, toast, undo, onChanged, reload });
+  const more = createMore({
+    get: () => d, nameOf, toast, onForm, onFull, once: editor.once,
+    onRan: (i) => {
+      onChanged();
+      if (d?.issue?.id === i.id) showTab("talk"), load({ around: true });
+    },
+  });
   function editTitle() {
     if (editing) return;
     editing = "title";
@@ -410,7 +421,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
   const DO = {
     close: () => close(), login, back: () => { const to = back.pop(); show(to, { keepBack: true }); },
     link: () => copy(`${location.origin}${location.pathname}#t=${d.issue.identifier ?? d.issue.id}`, "Lien copié."),
-    reload: () => (chat ? readSteps() : (people(), load({ around: true }))), full: () => onFull(d.issue.id), help: (b) => help(b),
+    reload: () => (chat ? readSteps() : (people(), load({ around: true }))), plus: (b) => more.more(b), wake: (b) => more.wake(b), quickall: (b) => more.all(b), quick: (b) => more.run(b, quickKnown().find((q) => q.value === b.dataset.id)), help: (b) => help(b),
     tab: (b) => showTab(b.dataset.id, { go: !parts.tabs.contains(b) }), agent: (b) => onAgent(b.dataset.id), open: (b) => show(b.dataset.id, { from: d?.issue?.identifier }),
     older: (b) => ((b.disabled = true), (recent += 40), load()), thread: (b) => (open.has(b.dataset.id) ? open.delete(b.dataset.id) : open.add(b.dataset.id), renderTab()),
     unfold: () => ((unfolded = !unfolded), fold()), newest: () => ((arrived = 0), showTab("talk"), parts.body.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" }), pillNew()),
@@ -429,7 +440,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
   }
 
   // Tant que la fiche est ouverte, ses raccourcis passent avant ceux de la page et de la visite à pied.
-  const KEYS = { s: () => editor.status(anchorOf("status")), a: () => editor.owner(anchorOf("assign")), p: () => editor.priority(anchorOf("priority")), c: () => composer.write(), g: () => guide(), r: () => {
+  const KEYS = { s: () => editor.status(anchorOf("status")), a: () => editor.owner(anchorOf("assign")), p: () => editor.priority(anchorOf("priority")), c: () => composer.write(), q: () => more.all(parts.head.querySelector("[data-k=quickall]") ?? el), g: () => guide(), r: () => {
     const last = d.comments.filter((c) => !c.deleted).sort((x, y) => String(x.at).localeCompare(String(y.at))).at(-1);
     last ? reply(last.id) : composer.write();
     if (last) parts.body.querySelector(`[data-c="${CSS.escape(last.id)}"]`)?.scrollIntoView({ block: "nearest" });

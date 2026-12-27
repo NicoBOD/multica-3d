@@ -124,9 +124,9 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     el.hidden = false;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
       <h2>Nouvelle tâche planifiée</h2>
-      <form class="sched-form">
+      <form class="sched-form"><div class="tpl-at"></div>
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
-        <label>Agent responsable<select name="agentId" required>${agentOptions()}</select></label>
+        <label>Agent responsable<select name="agentId" required><option value="">Choisir…</option>${agentOptions()}</select></label>
         <label>Consignes pour l’agent<textarea name="description" rows="7" required placeholder="Ce que l’agent doit faire à chaque exécution"></textarea></label>
         <div class="grid2">
           <label>Mode<select name="mode"><option value="create_issue">Créer un ticket par exécution</option><option value="run_only">Exécuter seulement (sans ticket)</option></select></label>
@@ -140,10 +140,16 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     el.querySelector(".close").onclick = onClose;
     const form = el.querySelector("form");
     const preview = el.querySelector(".cron-preview");
+    import("./templates.js").then(({ SCHEDULES, bindChips, chipsHtml }) => {
+      form.querySelector(".tpl-at").outerHTML = chipsHtml(SCHEDULES, icon, esc);
+      bindChips(form, SCHEDULES, (m) => ({ title: m.label, description: m.text, cron: m.cron, titleTemplate: m.ticket }));
+    }, () => {}); // sans modèles, le formulaire marche pareil
     form.elements.cron.addEventListener("input", (e) => (preview.textContent = e.target.value.trim() ? `→ ${cronText(e.target.value)}` : ""));
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = form.elements;
+      // Un modèle a pu laisser un blanc à remplir : sinon l'agent partirait chaque jour avec « [écris tes sujets ici] ».
+      if (/\[écris [^\]]*\]/.test(f.description.value)) return f.description.focus(), toast("Complète d’abord la partie entre crochets dans les consignes.", false);
       const btn = form.querySelector('button[type="submit"]');
       btn.disabled = true;
       try {

@@ -44,12 +44,12 @@ export function createView({ nameOf, portrait }) {
       <button type="button" class="icon-btn" data-ok data-k="link" title="Copier le lien de ce ticket" aria-label="Copier le lien de ce ticket">${icon("link")}</button>
       <button type="button" class="icon-btn" data-ok data-k="reload" title="Relire depuis Multica" aria-label="Relire depuis Multica">${icon("refresh-cw")}</button>
       <button type="button" class="icon-btn tk-keys" data-ok data-k="help" title="Raccourcis de la fiche (?)" aria-label="Raccourcis de la fiche">${icon("keyboard")}</button>
-      <button type="button" data-ok data-k="full" title="Doublon, réveils, abonnés, données techniques…"><span>Toutes les actions</span></button>
+      <button type="button" data-ok data-k="plus" aria-haspopup="dialog"><span>Plus</span>${icon("chevron-down")}</button>
       <button type="button" class="icon-btn" data-ok data-k="close" title="Fermer (Échap)" aria-label="Fermer la fiche">${icon("x")}</button>`;
   }
 
-  function head({ issue: i, runs, around, latest }) {
-    const live = runs.filter((r) => r.live), first = live[0], p = around?.parent;
+  function head({ issue: i, around, quick = null }) {
+    const p = around?.parent;
     return `${i.parentId ? `<p class="tk-parent">Sous-ticket de ${p ? ticketLink(p) : "…"}</p>` : ""}
       <h2 class="tk-title"><button type="button" data-k="title" title="Modifier le titre">${esc(i.title)}<i>${icon("pencil")}</i></button></h2>
       <div class="tk-acts">
@@ -57,9 +57,15 @@ export function createView({ nameOf, portrait }) {
         ${i.who && i.who.type !== "member" ? `<button type="button" data-k="rerun">${icon("repeat-2")}<span>Relancer</span></button>` : ""}
         ${i.status === "cancelled" ? "" : `<button type="button" data-k="cancel">${icon("ban")}<span>Annuler le ticket</span></button>`}
         ${i.who?.type === "agent" ? `<button type="button" data-ok data-k="agent" data-id="${esc(i.who.id)}">${icon("user")}<span>Voir l’agent</span></button>` : ""}
+        <button type="button" data-k="wake" aria-haspopup="dialog">${icon("alarm-clock")}<span>Faire revenir</span></button>
       </div>
-      ${first ? `<div class="tk-live"><span class="tk-pulse" aria-hidden="true"></span>${portrait({ type: "agent", id: first.agentId })}<div><b>${esc(nameOf({ type: "agent", id: first.agentId }))}</b> ${first.status === "running" ? `travaille depuis <span data-since="${esc(first.startedAt ?? first.createdAt)}">${lasted(first.startedAt ?? first.createdAt)}</span>` : "va commencer"}${live.length > 1 ? `, et ${plural(live.length - 1, "autre")}` : ""}<small>${esc(latest ?? "")}</small></div>
-        <button type="button" data-ok data-k="tab" data-id="runs">${icon("eye")}<span>Suivre</span></button>${first.status === "running" && first.canGuide !== false ? `<button type="button" data-k="guide" data-id="${esc(first.id)}">${icon("send")}<span>Glisser une consigne</span></button>` : ""}<button type="button" class="danger" data-k="stop" data-id="${esc(first.id)}">${icon("circle-stop")}<span>Arrêter</span></button></div>` : ""}`;
+      ${quick ? `<div class="tk-quick" role="group" aria-label="Actions rapides">${quick.slice(0, 3).map((q) => `<button type="button" data-k="quick" data-id="${esc(q.value)}" title="${esc(`${q.who ? `${q.who} : ` : ""}${q.note}`)}">${icon("zap")}<span>${esc(q.label)}</span></button>`).join("")}<button type="button" class="tk-more" data-k="quickall"${quick.length ? ' aria-label="Autres actions rapides"' : ""}>${quick.length ? `<span>Autres</span>${icon("chevron-down")}` : `${icon("zap")}<span>Créer une action rapide</span>`}</button></div>` : ""}`;
+  }
+  /** Qui travaille en ce moment. À part : sa dernière étape change toutes les quelques secondes, et les boutons du dessus ne doivent pas bouger sous la main. */
+  function now({ runs, latest }) {
+    const live = runs.filter((r) => r.live), first = live[0];
+    return first ? `<div class="tk-live"><span class="tk-pulse" aria-hidden="true"></span>${portrait({ type: "agent", id: first.agentId })}<div><b>${esc(nameOf({ type: "agent", id: first.agentId }))}</b> ${first.status === "running" ? `travaille depuis <span data-since="${esc(first.startedAt ?? first.createdAt)}">${lasted(first.startedAt ?? first.createdAt)}</span>` : "va commencer"}${live.length > 1 ? `, et ${plural(live.length - 1, "autre")}` : ""}<small>${esc(latest ?? "")}</small></div>
+        <button type="button" data-ok data-k="tab" data-id="runs">${icon("eye")}<span>Suivre</span></button>${first.status === "running" && first.canGuide !== false ? `<button type="button" data-k="guide" data-id="${esc(first.id)}">${icon("send")}<span>Glisser une consigne</span></button>` : ""}<button type="button" class="danger" data-k="stop" data-id="${esc(first.id)}">${icon("circle-stop")}<span>Arrêter</span></button></div>` : "";
   }
 
   /** Les propriétés, sur le côté. Chaque ligne est un bouton qui ouvre son choix. */
@@ -155,7 +161,7 @@ export function createView({ nameOf, portrait }) {
     return `<li>${portrait(e.who)}<span><b>${esc(e.who?.id && nameOf(e.who, null) || e.name || "Multica")}</b> ${esc(SAYS[e.action] ?? String(e.action ?? "").replaceAll("_", " "))}${to ? ` ${from ? `${from} ` : ""}<span aria-label="devient">→</span> ${to}` : ""}<small>${esc(when(e.at))}</small></span></li>`;
   }).join("")}</ol>`);
 
-  return { bar, head, side, desc, kids, talk, steps, run, timeline };
+  return { bar, head, now, side, desc, kids, talk, steps, run, timeline };
 }
 
 /** Une propriété personnalisée en clair. */

@@ -50,14 +50,14 @@ function popup(anchor, cls, { onClose = () => {} } = {}) {
 }
 
 /**
- * options : [{ value, label, html, group, hint, also }] ; value : le choix actuel (ou un Set si multi).
+ * options : [{ value, label, html, group, hint, note, also }] (hint à droite, note dessous) ; value : le choix actuel (ou un Set si multi).
  * onPick(option) ; avec multi, la liste reste ouverte et chaque appui bascule un choix.
  * free(texte) → option : permet une valeur tapée (une date, un lien).
  */
-export function pick(anchor, { title, options, value = null, multi = false, placeholder = "Filtrer…", free = null, onPick, onClose }) {
+export function pick(anchor, { title, options, value = null, multi = false, placeholder = "Filtrer…", free = null, search = options.length > 6 || Boolean(free), onPick, onClose }) {
   const { box, close, place } = popup(anchor, "tk-pick", { onClose });
   const on = (o) => (multi ? value.has(o.value) : o.value === value);
-  const search = options.length > 6 || free;
+  box.classList.toggle("notes", options.some((o) => o.note));
   box.setAttribute("role", "dialog"), box.setAttribute("aria-label", title);
   box.innerHTML = `<header>${esc(title)}</header>${search ? `<label class="tk-find">${icon("search")}<input type="text" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off" spellcheck="false" /></label>` : ""}<ul role="listbox" aria-label="${esc(title)}" tabindex="-1"></ul>`;
   const input = box.querySelector("input"), ul = box.querySelector("ul");
@@ -69,7 +69,7 @@ export function pick(anchor, { title, options, value = null, multi = false, plac
     let group = null;
     ul.innerHTML = shown.length ? shown.map((o, k) => {
       const head = !q && o.group && o.group !== group ? `<li class="tk-group" role="presentation">${esc((group = o.group))}</li>` : "";
-      return `${head}<li role="option" data-n="${k}" class="${k === at ? "at" : ""}" aria-selected="${on(o)}">${o.html ?? ""}<span>${esc(o.label)}${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</span>${on(o) ? icon("check") : ""}</li>`;
+      return `${head}<li role="option" data-n="${k}" class="${k === at ? "at" : ""}" aria-selected="${on(o)}">${o.html ?? ""}<span>${esc(o.label)}${o.hint ? `<small>${esc(o.hint)}</small>` : ""}${o.note ? `<em>${esc(o.note)}</em>` : ""}</span>${on(o) ? icon("check") : ""}</li>`;
     }).join("") : `<li class="tk-none">Aucun choix ne correspond.</li>`;
     ul.querySelector(".at")?.scrollIntoView({ block: "nearest" });
   }

@@ -492,7 +492,7 @@ const issueDrawer = lazy(() => import("./ticket.js"), (m) => m.createTicketSheet
     setView("3d");
     select(id, true);
   },
-  onFull: (id) => (issueDrawer.close(), setView("multica", `tickets/${id}`)),
+  onFull: (id, tab) => (issueDrawer.close(), setView("multica", `tickets/${id}${tab ? `/${tab}` : ""}`)),
   login: () => panel.login(),
   onForm: (d, onDone) => explore.act(d, { onDone: () => (onDone(), refreshNow(), board.reload()) }),
   onChanged: () => (refreshNow(), board.reload()),

@@ -509,6 +509,47 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (!unsaved() || await ask("Fermer sans enregistrer ? Ce que tu as saisi sera perdu.", "Fermer", "Continuer la saisie")) dlg.close();
   }
 
+  /** Des modèles en tête d'un formulaire vide : ils le remplissent, on relit, puis on enregistre. */
+  function models(form, fields, action, { QUICK, FLOWS, bindChips, chipsHtml, stepsOf }) {
+    const flow = action === "workflow-create", all = flow ? FLOWS : QUICK;
+    form.querySelector("header").insertAdjacentHTML("afterend", chipsHtml(all, icon, esc));
+    let asked = 0;
+    /** Les étapes : celles que la personne a posées restent ; sinon le modèle les remplace. */
+    async function steps(m) {
+      const f = fields.find((x) => x.name === "steps"), ol = form.querySelector('[data-rows="steps"] > ol'), mine = ++asked;
+      form.querySelector(".tpl-miss")?.remove();
+      if (ol.children.length && ol.dataset.by !== "tpl") return toast("Tes étapes sont gardées : retire-les pour prendre celles du modèle.", false);
+      let got;
+      try {
+        got = stepsOf(m, await choices("statuses"));
+      } catch (e) {
+        return toast(e.message, false);
+      }
+      if (mine !== asked || !form.isConnected) return;
+      // Les étapes possibles se voient tout de suite : on sait ce qui serait créé en l'état.
+      ol.innerHTML = got.steps.map((row, k) => lineHtml(f, row, k)).join("");
+      ol.dataset.by = "tpl";
+      fillRefs(ol);
+      if (!got.missing.length) return;
+      const names = got.missing.map((s) => `« ${s.name} »`), many = names.length > 1;
+      form.querySelector(".tpl").insertAdjacentHTML("afterend", `<div class="tpl-miss" role="status"><p>${icon("circle-alert")}<span>Il manque ${many ? `${names.length} statuts` : "un statut"} pour ce modèle : ${esc(names.join(", "))}.<small>${many ? "Ils serviront" : "Il servira"} à tous les tickets de ton espace de travail.</small></span></p><button type="button">${icon("plus")}<span>${many ? "Créer ces statuts" : "Créer ce statut"}</span></button></div>`);
+      form.querySelector(".tpl-miss button").addEventListener("click", async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try {
+          for (const s of got.missing) await api("/api/catalog/do/status-create", { params: { name: s.name, category: s.category, color: s.category === "started" ? "#2f7d50" : "#8b948f" } });
+        } catch (err) {
+          toast(err.message, false, { ms: 6000 });
+        }
+        options.clear(), onChanged(); // une partie a pu être créée : on relit, et il ne reste que ce qui manque
+        steps(m);
+      });
+    }
+    bindChips(form, all, (m) => (flow ? (steps(m), { name: m.label, description: m.about }) : { name: m.label, prompt: m.text, description: m.about }));
+    form.addEventListener("click", (e) => e.target.closest("[data-add], [data-line]") && delete form.querySelector('[data-rows="steps"] > ol')?.dataset.by);
+    form.addEventListener("change", (e) => e.target.closest('[data-rows="steps"]') && delete form.querySelector('[data-rows="steps"] > ol').dataset.by);
+  }
+
   function openAction(d) {
     if (!catalog.canAct) return;
     if (d.action === "new-schedule") return onNewSchedule();
@@ -546,6 +587,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       <p class="error" hidden role="alert"></p>
       <footer><button type="button" data-close>Annuler</button><button type="submit" class="${a.tone === "danger" ? "danger" : "primary"}"${a.typed ? " disabled" : ""}>${icon(a.icon)} ${esc(verb)}</button></footer></form>`;
     const form = dlg.querySelector("form"), submit = form.querySelector("[type=submit]"), typed = form.querySelector("[data-typed]");
+    if (d.action === "quick-create" || d.action === "workflow-create") import("./templates.js").then((t) => form.isConnected && models(form, open, d.action, t), () => {});
     typed?.addEventListener("input", () => (submit.disabled = typed.value.trim() !== String(target ?? "").trim()));
     fillRefs(form);
     // Fichiers joints : gardés dans la page, envoyés au bureau seulement quand le formulaire part.

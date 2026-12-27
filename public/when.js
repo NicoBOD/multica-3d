@@ -45,3 +45,12 @@ export function readDay(text, today) {
   const t = new Date(`${out}T12:00:00Z`);
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === out ? out : null;
 }
+
+/** L'instant où il sera `hour` heures demain, à l'heure du bureau. */
+export function tomorrowAt(hour, now = Date.now(), tz = TZ) {
+  const wall = (ms) => Date.parse(`${new Date(ms).toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T")}Z`);
+  const day = new Date(wall(now) + 86_400_000).toISOString().slice(0, 10), want = Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00Z`);
+  let ms = want;
+  for (let k = 0; k < 2; k++) ms += want - wall(ms);
+  return new Date(ms).toISOString();
+}

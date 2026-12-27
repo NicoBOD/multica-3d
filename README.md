@@ -124,6 +124,7 @@ Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Bel
 - **« Créer »** (touche N) réunit tout ce qui commence quelque chose : confier un travail, discuter, réunir des agents, programmer une tâche.
 - **Une explication sur chaque élément** : restez une demi-seconde dessus, ou allez-y avec Tab. Elle dit à quoi il sert, puis prévient s’il lance un agent, consomme ou efface pour de bon.
 - **« Explique-moi »** (touche F1) sert surtout au doigt : touchez un élément, son rôle s’affiche au lieu de l’action. Échap ou « Arrêter » pour finir.
+- **Des modèles pour démarrer** : six tâches planifiées (revue de presse, bilan de la semaine, tri des bugs…), trois flux de travail et quatre actions rapides. Ils remplissent le formulaire, sans toucher à ce que vous avez écrit ; rien n’est créé avant votre accord.
 - **Les réglages** séparent « Ce bureau » et « Multica » (statuts, étiquettes, propriétés, espace de travail). « Explications » y choisit partout, seulement sur les icônes, ou jamais.
 
 Les noms restent écrits à toutes les tailles d’écran : quand la place manque, ils passent sous les icônes. Les textes des explications ne se chargent qu’à la première utilisation (14 Ko).
@@ -195,6 +196,9 @@ Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la descripti
 
 - **Répondre** : tapez « @ » pour appeler un agent, une équipe ou une personne. La fiche indique qui va se mettre au travail avant l’envoi. Si l’envoi échoue, votre texte reste, même après un rechargement de la page.
 - **Joindre** : collez, glissez ou choisissez jusqu’à 5 fichiers de 10 Mo. Les images s’affichent dans la fiche, les autres fichiers se téléchargent.
+- **Actions rapides** : vos demandes fréquentes en boutons sous le titre, les plus utilisées d’abord. Avant l’envoi, la fiche nomme l’agent et montre la demande. Rien d’enregistré encore ? « Créer une action rapide » propose quatre modèles.
+- **Faire revenir** un agent dans une heure, demain à 9 h, régulièrement, ou quand les sous-tickets sont finis ou que la pull request avance.
+- **« Plus »** range les gestes rares, avec une phrase pour chacun : doublon, attente, abonnés, questions, jetons, données techniques.
 - **Suivre un agent** : l’onglet « En direct » montre ses étapes. « Glisser une consigne » lui transmet un message sans l’arrêter.
 - **Partager** : « Copier le lien » donne l’adresse du ticket, par exemple `#t=ABC-123`.
 
@@ -202,6 +206,7 @@ Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la descripti
 | --- | --- |
 | `S` `A` `P` | Statut, responsable, priorité |
 | `R` `C` | Répondre au dernier message, écrire un nouveau message |
+| `Q` | Lancer une action rapide |
 | `G` `E` | Glisser une consigne, suivre les exécutions |
 | `Z` | Annuler la dernière action |
 | `Ctrl` + `Entrée`, `Échap`, `?` | Envoyer, fermer, voir les raccourcis |
@@ -488,7 +493,7 @@ Le dossier `deploy/` contient un modèle de service systemd et un script de mise
 - `server.mjs` lit l’espace de travail avec la CLI `multica`, masque les adresses e-mail et les numéros de téléphone, puis envoie les changements au navigateur.
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `cli.mjs` appelle la commande `multica`, sans passer par un shell.
-- `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `composer.js` et `find.js`.
+- `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `templates.js` (les modèles), `composer.js` et `find.js`.
 - `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers.
 - `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions.
 - `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.

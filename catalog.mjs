@@ -180,6 +180,17 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     folders: async () => [{ value: "root", label: "Racine" }, ...choice(await LISTS.folders(), (f) => f.title)],
     properties: async () => choice(alive(await LISTS.properties()), (p) => p.name).sort(byLabel),
     mcp: async () => choice(await LISTS.mcp(), (s) => s.name).sort(byLabel),
+    // Les boutons de la fiche d'un ticket : les plus utilisées d'abord, avec qui s'en charge et ce qui est demandé.
+    quick: async () => {
+      const list = alive(await LISTS.quickActions()).filter((q) => q.status !== "archived");
+      const [agents, squads] = await Promise.all([list.some((q) => q.assignee_type === "agent") ? agentsOf() : [], list.some((q) => q.assignee_type === "squad") ? squadsOf().catch(() => []) : []]);
+      const nameOf = (q) => (q.assignee_type === "squad" ? squads : agents).find((x) => x.value === q.assignee_id)?.label ?? (q.assignee_type === "squad" ? "L’équipe" : "L’agent choisi");
+      const short = (v) => { const t = clean(v ?? "").replace(/\s+/g, " ").trim(); return t.length > 200 ? `${t.slice(0, 199)}…` : t; };
+      return list.sort((a, b) => (b.use_count ?? 0) - (a.use_count ?? 0)).map((q) => ({
+        value: q.id, label: clean(q.name), note: short(q.description || q.prompt), says: short(q.prompt),
+        ...(q.assignee_id ? { target: { type: q.assignee_type, id: q.assignee_id }, who: nameOf(q) } : {}),
+      }));
+    },
   };
 
   // ---------- lectures et actions ----------
