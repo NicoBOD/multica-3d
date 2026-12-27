@@ -406,7 +406,7 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
     input.disabled = server.available ? locked : !inBrowser || Notification.permission === "denied";
     note.textContent = locked ? "Connecte-toi pour changer ce réglage"
       : server.available ? "Quand un agent t’attend, même onglet caché"
-      : !inBrowser ? "À activer sur le serveur (voir le README)"
+      : !inBrowser ? "À activer sur le serveur (voir docs/configuration.md)"
       : Notification.permission === "denied" ? "Bloquées par le navigateur"
       : "Quand un agent t’attend, tant que cette page est ouverte";
   }
