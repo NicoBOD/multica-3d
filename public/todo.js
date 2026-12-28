@@ -9,6 +9,7 @@ import { keep, kept } from "./kept.js";
 import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
+import { ask } from "./pick.js";
 import { canSee, guard } from "./readonly.js";
 import { restScene } from "./rest-scene.js";
 
@@ -47,7 +48,8 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   const quietly = new Set(); // points que tu viens de faire revenir : pas d'annonce
   const busy = new Set(); // points en route vers le serveur : déjà partis de la liste
   const full = new Set(); // textes dépliés
-  const lasts = new Map(); // point → dernier commentaire du ticket, ou « … » pendant la lecture
+  const lasts = new Map(); // point → dernier commentaire du ticket (ou les choix d'une question), « … » pendant la lecture
+  let choices = null, cards = null; // la carte d'une question à choix : son code n'arrive qu'avec la première
   let local = new Map();
   try {
     local = new Map(Object.entries(JSON.parse(kept(LATER_KEY) ?? "{}")));
@@ -83,20 +85,31 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     }
     if (mine === loading) render();
   }
+  /** Les choix d'une question ne changent pas : les garder évite de redessiner la carte sous le doigt. */
+  const forget = () => [...lasts].forEach(([k, v]) => v?.ask || lasts.delete(k));
   /** Ce que l'agent a dit en dernier, quand le point lui-même n'a pas de texte. */
   function readLast(i) {
-    if (!i?.issue || i.text || lasts.has(i.key)) return;
+    if (!i?.issue || (i.text && !i.comment) || lasts.has(i.key)) return;
     lasts.set(i.key, "…");
-    api(`/api/todo/last?key=${encodeURIComponent(i.key)}`).then((r) => lasts.set(i.key, r.last), () => lasts.delete(i.key)).then(() => current === i.key && renderCard());
+    api(`/api/todo/last?key=${encodeURIComponent(i.key)}`).then(async (r) => {
+      if (r.ask && !choices) (choices = await import("./question-card.js")), (cards = choices.createQuestionCards(box, { toast, of: askOf, send: answer, close: shut }));
+      lasts.set(i.key, r.ask ? { ask: r.ask, linked: r.linked } : r.last);
+    }).catch(() => lasts.set(i.key, null)).then(() => current === i.key && renderCard());
   }
 
   // ---------- affichage ----------
   const whoOf = (i) => agentOf(i.agentId)?.name ?? i.from ?? (i.kind === "message" ? "Multica" : "Aucun agent");
   const picture = (i) => (agentOf(i.agentId) ? face(agentOf(i.agentId)) : `<span class="td-ic">${icon(KINDS[i.kind].icon)}</span>`);
 
+  /** La question à choix d'un point, tant qu'elle attend. */
+  function askOf(id) {
+    const i = (items ?? []).find((x) => x.comment === id), got = i && lasts.get(i.key);
+    return got?.ask ? { ...got, i, name: agentOf(i.agentId)?.name ?? "L’agent" } : null;
+  }
   function textOf(i) {
-    if (i.text) return { text: i.text };
     const last = lasts.get(i.key);
+    if (last?.ask) return { text: last.ask.text, ask: last };
+    if (i.text) return { text: i.text, ...(i.comment && last === "…" ? { soon: true } : {}) }; // soon : des choix arrivent peut-être, la zone de réponse attend
     if (last === "…") return { wait: true };
     return last ? { text: last.text, note: `Dernier commentaire${last.agentId ? `, de ${esc(agentOf(last.agentId)?.name ?? "un agent")}` : " d’un membre"}, ${ago(last.at)}` } : {};
   }
@@ -105,6 +118,8 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     return `<div class="td-when" role="group" aria-label="Quand le remontrer ?">${presets(now).map((p, k) => `<button type="button" data-td="until" data-at="${p.at}"><kbd>${k + 1}</kbd><span>${p.label}</span><small>${clock(p.at)}</small></button>`).join("")}
       <label><span>À une date</span><input type="datetime-local" min="${toField(now + 120_000)}" max="${toField(now + 364 * 864e5)}" value="${toField(presets(now).find((p) => p.id === "demain").at + 864e5)}" /></label><button type="button" data-td="date">${icon("check")} Choisir</button></div>`;
   }
+  let eager = false; // on a cliqué « Répondre » : la main va à la réponse dès qu'elle est là
+  const handOver = () => box.querySelector(".q-opt:not(:disabled), .td-reply textarea")?.focus({ preventScroll: true });
   let shown = ""; // ce que montre la carte : on ne la redessine que si cela change
   function renderCard(force = false) {
     const i = find(current), all = list();
@@ -126,16 +141,19 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       <header>${picture(i)}<span class="td-who">${a ? `<button type="button" data-td="agent" title="Voir l’agent">${esc(a.name)}</button>` : `<b>${esc(whoOf(i))}</b>`}<small>${esc(does)}${i.kind === "decision" && i.label && !/décision/i.test(i.label) ? ` (${esc(i.label)})` : ""}, ${ago(i.at)}</small></span></header>
       ${about}
       ${said.wait ? `<p class="muted td-wait">Lecture du dernier commentaire…</p>` : said.text ? `${said.note ? `<p class="td-from">${said.note}</p>` : ""}<div class="td-text ${full.has(i.key) ? "full" : ""}">${markdown(said.text)}</div><button type="button" class="td-more" data-td="more" hidden>${full.has(i.key) ? "Réduire" : "Tout lire"}</button>` : ""}
-      ${i.issue ? `<div class="td-reply"><textarea rows="1" placeholder="Ta réponse${a ? ` à ${esc(a.name)}` : ""}…" aria-label="Ta réponse${a ? ` à ${esc(a.name)}` : ""}" enterkeyhint="enter">${esc(draftOf(draftKey(i)))}</textarea>
+      ${said.ask ? choices.questionHtml(said.ask.ask, { id: i.comment, can: act, linked: said.ask.linked, name: a?.name, keys: true }) : ""}
+      ${i.issue && !said.soon && said.ask?.ask.state !== "open" ? `<div class="td-reply"><textarea rows="1" placeholder="Ta réponse${a ? ` à ${esc(a.name)}` : ""}…" aria-label="Ta réponse${a ? ` à ${esc(a.name)}` : ""}" enterkeyhint="enter">${esc(draftOf(draftKey(i)))}</textarea>
         <div class="td-send"><span class="td-quick">${["question", "decision"].includes(i.kind) ? QUICK.map((q) => `<button type="button" data-td="quick">${q}</button>`).join("") : ""}</span><button type="button" class="primary" data-td="send" title="Envoyer (Ctrl+Entrée)">${icon("send")} Envoyer</button></div></div>` : ""}
       <footer><button type="button" data-td="done" title="${i.inbox?.length ? "Le message est archivé dans Multica" : "Le point quitte la liste"}${i.issue ? " ; le ticket garde son statut" : ""} (E)">${icon("check")} C’est réglé</button>
         <button type="button" data-td="later" aria-expanded="${menu}" title="Le remontrer plus tard (H)">${icon("clock")} Plus tard</button>
         ${i.kind === "review" ? `<button type="button" data-td="approve" title="Le ticket passe à « Terminé » dans Multica">${icon("circle-check")} Terminer le ticket</button>` : ""}
         ${i.schedule ? `<button type="button" data-td="schedule">${icon("eye")} Voir la tâche</button>` : ""}</footer>
       ${menu ? laterMenu() : ""}</article>`;
-    const t = box.querySelector(".td-text"), area = box.querySelector("textarea");
+    if (said.ask) cards.sync();
+    const t = box.querySelector(".td-text"), area = box.querySelector(".td-reply textarea");
     if (t && (full.has(i.key) || t.scrollHeight > t.clientHeight + 6)) t.nextElementSibling.hidden = false;
     if (area) grow(area);
+    if (eager && !said.soon) (eager = false), handOver();
   }
   /** La zone de réponse suit le texte ; « Envoyer » apparaît dès qu'il y a quelque chose à envoyer. */
   function grow(t) {
@@ -185,11 +203,11 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     if (all.length) go(all[Math.min(all.length - 1, Math.max(0, at + n))].key, { focus: true });
   };
   /** Sort le point tout de suite, ouvre le suivant, puis prévient le serveur. En cas d'échec, le point revient. */
-  async function leave(i, send, says, { undoable = true } = {}) {
-    const next = nextOf(list(), i.key), mine = { key: i.key };
+  async function leave(i, send, says, { undoable = true, stay = false } = {}) {
+    const next = stay ? current : nextOf(list(), i.key), mine = { key: i.key };
     busy.add(i.key), handled++;
     count();
-    go(next, { focus: true });
+    stay ? render() : go(next, { focus: true }); // déjà passé à un autre point : on ne l'en sort pas
     if (undoable) undo = mine;
     mine.ready = send().then(
       (r) => {
@@ -253,6 +271,22 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       return api("/api/todo/act", { key: i.key, act: "answered" }).catch(() => null); // la réponse est partie : le reste n'est pas un échec
     }, () => (a ? `Réponse envoyée à ${a.name}.` : "Réponse ajoutée au ticket."), { undoable: false });
   }
+  /** Un choix cliqué : la carte attend l'accord de Multica, puis le point suivant s'ouvre. */
+  async function answer(id, body, { it, text, keepalive }) {
+    const { i, name, linked } = it;
+    let out;
+    try {
+      out = await (linked ? api(`/api/answer/${encodeURIComponent(id)}`, body, { keepalive }) : api(`/api/ticket/${encodeURIComponent(i.issue.id)}/comment`, { text, parent: id }, { keepalive }));
+    } catch (e) {
+      if (e.gone) lasts.delete(i.key), load();
+      throw e;
+    }
+    leave(i, () => api("/api/todo/act", { key: i.key, act: "answered" }).catch(() => null), () => (out.started === false ? `Réponse gardée, mais ${name} n’a pas démarré : écris-lui dans le ticket.` : linked ? `${name} reprend avec ta réponse.` : `Réponse envoyée à ${name}.`), { undoable: false, stay: current !== i.key });
+  }
+  const shut = (id, b) => ask(b, { text: "Fermer cette question sans y répondre ?", hint: "L’agent ne reprend pas le travail, et la question ne pourra plus être rouverte.", choices: [{ label: "Fermer la question", tone: "danger", run: () => {
+    const { i } = askOf(id);
+    leave(i, async () => (await api(`/api/answer/${encodeURIComponent(id)}/close`, {}), api("/api/todo/act", { key: i.key, act: "answered" }).catch(() => null)), () => "Question fermée.", { undoable: false });
+  } }] });
   function approve(i) {
     const url = `/api/issues/${i.issue.id}/status`;
     leave(i, async () => {
@@ -298,7 +332,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   }
 
   el.addEventListener("input", (e) => {
-    const i = e.target.matches("textarea") && find(current);
+    const i = e.target.matches(".td-reply textarea") && find(current);
     if (i) keepDraft(draftKey(i), e.target.value), grow(e.target);
   });
   el.addEventListener("click", (e) => {
@@ -316,7 +350,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       return box.focus({ preventScroll: true });
     }
     if (field) {
-      if (at.tagName === "TEXTAREA" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) stop(), run("send", find(current));
+      if (at.tagName === "TEXTAREA" && e.key === "Enter" && (e.ctrlKey || e.metaKey) && !at.matches("[data-qt]")) stop(), run("send", find(current));
       if (at.type === "datetime-local" && e.key === "Enter") stop(), run("date", find(current));
       return;
     }
@@ -324,18 +358,27 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     const k = e.key.toLowerCase(), i = find(current), press = (act) => i && (stop(), run(act, i));
     if (k === "j" || k === "arrowdown") return stop(), step(1);
     if (k === "k" || k === "arrowup") return stop(), step(-1);
-    if (k === "z") return stop(), revert();
+    if (k === "z") {
+      const held = box.querySelector('[data-qa="undo"]'); // une réponse pas encore partie : c'est elle qu'on retient
+      return stop(), held ? held.click() : revert();
+    }
     if (menu && /^[1-9]$/.test(k)) return stop(), box.querySelectorAll('[data-td="until"]')[k - 1]?.click();
+    const nth = /^[1-9]$/.test(k) && box.querySelectorAll(".q-card button.q-opt")[k - 1];
+    if (nth) return stop(), nth.click();
     if (k === "e") return press("done");
     if (k === "h") return press("later");
-    if (k === "r") return i?.issue ? (stop(), box.querySelector("textarea")?.focus()) : undefined;
+    if (k === "r") {
+      const t = box.querySelector(".td-reply textarea, .q-card textarea");
+      if (t?.closest("details")) t.closest("details").open = true;
+      return i?.issue ? (stop(), t?.focus()) : undefined;
+    }
     if (k === "enter" && (at === box || !el.contains(at) || at === document.body)) return press(i?.issue ? "open" : i?.schedule ? "schedule" : "agent");
   }, true);
   // En direct : un message arrivé sur le point ouvert s'affiche sans attendre la prochaine lecture.
   let soon = null;
   addEventListener("multica:direct", (e) => {
     if (!["inbox", "comment", "issue"].includes(e.detail?.type) || (el.hidden && !wanted)) return;
-    lasts.clear();
+    forget();
     clearTimeout(soon), (soon = setTimeout(load, 900));
   });
   guard(el, getAuth);
@@ -347,8 +390,9 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     if (key) current = key;
     onOpen();
     render();
-    if (answer) box.querySelector("textarea")?.focus();
-    else box.focus({ preventScroll: true });
+    if (!answer) return box.focus({ preventScroll: true }), load();
+    eager = !box.querySelector(".q-opt, .td-reply textarea");
+    eager ? box.focus({ preventScroll: true }) : handOver();
     load();
   }
   function close() {
@@ -380,7 +424,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       count();
       if (next !== sig) {
         sig = next;
-        lasts.clear();
+        forget();
         if (!el.hidden || wanted) load();
       } else render();
     },

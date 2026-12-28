@@ -11,7 +11,7 @@ Pour comprendre le code ou contribuer.
 - `cli.mjs` appelle la commande `multica`, sans passer par un shell.
 - `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `templates.js` (les modèles), `composer.js` et `find.js`.
 - `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers.
-- `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions.
+- `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions. `answers.mjs` met en forme les questions à choix et les réglages proposés par les agents ; seules les réponses aux questions demandent le jeton.
 - `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
 - `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.
 - `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.

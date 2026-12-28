@@ -27,6 +27,13 @@ export function readConfig(text) {
   return { url: readUrl(of("server_url")), workspace: isId(workspace) ? workspace : null };
 }
 
+const jsonOf = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
 const SAYS = {
   401: "Multica refuse le jeton : il a expiré, ou il a été supprimé. Crée-en un nouveau et remplace MULTICA_TOKEN.",
   403: "Multica ne t’y autorise pas avec ce jeton.",
@@ -44,20 +51,21 @@ function refusal(status, headers) {
 
 /** Appels à l'API de Multica : api("GET", "/api/chat/sessions") → le JSON rendu, ou une erreur { status, message }. */
 export function createApi({ url, token, workspace, fetch: ask = globalThis.fetch, timeoutMs = 20_000 }) {
-  return async function api(method, path, body) {
-    const oops = (status, message) => Object.assign(new Error(message), { status, simple: true });
+  return async function api(method, path, body, { timeoutMs: patience = timeoutMs } = {}) {
+    const oops = (status, message, more) => Object.assign(new Error(message), { status, simple: true, ...more });
     let res, text;
     try {
       res = await ask(`${url}${path}`, {
-        method, redirect: "error", signal: AbortSignal.timeout(timeoutMs), // un renvoi vers une autre adresse n'emporte jamais le jeton
+        method, redirect: "error", signal: AbortSignal.timeout(patience), // un renvoi vers une autre adresse n'emporte jamais le jeton
         headers: { authorization: `Bearer ${token}`, "x-workspace-id": workspace, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       text = await res.text();
     } catch (e) {
-      throw oops(502, e?.name === "TimeoutError" ? "Multica met trop de temps à répondre." : "Le serveur de Multica est injoignable.");
+      throw oops(502, e?.name === "TimeoutError" ? "Multica met trop de temps à répondre." : "Le serveur de Multica est injoignable.", { unsure: true });
     }
-    if (!res.ok) throw oops(res.status === 401 ? 502 : res.status, refusal(res.status, res.headers)); // 401 est réservé à la connexion au bureau
+    // 401 est réservé à la connexion au bureau. data : le détail, pour le serveur du bureau seulement, jamais montré.
+    if (!res.ok) throw oops(res.status === 401 ? 502 : res.status, refusal(res.status, res.headers), { data: jsonOf(text), unsure: [502, 504].includes(res.status) });
     if (!text) return null;
     try {
       return JSON.parse(text);

@@ -18,15 +18,15 @@ npm start
 
 Tout le site demande alors une connexion.
 
-## Suivre et discuter en direct
+## Suivre, discuter et répondre en direct
 
-En option, le bureau peut écouter Multica au lieu de le relire : un agent qui commence ou finit bouge aussitôt, et les notifications partent tout de suite. Vous pouvez aussi **discuter avec un agent sans créer de ticket** : bouton « Discuter » sur sa fiche, ou Ctrl+K. La réponse s’écrit sous vos yeux, et vous pouvez l’arrêter.
+En option, le bureau peut écouter Multica au lieu de le relire : un agent qui commence ou finit bouge aussitôt, et les notifications partent tout de suite. Vous pouvez aussi **discuter avec un agent sans créer de ticket** : bouton « Discuter » sur sa fiche, ou Ctrl+K. La réponse s’écrit sous vos yeux, et vous pouvez l’arrêter. Enfin, vous **répondez en un clic** aux questions à choix des agents.
 
 1. Dans Multica, ouvrez **Paramètres → Accès développeur → Jetons API** et créez un jeton. Il commence par `mul_` et ne s’affiche qu’une fois.
 2. Donnez-le au bureau par la variable `MULTICA_TOKEN`, dans un fichier lisible par vous seul (celui de `EnvironmentFile`, par exemple). Ajoutez `MULTICA_URL` si la commande `multica` ne connaît pas l’adresse de votre serveur.
 3. Redémarrez le bureau. La dernière ligne des réglages ⚙️ dit « suivi en direct », ou ce qui manque.
 
-Ce jeton agit en votre nom, dans tous vos espaces de travail. Il reste sur le serveur du bureau : il n’arrive jamais dans la page ni dans les journaux. **Toute personne qui a le mot de passe du bureau peut lire vos discussions avec les agents et y répondre**, alors que Multica les réserve à vous seul. Pour revenir en arrière, retirez la variable, redémarrez, puis supprimez le jeton dans Multica.
+Ce jeton agit en votre nom, dans tous vos espaces de travail. Il reste sur le serveur du bureau : il n’arrive jamais dans la page ni dans les journaux. **Toute personne qui a le mot de passe du bureau peut lire vos discussions avec les agents, y répondre, et répondre en votre nom à leurs questions**, alors que Multica réserve ces discussions à vous seul. Une réponse envoyée remet un agent au travail et ne se reprend pas. Pour revenir en arrière, retirez la variable, redémarrez, puis supprimez le jeton dans Multica.
 
 L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions marchent, et l’état reste relu toutes les 2 secondes.
 
@@ -54,7 +54,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
 | `MULTICA_BIN` | `multica` | Chemin de la CLI |
 | `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
-| `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct et les discussions |
+| `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct, les discussions et les réponses en un clic |
 | `MULTICA_URL` | celle de la CLI | Adresse du serveur Multica, utile seulement avec `MULTICA_TOKEN` |
 | `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` | Délai entre deux lectures complètes / deux lectures de l’état |
 | `REST_SECONDS` | `60` | Délai entre deux lectures légères quand aucune page n’est ouverte |

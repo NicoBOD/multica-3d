@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { deflateSync } from "node:zlib";
 
+import { ASKED } from "./demo-catalog.mjs";
+
 const uid = (n, p) => `${p}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const iso = (ms) => new Date(ms).toISOString();
 const MIN = 60_000, HOUR = 60 * MIN;
@@ -106,7 +108,21 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       say(writer, 1290, "Je propose : **« La mer, à deux pas de vous »**. Six mots, et le mot « mer » arrive en premier.", { parent_id: b.id }), say(me, 1200, "Parfait, on garde celui-là.", { parent_id: b.id }), say(reader, 640, "J’ai relu les textes : trois détails à corriger, dans le fichier joint.", { parent_id: b.id, attachments: [notes] }),
       c, say(me, 240, "Très bien ! On compare de nouveau dans deux semaines.", { parent_id: c.id }), d, say(design, 34, "Oui : je la place en bas de la page « Histoire ». Je continue sur la version téléphone, et je te montre avant ce soir.", { parent_id: d.id })]);
   }
+  // ---------- questions à choix et réglages proposés ----------
+  const option = (id, label, description = "", recommended = false) => ({ id, label, ...(description ? { description } : {}), ...(recommended ? { recommended } : {}) });
+  const asks = (who, min, text, questions, more = {}) => say(who, min, `${text}\n\n${questions.map((q) => `**${q.title}**\n${q.options.map((o) => `- ${o.label}`).join("\n")}`).join("\n\n")}`, { question: { text, questions: questions.map((q) => ({ type: "single", allow_other: true, ...q })) }, question_open: true, ...more });
+  threads.get(home.id).push(asks(writer, 12, "Les textes de l’accueil sont prêts. Il me manque deux décisions avant de les poser.", [
+    { id: "bouton", title: "Quel texte sur le bouton ?", options: [option("venir", "Venir", "Un seul mot, comme sur la maquette.", true), option("sejour", "Préparer mon séjour", "Plus clair, mais deux fois plus long.")] },
+    { id: "actus", type: "multiple", title: "Quelles actualités en premier ?", options: [option("marche", "Le marché d’hiver"), option("phare", "La visite du phare"), option("sentier", "Le nouveau sentier")] },
+  ]));
+  {
+    const last = threads.get(home.id).find((c) => c.content.startsWith("Je propose"));
+    Object.assign(last, { reply_actions_text: last.content, reply_actions: [{ type: "set_status", status: "in_review" }, { type: "assign", assignee_type: "agent", assignee_id: reader.id }, { type: "resolve_thread" }] });
+  }
   const talk = (i) => {
+    if (i.id === base[3].id && !threads.has(i.id)) threads.set(i.id, [say(me, 700, "Reprends les chiffres de l’été pour le rapport, avec leur source."), asks(agents[3], 1, "Deux chiffres diffèrent selon les sources.", [
+      { id: "chiffre", title: "Lequel je publie ?", options: [option("12", "12 % de visiteurs en plus", "Le chiffre de l’office du tourisme.", true), option("14", "14 % de visiteurs en plus", "Le chiffre des hôtels, sans les locations.")] },
+    ], { id: ASKED })]);
     if (!threads.has(i.id)) {
       const k = Math.max(0, tickets.all.indexOf(i)), a = i.assignee_type === "agent" ? agents.find((x) => x.id === i.assignee_id) : agents[k % agents.length], older = agents[(k + 6) % agents.length];
       const ask = say(me, 900 + k * 7, "Commence par le résumé, puis la liste des **actions**."), later = say(older, 300 + k * 5, `J’ai trouvé un cas voisin dans un ancien ticket. À reprendre ici si ça t’aide, ${at(a)}.`);
@@ -228,8 +244,23 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     return touch(i);
   }
 
+  /** Répondre à une question à choix, ou la fermer : la même API que Multica, en mémoire. */
+  function decide(path, body) {
+    const [, id, act] = /^\/api\/comments\/([^/]+)\/question-(answer|dismiss)$/.exec(path) ?? [], oops = (status, data) => Object.assign(new Error("Refusé."), { status, simple: true, data });
+    const i = [...tickets.all, ...base].find((x) => talk(x).some((c) => c.id === id)), q = i && talk(i).find((c) => c.id === id);
+    if (!q?.question) throw oops(404);
+    if (q.question_answered_at) throw oops(409, { question: q });
+    Object.assign(q, { question_answered_at: iso(now()), question_open: false });
+    if (act === "dismiss") return Object.assign(q, { question_dismissed: true });
+    const made = say(me, (start - now()) / MIN, "Answered the question:", { parent_id: q.id, question_answer: { question_comment_id: q.id, ...body } });
+    q.question_answer_comment_id = made.id;
+    talk(i).push(made);
+    wake(i, agents.find((a) => a.id === q.author_id));
+    return { question: q, answer: made, agent_started: true };
+  }
+
   /** Réponse simulée, ou undefined si la commande n'est pas pour ce module. */
-  return async function answer(args) {
+  return Object.assign(async function answer(args) {
     const [a, b, c, d] = args;
     if (a === "attachment" && b === "download") {
       const f = files.get(c), dir = flag(args, "--output-dir");
@@ -272,5 +303,5 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       return [one(1600, "created", me), one(1590, "assignee_changed", me), one(1480, "status_changed", doer, { from: "todo", to: "in_progress" }), one(1100, "priority_changed", members[1], { from: "medium", to: i.priority }), one(620, "label_added", doer), one(400, "due_date_changed", me, { to: i.due_date }), ...(i.status !== "in_progress" ? [one(60, "status_changed", doer, { from: "in_progress", to: i.status })] : []), ...(history.get(i.id) ?? [])];
     }
     return writable ? write(args) : undefined;
-  };
+  }, { decide });
 }

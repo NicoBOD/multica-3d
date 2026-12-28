@@ -94,7 +94,8 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
     // Multica ne sait pas vider le début autrement qu'avec un texte vide, comme le projet et l'échéance.
     return change(i, { [key]: to }, send(to), { say, back: send(was) });
   }
-  const priority = (anchor) => pick(anchor, { title: "Priorité", value: here().priority, options: Object.entries(PRIORITY).map(([value, l]) => ({ value, label: l, html: prio(value) })), onPick: (o) => setPlain("priority", "priority", o.value, `${label()} : priorité ${o.label.toLowerCase()}.`) });
+  const setPriority = (to) => setPlain("priority", "priority", to, to === "none" ? `${label()} n’a plus de priorité.` : `${label()} : priorité ${PRIORITY[to].toLowerCase()}.`);
+  const priority = (anchor) => pick(anchor, { title: "Priorité", value: here().priority, options: Object.entries(PRIORITY).map(([value, l]) => ({ value, label: l, html: prio(value) })), onPick: (o) => setPriority(o.value) });
   const loading = async (kind) => {
     try {
       return await choices(kind);
@@ -195,5 +196,5 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
   const rerun = (anchor) => ask(anchor, { text: `Relancer ${nameOf(here().who)} sur ${label()} ?`, hint: "Une nouvelle exécution commence tout de suite.", choices: [{ label: "Relancer", tone: "primary", run: () => once(() => api(`/api/issues/${id()}/rerun`, {}), "Remis en file.") }] });
   const stop = (anchor, run) => ask(anchor, { text: `Arrêter ${nameOf({ type: "agent", id: run.agentId })} ?`, hint: "Son travail en cours s’interrompt. Ce qui est déjà fait reste.", choices: [{ label: "Arrêter l’exécution", tone: "danger", run: () => once(() => api(`/api/runs/${encodeURIComponent(run.id)}/cancel`, {}), "Exécution arrêtée.") }] });
 
-  return { status, setStatus, owner, priority, project, labels, due, start, title, prop, addProp, rerun, stop, change, once };
+  return { status, setStatus, owner, setOwner, priority, setPriority, project, labels, due, start, title, prop, addProp, rerun, stop, change, once };
 }

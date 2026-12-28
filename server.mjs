@@ -45,6 +45,7 @@ import { createHealth, readVersion } from "./health.mjs";
 import { TYPES, createStatic, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
+import { createAnswers } from "./answers.mjs";
 import { createChats } from "./chats.mjs";
 import { createDemoChats } from "./demo-chats.mjs";
 
@@ -406,7 +407,7 @@ async function buildSnapshot() {
 
 const statuses = createStatuses({ multica });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), onChange: () => (broadcast(), refreshSoon()) });
+const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()) });
 await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
@@ -583,7 +584,11 @@ async function connect() {
   broadcast();
 }
 const chats = createChats({ link: () => line, why: () => link.note, clean: (t) => redactSecrets(redact(t)), onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
-if (DEMO) line = { api: createDemoChats({ agents: await demoCli(["agent", "list"]), tell: (ev) => relay(ev) }) };
+const answers = createAnswers({ link: () => line, onStart: DEMO ? () => {} : (id, label) => onStart(id, label), onChange: () => refreshSoon() });
+if (DEMO) {
+  const talk = createDemoChats({ agents: await demoCli(["agent", "list"]), tell: (ev) => relay(ev) });
+  line = { api: async (method, path, body) => (path.startsWith("/api/comments/") ? demoCli.decide(path, body) : talk(method, path, body)) };
+}
 
 // Execuções de hoje por agente: relê a cada 5 min e avisa os navegadores.
 const today = createToday({ multica, tz: TIMEZONE });
@@ -816,8 +821,8 @@ await meetings.load();
 const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
 const files = createFiles({ multica });
-const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon, onStart });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), linked: () => Boolean(line), onChange: refreshSoon, onStart });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

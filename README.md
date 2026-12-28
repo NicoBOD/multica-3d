@@ -34,7 +34,7 @@ Ajoutez `DEMO_WRITE=1` pour essayer aussi d’écrire dans les tickets : rien n�
 ## Ce que vous pouvez faire
 
 - **Voir l’équipe en direct** : qui travaille, qui est disponible, qui est bloqué, et sur quel ticket.
-- **Répondre au bon moment** : « À toi de jouer » réunit les questions des agents, les décisions à prendre et les échecs dans une seule liste.
+- **Répondre au bon moment** : « À toi de jouer » réunit les questions des agents, les décisions à prendre et les échecs dans une seule liste. Une question à choix se règle en un clic.
 - **Piloter les tickets** : tableau Kanban, fiche complète, fichiers, mentions, travail de l’agent en direct.
 - **Suivre les réunions** : la caméra va sur l’agent qui parle, et le compte rendu se télécharge.
 - **Revoir une journée** en accéléré, et suivre la consommation par agent et par modèle.

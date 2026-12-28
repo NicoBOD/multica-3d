@@ -4,6 +4,8 @@
 const uid = (n, p) => `${p}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ago = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
 /** La conversation de l'agent chef de projet (demo-chats.mjs). */
+/** Le commentaire qui porte la question à choix de la boîte de réception. */
+export const ASKED = "d0000000-0000-4000-8000-000000004900";
 export const LEAD_TALK = uid(1, "4");
 const PEOPLE = [["Camille Exemple", "owner"], ["Alice Démo", "admin"], ["Hugo Test", "member"]];
 
@@ -74,7 +76,7 @@ export function createDemoCatalog({ agents, issues }) {
     { id: uid(561, "5"), name: "Lien du brouillon", type: "url", description: "", archived: false, usage_count: 3, config: { options: null } },
   ];
 
-  const inbox = [["agent_question", "Deux chiffres diffèrent selon les sources : 12 % ou 14 % de visiteurs en plus. Lequel je publie ?\n\nJe conseille 12 % : c’est celui de l’office du tourisme.", 3], ["new_comment", "Le rapport est prêt, je l’ai joint au ticket.", 6], ["task_failed", "L’outil n’a pas répondu à temps.", 5], ["mentioned", "@Camille, peux-tu valider le titre ?", 7]].map(([type, summary, n], i) => ({ id: uid(950 + i, "9"), type, title: issues[n].title, summary, issue_id: issues[n].id, issue_identifier: issues[n].identifier, actor_type: "agent", actor_id: agents[n].id, actor: agents[n].name, read: i > 1, created_at: ago(i * 5 + 1) }));
+  const inbox = [["agent_question", "Deux chiffres diffèrent selon les sources : 12 % ou 14 % de visiteurs en plus. Lequel je publie ?\n\nJe conseille 12 % : c’est celui de l’office du tourisme.", 3], ["new_comment", "Le rapport est prêt, je l’ai joint au ticket.", 6], ["task_failed", "L’outil n’a pas répondu à temps.", 5], ["mentioned", "@Camille, peux-tu valider le titre ?", 7]].map(([type, summary, n], i) => ({ id: uid(950 + i, "9"), type, title: issues[n].title, summary, issue_id: issues[n].id, issue_identifier: issues[n].identifier, ...(i ? {} : { comment_id: ASKED }), actor_type: "agent", actor_id: agents[n].id, actor: agents[n].name, read: i > 1, created_at: ago(i * 5 + 1) }));
 
   const wasRead = new Map(inbox.map((n) => [n.id, n.read]));
   const wakeUp = () => inbox.filter((n) => n.touched && (Date.now() - n.touched > 15 * 60_000 || Date.parse(n.until ?? NaN) <= Date.now())).forEach((n) => Object.assign(n, { box: undefined, until: undefined, touched: 0, read: wasRead.get(n.id) }));
