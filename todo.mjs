@@ -3,6 +3,8 @@
 // à relire, tâches planifiées en échec, messages non lus. Un ticket n'apparaît qu'une fois.
 // Répondre, terminer, reporter : voir aside.mjs pour ce qui est mis de côté.
 
+import { inFrench, questionOf } from "./answers.mjs";
+import { ID } from "./catalog-json.mjs";
 import { ANSWERED, createAside, readUntil } from "./aside.mjs";
 
 const CLOSED = new Set(["done", "cancelled", "completed", "closed"]);
@@ -24,7 +26,7 @@ export function readWaiting(value) {
   return keys.length ? new Set(keys) : null;
 }
 
-export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses = { list: () => [] }, waiting = null, now = () => Date.now(), everyMs = 20_000, tz = "Europe/Paris", aside = createAside({ now }), ack = null, onChange = () => {} }) {
+export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses = { list: () => [] }, waiting = null, now = () => Date.now(), everyMs = 20_000, tz = "Europe/Paris", aside = createAside({ now }), ack = null, linked = () => false, onChange = () => {} }) {
   let items = [];
   let readAt = -Infinity;
   let known = null; // clés de la lecture précédente : null tant que rien n'a été lu
@@ -113,7 +115,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
         // over : le point que cette question recouvre. Il réapparaît une fois la question lue, sans être une nouveauté.
         key: `question:${n.id}`, over: hit?.key ?? null, kind: "question", at: n.created_at, inbox: [n.id], label: issue && !["blocked", "in_review"].includes(issue.status) ? nameOf(issue.status) : null,
         issue: n.issue_id ? { id: n.issue_id, identifier: n.issue_identifier ?? issue?.identifier ?? "", title: clean(n.title ?? issue?.title).slice(0, 200) } : null,
-        agentId: n.actor_type === "agent" ? n.actor_id : null, text: clean(n.summary).slice(0, 6000),
+        agentId: n.actor_type === "agent" ? n.actor_id : null, text: inFrench(clean(n.summary)).slice(0, 6000), ...(n.issue_id && ID.test(n.comment_id ?? "") ? { comment: n.comment_id } : {}),
       };
       byIssue.set(n.issue_id ?? n.id, q);
     }
@@ -235,11 +237,22 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     return last;
   }
 
+  /** Les choix d'une question d'agent, s'il y en a : de quoi répondre en un clic. null : un simple texte. */
+  async function choices(issueId, comment) {
+    const hit = said.get(comment);
+    if (hit && now() - hit.at < 60_000) return hit.last;
+    const c = rows(await multica(["issue", "comment", "list", issueId, `--thread=${comment}`]), "comments").find((x) => x.id === comment), ask = questionOf(c, clean);
+    const last = ask ? { ...ask, text: clean(c.question.text ?? "").slice(0, 6000) } : null;
+    said.set(comment, { at: now(), last });
+    return last;
+  }
+
   async function handle(req, res, path, url, { send, readJson }) {
     if (path === "/api/todo" && req.method === "GET") return send(res, 200, list()), true;
     if (path === "/api/todo/last" && req.method === "GET") {
       const item = items.find((i) => i.key === url.searchParams.get("key"));
       if (!item?.issue) throw bad("Ce point n’a pas de ticket.", 404);
+      if (item.comment) return send(res, 200, { last: null, ask: await choices(item.issue.id, item.comment), linked: linked() }), true;
       return send(res, 200, { last: await last(item.issue.id) }), true;
     }
     if (path !== "/api/todo/act" || req.method !== "POST") return false;
@@ -258,7 +271,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
       if (!at) throw bad("Choisis une date entre maintenant et un an.");
       done = await snooze(item, at);
     } else if (act === "done") done = await finish(item);
-    else if (act === "answered") done = await answered(item), said.delete(item.issue?.id);
+    else if (act === "answered") done = await answered(item), said.delete(item.issue?.id), said.delete(item.comment);
     else throw bad("Action inconnue.");
     onChange();
     return send(res, 200, { ...list(), done: { act, ...done } }), true;

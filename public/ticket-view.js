@@ -2,7 +2,8 @@
 import { filesHtml } from "./attach.js";
 import { icon } from "./icons.js";
 import { markdown } from "./markdown.js";
-import { statusClass, statusLabel } from "./statuses.js";
+import { questionHtml, saidHtml } from "./question-card.js";
+import { statusClass, statusLabel, statusOptions } from "./statuses.js";
 import { ago, lasted, plainDay, todayIs, when } from "./when.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -108,19 +109,34 @@ export function createView({ nameOf, portrait }) {
   // Un statut ajouté dans Multica compte selon sa famille.
   const statusClassKey = (key) => (key === "cancelled" ? key : statusClass(key) === "ok" ? "done" : key);
 
-  function message(c, { reply = false, can }) {
+  /** Les réglages que l'agent propose sous son message : un bouton chacun, ou « c'est fait ». */
+  function offers(c, { issue: i, solved }) {
+    const one = (o) => {
+      if (o.kind === "status") {
+        const label = statusOptions().find(([k]) => k === o.to)?.[1];
+        return label && { html: `<i class="tk-dot ${statusClass(o.to)}"></i>`, says: `Passer à « ${label} »`, done: i.status === o.to && `Statut : ${label}` };
+      }
+      if (o.kind === "priority") return { html: prio(o.to), says: o.to === "none" ? "Retirer la priorité" : `Priorité ${PRIORITY[o.to].toLowerCase()}`, done: i.priority === o.to && `Priorité : ${PRIORITY[o.to].toLowerCase()}` };
+      if (o.kind === "assign") return o.to ? { html: portrait(o.to), says: `Confier à ${nameOf(o.to)}`, done: i.who?.id === o.to.id && `Confié à ${nameOf(o.to)}` } : { html: icon("user"), says: "Retirer le responsable", done: !i.who && "Sans responsable" };
+      if (o.kind === "duplicate") return { html: icon("copy"), says: `Marquer comme doublon${o.name ? ` de ${o.name}` : ""}`, done: i.duplicateOf?.id === o.to && "Marqué comme doublon" };
+      return { html: icon("check"), says: "Marquer comme résolue", done: solved && "Discussion résolue" };
+    };
+    const list = c.offers.map((o, n) => [one(o), n]).filter(([o]) => o);
+    return list.length ? `<div class="tk-offers" role="group" aria-label="Proposé par ${esc(nameOf(c.who))}">${list.map(([o, n]) => (o.done ? `<span class="tk-did">${icon("check")}${esc(o.done)}</span>` : `<button type="button" data-k="offer" data-id="${esc(c.id)}" data-n="${n}">${o.html}<span>${esc(o.says)}</span></button>`)).join("")}</div>` : "";
+  }
+  function message(c, { reply = false, can, issue, linked, solved }) {
     if (c.deleted) return `<article class="tk-msg${reply ? " reply" : ""} gone"><p class="muted">Ce message a été supprimé.</p></article>`;
     const tags = [c.pinned && `${icon("pin")} Épinglé`, c.question && "Attend ta réponse", c.note && "Note", c.edited && "Modifié"].filter(Boolean);
     return `<article class="tk-msg${reply ? " reply" : ""}" data-c="${esc(c.id)}">${portrait(c.who)}<div><header>${whoBtn(c.who)}<small title="${esc(when(c.at))}" data-ago="${esc(c.at)}">${esc(ago(c.at))}</small>${tags.map((t) => `<span class="tk-tag">${t}</span>`).join("")}
       ${can ? `<span class="tk-tools"><button type="button" data-k="reply" data-id="${esc(c.id)}" title="Répondre">${icon("corner-down-left")}<span>Répondre</span></button><button type="button" class="icon-btn" data-k="more" data-id="${esc(c.id)}" aria-label="Autres actions sur ce message">${icon("ellipsis")}</button></span>` : ""}</header>
-      ${c.text.trim() ? markdown(c.text) : ""}${filesHtml(c.files, c.text)}</div></article>`;
+      ${c.text.trim() ? markdown(c.text) : ""}${filesHtml(c.files, c.text)}${c.ask ? questionHtml(c.ask, { id: c.id, can, linked, name: nameOf(c.who) }) : ""}${c.said ? saidHtml(c.said) : ""}${c.offers && can ? offers(c, { issue, solved: solved || c.resolved }) : ""}</div></article>`;
   }
   /** [{ key, html }] : la page ne remplace que les fils qui ont changé. */
-  function talk({ comments, more, open, can, commentsError }) {
+  function talk({ comments, more, open, can, commentsError, issue, linked }) {
     const out = threadsOf(comments).map(({ id, list }) => {
       const shut = list[0].resolved && !open.has(id);
       return { key: id, html: shut ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("check")}<span>Discussion résolue, commencée par ${esc(nameOf(list[0].who))} (${plural(list.length, "message")})</span>${icon("chevron-down")}</button>`
-        : list.map((c, k) => message(c, { reply: k > 0, can })).join("") + (list[0].resolved ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("chevron-up")}<span>Replier cette discussion résolue</span></button>` : "") };
+        : list.map((c, k) => message(c, { reply: k > 0, can, issue, linked, solved: list[0].resolved })).join("") + (list[0].resolved ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("chevron-up")}<span>Replier cette discussion résolue</span></button>` : "") };
     });
     if (more) out.unshift({ key: "older", html: `<button type="button" class="wide" data-ok data-k="older">Afficher les messages plus anciens</button>` });
     if (!out.length) out.push({ key: "none", html: `<p class="muted">${commentsError ? "La discussion n’a pas pu être lue. Appuie sur « Relire »." : "Aucun message pour l’instant."}</p>` });

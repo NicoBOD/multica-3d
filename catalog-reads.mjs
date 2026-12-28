@@ -363,7 +363,7 @@ export const READS = {
             ["Prochain point", p.checkin_enabled ? date(last.next_at ?? p.checkin_next_at) : null], ["Heures de silence", quiet ? `de ${quiet.start} à ${quiet.end}${quiet.timezone ? ` (${quiet.timezone})` : ""}` : null],
             ["Dernier point", date(last.at ?? p.checkin_last_checked_at)], ["Résultat", last.status === "idle" ? null : tag(POINT, last.status)]),
           { type: "text", label: "Ce qu’il a retenu au dernier point", text: brief, empty: "Rien pour l’instant.", markdown: true },
-          ...(c.canAct && !c.linked ? [{ type: "text", text: "Pour lui parler, ouvre ce projet dans Multica. Pour le faire d’ici, active les discussions : docs/configuration.md, « Suivre et discuter en direct »." }] : []),
+          ...(c.canAct && !c.linked ? [{ type: "text", text: "Pour lui parler, ouvre ce projet dans Multica. Pour le faire d’ici, active les discussions : docs/configuration.md, « Suivre, discuter et répondre en direct »." }] : []),
         ],
         values: { every: every?.[0] ?? "4h", silence: "keep", quiet: quiet ? `${quiet.start}-${quiet.end}` : "", tz: quiet?.timezone ?? "" },
         do: !act ? [] : [

@@ -262,3 +262,26 @@ test("mises de côté : relues après un redémarrage, dates et actions douteuse
   assert.deepEqual((await go("GET", "/api/todo/last?key=blocked:i3:blocked")).last, { at: T, agentId: "ag4", text: "Relis-moi" });
   await assert.rejects(go("GET", "/api/todo/last?key=nul"), { status: 404 });
 });
+
+test("une question à choix : la liste donne ses réponses, relues une seule fois", async () => {
+  const COMMENT = "c0000000-0000-4000-8000-000000000001", calls = [];
+  const multica = async (args) => {
+    calls.push(args);
+    if (args[0] === "inbox" && args.includes("--unread")) return [{ id: "n1", type: "agent_question", issue_id: "i1", issue_identifier: "A-1", title: "Choix", summary: "Bleu ? - Other (write your own answer)", comment_id: COMMENT, actor_type: "agent", actor_id: "ag1", read: false, created_at: "2026-12-24T09:00:00Z" }];
+    if (args[1] === "comment") return [{ id: "autre" }, { id: COMMENT, question: { text: "Bonjour", questions: [{ id: "c", title: "Bleu ?", options: [{ id: "o", label: "Oui" }, { id: "n", label: "Non" }] }] } }];
+    return args[1] === "get" ? { id: "i1", status: "todo" } : [];
+  };
+  const todo = createTodo({ multica, linked: () => true });
+  await todo.refresh();
+  assert.equal(todo.items()[0].text, "Bleu ?");
+  const go = async () => {
+    let out;
+    await todo.handle({ method: "GET" }, {}, "/api/todo/last", new URL("http://x/api/todo/last?key=question:n1"), { send: (_r, _s, b) => (out = b) });
+    return out;
+  };
+  const got = await go();
+  assert.deepEqual([got.linked, got.ask.text, got.ask.items[0].options.map((o) => o.label)], [true, "Bonjour", ["Oui", "Non"]]);
+  await go();
+  assert.equal(calls.filter((c) => c[1] === "comment").length, 1);
+  assert.deepEqual(calls.find((c) => c[1] === "comment"), ["issue", "comment", "list", "i1", `--thread=${COMMENT}`]);
+});

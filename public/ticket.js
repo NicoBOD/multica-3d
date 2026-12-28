@@ -8,6 +8,7 @@ import { setTicket } from "./extras.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { ask, closePick, pick, pickOpen } from "./pick.js";
+import { createQuestionCards, plainOf } from "./question-card.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { act, createEditor } from "./ticket-edit.js";
 import { createMore, quickActions, quickKnown } from "./ticket-more.js";
@@ -223,7 +224,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     const tabs = [["talk", `${icon("message-circle")}<span>Discussion</span> <b>${n}${d.more ? "+" : ""}</b>`], ["runs", live ? `<i class="tk-pulse"></i><span>En direct</span>` : `${icon("play")}<span>Exécutions</span> <b>${d.runs.length}</b>`], ["time", `${icon("history")}<span>Chronologie</span>`]];
     keep("tabs", tabs.map(([k, l]) => `<button type="button" role="tab" data-ok data-k="tab" data-id="${k}" aria-selected="${tab === k}" tabindex="${tab === k ? 0 : -1}">${l}</button>`).join(""));
     if (parts.body.dataset.tab !== tab) (parts.body.innerHTML = ""), (parts.body.dataset.tab = tab), (parts.body.sig = null);
-    if (tab === "talk") patch(parts.body, view.talk({ ...d, open, can: can() }), "tk-thread");
+    if (tab === "talk") patch(parts.body, view.talk({ ...d, open, can: can() }), "tk-thread"), cards.sync();
     else if (tab === "runs") renderRuns();
     else keep("body", view.timeline(d.timeline));
     pillNew();
@@ -280,6 +281,34 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       if (d?.issue?.id === i.id) showTab("talk"), load({ around: true });
     },
   });
+  // ---------- répondre en un clic ----------
+  const cards = createQuestionCards(el, {
+    toast,
+    of: (id) => {
+      const c = d?.comments?.find((x) => x.id === id);
+      return c?.ask ? { ask: c.ask, linked: d.linked, name: nameOf(c.who), issue: d.issue.id } : null;
+    },
+    async send(id, body, { it, text, keepalive }) {
+      try {
+        const out = await (it.linked ? api(`/api/answer/${encodeURIComponent(id)}`, body, { keepalive }) : api(`/api/ticket/${encodeURIComponent(it.issue)}/comment`, { text, parent: id }, { keepalive }));
+        toast(out.started === false ? `Réponse gardée, mais ${it.name} n’a pas démarré : écris-lui sous la question.` : it.linked ? `${it.name} reprend avec ta réponse.` : "Réponse envoyée comme message.", out.started !== false, { ms: 6000 });
+        onChanged();
+      } finally {
+        if (d?.issue?.id === it.issue) load();
+      }
+    },
+    close: (id, b) => ask(b, { text: "Fermer cette question sans y répondre ?", hint: "L’agent ne reprend pas le travail, et la question ne pourra plus être rouverte.", choices: [{ label: "Fermer la question", tone: "danger", run: () => editor.once(() => api(`/api/answer/${encodeURIComponent(id)}/close`, {}), "Question fermée.") }] }),
+  });
+  /** Un réglage proposé par l'agent : le même chemin, les mêmes précautions et le même « Annuler » que dans la fiche. */
+  function offer(b) {
+    const o = d.comments.find((c) => c.id === b.dataset.id)?.offers?.[b.dataset.n], i = d.issue;
+    if (!o) return;
+    if (o.kind === "status") return editor.setStatus(o.to, b);
+    if (o.kind === "assign") return editor.setOwner(o.to, b);
+    if (o.kind === "priority") return editor.setPriority(o.to);
+    if (o.kind === "resolve") return editor.once(() => act("comment-resolve", { comment: b.dataset.id }), "Discussion résolue.");
+    ask(b, { text: `Marquer ${i.identifier} comme doublon${o.name ? ` de ${o.name}` : ""} ?`, hint: "Ce ticket sera annulé et relié à l’autre.", choices: [{ label: "Marquer comme doublon", tone: "danger", run: () => editor.once(() => act("issue-duplicate", { id: i.id, of: o.to }), `${i.identifier} est marqué comme doublon.`) }] });
+  }
   function editTitle() {
     if (editing) return;
     editing = "title";
@@ -389,7 +418,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     pick(anchor, { title: `Message de ${nameOf(c.who)}`, options: [
       { value: "pin", label: c.pinned ? "Ne plus épingler" : "Épingler", html: icon(c.pinned ? "pin-off" : "pin"), run: () => run(c.pinned ? "comment-unpin" : "comment-pin", c.pinned ? "Épingle retirée." : "Message épinglé.") },
       ...(root ? [{ value: "done", label: c.resolved ? "Rouvrir la discussion" : "Marquer comme résolue", html: icon(c.resolved ? "undo-2" : "check"), run: () => run(c.resolved ? "comment-unresolve" : "comment-resolve", c.resolved ? "Discussion rouverte." : "Discussion résolue.") }] : []),
-      { value: "copy", label: "Copier le texte", html: icon("copy"), run: () => copy(c.text, "Texte copié.") },
+      { value: "copy", label: "Copier le texte", html: icon("copy"), run: () => copy([c.text, c.ask && plainOf(c.ask)].filter(Boolean).join("\n\n"), "Texte copié.") },
       ...(mine && c.raw !== undefined ? [{ value: "edit", label: "Modifier", html: icon("pencil"), run: () => onForm({ action: "comment-edit", with: { comment: c.id, revision: c.revision }, owner: { values: { content: c.raw } } }, () => load()) }] : []),
       { value: "del", label: "Supprimer…", html: icon("trash-2"), run: () => ask(anchor, { text: "Supprimer ce message pour de bon ?", choices: [{ label: "Supprimer", tone: "danger", run: () => run("comment-delete", "Message supprimé.") }] }) },
     ], onPick: (o) => o.run() });
@@ -429,7 +458,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     title: editTitle, desc: editDesc, descfile: () => (editDesc(), parts.about.querySelector("[data-e=file]").click()), kid: addKid,
     status: (b) => editor.status(b), assign: (b) => editor.owner(b), priority: (b) => editor.priority(b), project: (b) => editor.project(b), labels: (b) => editor.labels(b), due: (b) => editor.due(b), start: (b) => editor.start(b), prop: (b) => editor.prop(b, b.dataset.id), addprop: (b) => editor.addProp(b),
     done: (b) => editor.setStatus("done", b), cancel: (b) => editor.setStatus("cancelled", b), rerun: (b) => editor.rerun(b),
-    stop: (b) => editor.stop(b, chat ?? d.runs.find((r) => r.id === b.dataset.id)), guide: (b) => guide(b.dataset.id), reply: (b) => reply(b.dataset.id), more: (b) => moreOn(d.comments.find((c) => c.id === b.dataset.id), b),
+    stop: (b) => editor.stop(b, chat ?? d.runs.find((r) => r.id === b.dataset.id)), guide: (b) => guide(b.dataset.id), reply: (b) => reply(b.dataset.id), offer: (b) => offer(b), more: (b) => moreOn(d.comments.find((c) => c.id === b.dataset.id), b),
   };
   el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-k]");
@@ -444,7 +473,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     const last = d.comments.filter((c) => !c.deleted).sort((x, y) => String(x.at).localeCompare(String(y.at))).at(-1);
     last ? reply(last.id) : composer.write();
     if (last) parts.body.querySelector(`[data-c="${CSS.escape(last.id)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, z: () => undo.last() || toast("Rien à annuler.") };
+  }, z: () => el.querySelector('[data-qa="undo"]')?.click() ?? (undo.last() || toast("Rien à annuler.")) };
   window.addEventListener("keydown", (e) => {
     if (el.hidden || document.querySelector("dialog[open]") || pickOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
     const on = document.activeElement, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? "") && !["range", "checkbox", "radio"].includes(on.type);

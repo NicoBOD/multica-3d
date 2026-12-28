@@ -6,7 +6,7 @@ Tout ce que fait le bureau, écran par écran. Les images viennent du mode démo
 
 ## Ce que vous voyez
 
-- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](configuration.md#suivre-et-discuter-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
+- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](configuration.md#suivre-discuter-et-répondre-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
@@ -77,6 +77,7 @@ Pour publier sur un réseau ou agir sur un serveur, un agent a besoin d’un out
 ## Savoir quand un agent a besoin de vous
 
 - **« À toi de jouer »** (touche T) réunit les questions des agents, les tickets à décider, bloqués ou à relire, et les tâches en échec. Un point après l’autre : répondez, réglez ou reportez, et le suivant s’ouvre. Un report ou un archivage se retrouve dans la boîte de réception de Multica quand le point en vient ; sinon, le bureau s’en souvient. Tout se fait au clavier : `J`/`K` pour passer d’un point à l’autre, `R` répondre, `E` réglé, `H` plus tard, `Z` annuler.
+- **Répondre en un clic** : quand un agent pose une question à choix, ses propositions sont des boutons, ici et dans la fiche du ticket (touches `1` à `9` dans « À toi de jouer »). Vous avez quatre secondes pour annuler, puis l’agent reprend le travail. S’il pose plusieurs questions, cochez puis envoyez ; vous pouvez aussi écrire votre réponse, ou fermer la question. Cela demande [le jeton Multica du bureau](configuration.md#suivre-discuter-et-répondre-en-direct). Sans jeton, votre choix part comme un message : l’agent le lit, mais la question reste affichée dans Multica.
 - **Les agents viennent vous voir** : quand l’un d’eux a fini ou attend une réponse, il marche jusqu’à la terrasse et vous dit pourquoi. Un clic ouvre le ticket. Un réglage limite ces visites aux demandes, ou les coupe.
 - **Les notifications du PC** vous préviennent même si la page est derrière une autre fenêtre. Sur Linux, ajoutez `DESKTOP_NOTIFY=1` : le serveur les envoie avec `notify-send`, tant qu’il est allumé. Ailleurs, le navigateur s’en charge quand la page est ouverte sur `localhost` ou en HTTPS.
 - **Sur votre téléphone**, une notification peut arriver même quand le bureau n’est pas ouvert : voir [Sur votre téléphone](telephone.md).
@@ -97,6 +98,7 @@ Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la descripti
 ![La fiche d’un ticket : discussion, propriétés et agent au travail](ticket.jpg)
 
 - **Répondre** : tapez « @ » pour appeler un agent, une équipe ou une personne. La fiche indique qui va se mettre au travail avant l’envoi. Si l’envoi échoue, votre texte reste, même après un rechargement de la page.
+- **Appliquer ce qu’un agent propose** : terminer le ticket, changer sa priorité, le confier à un autre, le marquer comme doublon ou résoudre la discussion. Ces boutons sous son message marchent sans jeton.
 - **Joindre** : collez, glissez ou choisissez jusqu’à 5 fichiers de 10 Mo. Les images s’affichent dans la fiche, les autres fichiers se téléchargent.
 - **Actions rapides** : vos demandes fréquentes en boutons sous le titre, les plus utilisées d’abord. Avant l’envoi, la fiche nomme l’agent et montre la demande. Rien d’enregistré encore ? « Créer une action rapide » propose quatre modèles.
 - **Faire revenir** un agent dans une heure, demain à 9 h, régulièrement, ou quand les sous-tickets sont finis ou que la pull request avance.
@@ -143,7 +145,7 @@ Ce que Multica permet de voir et de faire tient en 18 rubriques, rangées dans l
 
 Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](configuration.md#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
 
-**Réveils** réunit tous les agents qui vont revenir d’eux-mêmes sur un ticket : à une heure prévue, ou quand quelque chose change. « Arrêtés » montre ceux que vous avez désactivés et ceux que Multica a coupés. Avec un [jeton](configuration.md#suivre-et-discuter-en-direct), la page se lit en une fois et montre aussi vos discussions ; sans jeton, elle regarde les 60 tickets ouverts les plus récents, seulement quand vous l’ouvrez.
+**Réveils** réunit tous les agents qui vont revenir d’eux-mêmes sur un ticket : à une heure prévue, ou quand quelque chose change. « Arrêtés » montre ceux que vous avez désactivés et ceux que Multica a coupés. Avec un [jeton](configuration.md#suivre-discuter-et-répondre-en-direct), la page se lit en une fois et montre aussi vos discussions ; sans jeton, elle regarde les 60 tickets ouverts les plus récents, seulement quand vous l’ouvrez.
 
 ![Les réveils à venir](reveils.jpg)
 

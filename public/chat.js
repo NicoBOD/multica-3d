@@ -140,7 +140,7 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
   function offText() {
     const auth = getAuth();
     const text = off === "lock" ? (auth.enabled ? "Connecte-toi pour discuter avec les agents." : "Pour discuter ici, le bureau a besoin d’un mot de passe administrateur (voir le README).")
-      : off === "off" ? "Pour discuter ici, ajoute une fois au bureau un jeton personnel créé dans Multica (la marche à suivre est dans docs/configuration.md, « Suivre et discuter en direct »)."
+      : off === "off" ? "Pour discuter ici, ajoute une fois au bureau un jeton personnel créé dans Multica (la marche à suivre est dans docs/configuration.md, « Suivre, discuter et répondre en direct »)."
       : off;
     return `<div class="ch-empty">${icon("message-circle")}<p>${esc(text)}</p>${off === "lock" && auth.enabled ? `<button type="button" class="primary" data-c="login">Se connecter</button>` : ""}
       ${off !== "lock" && agentId ? `<p class="muted">En attendant, tu peux lui parler dans un ticket.</p><button type="button" class="primary" data-c="ticket">${icon("clipboard-list")} Écrire dans un ticket</button>` : ""}</div>`;

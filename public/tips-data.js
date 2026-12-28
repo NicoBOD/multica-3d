@@ -78,6 +78,10 @@ export const TIPS = {
   quiappelle: t("Qui peut l’appeler", "Toi seul, des personnes précises ou tout l’espace de travail."),
   mcp: t("Outils reliés (MCP)", "Les services que l’agent peut utiliser, comme un calendrier ou un site. Sans eux, il ne fait qu’écrire."),
   secrets: t("Variables secrètes", "Des mots de passe donnés à l’agent. Leur valeur n’est jamais affichée ici."),
+  choix: t("Répondre en un clic", "Ce choix part comme ta réponse. Tu as quatre secondes pour l’annuler.", { note: "L’agent reprend aussitôt le travail." }),
+  envoyerchoix: t("Envoyer tes réponses", "Une question laissée vide, c’est l’agent qui décide, et il te dit ce qu’il a choisi.", { note: "L’agent reprend aussitôt le travail." }),
+  fermerquestion: t("Fermer sans répondre", "La question disparaît, et l’agent ne reprend pas le travail.", { note: "Elle ne se rouvre pas." }),
+  propose: t("Proposé par l’agent", "Un réglage de ce ticket, prêt à appliquer. Si un agent doit démarrer, la fiche te le demande d’abord."),
   discuter: t("Discuter", "Pose une question sans créer de ticket. Demande le jeton Multica du bureau.", { note: "Chaque message lance l’agent." }),
   equipes: t("Équipes d’agents", "Plusieurs agents et un chef. Tu confies le ticket à l’équipe, et le chef répartit. Dans Multica, c’est un « squad »."),
   reunion: t("Réunion", "Réunit plusieurs agents sur un même sujet et te rend un compte rendu.", { note: "Tous les agents invités travaillent." }),
@@ -400,6 +404,7 @@ export const WHERE = [
   ["discussion", ".tk-write textarea"],
   ["joindre", '[data-w="file"], [data-join], [data-k="descfile"], [data-e="file"]'], ["mentionner", '[data-w="at"]'], ["sansreveil", '[data-w="quiet"]'], ["consigne", '[data-w="steer"]'], ["envoyer", '[data-w="send"]'],
   // À toi de jouer
+  ["choix", '.q-opts [data-qa="go"], .q-other summary, .q-other [data-qa="send"]'], ["envoyerchoix", '.q-send [data-qa="send"]'], ["fermerquestion", '[data-qa="close"]'], ["propose", '[data-k="offer"]'],
   ["reponse", '[data-td="send"], [data-td="quick"], .td-reply textarea, [data-hm="answer"]'], ["plustard", '[data-td="later"], .td-when'], ["cestfait", '[data-td="done"]'], ["valider", '[data-td="approve"]'],
   // La fiche d'un agent
   ["suivre", '[data-act="follow"]'], ["yeux", '[data-act="eyes"]'], ["tenue", '[data-act="wear"], #detail [data-tab="look"]'], ["reunion", '[data-act="meet"], [data-act="talk"]'], ["discuter", '[data-act="say"], #detail [data-tab="chats"]'], ["conso", '[data-act="usage"], [data-usage]'],
