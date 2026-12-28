@@ -10,10 +10,11 @@ export function createCli({ bin = "multica", workspace = "", token = "", env = p
   const { MULTICA_TOKEN, ...own } = env;
   let borrowed = false;
   return async (args, options) => {
+    const lent = borrowed; // ce que cet essai-ci reçoit : d'autres lectures partent en même temps
     try {
-      return await run(bin, workspace, borrowed ? { ...own, MULTICA_TOKEN: token } : own, args, options);
+      return await run(bin, workspace, lent ? { ...own, MULTICA_TOKEN: token } : own, args, options);
     } catch (e) {
-      if (!token || borrowed || !/not (?:authenticated|logged in)|multica login/i.test(e.stderr ?? "")) throw e;
+      if (!token || lent || !/not (?:authenticated|logged in)|multica login/i.test(e.stderr ?? "")) throw e;
       borrowed = true;
       return run(bin, workspace, { ...own, MULTICA_TOKEN: token }, args, options);
     }
