@@ -1,6 +1,8 @@
 // Discussions de démonstration : la même API que Multica, en mémoire, avec des agents qui répondent.
 // Rien n'est écrit sur le disque, et la mémoire est limitée : une démonstration peut être publique.
 
+import { LEAD_TALK } from "./demo-catalog.mjs";
+
 const uid = (() => {
   let n = 0;
   return (prefix) => `${prefix}0000000-0000-4000-9000-${String(++n).padStart(12, "0")}`;
@@ -28,6 +30,12 @@ export function createDemoChats({ agents, tell = () => {}, delay = 1 }) {
   const said = (role, content, at) => ({ id: uid("6"), role, content, created_at: iso(at), message_kind: "message" });
   if (agents[0]) open(agents[0].id, "Idées pour la semaine", [said("user", "Tu aurais trois idées de publications pour la semaine ?", now() - 3 * 36e5), said("assistant", "Oui, en voici trois :\n\n- **Lundi** : les coulisses du bureau\n- **Mercredi** : une astuce en trois images\n- **Vendredi** : la question de la semaine\n\nJe peux écrire la première dès maintenant.", now() - 3 * 36e5 + 40_000)]);
   if (agents[2]) open(agents[2].id, "Ton des articles", [said("user", "On tutoie ou on vouvoie dans les actualités ?", now() - 26 * 36e5), said("assistant", "Les dix derniers articles vouvoient. Je garde le vouvoiement, sauf si tu préfères changer.", now() - 26 * 36e5 + 25_000)]);
+
+  if (agents[0]) {
+    const s = open(agents[0].id, "Refonte du site", [said("user", "Où en est la refonte ?", now() - 5 * 36e5), said("assistant", "Deux tickets avancent bien. **Un seul attend ta réponse** : les horaires de la page de contact.", now() - 5 * 36e5 + 30_000)]);
+    sessions.delete(s.id);
+    sessions.set((s.id = LEAD_TALK), Object.assign(s, { is_project_main: true }));
+  }
 
   /** Répond comme un agent : il réfléchit, cherche, écrit peu à peu, puis conclut. */
   function answer(s, question) {

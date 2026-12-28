@@ -30,6 +30,14 @@ Ce jeton agit en votre nom, dans tous vos espaces de travail. Il reste sur le se
 
 L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions marchent, et l’état reste relu toutes les 2 secondes.
 
+## Agent chef de projet
+
+Cette fonction demande Multica 0.17.2 ou plus récent. Multica l’essaie encore et la laisse éteinte par défaut : l’onglet « Agent chef de projet » d’un projet le dit quand c’est le cas.
+
+Si le serveur de Multica est à vous, ajoutez `FF_MULTICA_V1=true` aux variables du serveur (pas à celles du bureau), puis redémarrez-le. Avec le fichier `docker-compose.selfhost.yml` fourni par Multica, cette variable n’est pas transmise d’avance : ajoutez-la à la rubrique `environment` du serveur. Elle change aussi des écrans du site de Multica pour tout le monde, et peut encore bouger d’une version à l’autre. Pour revenir en arrière, retirez-la et redémarrez.
+
+Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
+
 ## À savoir avant d’exposer le bureau
 
 - Le bureau agit **avec le compte Multica connecté sur la machine**. Toute personne qui a le mot de passe agit donc en votre nom.

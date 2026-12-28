@@ -817,7 +817,7 @@ const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
 const files = createFiles({ multica });
 const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon, onStart });
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, more: [ticket, files, board, chats, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

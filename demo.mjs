@@ -167,7 +167,7 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
 
   return async function multica(args) {
     const [a, b, c] = args;
-    if (a === "version") return { version: "0.17.1" };
+    if (a === "version") return { version: "0.17.4" };
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }

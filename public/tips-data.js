@@ -93,7 +93,9 @@ export const TIPS = {
   pause: t("Mettre en pause", "La tâche garde ses réglages mais ne part plus."),
   rapides: t("Actions rapides", "Une demande fréquente, enregistrée une fois et lancée sur le ticket de ton choix."),
   flux: t("Flux de travail", "Les étapes d’un ticket, et qui prend le relais à chacune. Par exemple : rédaction, relecture, planifié.", { note: "Faire avancer un ticket peut lancer l’agent de l’étape suivante." }),
-  reveils: t("Réveils", "Les retours prévus sur des tickets : à une date, ou quand quelque chose change."),
+  reveils: t("Réveils", "Tous les retours prévus sur des tickets : à une date, ou quand quelque chose change."),
+  arretes: t("Réveils arrêtés", "Ceux que tu as désactivés, et ceux que Multica a coupés parce qu’ils revenaient trop."),
+  chef: t("Agent chef de projet", "Un agent qui garde l’objectif du projet en tête et t’écrit quand quelque chose mérite ton attention."),
   statuts: t("Statuts", "Les étapes possibles d’un ticket. Un nouveau statut devient une colonne du tableau."),
   etiquettesr: t("Étiquettes", "Crée et range les mots-clés de couleur des tickets et des compétences."),
   proprietesr: t("Propriétés", "Crée un champ en plus pour tous les tickets : un choix, une date, un nombre…"),
@@ -205,7 +207,7 @@ export const TIPS = {
 export const PAGES = {
   home: "aujourdhui", "multica/reception": "reception", history: "historique", "3d": "scene", board: "kanban", "multica/tickets": "tickets", "multica/projets": "projets", "multica/documents": "documents", "multica/vues": "vues", "multica/depots": "depots",
   "2d": "quifaitquoi", "multica/agents": "tousagents", "multica/equipes": "equipes", "multica/competences": "competences", "multica/machines": "machine",
-  agenda: "agenda", "multica/planifiees": "planifiees", "multica/rapides": "rapides", "multica/flux": "flux",
+  agenda: "agenda", "multica/planifiees": "planifiees", "multica/rapides": "rapides", "multica/flux": "flux", "multica/reveils": "reveils",
   "multica/statuts": "statuts", "multica/etiquettes": "etiquettesr", "multica/proprietes": "proprietesr", "multica/espace": "espace", "multica/terminal": "terminal", "multica/ailleurs": "ailleurs",
 };
 for (const [page, key] of Object.entries(PAGES)) TIPS[`page:${page}`] = TIPS[key];
@@ -257,6 +259,11 @@ const ACTS = {
   "project-edit": t("Modifier le projet", "Change son nom, sa description ou son responsable."),
   "project-status": t("Changer le statut du projet", "Prévu, en cours, en pause, terminé ou annulé. Les tickets ne changent pas."),
   "project-workflow": t("Changer de flux de travail", "Choisit les étapes que suivront les tickets de ce projet.", { note: "Les tickets à une étape absente du nouveau flux doivent être déplacés." }),
+  "project-lead-set": t("Choisir l’agent chef de projet", "Donne ce projet à un agent, à qui tu pourras en parler."),
+  "project-lead-clear": t("Ne plus avoir de chef", "Le projet et ses tickets restent. L’agent n’est plus chargé du suivi.", { note: "Sa conversation est archivée." }),
+  "project-checkin-on": t("Point régulier", "L’agent relit le projet à ce rythme et t’écrit seulement si c’est utile.", { note: "Chaque point consomme, sauf si rien n’a changé." }),
+  "project-checkin-off": t("Arrêter le point régulier", "L’agent reste chef, mais ne relit plus le projet tout seul."),
+  "project-checkin-run": t("Faire un point maintenant", "L’agent relit le projet tout de suite.", { note: "Il travaille pour de vrai." }),
   "project-member-add": t("Ajouter un membre", "Dit qui participe à ce projet."),
   "project-member-remove": t("Retirer le membre", "Cette personne ou cet agent ne participe plus au projet."),
   "project-resource-add": t("Ajouter un dépôt", "Le code que les agents de ce projet pourront récupérer."),
@@ -370,7 +377,7 @@ for (const [k, v] of Object.entries(ACTS)) TIPS[`do:${k}`] = v;
 const ALSO = {
   "tab:resume": "resume", "tab:sous-tickets": "soustickets", "tab:commentaires": "commentaires", "tab:executions": "executions", "tab:chronologie": "chronologie", "tab:etiquettes": "etiquettes", "tab:proprietes": "proprietes", "tab:abonnes": "abonnes", "tab:pull-requests": "pr",
   "tab:tokens": "tokens", "tab:reveils": "reveil", "tab:questions": "questions", "tab:tickets": "tickets", "tab:progression": "progression", "tab:activite": "activite", "tab:ressources": "ressources", "tab:membres": "membres", "tab:flux": "flux", "tab:competences": "competences", "tab:mcp": "mcp",
-  "tab:fichiers": "fichiers", "tab:consommation": "conso", "tab:declencheurs": "declencheurs", "tab:livraisons": "livraisons", "tab:historique": "versions", "tab:infos": "infos", "tab:profil": "profil",
+  "tab:fichiers": "fichiers", "tab:consommation": "conso", "tab:declencheurs": "declencheurs", "tab:livraisons": "livraisons", "tab:historique": "versions", "tab:infos": "infos", "tab:chef": "chef", "tab:avenir": "reveils", "tab:arretes": "arretes", "tab:profil": "profil",
 };
 for (const [k, key] of Object.entries(ALSO)) TIPS[k] = TIPS[key];
 

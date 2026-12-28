@@ -1,4 +1,4 @@
-# Noms des commandes de la CLI Multica 0.17.1, une par ligne. Sert à vérifier que le bureau les couvre toutes.
+# Noms des commandes de la CLI Multica 0.17.4, une par ligne. Sert à vérifier que le bureau les couvre toutes.
 agent archive
 agent avatar
 agent copy
@@ -39,6 +39,7 @@ autopilot trigger-rotate-url
 autopilot trigger-update
 autopilot update
 chat history
+chat search
 chat thread
 chat wakeup cancel
 chat wakeup checkin
@@ -152,6 +153,10 @@ login
 mcp
 project activity
 project archive
+project checkin get
+project checkin run
+project checkin set
+project checkin silent
 project checkin-silent
 project create
 project delete

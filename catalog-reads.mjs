@@ -7,6 +7,7 @@
 // Une valeur affichée est un texte ou { date } { status } { priority } { agent, text }
 // { issue, text } { section, id, text } { tag, tone } { color, text } { url }.
 
+import { cronText } from "./public/cron.js";
 import { ID, mark, markOfOptions, markOfSteps, on, oneLine, opt, tail } from "./catalog-fields.mjs";
 
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
@@ -36,12 +37,62 @@ export const safeUrl = (u) => String(u ?? "").replace(/^(\w+:\/\/)[^/@]*@/, "$1"
 const facts = (...pairs) => ({ type: "facts", items: pairs.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([label, value]) => ({ label, value })) });
 /** 5400 s → « 1h30m », 90 s → « 1m30s », comme l'attend la commande. */
 const delay = (seconds) => [[Math.floor((seconds || 0) / 3600), "h"], [Math.floor(((seconds || 0) % 3600) / 60), "m"], [Math.round((seconds || 0) % 60), "s"]].filter(([n]) => n).map(([n, u]) => n + u).join("");
+/** 5400 s → « 1 h 30 min », pour une phrase. */
+const spoken = (seconds) => delay(seconds).replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${{ h: "h", m: "min", s: "s" }[u]} `).trim();
 // Pourquoi un champ ne se change pas ici (« locked » : champ → raison).
 const MASKED = "il contient un texte masqué par ce bureau. Change-le dans Multica.";
 const EXCLUDED = "cette vue montre tout sauf ces choix. Ce filtre se change avec « Voir en tableau ».";
 const emoji = (u) => (String(u ?? "").startsWith("emoji:") ? String(u).slice(6) : "");
 const actor = (type, id) => (type && id ? `${type}:${id}` : "");
 const rowsBlock = (label, items, empty, more = {}) => ({ type: "rows", label, items, empty, ...more });
+
+const lower = (t) => t.slice(0, 1).toLowerCase() + t.slice(1);
+/** Ce qui fait revenir l'agent, en quelques mots. */
+const conditionOf = (k) => (k?.type === "issue_field" ? k.field : { children_done: "children", pull_request: "pr", other_issue: "issue" }[k?.type]);
+function wakeWhat(w) {
+  if (w.condition || w.rule === "child_done") {
+    const known = { status: "quand le statut change", assignee: "quand le responsable change", label: "quand une étiquette est posée", property: "quand une propriété est remplie", children: "quand les sous-tickets sont finis", pr: "quand la pull request avance", issue: "quand un autre ticket avance" };
+    return (w.rule ? known.children : known[conditionOf(w.condition)]) ?? "sur une condition";
+  }
+  return { at: "une fois", every: `toutes les ${spoken(w.interval_seconds) || "…"}`, cron: `${lower(cronText(w.cron_expression ?? ""))} (${w.timezone ?? "UTC"})`, event: `sur un événement : ${(w.event_types ?? []).map((e) => EVENT[e] ?? e).join(", ")}` }[w.kind];
+}
+const STOPPED = { max_fires: "arrêté par Multica : nombre de réveils atteint", loop: "arrêté par Multica : il tournait en boucle", rate: "arrêté par Multica : trop de réveils en une heure" };
+/** Une page de réveils : à venir, ou arrêtés. */
+const wakeups = (stopped) => ({
+  calls: {},
+  gather: (c) => c.wakeups.all({ stopped, mine: c.canAct }),
+  view: (got, c) => {
+    const timed = (w) => w.next_fire_at && w.kind !== "event" && !w.condition;
+    const row = (w) => {
+      const on = { id: w.issue_id, wakeup: w.id }, own = w.source !== "system" && w.can_manage !== false;
+      return {
+        id: w.id, key: w.issue_identifier, title: w.agent_id ? { agent: w.agent_id, text: c.text(w.agent_name || c.who("agent", w.agent_id)?.text, 80) } : "Le responsable du ticket", face: w.agent_id ?? undefined,
+        open: { section: "tickets", id: `${w.issue_id}/reveils` },
+        sub: [!stopped && timed(w) ? { date: w.next_fire_at } : null, c.text(w.issue_title, 200), wakeWhat(w), stopped ? (STOPPED[w.paused_reason] ?? "désactivé") : null, c.text(w.instruction, 200) || null, w.last_error ? c.text(w.last_error, 200) : null].filter(Boolean),
+        do: own ? [{ action: "wakeup-trigger", with: on }, ...(stopped ? [] : [{ action: "wakeup-disable", with: on }]), { action: "wakeup-delete", with: on }] : [],
+      };
+    };
+    const soon = got.items.filter(timed).sort((a, b) => Date.parse(a.next_fire_at) - Date.parse(b.next_fire_at)), rest = got.items.filter((w) => !timed(w));
+    const seen = got.direct ? (got.more ? `${plural(got.more, "autre")} dans Multica.` : null)
+      : [`Lu dans ${got.partial ? `les ${got.looked} tickets ouverts les plus récents` : "tous les tickets ouverts"}.`, got.unread ? `${plural(got.unread, "ticket")} sans réponse.` : null].filter(Boolean).join(" ");
+    const how = "Clique sur un réveil pour ouvrir son ticket, où il se modifie.";
+    if (stopped) return { id: "arretes", title: "Réveils arrêtés", blocks: [rowsBlock(null, got.items.map(row), "Aucun réveil arrêté.", { note: [got.items.length ? "Pour en remettre un en marche, ouvre-le, choisis « Modifier », puis « Enregistrer »." : null, seen].filter(Boolean).join(" ") })] };
+    return {
+      id: "avenir", title: "Réveils à venir",
+      blocks: [
+        rowsBlock("À une heure prévue", soon.map(row), "Aucun retour prévu à une heure précise."),
+        rowsBlock("Quand quelque chose change", rest.map(row), "Aucun agent n’attend un événement.", { note: [got.items.length ? how : "Un réveil se programme dans la fiche d’un ticket, avec « Faire revenir ».", seen].filter(Boolean).join(" ") }),
+        ...(got.chats.length ? [rowsBlock("Dans tes discussions", got.chats.map((w) => ({
+          id: w.id, title: { agent: w.agent_id, text: c.who("agent", w.agent_id)?.text }, face: w.agent_id, at: w.fire_at ?? w.next_eval_at ?? null, sub: [c.text(w.title || w.instruction, 200), w.interval_seconds ? `toutes les ${spoken(w.interval_seconds)}` : null].filter(Boolean),
+        })), "", { note: "Un agent l’a promis en te répondant. Pour l’arrêter, dis-le-lui dans la discussion." })] : []),
+      ],
+    };
+  },
+});
+
+// Le point régulier de l'agent chef de projet.
+const EVERY = { 1800: ["30m", "toutes les 30 minutes"], 3600: ["1h", "toutes les heures"], 14400: ["4h", "toutes les 4 heures"], 86400: ["1d", "une fois par jour"] };
+const POINT = { running: ["En cours", "live"], reported: ["T’a écrit", "ok"], silent: ["Rien à signaler", "muted"], failed: ["Échoué", "bad"], timeout: ["Trop long", "bad"], offline: ["Agent hors ligne", "warn"], cancelled: ["Annulé", "muted"] };
 
 const SINCE = [["", "Toutes les dates"], ["1d", "Depuis un jour"], ["1w", "Depuis une semaine"], ["4w", "Depuis quatre semaines"]];
 const id = { name: "id", type: "id", required: true };
@@ -218,13 +269,7 @@ export const READS = {
     view: ({ got }, c) => ({
       blocks: [rowsBlock("Réveils", c.rows(got, "wakeups").map((w) => {
         const on = { id: c.params.id, wakeup: w.id };
-        const k = w.condition ?? {};
-        const kind = w.condition ? "until" : w.kind;
-        const condition = k.type === "issue_field" ? k.field : { children_done: "children", pull_request: "pr", other_issue: "issue" }[k.type];
-        const what = {
-          at: "une fois", every: `toutes les ${delay(w.interval_seconds) || "…"}`, cron: `horaire ${w.cron_expression ?? ""} (${w.timezone ?? "UTC"})`, event: `sur un événement : ${(w.event_types ?? []).map((e) => EVENT[e] ?? e).join(", ")}`,
-          until: { status: "quand le statut change", assignee: "quand le responsable change", label: "quand une étiquette est posée", property: "quand une propriété est remplie", children: "quand les sous-tickets sont finis", pr: "quand la pull request avance", issue: "quand un autre ticket avance" }[condition] ?? "sur une condition",
-        }[kind];
+        const k = w.condition ?? {}, kind = w.condition ? "until" : w.kind, condition = conditionOf(k), what = wakeWhat(w);
         return {
           id: w.id, title: { agent: w.agent_id, text: c.text(w.agent_name ?? "Agent", 80) }, badge: w.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: w.next_fire_at,
           sub: [what, c.text(w.instruction, 300) || null, w.fire_count ? `déjà réveillé ${w.fire_count} fois` : null, w.last_error ? c.text(w.last_error, 200) : null].filter(Boolean),
@@ -246,6 +291,8 @@ export const READS = {
       ],
     }),
   },
+  "wakeups-active": wakeups(false),
+  "wakeups-stopped": wakeups(true),
   "issue-wakeup-runs": {
     params: [issueId, { name: "wakeup", type: "id", required: true }],
     calls: { got: ["issue", "wakeup", "runs", "{id}", "{wakeup}"] },
@@ -283,7 +330,7 @@ export const READS = {
         id: p.id, title: c.text(p.title, 200), badge: tag(PROJECT_STATUS, p.status), name: c.text(p.title, 200),
         blocks: [
           progressBlock(got.progress?.progress ?? p.progress),
-          facts(["Responsable", lead], ["Début", day(p.start_date)], ["Échéance", day(p.due_date)], ["Fin estimée", day(got.progress?.forecast?.completion_date)], ["Visible par", { workspace: "Tout l’espace de travail", private: "Ses membres" }[p.visibility]], ["Icône", c.text(p.icon, 16)], ["Archivé le", date(p.archived_at)]),
+          facts(["Responsable", lead], ["Agent chef de projet", p.lead_agent_id ? c.who("agent", p.lead_agent_id) : null], ["Début", day(p.start_date)], ["Échéance", day(p.due_date)], ["Fin estimée", day(got.progress?.forecast?.completion_date)], ["Visible par", { workspace: "Tout l’espace de travail", private: "Ses membres" }[p.visibility]], ["Icône", c.text(p.icon, 16)], ["Archivé le", date(p.archived_at)]),
           { type: "text", label: "Description", text: c.text(p.description, 20_000), empty: "Aucune description.", markdown: true },
           rowsBlock("Dernières activités", c.rows(got, "activity").slice(0, 8).map((e) => activityRow(e, c)), "Aucune activité."),
         ],
@@ -291,6 +338,39 @@ export const READS = {
         do: p.archived_at
           ? [{ action: "project-restore", with: w }, { action: "project-delete", with: w }]
           : [{ action: "issue-create", label: "Nouveau ticket dans ce projet", blank: true, with: { project: p.id } }, { action: "project-status", with: w }, { action: "project-edit", with: w }, { action: "project-workflow", with: w }, { action: "project-archive", with: w }, { action: "project-delete", with: w }],
+      };
+    },
+  },
+  "project-lead": {
+    params: [id],
+    calls: { p: ["project", "get", "{id}"], "space?": ["workspace", "get"] },
+    // Le détail du dernier point n'existe que s'il y a un chef, et la commande le refuse aux autres personnes.
+    more: ({ p }) => (p?.lead_agent_id ? { "now?": ["project", "checkin", "get", "{id}"] } : {}),
+    view: ({ p, space, now }, c) => {
+      const w = { id: c.params.id }, say = (text) => ({ blocks: [{ type: "text", text, markdown: true }] });
+      if (!("lead_agent_id" in p)) return say("Ton Multica ne connaît pas encore les agents chefs de projet. Ils sont arrivés avec la **version 0.17.2** : mets Multica à jour pour t’en servir.");
+      const flags = space?.feature_flags;
+      if (flags && !flags.multica_v1) return say("**Multica essaie encore cette fonction**, et ne l’a pas ouverte à ton espace de travail.\n\nUn agent chef de projet garde l’objectif en tête, relit les tickets de temps en temps et t’écrit seulement si quelque chose mérite ton attention.\n\nSi le serveur de Multica est à toi, tu peux l’ouvrir toi-même : la marche à suivre est dans docs/configuration.md, « Agent chef de projet ».");
+      const act = !p.archived_at;
+      if (!p.lead_agent_id) return { ...say("**Aucun agent chef de projet.**\n\nTu peux donner ce projet à un agent : il garde l’objectif en tête, répond à tes questions sur le projet et, si tu le veux, fait un point régulier. Il t’écrit seulement si quelque chose mérite ton attention."), do: act ? [{ action: "project-lead-set", with: w }] : [] };
+      const every = EVERY[p.checkin_interval_seconds || 14400], q = p.checkin_quiet_hours, quiet = q?.enabled ? q : null, last = now ?? {};
+      const brief = c.canAct ? c.text(last.brief || p.checkin_last_note, 4000) : "";
+      return {
+        name: c.text(p.title, 200),
+        blocks: [
+          facts(["Agent chef de projet", c.who("agent", p.lead_agent_id)],
+            ["Point régulier", p.checkin_enabled ? { tag: every?.[1] ?? `toutes les ${spoken(p.checkin_interval_seconds)}`, tone: "ok" } : p.checkin_paused_reason ? { tag: "en pause : rien n’a bougé depuis cinq jours", tone: "warn" } : { tag: "arrêté", tone: "muted" }],
+            ["Prochain point", p.checkin_enabled ? date(last.next_at ?? p.checkin_next_at) : null], ["Heures de silence", quiet ? `de ${quiet.start} à ${quiet.end}${quiet.timezone ? ` (${quiet.timezone})` : ""}` : null],
+            ["Dernier point", date(last.at ?? p.checkin_last_checked_at)], ["Résultat", last.status === "idle" ? null : tag(POINT, last.status)]),
+          { type: "text", label: "Ce qu’il a retenu au dernier point", text: brief, empty: "Rien pour l’instant.", markdown: true },
+          ...(c.canAct && !c.linked ? [{ type: "text", text: "Pour lui parler, ouvre ce projet dans Multica. Pour le faire d’ici, active les discussions : docs/configuration.md, « Suivre et discuter en direct »." }] : []),
+        ],
+        values: { every: every?.[0] ?? "4h", silence: "keep", quiet: quiet ? `${quiet.start}-${quiet.end}` : "", tz: quiet?.timezone ?? "" },
+        do: !act ? [] : [
+          ...(c.canAct && c.linked && ID.test(p.chat_session_id ?? "") ? [{ label: "Discuter avec cet agent", icon: "message-circle", chat: { agent: p.lead_agent_id, session: p.chat_session_id } }] : []),
+          { action: "project-checkin-run", with: w }, { action: "project-checkin-on", with: w }, ...(p.checkin_enabled ? [{ action: "project-checkin-off", with: w }] : []),
+          { action: "project-lead-set", label: "Changer d’agent", blank: true, with: w }, { action: "project-lead-clear", with: w },
+        ],
       };
     },
   },
@@ -896,7 +976,7 @@ export const SECTIONS = [
   {
     group: "Travail", id: "projets", label: "Projets", icon: "folder", what: "Les tickets rangés par objectif.", list: "projects", search: "Chercher un projet…", create: ["project-create"],
     filters: [{ name: "status", label: "Statut", options: [["", "Tous"], ...Object.entries(PROJECT_STATUS).map(([k, v]) => [k, v[0]])] }, archived],
-    tabs: [{ id: "resume", label: "Vue d’ensemble", read: "project" }, { id: "tickets", label: "Tickets", read: "project-issues" }, { id: "progression", label: "Progression", read: "project-progress" }, { id: "activite", label: "Activité", read: "project-activity" }, { id: "ressources", label: "Ressources", read: "project-resources" }, { id: "membres", label: "Membres", read: "project-members" }, { id: "flux", label: "Flux de travail", read: "project-workflow" }],
+    tabs: [{ id: "resume", label: "Vue d’ensemble", read: "project" }, { id: "tickets", label: "Tickets", read: "project-issues" }, { id: "chef", label: "Agent chef de projet", read: "project-lead" }, { id: "progression", label: "Progression", read: "project-progress" }, { id: "activite", label: "Activité", read: "project-activity" }, { id: "ressources", label: "Ressources", read: "project-resources" }, { id: "membres", label: "Membres", read: "project-members" }, { id: "flux", label: "Flux de travail", read: "project-workflow" }],
   },
   { group: "Travail", id: "vues", label: "Vues enregistrées", icon: "bookmark", what: "Des listes de tickets filtrées, gardées sous un nom.", list: "views", create: ["view-create"], tabs: [{ id: "resume", label: "Tickets", read: "view" }] },
   {
@@ -910,6 +990,10 @@ export const SECTIONS = [
   { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule", "schedule-create"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }], tabs: [{ id: "resume", label: "Résumé", read: "schedule" }, { id: "declencheurs", label: "Déclencheurs", read: "schedule-triggers" }, { id: "executions", label: "Exécutions", read: "schedule-runs" }, { id: "livraisons", label: "Livraisons", read: "schedule-deliveries" }] },
   { group: "Automatismes", id: "rapides", label: "Actions rapides", icon: "zap", what: "Des consignes prêtes, à lancer sur un ticket.", list: "quick", create: ["quick-create"], filters: [{ ...archived, options: [["", "Actives"], ["true", "Archivées"]] }], tabs: [{ id: "resume", label: "Résumé", read: "quick-one" }] },
   { group: "Automatismes", id: "flux", label: "Flux de travail", icon: "workflow", what: "Les étapes d’un ticket et qui prend le relais.", list: "workflows", create: ["workflow-create"], tabs: [{ id: "resume", label: "Étapes", read: "workflow" }] },
+  {
+    group: "Automatismes", id: "reveils", label: "Réveils", icon: "hourglass", what: "Les agents qui vont revenir d’eux-mêmes sur un ticket.",
+    pages: [{ id: "avenir", label: "À venir", icon: "alarm-clock", read: "wakeups-active" }, { id: "arretes", label: "Arrêtés", icon: "pause", read: "wakeups-stopped" }],
+  },
   { group: "Contenu", id: "documents", label: "Documents", icon: "file-text", what: "Les textes partagés avec les agents.", list: "docs", search: "Chercher dans les documents…", create: ["doc-create", "folder-create"], filters: [{ name: "scope", label: "Visibles par", options: [["", "Tous"], ["workspace", "Tout l’espace de travail"], ["private", "Moi seulement"]] }], tabs: [{ id: "resume", label: "Contenu", read: "doc" }, { id: "historique", label: "Historique", read: "doc-history" }, { id: "commentaires", label: "Commentaires", read: "doc-comments" }] },
   { group: "Contenu", id: "depots", label: "Dépôts", icon: "git-branch", what: "Le code que les agents peuvent récupérer.", list: "repos", create: ["repo-add"] },
   { group: "Réglages", id: "statuts", label: "Statuts", icon: "circle-dot", what: "Les états par lesquels passe un ticket.", list: "statuses", create: ["status-create"], filters: [archived] },
@@ -934,7 +1018,7 @@ export const TERMINAL = [
   { label: "Brancher Multica dans un autre outil", commands: ["multica mcp"], why: "Cette commande est lancée par Codex, Claude Code ou Cursor, qui lui parlent directement. Elle emploie la clé de ton compte." },
   { label: "Dossiers et profils de la machine", commands: ["multica repo checkout", "multica environment", "multica runtime profile"], why: "Elles agissent sur les fichiers et les programmes de l’ordinateur où elles sont tapées." },
   { label: "Fichiers et portraits", commands: ["multica attachment", "multica agent avatar"], why: "Elles envoient ou reçoivent un fichier de ton disque. C’est plus simple dans Multica." },
-  { label: "Réservé aux agents", commands: ["multica chat", "multica issue question ask", "multica squad activity", "multica project checkin-silent", "multica issue wakeup checkin", "multica app"], why: "Un agent s’en sert pendant son travail. Tapées par toi, elles n’ont pas d’effet utile." },
+  { label: "Réservé aux agents", commands: ["multica chat", "multica issue question ask", "multica squad activity", "multica project checkin-silent", "multica project checkin silent", "multica issue wakeup checkin", "multica app"], why: "Un agent s’en sert pendant son travail. Tapées par toi, elles n’ont pas d’effet utile." },
 ];
 
 /** Ce que Multica ne propose que sur son site : aucune commande n'existe pour le faire d'ici. */

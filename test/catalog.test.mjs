@@ -30,7 +30,7 @@ function fakeCli(answers = {}) {
 }
 const SAMPLE = {
   id: ID, issue: "ABC-12", slug: "todo", folder: "root", workflow: "default", handler: "none", limit: "3", day: "2026-12-24", color: "#2f7d50", email: "a@exemple.test", delay: "1h30m", cron: "0 9 * * 1-5", path: "references/a.md", url: "https://exemple.test/x", repo: "https://exemple.test/x", bool: true, int: 2, line: "choix",
-  person: `agent:${ID}`, mark: mark([]), event: "comment.created", key: "machine-1", zone: "Europe/Paris", actor: `agent:${ID}`, moment: "2026-12-24T09:00:00Z", emoji: "🌿", float: 1.5, folderPath: "/home/exemple/projet", definition: { display: { viewMode: "board" } }, config: "{\"cle\": 1}", upload: "0123456789abcdef0123456789abcdef",
+  person: `agent:${ID}`, mark: mark([]), event: "comment.created", key: "machine-1", zone: "Europe/Paris", window: "23:00-08:00", actor: `agent:${ID}`, moment: "2026-12-24T09:00:00Z", emoji: "🌿", float: 1.5, folderPath: "/home/exemple/projet", definition: { display: { viewMode: "board" } }, config: "{\"cle\": 1}", upload: "0123456789abcdef0123456789abcdef",
 };
 // Les fichiers reçus : un jeton devient un chemin.
 const STAGED = { use: (ids, fn) => fn(ids.map((t) => `/tmp/${t}/image.png`)) };
@@ -581,7 +581,7 @@ const EQUIVALENT = {
 
 test("couverture : chaque commande de Multica est dans l'interface, au terminal ou a son équivalent", async () => {
   const read = (f) => readFile(new URL(f, import.meta.url), "utf8");
-  const commands = (await read("./multica-0.17.1.txt")).split("\n").filter((l) => l && !l.startsWith("#"));
+  const commands = (await read("./multica-0.17.4.txt")).split("\n").filter((l) => l && !l.startsWith("#"));
   const sources = ["catalog-reads", "catalog-actions", "catalog", "server", "actions", "admin", "manage", "meetings", "history", "today", "context", "statuses", "board", "todo", "usage", "garden"];
   const text = (await Promise.all(sources.map((f) => read(`../${f}.mjs`).catch(() => "")))).join("\n");
   const used = [...text.matchAll(/\[\s*("[a-z][a-z-]*"(?:\s*,\s*"[a-z][a-z-]*")*)/g)].map((m) => m[1].replaceAll('"', "").split(/\s*,\s*/).join(" "));

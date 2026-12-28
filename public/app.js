@@ -542,6 +542,7 @@ const explore = lazy(() => import("./explore.js"), (m) => m.createExplore($("#mu
   onRun: (r) => issueDrawer.openRun(r),
   onNewSchedule: () => createSchedule(),
   onSection: (id) => ((section = id), view === "multica" && bar?.sync(pageOf(view, id))),
+  onChat: (d) => chat.show(d.agent, d.session),
   onBoard: (id) => (setView("board"), board.openProject(id)),
   onBoardView: (id) => (setView("board"), board.openView(id)),
   onChanged: () => (refreshNow(), board?.reload()),
