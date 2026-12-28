@@ -213,3 +213,19 @@ dialog.x-dlg.large { width: min(760px, 94vw); }
 .x-actions a.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 12px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: var(--sm); font-weight: 500; text-decoration: none; }
 .x-actions a.btn:hover { background: var(--accent-hover); }
 @media (max-width: 520px) { .x-cells { grid-template-columns: minmax(0, 1fr); } }
+
+/* « Préparer mon Multica » : une liste à cocher */
+.prep ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.prep li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.prep li > :not(.x-check, .h-st) { grid-column: 1 / -1; margin-left: 27px; }
+.prep li .x-check { align-items: flex-start; }
+.prep li .x-check input { margin-top: 3px; }
+.prep li .x-check span { margin: 0; font-weight: 400; }
+.prep li b { display: block; font-weight: 600; }
+.prep li small, .prep label > small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--xs); line-height: 1.45; }
+.prep legend small { display: block; font-weight: 400; }
+.prep summary { width: fit-content; min-height: 24px; color: var(--muted); font-size: var(--xs); cursor: pointer; }
+.prep details p { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: var(--xs); line-height: 1.5; white-space: pre-line; }
+.prep-need { display: flex; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); }
+.prep-need .i { flex: none; margin-top: 2px; }
+.prep-said { font-size: var(--xs) !important; }

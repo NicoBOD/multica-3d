@@ -4,14 +4,23 @@
 .hm-ask { grid-area: ask; } .hm-hello { grid-area: hello; } .hm-search { grid-area: search; } .hm-todo { grid-area: todo; } .hm-work { grid-area: work; } .hm-done { grid-area: done; } .hm-more { grid-area: more; }
 .hm-hello h2 { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; }
 .hm-hello p { color: var(--muted); font-size: var(--sm); }
+.hm-layout { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hm-layout button { min-height: 34px; padding: 4px 11px; border-color: var(--line-2); background: var(--panel); font-size: var(--sm); }
+.hm-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.hm-ideas:not(:empty) { margin-top: 10px; }
+.hm-ideas button { min-height: 32px; padding: 4px 12px; border-color: var(--line); border-radius: 16px; background: transparent; color: var(--muted); font-size: var(--sm); font-weight: 400; text-align: left; white-space: normal; }
+.hm-ideas button:hover { background: var(--soft); color: var(--text); }
+@media (pointer: coarse) { .hm-layout button, .hm-ideas button { min-height: 40px; } .hm-ideas button { border-radius: 20px; } }
+/* Au téléphone, les demandes prêtes défilent sur une ligne : « À toi de jouer » reste visible. */
+@container home (max-width: 560px) { .hm-ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; } .hm-ideas button { flex: none; white-space: nowrap; } }
 .hm-search { justify-content: flex-start; align-self: center; min-height: 46px; padding: 0 14px; border-color: var(--line-2); border-radius: 23px; background: var(--panel); color: var(--muted); font-size: var(--md); font-weight: 400; }
 .hm-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hm-ask { padding: 14px; border-radius: 14px; background: var(--panel); }
 .hm-ask label { display: block; margin-bottom: 8px; font-size: var(--md); font-weight: 600; }
-.hm-ask > div { display: flex; align-items: flex-end; gap: 8px; }
+.hm-ask > div:not(.hm-ideas) { display: flex; align-items: flex-end; gap: 8px; }
 .hm-ask textarea { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; border-radius: 10px; font-size: var(--md); resize: none; }
-.hm-ask button { min-height: 44px; }
-@container home (max-width: 460px) { .hm-ask > div { flex-direction: column; align-items: stretch; } .hm-ask textarea { flex: none; } }
+.hm-ask .primary { min-height: 44px; }
+@container home (max-width: 460px) { .hm-ask > div:not(.hm-ideas) { flex-direction: column; align-items: stretch; } .hm-ask textarea { flex: none; } }
 .hm > section { padding: 14px; border-radius: 14px; background: var(--panel); }
 .hm > section:empty { display: none; }
 .hm h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--md); font-weight: 600; }

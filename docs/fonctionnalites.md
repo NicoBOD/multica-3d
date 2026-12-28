@@ -53,6 +53,27 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 
 Les noms restent écrits à toutes les tailles d’écran : quand la place manque, ils passent sous les icônes. Les textes des explications ne se chargent qu’à la première utilisation (14 Ko).
 
+### Une disposition selon votre usage
+
+Une disposition met devant les pages utiles et range les autres sous « Tout voir ». Elle se choisit sur l’accueil ou dans les réglages, reste dans votre navigateur et ne change rien dans Multica.
+
+| Disposition | Pour | À préparer dans Multica |
+| --- | --- | --- |
+| **Essentiel** | Débuter, ou un peu de tout | Bilan de la semaine, revue de presse |
+| **Développement** | Créer et corriger une application | Tri des bugs, relectures en attente, dépendances, flux « Livraison » |
+| **Contenu et marketing** | Articles, campagnes, lettres | Revue de presse, brouillon de la lettre, bilan, flux « Contenu » |
+| **Réseaux sociaux** | Idées, publications, réponses | Idées de la semaine, bilan des publications, flux « Publication » |
+| **Administration système** | Serveurs, sauvegardes, alertes | Contrôle du matin, sauvegardes, mises à jour, flux « Incident » |
+| **Tout afficher** | Toutes les pages, sans tri | |
+
+![L’accueil avec la disposition « Réseaux sociaux »](disposition.jpg)
+
+- **À la première visite**, le bureau s’ouvre avec « Essentiel ». Un navigateur qui le connaît déjà garde toutes les pages.
+- **Des demandes prêtes** se posent dans « Que veux-tu faire ? » : complétez-les, puis choisissez « Confier ».
+- **« Préparer mon Multica »** montre des actions rapides, des tâches planifiées et un flux à cocher. Rien n’est coché d’avance, chaque consigne se lit avant, et ce qui existe déjà n’est pas créé deux fois.
+
+Pour publier sur un réseau ou agir sur un serveur, un agent a besoin d’un outil relié ou d’un accès : la liste le rappelle.
+
 ## Savoir quand un agent a besoin de vous
 
 - **« À toi de jouer »** (touche T) réunit les questions des agents, les tickets à décider, bloqués ou à relire, et les tâches en échec. Un point après l’autre : répondez, réglez ou reportez, et le suivant s’ouvre. Un report ou un archivage se retrouve dans la boîte de réception de Multica quand le point en vient ; sinon, le bureau s’en souvient. Tout se fait au clavier : `J`/`K` pour passer d’un point à l’autre, `R` répondre, `E` réglé, `H` plus tard, `Z` annuler.

@@ -30,7 +30,9 @@ import { createPresence } from "./presence.js";
 import { createDismiss } from "./dismiss.js";
 import { ENTRIES, MAKE, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
+import { LAYOUTS, layout, setLayout } from "./layouts.js";
 import { createMenu } from "./menu.js";
+import { pick } from "./pick.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { later, lazy, only, preload } from "./lazy.js";
@@ -981,9 +983,28 @@ home = createHome($("#home"), {
     const [first, ...rest] = text.split("\n"), short = first.length <= 200 && !rest.join("").trim();
     create({ action: "issue-create" }, { title: first.length <= 200 ? first : first.slice(0, 200).replace(/\s+\S*$/, ""), ...(short ? {} : { description: text }) }, done);
   },
+  onLayout: (b) => chooseLayout(b),
+  onPrepare: () => prepare.open(layout()),
   muslim: isMuslim,
   install: () => phone.installCard(),
 });
+const prepare = lazy(() => import("./prepare.js"), (m) => m.createPrepare({
+  getData: () => data, getAuth: () => panel.auth, login: () => panel.login(), toast,
+  onDone: () => (refreshNow(), board.reload()),
+}), {}, { onError });
+// ---------- disposition ----------
+$("#layout").innerHTML = LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join("");
+$("#layout").value = layout().id;
+$("#layout").addEventListener("change", (e) => useLayout(e.target.value));
+function useLayout(id) {
+  const l = setLayout(id);
+  $("#layout").value = l.id;
+  bar.layout(), home.update();
+  toast(l.front ? `Disposition « ${l.label} ». Le reste est sous « Tout voir ».` : "Toutes les pages sont affichées.");
+}
+function chooseLayout(b) {
+  pick(b, { title: "Disposition", value: layout().id, search: false, options: LAYOUTS.map((l) => ({ value: l.id, label: l.label, note: l.about, html: icon(l.icon) })), onPick: (o) => useLayout(o.value) });
+}
 $("#start").innerHTML = Object.entries(STARTS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
 $("#start").value = startMode();
 $("#start").addEventListener("change", (e) => (setStartMode(e.target.value), toast("Ce choix servira à la prochaine ouverture.")));
@@ -1234,6 +1255,7 @@ const palette = createPalette({
     { icon: "clipboard-list", label: "Tableau du bureau : objectifs, blocages, tickets en cours", run: () => mural.open() },
     { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
     { icon: "history", label: "Revoir la journée en accéléré", run: () => openReplay() },
+    { icon: "layout-grid", label: "Changer de disposition : essentiel, développement, marketing, réseaux sociaux, serveurs", run: () => (setView("home"), chooseLayout($("[data-hm=layout]"))) },
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
     { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show("interieur") },
     { icon: "building-2", label: "Changer la façade : styles de bâtiment", run: () => furnish.show("facade") },
