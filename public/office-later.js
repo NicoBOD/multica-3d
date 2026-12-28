@@ -4,6 +4,7 @@
 // par des valeurs calmes. Au premier « Bureau 3D », office3d.js se charge et reçoit tout ce qu'il a manqué.
 import { keep, kept } from "./kept.js";
 import { isMuslim, setMuslim } from "./muslim.js";
+import { DOZE_KEY } from "./pace.js";
 import { createRites } from "./rites.js";
 import { savedSeason, seasonLook } from "./season.js";
 
@@ -56,6 +57,7 @@ export function createStandIn(host, handlers, build) {
     setMuslim: (on) => setMuslim(on),
     refreshRites: () => rites.refresh(),
     setQuality: (q) => keep("painel-qualidade", q),
+    setDoze: (v) => keep(DOZE_KEY, v),
     setTheme: (t) => keep("painel-tema", t),
     setMiniature: (on) => keep("painel-maquette", on ? "oui" : "non"),
     places: () => [], ears: () => null, film: () => null,

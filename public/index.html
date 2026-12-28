@@ -70,6 +70,7 @@
             <label class="set-row" data-tip="ouverture"><span>À l’ouverture</span><select id="start"></select></label>
             <label class="set-row" data-tip="qualite"><span>Qualité</span><select id="quality" aria-describedby="quality-help"><option value="eco">Très légère</option><option value="legere">Légère</option><option value="belle">Belle</option><option value="maximale">Maximale</option></select></label>
             <p class="set-help" id="quality-help"></p>
+            <label class="set-row" data-tip="veille"><span>Mise en veille</span><select id="doze-after"></select></label>
             <div class="set-duo"><button type="button" id="furnish-btn" data-tip="amenager"><i data-icon="armchair"></i> Aménager</button><button type="button" id="me-open" data-tip="personnage"><i data-icon="user"></i> Mon personnage</button></div>
             <details class="set-more">
               <summary>Me prévenir<i data-icon="chevron-down"></i></summary>
@@ -123,6 +124,7 @@
       <aside id="furnish" aria-label="Aménagement du bureau" hidden></aside>
       <section id="stage">
         <div id="scene"></div>
+        <p id="doze" role="status" hidden>3D en veille. Bouge la souris ou touche l’écran pour reprendre.</p>
         <div id="home" hidden></div>
         <div id="grid2d" hidden></div>
         <div id="agenda" hidden></div>

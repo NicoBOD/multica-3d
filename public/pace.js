@@ -4,9 +4,15 @@
 
 const TOUCH = 1000, LOOK = 60_000, SLEEP = 600_000; // durées d'effet d'un geste, en millisecondes
 
+/** Mise en veille, en minutes sans geste (0 : jamais). L'image reste affichée, plus rien n'est dessiné. */
+export const DOZE_KEY = "painel-veille";
+export const DOZES = { 0: "Jamais", 1: "Après 1 minute", 5: "Après 5 minutes", 15: "Après 15 minutes" };
+export const dozeOf = (v) => (Object.hasOwn(DOZES, v ?? "") ? Number(v) : 5);
+export const dozeMs = (v) => dozeOf(v) * 60_000;
+
 /**
  * États : « active » (geste ou caméra en mouvement), « calm » (on regarde), « away » (autre fenêtre
- * au premier plan), « asleep » (rien depuis dix minutes).
+ * au premier plan), « asleep » (rien depuis dix minutes), « veille » (rien depuis le délai choisi).
  */
 export function createPace() {
   let touched = -Infinity, seen = 0, focused = true, refresh = 1000 / 60, known = false, last = -Infinity, previous = null;
@@ -19,8 +25,9 @@ export function createPace() {
     /** Un signe de présence : la souris passe sur la page. */
     notice: (now) => (seen = now),
     focus: (on, now) => ((focused = on), on && (seen = now)),
-    state(now, moving = false) {
+    state(now, moving = false, doze = 0) {
       if (moving || now - touched < TOUCH) return "active";
+      if (doze && now - seen >= doze) return "veille";
       if (now - seen > SLEEP) return "asleep";
       return focused || now - seen < LOOK ? "calm" : "away";
     },
@@ -52,11 +59,13 @@ export function createPace() {
 /**
  * Boucle d'affichage. rates() = images par seconde pour chaque état ; moving() = la caméra bouge ;
  * draw(state, every) dessine (every = durée visée d'une image, en millisecondes). Entre deux images lentes, la page dort vraiment (minuterie), au lieu d'être
- * réveillée 144 fois par seconde pour rien.
+ * réveillée 144 fois par seconde pour rien. sleepAfter() = délai sans geste avant la veille, en ms (0 : jamais) ;
+ * en veille, la boucle s'arrête tout à fait jusqu'au prochain geste. onDoze(oui) le dit à la page.
  */
-export function createLoop({ host, rates, moving, draw }) {
+export function createLoop({ host, rates, moving, draw, sleepAfter = () => 0, onDoze = () => {} }) {
   const pace = createPace();
-  let timer = 0, raf = 0, on = true, woken = false;
+  let timer = 0, raf = 0, on = true, woken = false, dozing = false;
+  const doze = (now) => dozing !== now && ((dozing = now), onDoze(now));
   const next = () => {
     if (on && !raf && !timer) raf = requestAnimationFrame(frame);
   };
@@ -70,7 +79,9 @@ export function createLoop({ host, rates, moving, draw }) {
     raf = 0;
     if (!on) return;
     pace.beat(now);
-    const state = pace.state(now, moving()), fps = rates()[state], wait = pace.wait(now, fps);
+    const state = pace.state(now, moving(), sleepAfter());
+    if (state === "veille") return pace.rest(), void doze(true); // la dernière image reste à l'écran
+    const fps = rates()[state], wait = pace.wait(now, fps);
     // Au réveil, le navigateur donne parfois l'heure du rafraîchissement d'avant : c'est quand même la bonne image.
     const early = woken && wait > 0 && wait <= pace.refresh;
     woken = false;
@@ -80,7 +91,8 @@ export function createLoop({ host, rates, moving, draw }) {
     draw(state, pace.every(fps));
   }
   function kick() {
-    if (timer) clearTimeout(timer), (timer = 0), next();
+    if (dozing) doze(false), pace.rest(), next();
+    else if (timer) clearTimeout(timer), (timer = 0), next();
   }
   /** Un geste n'attend pas la fin de la pause. */
   function wake() {
@@ -91,12 +103,14 @@ export function createLoop({ host, rates, moving, draw }) {
   function look() {
     const now = performance.now(), slow = pace.state(now);
     pace.notice(now);
-    if (slow === "away" || slow === "asleep") kick();
+    if (dozing || slow === "away" || slow === "asleep") kick();
   }
   for (const type of ["pointerdown", "wheel", "keydown", "touchmove"]) addEventListener(type, wake, { capture: true, passive: true });
   addEventListener("pointermove", (e) => (e.buttons && host.contains(e.target) ? wake() : look()), { capture: true, passive: true });
   addEventListener("focus", () => (pace.focus(true, performance.now()), kick()));
   addEventListener("blur", () => pace.focus(false, performance.now()));
+  // On revient sur l'onglet : c'est un signe de présence.
+  addEventListener("visibilitychange", () => !document.hidden && look());
   pace.notice(performance.now());
   pace.focus(document.hasFocus(), performance.now());
   next();
@@ -104,7 +118,7 @@ export function createLoop({ host, rates, moving, draw }) {
     wake,
     pause(stop) {
       on = !stop;
-      if (stop) cancelAnimationFrame(raf), clearTimeout(timer), (raf = timer = 0);
+      if (stop) cancelAnimationFrame(raf), clearTimeout(timer), (raf = timer = 0), doze(false);
       else wake(), next();
     },
   };
