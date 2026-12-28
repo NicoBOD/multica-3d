@@ -41,7 +41,7 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 | **Bureau** (2) | Que font mes agents ? | La 3D, les lieux, la visite à pied, la photo, l’aménagement |
 | **Travail** (3) | Où en est le travail ? | Tableau, tickets, projets, documents, vues, dépôts |
 | **Agents** (4) | Qui peut m’aider ? | Qui fait quoi, agents, équipes, compétences, machines, discussions, réunions |
-| **Automatismes** (5) | Qu’est-ce qui part tout seul ? | Agenda, tâches planifiées, actions rapides, flux de travail |
+| **Automatismes** (5) | Qu’est-ce qui part tout seul ? | Agenda, tâches planifiées, actions rapides, flux de travail, réveils |
 
 ![L’accueil, avec l’explication de « Automatismes »](entrees.jpg)
 
@@ -131,19 +131,25 @@ Le tableau ne relit que ce qui a changé, toutes les 12 secondes, et seulement q
 
 ## Les rubriques de Multica
 
-Ce que Multica permet de voir et de faire tient en 17 rubriques, rangées dans les entrées :
+Ce que Multica permet de voir et de faire tient en 18 rubriques, rangées dans les entrées :
 
 - **Accueil** : boîte de réception.
 - **Travail** : tickets, projets, documents, vues enregistrées, dépôts.
 - **Agents** : agents, équipes, compétences, machines.
-- **Automatismes** : tâches planifiées, actions rapides, flux de travail.
+- **Automatismes** : tâches planifiées, actions rapides, flux de travail, réveils.
 - **Réglages** : statuts, étiquettes, propriétés, espace de travail.
 
 ![La rubrique Projets, avec un projet ouvert](menus-multica.jpg)
 
 Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](configuration.md#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
 
-Toutes les commandes de la CLI 0.17.1 y sont, sauf deux groupes, chacun avec sa rubrique et ses raisons :
+**Réveils** réunit tous les agents qui vont revenir d’eux-mêmes sur un ticket : à une heure prévue, ou quand quelque chose change. « Arrêtés » montre ceux que vous avez désactivés et ceux que Multica a coupés. Avec un [jeton](configuration.md#suivre-et-discuter-en-direct), la page se lit en une fois et montre aussi vos discussions ; sans jeton, elle regarde les 60 tickets ouverts les plus récents, seulement quand vous l’ouvrez.
+
+![Les réveils à venir](reveils.jpg)
+
+**L’agent chef de projet**, dans la fiche d’un projet, garde l’objectif en tête et peut faire un point régulier : toutes les 30 minutes, toutes les heures, toutes les 4 heures ou une fois par jour, avec des heures de silence. Il n’écrit que si quelque chose mérite votre attention. Multica essaie encore cette fonction : si elle est éteinte dans votre espace, la fiche le dit ([comment l’ouvrir](configuration.md#agent-chef-de-projet)).
+
+Toutes les commandes de la CLI 0.17.4 y sont, sauf deux groupes, chacun avec sa rubrique et ses raisons :
 
 - **À faire dans le terminal** : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers isolés (dans la fiche d’un ticket, ils se joignent directement).
 - **Seulement dans Multica** : ce que la CLI ne sait pas faire, comme les réglages de notification, les services reliés, les droits des membres ou l’abonnement.

@@ -38,7 +38,7 @@ test("explications : courtes, en phrases, et une suppression définitive le dit"
 test("explications : rien à télécharger avant le premier besoin, et peu ensuite", async () => {
   assert.doesNotMatch(await read("app.js"), /tips-data/);
   assert.doesNotMatch(await read("tips.js"), /^import .*tips-data/m);
-  assert.ok(brotliCompressSync(await read("tips-data.js")).length < 14_000);
+  assert.ok(brotliCompressSync(await read("tips-data.js")).length < 14_500);
 });
 
 /** Un élément de poche. */

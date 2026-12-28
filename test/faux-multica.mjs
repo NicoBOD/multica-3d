@@ -15,7 +15,7 @@ if (dir && existsSync(file("panne"))) {
   console.error(readFileSync(file("panne"), "utf8"));
   process.exit(1);
 }
-if (args[0] === "version") console.log(JSON.stringify({ version: dir && existsSync(file("version")) ? readFileSync(file("version"), "utf8").trim() : "0.17.1" }));
+if (args[0] === "version") console.log(JSON.stringify({ version: dir && existsSync(file("version")) ? readFileSync(file("version"), "utf8").trim() : "0.17.4" }));
 else if (args[0] === "config") console.log(dir && existsSync(file("config")) ? readFileSync(file("config"), "utf8") : "server_url:   (not set)");
 else {
   // Le même départ pour tous les appels : les agents se relaient et finissent, comme dans la démonstration.

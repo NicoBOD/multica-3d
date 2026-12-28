@@ -3,6 +3,8 @@
 
 const uid = (n, p) => `${p}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ago = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+/** La conversation de l'agent chef de projet (demo-chats.mjs). */
+export const LEAD_TALK = uid(1, "4");
 const PEOPLE = [["Camille Exemple", "owner"], ["Alice Démo", "admin"], ["Hugo Test", "member"]];
 
 export function createDemoCatalog({ agents, issues }) {
@@ -19,8 +21,12 @@ export function createDemoCatalog({ agents, issues }) {
     { status_key: "relecture", instructions: "Relire avec un œil neuf. Renvoyer si un point manque.", handler: { type: "agent", id: agents[9].id }, next_status_key: "done", back_status_key: "in_progress" },
     { status_key: "done", instructions: "", handler: { type: "none" } },
   ];
+  // Le premier projet a un agent chef, qui fait un point toutes les quatre heures.
+  const lead = (i) => (i ? { lead_agent_id: null, checkin_enabled: false } : {
+    lead_agent_id: agents[0].id, chat_session_id: LEAD_TALK, checkin_enabled: true, checkin_interval_seconds: 14_400, checkin_quiet_hours: { enabled: true, start: "22:00", end: "08:00", timezone: "Europe/Paris" }, checkin_next_at: ago(-2), checkin_last_checked_at: ago(2),
+  });
   const projects = [["Refonte du site", "in_progress", 65], ["Campagne d’été", "in_progress", 35], ["Rangement des archives", "paused", 10], ["Guide des adhérents", "completed", 100]].map(([title, status, percent], i) => ({
-    id: uid(600 + i, "6"), title, status, description: `Projet de démonstration : ${title.toLowerCase()}.\n\n- Un responsable\n- Des tickets courts\n- Un point chaque lundi`, icon: ["🌿", "", "📦", ""][i], priority: "medium", visibility: i === 2 ? "private" : "workspace", lead_type: i % 2 ? "member" : "agent", lead_id: i % 2 ? me.user_id : agents[i * 3].id,
+    id: uid(600 + i, "6"), title, status, description: `Projet de démonstration : ${title.toLowerCase()}.\n\n- Un responsable\n- Des tickets courts\n- Un point chaque lundi`, icon: ["🌿", "", "📦", ""][i], priority: "medium", visibility: i === 2 ? "private" : "workspace", lead_type: i % 2 ? "member" : "agent", lead_id: i % 2 ? me.user_id : agents[i * 3].id, ...lead(i),
     issue_count: 20, done_count: percent / 5, resource_count: 1, start_date: null, due_date: i === 1 ? ago(-900) : null, archived_at: null, created_at: ago(1200 - i * 90), updated_at: ago(i * 7 + 1), last_activity_at: ago(i * 7 + 1), workflow_id: uid(i === 2 ? 801 : 800, "8"),
     progress: { percent, scope: 20, completed: percent / 5, started: percent === 100 ? 0 : 3, unstarted: percent === 100 ? 0 : 17 - percent / 5, cancelled: 0, unit: "issues" },
   }));
@@ -86,8 +92,10 @@ export function createDemoCatalog({ agents, issues }) {
     wake(1, "cron", { mode: "continuous", cron_expression: "0 9 * * 1-5", timezone: "Europe/Paris", instruction: "Fais le point de la veille.", next_fire_at: ago(-14) }),
     wake(2, "event", { mode: "continuous", event_types: ["comment.created", "task.failed"], filter_actor_type: "member", filter_actor_id: me.user_id, instruction: "Réponds au commentaire.", on_timeout: "end" }),
     wake(3, "event", { condition: { type: "issue_field", field: "status", value: "done" }, event_types: ["issue.status_changed"], instruction: "Préviens l’équipe que c’est fini." }),
-    wake(4, "at", { enabled: false, instruction: "Relance la personne qui devait relire.", fire_count: 1 }),
+    wake(4, "at", { enabled: false, disabled_at: ago(20), instruction: "Relance la personne qui devait relire.", fire_count: 1 }),
+    wake(5, "every", { mode: "continuous", interval_seconds: 1800, enabled: false, paused_reason: "max_fires", instruction: "Regarde si la page est en ligne.", fire_count: 20, max_fires: 20 }),
   ];
+  const wakesOf = (i) => ({ 0: [4], 1: [0, 1], 2: [2], 3: [3], 5: [5], 9: [4] })[issues.indexOf(i)]?.map((n) => wakeups[n]) ?? [];
   const byId = (list, v) => list.find((x) => x.id === v);
   const flag = (args, name) => args.find((x) => String(x).startsWith(`${name}=`))?.slice(name.length + 1);
   const missing = () => {
@@ -102,7 +110,7 @@ export function createDemoCatalog({ agents, issues }) {
     const three = `${two} ${c}`;
     const issue = issues.find((i) => i.id === c || i.identifier === c);
     switch (two) {
-      case "workspace get": return { id: uid(1, "f"), name: "Atelier Démo", issue_prefix: "DEMO", description: "Un espace de travail inventé pour la démonstration.", context: "Nous écrivons en français simple.\n\nChaque ticket se termine par un résumé de trois lignes.", settings: { github_auto_link_prs_enabled: true }, repos: [{}, {}], created_at: ago(2400) };
+      case "workspace get": return { id: uid(1, "f"), name: "Atelier Démo", issue_prefix: "DEMO", description: "Un espace de travail inventé pour la démonstration.", context: "Nous écrivons en français simple.\n\nChaque ticket se termine par un résumé de trois lignes.", feature_flags: { multica_v1: true }, settings: { github_auto_link_prs_enabled: true }, repos: [{}, {}], created_at: ago(2400) };
       case "user profile": return c === "get" ? { ...me, language: "fr", timezone: "Europe/Paris", github_login: null, profile_description: "Je coordonne l’équipe. Je préfère les réponses courtes." } : undefined;
       case "project list": return args.includes("--archived") ? [] : projects.filter((p) => (!flag(args, "--status") || p.status === flag(args, "--status")) && p.title.toLowerCase().includes((flag(args, "--search") ?? "").toLowerCase()));
       case "project get": return got(byId(projects, c));
@@ -183,7 +191,8 @@ export function createDemoCatalog({ agents, issues }) {
       case "issue property list": return [{ property_id: properties[0].id, name: "Canal", type: "select", value: "a", display: "Site" }];
       case "issue metadata list": return { origine: "formulaire du site", version: 2 };
       case "issue subscriber list": return [{ user_type: "member", user_id: me.user_id, reason: "creator", created_at: ago(50) }, { user_type: "agent", user_id: agents[2].id, reason: "assignee", created_at: ago(49) }];
-      case "issue wakeup list": return wakeups;
+      case "issue wakeup list": return wakesOf(issues.find((i) => i.id === d || i.identifier === d));
+      case "project checkin get": return { status: "reported", manual: false, at: ago(2), next_at: ago(-2), overdue: false, brief: "Deux tickets avancent bien. **Un seul attend ta réponse** : les horaires de la page de contact.\n\nJe te propose de fermer « Alléger les images », tout est en ligne." };
       case "issue wakeup runs": return args[4] === wakeups[0].id ? [1, 2, 3].map((n) => ({ id: uid(970 + n, "9"), status: "completed", created_at: ago(n * 2), triggers: [], commented: n === 2, checkin_note: ["Toujours rien.", "Réponse reçue, je la résume.", "Rien de neuf."][n - 1] })) : [];
       default:
     }
@@ -192,7 +201,7 @@ export function createDemoCatalog({ agents, issues }) {
     if (two === "issue get") return issue ? full(issue) : undefined;
     if (two === "issue list" && args.some((x) => String(x).startsWith("--fields=")) && !args.includes("--status")) {
       // La liste filtrée de la vue « Multica » (options écrites « --option=valeur »).
-      const want = (i) => (!flag(args, "--status") || i.status === flag(args, "--status")) && (!flag(args, "--priority") || i.priority === flag(args, "--priority")) && (!flag(args, "--project") || i.project_id === flag(args, "--project")) && (!flag(args, "--assignee-id") || i.assignee_id === flag(args, "--assignee-id"));
+      const want = (i) => (!flag(args, "--status") || flag(args, "--status").split(",").includes(i.status)) && (!flag(args, "--priority") || i.priority === flag(args, "--priority")) && (!flag(args, "--project") || i.project_id === flag(args, "--project")) && (!flag(args, "--assignee-id") || i.assignee_id === flag(args, "--assignee-id"));
       const list = issues.map(full).filter(want);
       return { issues: list, has_more: false, total: list.length };
     }

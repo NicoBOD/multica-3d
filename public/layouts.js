@@ -13,7 +13,7 @@ export const LAYOUTS = [
     asks: ["Résume ce qui s’est passé cette semaine", "Prépare un compte rendu à partir de ces notes : ", "Compare trois solutions pour ", "Propose un plan pour "],
   },
   {
-    id: "dev", label: "Développement", icon: "laptop", about: "Créer et corriger une application.", front: ["multica/projets", "multica/depots", "multica/equipes", "multica/machines", "multica/flux"],
+    id: "dev", label: "Développement", icon: "laptop", about: "Créer et corriger une application.", front: ["multica/projets", "multica/depots", "multica/equipes", "multica/machines", "multica/flux", "multica/reveils"],
     asks: ["Corrige ce bug : ", "Ajoute cette fonction à l’application : ", "Relis la dernière pull request", "Explique comment lancer ce projet"],
   },
   {
@@ -25,7 +25,7 @@ export const LAYOUTS = [
     asks: ["Trouve dix idées de publications sur ", "Transforme cet article en trois publications : ", "Écris un script vidéo d’une minute sur ", "Prépare une réponse à ce commentaire : "],
   },
   {
-    id: "admin", label: "Administration système", icon: "wrench", about: "Serveurs, sauvegardes, alertes.", front: ["multica/documents", "multica/machines", "multica/flux"],
+    id: "admin", label: "Administration système", icon: "wrench", about: "Serveurs, sauvegardes, alertes.", front: ["multica/documents", "multica/machines", "multica/flux", "multica/reveils"],
     asks: ["Cherche pourquoi ce service est lent : ", "Vérifie les sauvegardes de la nuit", "Prépare la mise à jour de ", "Écris la procédure de redémarrage de "],
   },
   { id: "tout", label: "Tout afficher", icon: "layout-grid", about: "Toutes les pages, sans tri.", front: null, asks: [] },

@@ -42,7 +42,7 @@ function fromWall(v) {
 }
 const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
-export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView, onSection = () => {} }) {
+export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView, onChat = () => {}, onSection = () => {} }) {
   let catalog = null, error = null;
   let section = null, itemId = null, tab = null;
   let list = null, detail = null, tabView = null;
@@ -96,6 +96,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   let shown = [];
   function button(d, { small = false, owner = null } = {}) {
     if (d.read) return `<button type="button"${small ? ' class="x-small"' : ""} data-read="${shown.push(d.read) - 1}">${icon(d.icon)}<span>${esc(d.label)}</span></button>`;
+    if (d.chat) return `<button type="button" class="primary${small ? " x-small" : ""}" data-chat="${shown.push(d.chat) - 1}">${icon(d.icon)}<span>${esc(d.label)}</span></button>`;
     const a = actionOf(d.action);
     if (!a) return "";
     const n = shown.push({ ...d, owner }) - 1;
@@ -779,6 +780,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (s.go) return go(s.go, { focus: true });
     if (s.do !== undefined) return openAction(shown[Number(s.do)]);
     if (s.run !== undefined) return onRun(shown[Number(s.run)]);
+    if (s.chat !== undefined) return onChat(shown[Number(s.chat)]);
     if (s.read !== undefined) return openRead(shown[Number(s.read)]);
     if (s.xtab) {
       const t = section.tabs.find((x) => x.id === s.xtab);

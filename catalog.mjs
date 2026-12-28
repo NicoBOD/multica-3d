@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { ACTIONS } from "./catalog-actions.mjs";
 import { ID, bad, buildArgs, checkParams } from "./catalog-fields.mjs";
 import { READS, SECTIONS, TERMINAL, WEB } from "./catalog-reads.mjs";
+import { createWakeups } from "./wakeups.mjs";
 
 export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (voir le README)";
 
@@ -56,7 +57,7 @@ function quiet(e, args) {
   return e;
 }
 
-export function createCatalog({ multica: cli, clean, footer = "", onChange = () => {}, files: joined = null, ttlMs = 30_000, now = () => Date.now(), appUrl = process.env.DEMO === "1" ? async () => null : readAppUrl }) {
+export function createCatalog({ multica: cli, clean, footer = "", onChange = () => {}, files: joined = null, link = () => null, ttlMs = 30_000, now = () => Date.now(), appUrl = process.env.DEMO === "1" ? async () => null : readAppUrl }) {
   const multica = async (args, options) => {
     try {
       return await cli(args, options);
@@ -96,6 +97,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     return value;
   }
   const rows = (res, ...keys) => (Array.isArray(res) ? res : (keys.map((k) => res?.[k]).find(Array.isArray) ?? []));
+  const wakes = createWakeups({ multica, link, rows });
   const LISTS = {
     agents: async () => rows(await lookup("agents", ["agent", "list", "--include-archived"]), "agents"),
     squads: async () => rows(await lookup("squads", ["squad", "list"]), "squads"),
@@ -204,6 +206,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       return [k.replace("?", ""), await (k.endsWith("?") ? p.catch(() => null) : p)];
     })));
     const all = async () => {
+      if (r.gather) return r.gather({ wakeups: wakes, canAct });
       const first = await ask(typeof r.calls === "function" ? r.calls(params) : r.calls);
       return r.more ? { ...first, ...(await ask(r.more(first))) } : first;
     };
@@ -219,6 +222,8 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       masked: (v) => clean(String(v ?? "")) !== String(v ?? ""),
       // Empreinte à renvoyer avec l'action : elle dit au serveur ce qui était affiché.
       seen: (m) => (canAct ? m : undefined),
+      canAct,
+      linked: Boolean(link()), // les discussions sont activées
     });
     return canAct ? view : withoutValues(view);
   }
@@ -301,6 +306,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     Object.assign(params, now);
     const done = () => {
       kept.clear();
+      wakes.forget();
       Promise.resolve(onChange()).catch(() => {});
     };
     if (a.download) return { ok: true, id: null, file: await runDownload(a, params, withTempFile) };
