@@ -78,6 +78,10 @@ export const TIPS = {
   quiappelle: t("Qui peut l’appeler", "Toi seul, des personnes précises ou tout l’espace de travail."),
   mcp: t("Outils reliés (MCP)", "Les services que l’agent peut utiliser, comme un calendrier ou un site. Sans eux, il ne fait qu’écrire."),
   secrets: t("Variables secrètes", "Des mots de passe donnés à l’agent. Leur valeur n’est jamais affichée ici."),
+  choix: t("Répondre en un clic", "Ce choix part comme ta réponse. Tu as quatre secondes pour l’annuler.", { note: "L’agent reprend aussitôt le travail." }),
+  envoyerchoix: t("Envoyer tes réponses", "Une question laissée vide, c’est l’agent qui décide, et il te dit ce qu’il a choisi.", { note: "L’agent reprend aussitôt le travail." }),
+  fermerquestion: t("Fermer sans répondre", "La question disparaît, et l’agent ne reprend pas le travail.", { note: "Elle ne se rouvre pas." }),
+  propose: t("Proposé par l’agent", "Un réglage de ce ticket, prêt à appliquer. Si un agent doit démarrer, la fiche te le demande d’abord."),
   discuter: t("Discuter", "Pose une question sans créer de ticket. Demande le jeton Multica du bureau.", { note: "Chaque message lance l’agent." }),
   equipes: t("Équipes d’agents", "Plusieurs agents et un chef. Tu confies le ticket à l’équipe, et le chef répartit. Dans Multica, c’est un « squad »."),
   reunion: t("Réunion", "Réunit plusieurs agents sur un même sujet et te rend un compte rendu.", { note: "Tous les agents invités travaillent." }),
@@ -93,7 +97,9 @@ export const TIPS = {
   pause: t("Mettre en pause", "La tâche garde ses réglages mais ne part plus."),
   rapides: t("Actions rapides", "Une demande fréquente, enregistrée une fois et lancée sur le ticket de ton choix."),
   flux: t("Flux de travail", "Les étapes d’un ticket, et qui prend le relais à chacune. Par exemple : rédaction, relecture, planifié.", { note: "Faire avancer un ticket peut lancer l’agent de l’étape suivante." }),
-  reveils: t("Réveils", "Les retours prévus sur des tickets : à une date, ou quand quelque chose change."),
+  reveils: t("Réveils", "Tous les retours prévus sur des tickets : à une date, ou quand quelque chose change."),
+  arretes: t("Réveils arrêtés", "Ceux que tu as désactivés, et ceux que Multica a coupés parce qu’ils revenaient trop."),
+  chef: t("Agent chef de projet", "Un agent qui garde l’objectif du projet en tête et t’écrit quand quelque chose mérite ton attention."),
   statuts: t("Statuts", "Les étapes possibles d’un ticket. Un nouveau statut devient une colonne du tableau."),
   etiquettesr: t("Étiquettes", "Crée et range les mots-clés de couleur des tickets et des compétences."),
   proprietesr: t("Propriétés", "Crée un champ en plus pour tous les tickets : un choix, une date, un nombre…"),
@@ -103,6 +109,10 @@ export const TIPS = {
   ailleurs: t("Seulement dans Multica", "Les réglages qui n’existent que sur le site de Multica : compte, abonnement, services reliés."),
   muslim: t("Mode muslim", "Change les tenues, le décor et les couleurs, et ajoute la salle de prière. Rien ne change dans Multica."),
   personnage: t("Mon personnage", "Ton prénom et ta silhouette pendant la visite à pied."),
+  disposition: t("Disposition", "Met devant les pages utiles à ton usage. Le reste passe sous « Tout voir » ; rien ne change dans Multica."),
+  preparer: t("Préparer mon Multica", "Une liste d’actions, de tâches et d’étapes pour cet usage. Tu coches ce que tu veux créer."),
+  idee: t("Demande prête", "Se pose dans le champ. Complète-la, puis choisis « Confier »."),
+  toutvoir: t("Tout voir", "Montre les pages que ta disposition a rangées."),
   ouverture: t("À l’ouverture", "Commence par l’accueil, léger, ou directement par la 3D."),
   notifs: t("Notifications", "Le navigateur te prévient quand un agent a besoin de toi, si la page est ouverte."),
   push: t("Prévenir cet appareil", "Une notification arrive même quand le bureau est fermé. Demande une adresse HTTPS."),
@@ -202,7 +212,7 @@ export const TIPS = {
 export const PAGES = {
   home: "aujourdhui", "multica/reception": "reception", history: "historique", "3d": "scene", board: "kanban", "multica/tickets": "tickets", "multica/projets": "projets", "multica/documents": "documents", "multica/vues": "vues", "multica/depots": "depots",
   "2d": "quifaitquoi", "multica/agents": "tousagents", "multica/equipes": "equipes", "multica/competences": "competences", "multica/machines": "machine",
-  agenda: "agenda", "multica/planifiees": "planifiees", "multica/rapides": "rapides", "multica/flux": "flux",
+  agenda: "agenda", "multica/planifiees": "planifiees", "multica/rapides": "rapides", "multica/flux": "flux", "multica/reveils": "reveils",
   "multica/statuts": "statuts", "multica/etiquettes": "etiquettesr", "multica/proprietes": "proprietesr", "multica/espace": "espace", "multica/terminal": "terminal", "multica/ailleurs": "ailleurs",
 };
 for (const [page, key] of Object.entries(PAGES)) TIPS[`page:${page}`] = TIPS[key];
@@ -254,6 +264,11 @@ const ACTS = {
   "project-edit": t("Modifier le projet", "Change son nom, sa description ou son responsable."),
   "project-status": t("Changer le statut du projet", "Prévu, en cours, en pause, terminé ou annulé. Les tickets ne changent pas."),
   "project-workflow": t("Changer de flux de travail", "Choisit les étapes que suivront les tickets de ce projet.", { note: "Les tickets à une étape absente du nouveau flux doivent être déplacés." }),
+  "project-lead-set": t("Choisir l’agent chef de projet", "Donne ce projet à un agent, à qui tu pourras en parler."),
+  "project-lead-clear": t("Ne plus avoir de chef", "Le projet et ses tickets restent. L’agent n’est plus chargé du suivi.", { note: "Sa conversation est archivée." }),
+  "project-checkin-on": t("Point régulier", "L’agent relit le projet à ce rythme et t’écrit seulement si c’est utile.", { note: "Chaque point consomme, sauf si rien n’a changé." }),
+  "project-checkin-off": t("Arrêter le point régulier", "L’agent reste chef, mais ne relit plus le projet tout seul."),
+  "project-checkin-run": t("Faire un point maintenant", "L’agent relit le projet tout de suite.", { note: "Il travaille pour de vrai." }),
   "project-member-add": t("Ajouter un membre", "Dit qui participe à ce projet."),
   "project-member-remove": t("Retirer le membre", "Cette personne ou cet agent ne participe plus au projet."),
   "project-resource-add": t("Ajouter un dépôt", "Le code que les agents de ce projet pourront récupérer."),
@@ -367,7 +382,7 @@ for (const [k, v] of Object.entries(ACTS)) TIPS[`do:${k}`] = v;
 const ALSO = {
   "tab:resume": "resume", "tab:sous-tickets": "soustickets", "tab:commentaires": "commentaires", "tab:executions": "executions", "tab:chronologie": "chronologie", "tab:etiquettes": "etiquettes", "tab:proprietes": "proprietes", "tab:abonnes": "abonnes", "tab:pull-requests": "pr",
   "tab:tokens": "tokens", "tab:reveils": "reveil", "tab:questions": "questions", "tab:tickets": "tickets", "tab:progression": "progression", "tab:activite": "activite", "tab:ressources": "ressources", "tab:membres": "membres", "tab:flux": "flux", "tab:competences": "competences", "tab:mcp": "mcp",
-  "tab:fichiers": "fichiers", "tab:consommation": "conso", "tab:declencheurs": "declencheurs", "tab:livraisons": "livraisons", "tab:historique": "versions", "tab:infos": "infos", "tab:profil": "profil",
+  "tab:fichiers": "fichiers", "tab:consommation": "conso", "tab:declencheurs": "declencheurs", "tab:livraisons": "livraisons", "tab:historique": "versions", "tab:infos": "infos", "tab:chef": "chef", "tab:avenir": "reveils", "tab:arretes": "arretes", "tab:profil": "profil",
 };
 for (const [k, key] of Object.entries(ALSO)) TIPS[k] = TIPS[key];
 
@@ -390,6 +405,7 @@ export const WHERE = [
   ["discussion", ".tk-write textarea"],
   ["joindre", '[data-w="file"], [data-join], [data-k="descfile"], [data-e="file"]'], ["mentionner", '[data-w="at"]'], ["sansreveil", '[data-w="quiet"]'], ["consigne", '[data-w="steer"]'], ["envoyer", '[data-w="send"]'],
   // À toi de jouer
+  ["choix", '.q-opts [data-qa="go"], .q-other summary, .q-other [data-qa="send"]'], ["envoyerchoix", '.q-send [data-qa="send"]'], ["fermerquestion", '[data-qa="close"]'], ["propose", '[data-k="offer"]'],
   ["reponse", '[data-td="send"], [data-td="quick"], .td-reply textarea, [data-hm="answer"]'], ["plustard", '[data-td="later"], .td-when'], ["cestfait", '[data-td="done"]'], ["valider", '[data-td="approve"]'],
   // La fiche d'un agent
   ["suivre", '[data-act="follow"]'], ["yeux", '[data-act="eyes"]'], ["tenue", '[data-act="wear"], #detail [data-tab="look"]'], ["reunion", '[data-act="meet"], [data-act="talk"]'], ["discuter", '[data-act="say"], #detail [data-tab="chats"]'], ["conso", '[data-act="usage"], [data-usage]'],

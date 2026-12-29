@@ -126,6 +126,45 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 .tk-msg + .tk-solved { margin-top: 12px; }
 .md .at { font-weight: 600; color: var(--accent); }
 
+/* ---------- question à choix d'un agent, réglages proposés ---------- */
+.q-card { margin-top: 10px; padding: 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); }
+.q-card fieldset { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
+.q-title { margin: 0; padding: 0; font-size: var(--sm); font-weight: 600; line-height: 1.45; }
+.q-card fieldset > p { margin: 3px 0 0; }
+.q-opts { display: grid; gap: 6px; margin-top: 9px; }
+.q-opt { display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel); font-size: var(--sm); font-weight: 400; line-height: 1.45; text-align: left; cursor: pointer; }
+.q-opt:hover:not(:disabled), .q-opt:has(input:checked), .q-opt.on { border-color: var(--accent); background: var(--soft); }
+.q-opt:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.q-opt b { font-weight: 600; }
+.q-opt small { display: block; color: var(--muted); font-size: var(--xs); }
+.q-opt input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; accent-color: var(--accent); }
+.q-opt kbd { flex: none; margin-top: 1px; }
+.q-best { margin-left: 4px; padding: 1px 7px; border-radius: 6px; background: var(--soft); color: var(--accent); font-size: var(--xs); font-style: normal; font-weight: 500; white-space: nowrap; }
+.q-opt:is(:hover, .on, :has(input:checked)) .q-best { background: var(--panel); }
+.q-card textarea { display: block; width: 100%; min-height: 40px; margin-top: 8px; padding: 9px 12px; resize: vertical; color: var(--text); font-size: var(--sm); line-height: 1.4; }
+.q-other { margin-top: 8px; font-size: var(--sm); }
+.q-other summary { padding: 5px 0; color: var(--accent); cursor: pointer; }
+.q-other .primary { margin-top: 8px; }
+.q-send { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+.q-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin: 12px 0 0; }
+.q-card > fieldset:last-of-type { margin-bottom: 0; }
+.q-foot .link { font-size: var(--xs); }
+.q-state { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 12px; border-radius: 9px; background: var(--soft); font-size: var(--sm); }
+.q-state[hidden] { display: none; }
+.q-state span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.q-state.error { background: var(--warn-soft); color: var(--warn); }
+.q-shut, .q-said { margin: 4px 0; padding-left: 18px; font-size: var(--sm); }
+.q-shut + p .i { width: 13px; height: 13px; vertical-align: -2px; }
+.tk-offers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tk-offers button { min-height: 32px; padding: 4px 11px; font-size: var(--sm); }
+.tk-offers .face { width: 20px; height: 20px; font-size: 0.5rem; }
+.tk-did { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 10px; border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: var(--sm); }
+.tk-did .i { width: 14px; height: 14px; color: var(--accent); }
+@media (pointer: coarse) {
+  .q-opt { min-height: 46px; }
+  .tk-offers button, .q-foot .link, .q-state button { min-height: 44px; }
+}
+
 /* ---------- images et fichiers ---------- */
 .md-img { display: block; min-height: 0; margin: 6px 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); cursor: zoom-in; }
 .md-img img { display: block; max-width: 100%; max-height: 340px; min-height: 40px; object-fit: contain; }

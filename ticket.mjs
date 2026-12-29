@@ -2,6 +2,7 @@
 // Lectures et réponses seulement ; changer un champ passe par les actions déjà contrôlées de
 // catalog.mjs. Une option que la CLI installée ne connaît pas est retirée, puis la commande repart.
 
+import { answerOf, offersOf, questionOf } from "./answers.mjs";
 import { ID, bad, block, oneLine } from "./catalog-json.mjs";
 import { FILE_ID } from "./files.mjs";
 
@@ -34,7 +35,7 @@ export function unsigned(text) {
 /** Agents et équipes mentionnés dans un texte : ce sont eux que Multica réveille. */
 export const mentioned = (text) => [...String(text ?? "").matchAll(/\]\(mention:\/\/(agent|squad|member)\/([0-9a-f-]{8,40})\)/gi)].map(([, type, id]) => ({ type, id }));
 
-export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), files = null, onChange = () => {}, onStart = () => {}, ttlMs = 60_000, now = () => Date.now() }) {
+export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), files = null, linked = () => false, onChange = () => {}, onStart = () => {}, ttlMs = 60_000, now = () => Date.now() }) {
   // ---------- options que cette CLI ne connaît pas ----------
   const unknown = new Set();
   /** `extras` : des options utiles mais récentes. Refusée avant tout envoi, la commande repart sans elle. */
@@ -103,12 +104,14 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
       ...(canAct ? { raw: { title: i.title ?? "", description: i.description ?? "" } } : {}),
     };
   }
-  const comment = (c, { canAct, me }) => {
-    const { text, here } = unsigned(c.content);
+  const comment = (c, { canAct, me, asked }) => {
+    // Une question ou des boutons : Multica en ajoute une copie en texte, inutile quand on les dessine.
+    const ask = questionOf(c, clean), said = answerOf(c, asked?.get(c.question_answer?.question_comment_id), clean), offers = offersOf(c);
+    const { text, here } = unsigned(ask ? c.question.text : said ? "" : offers.length && typeof c.reply_actions_text === "string" ? c.reply_actions_text : c.content);
     return {
       id: c.id, at: c.created_at, who: who(c.author_type, c.author_id), parent: c.parent_id ?? null, text: clean(localLinks(text.replace(/^\s*\/note\s+/i, ""), c.attachments)).slice(0, 80_000), files: filesOf(c),
       revision: c.revision ?? null, ...(here ? { here } : {}), ...(/^\s*\/note\b/i.test(c.content ?? "") ? { note: true } : {}), ...(c.deleted_at ? { deleted: true } : {}), ...(c.pinned_at ? { pinned: true } : {}), ...(c.resolved_at ? { resolved: true } : {}),
-      ...(c.question_open ? { question: true } : {}), ...(c.updated_at && c.updated_at !== c.created_at ? { edited: true } : {}),
+      ...(c.question_open || ask?.state === "open" ? { question: true } : {}), ...(ask ? { ask } : {}), ...(said ? { said } : {}), ...(offers.length ? { offers } : {}), ...(!ask && c.updated_at && c.updated_at !== c.created_at ? { edited: true } : {}),
       ...(canAct && me && c.author_type === "member" && c.author_id === me ? { raw: c.content } : {}),
     };
   };
@@ -122,9 +125,9 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
       cli(["issue", "get", id]), soft(multica(["issue", "comment", "list", id, `--recent=${n}`], ["--full"]), null), soft(cli(["issue", "runs", id]), []), people(),
     ]);
     if (issue.labels === undefined) issue.labels = list(await soft(cli(["issue", "label", "list", issue.id]), []), "labels");
-    const all = list(comments, "comments").filter((c) => c.type !== "system");
+    const all = list(comments, "comments").filter((c) => c.type !== "system"), asked = new Map(all.map((c) => [c.id, questionOf(c, clean)]).filter(([, q]) => q));
     return {
-      issue: issueOf(issue, access), comments: all.map((c) => comment(c, { ...access, me })), commentsError: comments === null,
+      issue: issueOf(issue, access), comments: all.map((c) => comment(c, { ...access, me, asked })), linked: linked(), commentsError: comments === null,
       // La limite compte les discussions, pas les messages : autant de discussions que demandé, il y en a sans doute d'autres.
       more: all.filter((c) => !c.parent_id).length >= n && n < 500, runs: list(runs, "runs", "tasks").slice(0, MAX_RUNS).map(run),
     };

@@ -6,7 +6,7 @@ Tout ce que fait le bureau, écran par écran. Les images viennent du mode démo
 
 ## Ce que vous voyez
 
-- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](configuration.md#suivre-et-discuter-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
+- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](configuration.md#suivre-discuter-et-répondre-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
@@ -41,7 +41,7 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 | **Bureau** (2) | Que font mes agents ? | La 3D, les lieux, la visite à pied, la photo, l’aménagement |
 | **Travail** (3) | Où en est le travail ? | Tableau, tickets, projets, documents, vues, dépôts |
 | **Agents** (4) | Qui peut m’aider ? | Qui fait quoi, agents, équipes, compétences, machines, discussions, réunions |
-| **Automatismes** (5) | Qu’est-ce qui part tout seul ? | Agenda, tâches planifiées, actions rapides, flux de travail |
+| **Automatismes** (5) | Qu’est-ce qui part tout seul ? | Agenda, tâches planifiées, actions rapides, flux de travail, réveils |
 
 ![L’accueil, avec l’explication de « Automatismes »](entrees.jpg)
 
@@ -53,9 +53,31 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 
 Les noms restent écrits à toutes les tailles d’écran : quand la place manque, ils passent sous les icônes. Les textes des explications ne se chargent qu’à la première utilisation (14 Ko).
 
+### Une disposition selon votre usage
+
+Une disposition met devant les pages utiles et range les autres sous « Tout voir ». Elle se choisit sur l’accueil ou dans les réglages, reste dans votre navigateur et ne change rien dans Multica.
+
+| Disposition | Pour | À préparer dans Multica |
+| --- | --- | --- |
+| **Essentiel** | Débuter, ou un peu de tout | Bilan de la semaine, revue de presse |
+| **Développement** | Créer et corriger une application | Tri des bugs, relectures en attente, dépendances, flux « Livraison » |
+| **Contenu et marketing** | Articles, campagnes, lettres | Revue de presse, brouillon de la lettre, bilan, flux « Contenu » |
+| **Réseaux sociaux** | Idées, publications, réponses | Idées de la semaine, bilan des publications, flux « Publication » |
+| **Administration système** | Serveurs, sauvegardes, alertes | Contrôle du matin, sauvegardes, mises à jour, flux « Incident » |
+| **Tout afficher** | Toutes les pages, sans tri | |
+
+![L’accueil avec la disposition « Réseaux sociaux »](disposition.jpg)
+
+- **À la première visite**, le bureau s’ouvre avec « Essentiel ». Un navigateur qui le connaît déjà garde toutes les pages.
+- **Des demandes prêtes** se posent dans « Que veux-tu faire ? » : complétez-les, puis choisissez « Confier ».
+- **« Préparer mon Multica »** montre des actions rapides, des tâches planifiées et un flux à cocher. Rien n’est coché d’avance, chaque consigne se lit avant, et ce qui existe déjà n’est pas créé deux fois.
+
+Pour publier sur un réseau ou agir sur un serveur, un agent a besoin d’un outil relié ou d’un accès : la liste le rappelle.
+
 ## Savoir quand un agent a besoin de vous
 
 - **« À toi de jouer »** (touche T) réunit les questions des agents, les tickets à décider, bloqués ou à relire, et les tâches en échec. Un point après l’autre : répondez, réglez ou reportez, et le suivant s’ouvre. Un report ou un archivage se retrouve dans la boîte de réception de Multica quand le point en vient ; sinon, le bureau s’en souvient. Tout se fait au clavier : `J`/`K` pour passer d’un point à l’autre, `R` répondre, `E` réglé, `H` plus tard, `Z` annuler.
+- **Répondre en un clic** : quand un agent pose une question à choix, ses propositions sont des boutons, ici et dans la fiche du ticket (touches `1` à `9` dans « À toi de jouer »). Vous avez quatre secondes pour annuler, puis l’agent reprend le travail. S’il pose plusieurs questions, cochez puis envoyez ; vous pouvez aussi écrire votre réponse, ou fermer la question. Cela demande [le jeton Multica du bureau](configuration.md#suivre-discuter-et-répondre-en-direct). Sans jeton, votre choix part comme un message : l’agent le lit, mais la question reste affichée dans Multica.
 - **Les agents viennent vous voir** : quand l’un d’eux a fini ou attend une réponse, il marche jusqu’à la terrasse et vous dit pourquoi. Un clic ouvre le ticket. Un réglage limite ces visites aux demandes, ou les coupe.
 - **Les notifications du PC** vous préviennent même si la page est derrière une autre fenêtre. Sur Linux, ajoutez `DESKTOP_NOTIFY=1` : le serveur les envoie avec `notify-send`, tant qu’il est allumé. Ailleurs, le navigateur s’en charge quand la page est ouverte sur `localhost` ou en HTTPS.
 - **Sur votre téléphone**, une notification peut arriver même quand le bureau n’est pas ouvert : voir [Sur votre téléphone](telephone.md).
@@ -76,6 +98,7 @@ Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la descripti
 ![La fiche d’un ticket : discussion, propriétés et agent au travail](ticket.jpg)
 
 - **Répondre** : tapez « @ » pour appeler un agent, une équipe ou une personne. La fiche indique qui va se mettre au travail avant l’envoi. Si l’envoi échoue, votre texte reste, même après un rechargement de la page.
+- **Appliquer ce qu’un agent propose** : terminer le ticket, changer sa priorité, le confier à un autre, le marquer comme doublon ou résoudre la discussion. Ces boutons sous son message marchent sans jeton.
 - **Joindre** : collez, glissez ou choisissez jusqu’à 5 fichiers de 10 Mo. Les images s’affichent dans la fiche, les autres fichiers se téléchargent.
 - **Actions rapides** : vos demandes fréquentes en boutons sous le titre, les plus utilisées d’abord. Avant l’envoi, la fiche nomme l’agent et montre la demande. Rien d’enregistré encore ? « Créer une action rapide » propose quatre modèles.
 - **Faire revenir** un agent dans une heure, demain à 9 h, régulièrement, ou quand les sous-tickets sont finis ou que la pull request avance.
@@ -110,19 +133,25 @@ Le tableau ne relit que ce qui a changé, toutes les 12 secondes, et seulement q
 
 ## Les rubriques de Multica
 
-Ce que Multica permet de voir et de faire tient en 17 rubriques, rangées dans les entrées :
+Ce que Multica permet de voir et de faire tient en 18 rubriques, rangées dans les entrées :
 
 - **Accueil** : boîte de réception.
 - **Travail** : tickets, projets, documents, vues enregistrées, dépôts.
 - **Agents** : agents, équipes, compétences, machines.
-- **Automatismes** : tâches planifiées, actions rapides, flux de travail.
+- **Automatismes** : tâches planifiées, actions rapides, flux de travail, réveils.
 - **Réglages** : statuts, étiquettes, propriétés, espace de travail.
 
 ![La rubrique Projets, avec un projet ouvert](menus-multica.jpg)
 
 Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](configuration.md#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
 
-Toutes les commandes de la CLI 0.17.1 y sont, sauf deux groupes, chacun avec sa rubrique et ses raisons :
+**Réveils** réunit tous les agents qui vont revenir d’eux-mêmes sur un ticket : à une heure prévue, ou quand quelque chose change. « Arrêtés » montre ceux que vous avez désactivés et ceux que Multica a coupés. Avec un [jeton](configuration.md#suivre-discuter-et-répondre-en-direct), la page se lit en une fois et montre aussi vos discussions ; sans jeton, elle regarde les 60 tickets ouverts les plus récents, seulement quand vous l’ouvrez.
+
+![Les réveils à venir](reveils.jpg)
+
+**L’agent chef de projet**, dans la fiche d’un projet, garde l’objectif en tête et peut faire un point régulier : toutes les 30 minutes, toutes les heures, toutes les 4 heures ou une fois par jour, avec des heures de silence. Il n’écrit que si quelque chose mérite votre attention. Multica essaie encore cette fonction : si elle est éteinte dans votre espace, la fiche le dit ([comment l’ouvrir](configuration.md#agent-chef-de-projet)).
+
+Toutes les commandes de la CLI 0.17.4 y sont, sauf deux groupes, chacun avec sa rubrique et ses raisons :
 
 - **À faire dans le terminal** : connexion du compte, installation, arrêt des agents d’une machine, clés secrètes, envoi de fichiers isolés (dans la fiche d’un ticket, ils se joignent directement).
 - **Seulement dans Multica** : ce que la CLI ne sait pas faire, comme les réglages de notification, les services reliés, les droits des membres ou l’abonnement.

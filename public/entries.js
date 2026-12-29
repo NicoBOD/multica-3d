@@ -14,7 +14,7 @@ export const ENTRIES = [
   },
   {
     id: "auto", label: "Automatismes", icon: "zap",
-    pages: [["agenda", "Agenda", "calendar-days"], ["multica/planifiees", "Tâches planifiées", "alarm-clock"], ["multica/rapides", "Actions rapides", "zap"], ["multica/flux", "Flux de travail", "workflow"]], tools: ["list"],
+    pages: [["agenda", "Agenda", "calendar-days"], ["multica/planifiees", "Tâches planifiées", "alarm-clock"], ["multica/rapides", "Actions rapides", "zap"], ["multica/flux", "Flux de travail", "workflow"], ["multica/reveils", "Réveils", "hourglass"]], tools: ["list"],
   },
   // Pas dans la barre : on y vient par les réglages.
   {

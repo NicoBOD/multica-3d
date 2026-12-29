@@ -80,7 +80,7 @@ export const FLOWS = [
   { id: "relation", label: "Relation client", icon: "messages-square", about: "Trier, répondre, attendre le retour.", steps: [{ name: "Tri", category: "unstarted" }, { name: "Réponse en cours", category: "started" }, { name: "En attente du retour", category: "started" }] },
 ];
 
-const plain = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+export const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 /** Les étapes d'un flux avec les statuts de cet espace de travail, et ceux qu'il faudrait d'abord créer. */
 export function stepsOf(flow, statuses) {
   const missing = [], keys = [];

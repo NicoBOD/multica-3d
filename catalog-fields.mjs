@@ -87,6 +87,11 @@ const TYPES = {
   person: (v) => TYPES.id(oneLine(v).replace(/^(agent|squad|member):/i, "")),
   key: fits(/^[a-z0-9][\w.:-]{0,127}$/i, "identifiant invalide"),
   zone: fits(/^[A-Za-z][A-Za-z0-9_+-]{0,30}(\/[A-Za-z0-9_+-]{1,30}){0,2}$/, "fuseau horaire invalide (exemple : Europe/Paris)"),
+  window: (v) => {
+    const [, from, to] = /^((?:[01]\d|2[0-3]):[0-5]\d)\s*-\s*((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(oneLine(v).trim()) ?? [];
+    if (!from || from === to) throw bad("plage invalide (exemple : 23:00-08:00)");
+    return `${from}-${to}`;
+  },
   actor: fits(ACTOR, "personne ou agent inconnu"),
   moment: (v) => {
     const s = oneLine(v);

@@ -41,7 +41,7 @@ export function redactSecrets(text) {
     .replace(/\b[A-Za-z0-9+/]{40,}={0,2}/g, "[secret]");
 }
 
-export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, more = [] }) {
+export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [] }) {
   const passwordHash = process.env.ADMIN_PASSWORD_HASH;
   const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
   const failures = new Map(); // ip → { count, until }
@@ -159,7 +159,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
   }
 
   const ID = /^[0-9a-f-]{8,40}$/i;
-  const catalog = createCatalog({ multica, clean, footer: FOOTER, onChange, files });
+  const catalog = createCatalog({ multica, clean, footer: FOOTER, onChange, files, link });
   /**
    * Lecture sans mot de passe (OPEN_READ) : seulement depuis cet ordinateur. Refusée si la requête
    * est relayée par un proxy, vient d'un autre site ou d'un nom de domaine inconnu.

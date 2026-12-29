@@ -1,8 +1,8 @@
 // État de la liaison avec Multica : dernière bonne lecture, raison d'une panne en mots simples, et
 // version de la commande. Ce qui part aux pages ne contient jamais la commande lancée ni son message brut.
 
-/** La commande Multica avec laquelle le bureau a été vérifié (test/multica-0.17.1.txt). */
-export const TESTED = "0.17.1";
+/** La commande Multica avec laquelle le bureau a été vérifié (test/multica-0.17.4.txt). */
+export const TESTED = "0.17.4";
 const GRACE = 20_000; // un raté isolé ne se dit pas
 
 const WHY = [

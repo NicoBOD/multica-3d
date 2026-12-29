@@ -1,5 +1,5 @@
 // Actions de la vue « Multica » : une ligne = une commande `multica` figée et ses champs.
-// Les options viennent de `multica <commande> --help` (version 0.17.1).
+// Les options viennent de `multica <commande> --help` (versions 0.17.1 à 0.17.4).
 //
 //   fixed    : fourni par l'objet ouvert, jamais demandé à l'utilisateur
 //   diff     : seuls les champs modifiés partent
@@ -357,6 +357,20 @@ export const ACTIONS = {
     label: "Changer de flux de travail", icon: "workflow", done: "Flux de travail changé.", confirm: "Les prochains tickets du projet suivront ce flux. Si un ticket a un statut absent du nouveau flux, dis où le déplacer : sinon Multica refuse.",
     fields: [fixed("id"), field("workflow", "Flux de travail", "workflow", { ref: "workflows", ...must }), field("map", "Statuts à remplacer", "mapping", { ...MAP, ...plus })], args: ["project", "workflow", "set", "{id}", "{workflow}", many("--map", "map")],
   },
+  "project-lead-set": {
+    label: "Choisir l’agent chef de projet", verb: "Choisir", icon: "user", done: "Agent chef de projet choisi.", hint: "Il garde l’objectif du projet en tête. Son point régulier reste arrêté tant que tu ne le mets pas en route.",
+    fields: [fixed("id"), ref("agent", "Agent", "agents", must), field("kickoff", "Le laisser se présenter tout de suite (il travaille, donc il consomme)", "bool")],
+    args: ["project", "update", "{id}", opt("--lead-agent", "agent"), on("--kickoff", "kickoff")],
+  },
+  "project-lead-clear": { label: "Ne plus avoir de chef", icon: "x", done: "Ce projet n’a plus d’agent chef.", confirm: "Sa conversation sera archivée, ce qu’il avait en attente sera annulé et son point régulier s’arrêtera.", fields: [fixed("id")], args: ["project", "update", "{id}", "--clear-lead-agent"] },
+  "project-checkin-on": {
+    label: "Régler le point régulier", verb: "Mettre en route", icon: "alarm-clock", done: "Point régulier en route.", hint: "L’agent relit le projet à ce rythme et t’écrit seulement si c’est utile. Chaque point consomme, sauf quand rien n’a changé.",
+    fields: [fixed("id"), pick("every", "Rythme", [["1d", "Une fois par jour"], ["4h", "Toutes les 4 heures"], ["1h", "Toutes les heures"], ["30m", "Toutes les 30 minutes"]], { ...must, value: "1d" }),
+      pick("silence", "Heures de silence", [["keep", "Ne rien changer"], ["set", "Choisir une plage"], ["none", "Aucune"]], { ...must, value: "keep" }), field("quiet", "De… à…", "window", { placeholder: "23:00-08:00", ...must, ...when("silence", "set") }), field("tz", "Fuseau horaire (vide : celui de l’ordinateur du bureau)", "zone", { placeholder: "Africa/Casablanca", ...when("silence", "set") })],
+    args: ["project", "checkin", "set", "{id}", "--enabled", opt("--every", "every"), choose("silence", { none: ["--no-quiet-hours"] }), opt("--quiet-hours", "quiet"), opt("--timezone", "tz")],
+  },
+  "project-checkin-off": { label: "Arrêter le point régulier", icon: "pause", done: "Point régulier arrêté.", fields: [fixed("id")], args: ["project", "checkin", "set", "{id}", "--disabled"] },
+  "project-checkin-run": { label: "Faire un point maintenant", icon: "play", done: "L’agent fait le point.", confirm: "L’agent va relire le projet maintenant. Il travaille pour de vrai, donc il consomme.", fields: [fixed("id")], args: ["project", "checkin", "run", "{id}"] },
   "project-member-add": { label: "Ajouter un membre", icon: "user-plus", done: "Membre ajouté.", fields: [fixed("id"), ref("member", "Membre", "members", must)], args: ["project", "member", "add", "{id}", "{member}"] },
   "project-member-remove": { label: "Retirer", icon: "x", done: "Membre retiré.", confirm: "Retirer ce membre du projet ?", json: false, fields: [fixed("id"), fixed("member")], args: ["project", "member", "remove", "{id}", "{member}"] },
   "project-resource-add": {

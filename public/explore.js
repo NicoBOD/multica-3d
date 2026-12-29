@@ -42,7 +42,7 @@ function fromWall(v) {
 }
 const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
-export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView, onSection = () => {} }) {
+export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView, onChat = () => {}, onSection = () => {} }) {
   let catalog = null, error = null;
   let section = null, itemId = null, tab = null;
   let list = null, detail = null, tabView = null;
@@ -96,6 +96,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   let shown = [];
   function button(d, { small = false, owner = null } = {}) {
     if (d.read) return `<button type="button"${small ? ' class="x-small"' : ""} data-read="${shown.push(d.read) - 1}">${icon(d.icon)}<span>${esc(d.label)}</span></button>`;
+    if (d.chat) return `<button type="button" class="primary${small ? " x-small" : ""}" data-chat="${shown.push(d.chat) - 1}">${icon(d.icon)}<span>${esc(d.label)}</span></button>`;
     const a = actionOf(d.action);
     if (!a) return "";
     const n = shown.push({ ...d, owner }) - 1;
@@ -510,8 +511,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
 
   /** Des modèles en tête d'un formulaire vide : ils le remplissent, on relit, puis on enregistre. */
-  function models(form, fields, action, { QUICK, FLOWS, bindChips, chipsHtml, stepsOf }) {
-    const flow = action === "workflow-create", all = flow ? FLOWS : QUICK;
+  function models(form, fields, action, { list: all, bindChips, chipsHtml, stepsOf }) {
+    const flow = action === "workflow-create";
     form.querySelector("header").insertAdjacentHTML("afterend", chipsHtml(all, icon, esc));
     let asked = 0;
     /** Les étapes : celles que la personne a posées restent ; sinon le modèle les remplace. */
@@ -587,7 +588,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       <p class="error" hidden role="alert"></p>
       <footer><button type="button" data-close>Annuler</button><button type="submit" class="${a.tone === "danger" ? "danger" : "primary"}"${a.typed ? " disabled" : ""}>${icon(a.icon)} ${esc(verb)}</button></footer></form>`;
     const form = dlg.querySelector("form"), submit = form.querySelector("[type=submit]"), typed = form.querySelector("[data-typed]");
-    if (d.action === "quick-create" || d.action === "workflow-create") import("./templates.js").then((t) => form.isConnected && models(form, open, d.action, t), () => {});
+    if (d.action === "quick-create" || d.action === "workflow-create") Promise.all([import("./templates.js"), import("./packs.js")]).then(([t, p]) => form.isConnected && models(form, open, d.action, { ...t, list: p.models(d.action === "quick-create" ? "quick" : "flow") }), () => {});
     typed?.addEventListener("input", () => (submit.disabled = typed.value.trim() !== String(target ?? "").trim()));
     fillRefs(form);
     // Fichiers joints : gardés dans la page, envoyés au bureau seulement quand le formulaire part.
@@ -779,6 +780,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (s.go) return go(s.go, { focus: true });
     if (s.do !== undefined) return openAction(shown[Number(s.do)]);
     if (s.run !== undefined) return onRun(shown[Number(s.run)]);
+    if (s.chat !== undefined) return onChat(shown[Number(s.chat)]);
     if (s.read !== undefined) return openRead(shown[Number(s.read)]);
     if (s.xtab) {
       const t = section.tabs.find((x) => x.id === s.xtab);

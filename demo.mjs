@@ -165,9 +165,9 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
   const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, runId, start, writable }); // leur fiche : discussions, images, étapes
 
-  return async function multica(args) {
+  return Object.assign(async function multica(args) {
     const [a, b, c] = args;
-    if (a === "version") return { version: "0.17.1" };
+    if (a === "version") return { version: "0.17.4" };
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
     }
@@ -244,7 +244,7 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
       };
     }
     throw Object.assign(new Error("Mode démonstration : les actions qui modifient des données sont désactivées."), { status: 403, stderr: "" });
-  };
+  }, { decide: sheet.decide });
 }
 
 /** Réussites de démonstration, agent par agent : de quoi voir chaque souvenir sur les bureaux. */

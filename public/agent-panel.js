@@ -40,15 +40,15 @@ function duration(a, b) {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 }
 
-export async function api(path, body) {
+export async function api(path, body, { keepalive = false } = {}) {
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
     credentials: "same-origin",
     headers: body ? { "content-type": "application/json", "x-painel": "1" } : {},
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify(body) : undefined, keepalive, // vrai : la demande survit à la fermeture de la page
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error ?? `HTTP ${res.status}`), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(json.error ?? `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
   return json;
 }
 
