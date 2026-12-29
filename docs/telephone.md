@@ -13,4 +13,6 @@ L’icône sur l’écran d’accueil et les notifications demandent une adresse
 1. **Donnez une adresse HTTPS privée au bureau.** Le plus simple est [Tailscale](https://tailscale.com) : installez-le sur l’ordinateur du bureau et sur le téléphone, avec le même compte, puis lancez `tailscale serve --bg 3050`. La commande affiche l’adresse, visible de vos seuls appareils. Avec votre propre nom de domaine, partez de `deploy/Caddyfile.example`.
 2. **Ouvrez cette adresse sur le téléphone** et connectez-vous. Si `ALLOWED_HOSTS` est défini, ajoutez-y ce nom.
 3. **Ajoutez l’icône** : « Installer » sur Android ; sur iPhone, dans Safari, « Partager » puis « Sur l’écran d’accueil ».
-4. **Activez les notifications** : Réglages, « Prévenir cet appareil ». Sur iPhone, ouvrez d’abord le bureau par son icône.
+4. **Activez les notifications, depuis le téléphone** : Réglages ⚙️, « Me prévenir », « Prévenir cet appareil », puis autorisez. Ce bouton abonne l’appareil sur lequel vous touchez : le faire sur l’ordinateur ne prévient pas le téléphone. Sur iPhone, ouvrez d’abord le bureau par son icône.
+
+Un message « Les notifications sont activées » arrive aussitôt. S’il est refusé, fermez le navigateur, rouvrez-le et réessayez ; le journal du serveur donne le service et le code (`notification du téléphone : … refuse ce nouvel abonnement`).

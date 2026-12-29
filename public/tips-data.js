@@ -124,6 +124,7 @@ export const TIPS = {
   batiment: t("Bâtiment", "Tout le monde au siège, ou un bâtiment par machine."),
   decor: t("Décor", "Toit-terrasse, front de mer, ou sans décor pour un ordinateur modeste."),
   qualite: t("Qualité de l’image", "Très légère pour un vieux PC, Belle pour la plupart, Maximale pour une bonne carte graphique.", { note: "Plus c’est beau, plus l’ordinateur travaille." }),
+  veille: t("Mise en veille", "Sans geste pendant ce délai, la 3D se fige et ne consomme presque plus rien.", { note: "Le premier geste la relance." }),
   maquettef: t("Effet maquette", "Un léger flou donne au bureau l’air d’une miniature."),
   bulles: t("Explications", "Partout, seulement sur les icônes, ou jamais. « Explique-moi » marche toujours."),
   activites: t("Dernières activités", "Les derniers travaux terminés, réussis ou en échec. Clique pour relire le résultat."),

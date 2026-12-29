@@ -2,6 +2,7 @@
 import { api } from "./agent-panel.js";
 import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
+import { subscribeDevice } from "./subscribe.js";
 
 const APP = "painel-appli", HIDE = "painel-installer";
 const secure = window.isSecureContext && "serviceWorker" in navigator;
@@ -11,7 +12,6 @@ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 
 /** Clé publique en base64url → octets, comme l'attend le navigateur. */
 const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-const sameKey = (a, b) => a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i]);
 async function idOf(endpoint) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint)));
   return btoa(String.fromCharCode(...h)).replace(/\+/g, "-").replace(/\//g, "_").slice(0, 22);
@@ -104,11 +104,10 @@ export function createPhone({ app, push, detail, getAuth, toast, onOpen, onChang
     if ((await Notification.requestPermission()) !== "granted") throw new Error("le navigateur a refusé");
     const reg = await register(), { key } = await api("/api/push", { act: "key" }), want = bytes(key);
     keep(APP, "oui");
-    let sub = await reg.pushManager.getSubscription();
-    if (sub && !sameKey(sub.options.applicationServerKey, want)) await sub.unsubscribe(), (sub = null);
-    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
-    server = await api("/api/push", { act: "on", sub: sub.toJSON(), detail: withDetail });
-    return server.sent === false ? "Activé, mais le premier message n’est pas parti : le bureau a-t-il accès à Internet ?" : "Cet appareil sera prévenu quand un agent t’attend.";
+    server = await subscribeDevice(reg.pushManager, want, (sub) => api("/api/push", { act: "on", sub: sub.toJSON(), detail: withDetail }));
+    if (server.sent !== false) return "Cet appareil sera prévenu quand un agent t’attend.";
+    if (!server.on) throw new Error("le service de notification de ce navigateur a refusé l’appareil. Ferme le navigateur, rouvre-le, puis réessaie");
+    return "Activé, mais le premier message n’est pas parti : le bureau a-t-il accès à Internet ?";
   }
   async function turnOff() {
     const sub = await current();

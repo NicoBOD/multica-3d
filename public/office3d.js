@@ -11,7 +11,8 @@ import { createRio } from "./rio.js";
 import { SHORE } from "./sea.js";
 import { SQUARE } from "./street.js";
 import { createRender } from "./render.js";
-import { createLoop } from "./pace.js";
+import { keep, kept } from "./kept.js";
+import { createLoop, DOZE_KEY, dozeMs } from "./pace.js";
 import { createGang, createTwins } from "./gang.js";
 import { tidy } from "./reflections.js";
 import { createWorld } from "./world.js";
@@ -466,7 +467,7 @@ const UNIFIED = "Bureau unique";
 const ANNEX_GAP = 26; // distância entre a torre e a Central de Agendamentos
 const POD = 4.6; // espaço de cada quiosque de tarefa agendada
 
-export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {} }, { rites: given = null } = {}) {
+export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {}, onDoze = () => {} }, { rites: given = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false }) /* la scène est lissée dans sa propre image (voir render.js) */;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
@@ -2596,8 +2597,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const seenFrom = new THREE.Vector3(), seenTo = new THREE.Quaternion();
   /** La caméra a bougé depuis la dernière image : on affiche alors à pleine cadence. */
   const moving = () => camera.position.distanceToSquared(seenFrom) > 1e-6 || 1 - Math.abs(camera.quaternion.dot(seenTo)) > 1e-9;
-  let tempo = "active", shifting = false;
-  const loop = createLoop({ host, rates: () => view.fps, moving: () => shifting, draw });
+  let tempo = "active", shifting = false, dozeAfter = dozeMs(kept(DOZE_KEY));
+  // Pas de veille pendant qu'on regarde sans toucher : journée revue, réunion filmée, agent suivi.
+  const sleepAfter = () => (replaying || film || follow.state ? 0 : dozeAfter);
+  const loop = createLoop({ host, rates: () => view.fps, moving: () => shifting, draw, sleepAfter, onDoze });
   function draw(state, every) {
     const free = tempo === "active" && state === "active";
     tempo = state;
@@ -3029,6 +3032,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (lost) return; // la page va être rechargée
       if (!on) last = clock.getElapsedTime(); // sem salto de animação ao voltar
       loop.pause(Boolean(on));
+    },
+    setDoze(v) {
+      keep(DOZE_KEY, v), (dozeAfter = dozeMs(v));
+      loop.wake();
     },
     setQuality(q) {
       view.setLevel(q), glowLevel(), fronts.level();

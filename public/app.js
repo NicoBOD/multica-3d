@@ -5,6 +5,7 @@ import { face } from "./faces.js";
 import { isMuslim, setWearMode, wearMode } from "./muslim.js";
 import { createAgentPanel } from "./agent-panel.js";
 import { STARTS, openOffice, setStartMode, startMode, startsLight } from "./office-later.js";
+import { DOZE_KEY, DOZES, dozeOf } from "./pace.js";
 import { api } from "./agent-panel.js";
 import { createFeed, createPalette, readHash, setBase, writeHash } from "./extras.js";
 import { canSee, guard } from "./readonly.js";
@@ -122,6 +123,7 @@ const office = await openOffice($("#scene"), {
   onFollow: (s) => renderFollow(s),
   onCat: ({ id, x, y, size }) => catCard.show(id, x, y, size),
   onSurprise: (text) => toast(`Surprise du jour. ${text}`),
+  onDoze: (on) => ($("#doze").hidden = !on),
   onFail: () => toast("Le bureau 3D n’a pas pu se charger. Vérifie le réseau, puis réessaie.", false),
 });
 /** Ce qui ne marche qu'en 3D : attend que le bureau soit là s'il n'est pas encore chargé. */
@@ -1061,6 +1063,9 @@ const QUALITY_HELP = {
 const syncQuality = () => (($("#quality").value = office.quality), ($("#quality-help").textContent = QUALITY_HELP[office.quality]));
 syncQuality();
 $("#quality").addEventListener("change", (e) => (office.setQuality(e.target.value), syncQuality()));
+$("#doze-after").innerHTML = Object.entries(DOZES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+$("#doze-after").value = dozeOf(localStorage.getItem(DOZE_KEY));
+$("#doze-after").addEventListener("change", (e) => office.setDoze(e.target.value));
 $("#miniature").checked = office.miniature;
 $("#miniature").addEventListener("change", (e) => office.setMiniature(e.target.checked));
 $("#avatar-style").value = localStorage.getItem("painel-avatar") === "robo" ? "robo" : "pessoa";

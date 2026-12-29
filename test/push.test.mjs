@@ -137,3 +137,23 @@ test("clé publique : 65 octets, comme l'attend le navigateur", () => {
   assert.equal(raw(publicKey(keys)).length, 65);
   assert.match(vapid(A, keys, { subject: "mailto:a@exemple.org" }), /^vapid t=[\w-]+\.[\w-]+\.[\w-]{86}, k=[\w-]{87}$/);
 });
+
+test("premier message refusé une fois : un nouvel essai, et l'appareil reste abonné", async (t) => {
+  const s = await service((n) => (n === 1 ? 410 : 201)), push = createPush({ send: s.send, pause: async () => {} }), call = caller(push);
+  t.after(s.end);
+  await call("POST", { act: "key" });
+  const said = await call("POST", { act: "on", sub: phone(A).sub });
+  assert.deepEqual([said.sent, said.on, push.count, s.got.length], [true, true, 1, 2]);
+});
+
+test("abonnement refusé deux fois : oublié, et le journal dit par qui et avec quel code", async (t) => {
+  const error = console.error, log = [];
+  console.error = (m) => log.push(m);
+  const s = await service(() => 410), push = createPush({ send: s.send, pause: async () => {} }), call = caller(push);
+  t.after(() => (s.end(), (console.error = error)));
+  await call("POST", { act: "key" });
+  const said = await call("POST", { act: "on", sub: phone(A).sub });
+  console.error = error;
+  assert.deepEqual([said.sent, said.on, push.count, s.got.length], [false, false, 0, 2]);
+  assert.deepEqual(log, ["notification du téléphone : push.exemple.org refuse ce nouvel abonnement (410)"]);
+});

@@ -9,7 +9,7 @@ User=<utilisateur-connecte-a-multica>
 WorkingDirectory=<dossier>
 Environment=PORT=<port>
 Environment=HOST=127.0.0.1
-Environment=POLL_SECONDS=20
+# Sans écran, le bureau prend seul le profil « serveur » (lectures moins fréquentes).
 Environment=TIMEZONE=Europe/Paris
 Environment=MULTICA_BIN=/usr/local/bin/multica
 Environment=MULTICA_WORKSPACE_ID=<id-de-l-espace-de-travail>
@@ -19,6 +19,12 @@ EnvironmentFile=/etc/<service>.env
 ExecStart=/usr/bin/env node server.mjs
 Restart=always
 RestartSec=5
+# Sur une machine partagée : le bureau passe après le reste.
+MemoryMax=512M
+CPUQuota=25%
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
