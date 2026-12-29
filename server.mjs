@@ -25,7 +25,7 @@ import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
-import { readOpenRead } from "./config.mjs";
+import { desktopNotify, readOpenRead, readProfile, rhythmOf } from "./config.mjs";
 import { createAside } from "./aside.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
@@ -56,9 +56,10 @@ if (process.argv[2] === "--hash-password") {
 
 const PORT = Number(process.env.PORT ?? 3050);
 const HOST = process.env.HOST ?? "127.0.0.1";
-const POLL_SECONDS = Number(process.env.POLL_SECONDS ?? 30);
+// Ordinateur de quelqu'un ou serveur sans écran : les valeurs par défaut s'adaptent (voir config.mjs).
+const PROFILE = readProfile(process.env);
 // Leitura leve (só `agent list`) para o status mudar em segundos, não em meio minuto.
-const FAST_SECONDS = Number(process.env.FAST_SECONDS ?? 2);
+const { poll: POLL_SECONDS, fast: FAST_SECONDS } = rhythmOf(process.env, PROFILE);
 // Sans personne devant l'écran : une seule lecture légère par minute.
 const REST_SECONDS = Number(process.env.REST_SECONDS ?? 60);
 const MULTICA = process.env.MULTICA_BIN ?? "multica";
@@ -410,7 +411,7 @@ const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(
 await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
-  enabled: process.env.DESKTOP_NOTIFY === "1", file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
+  enabled: desktopNotify(process.env, PROFILE), file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
   url: process.env.PUBLIC_URL ?? `http://localhost:${PORT}`,
 });
 await notifier.load();
@@ -817,6 +818,7 @@ const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
 const files = createFiles({ multica });
 const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon, onStart });
+if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
 const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, more: [ticket, files, board, chats, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
@@ -911,7 +913,7 @@ createServer(async (req, res) => {
     res.end();
   }
 }).listen(PORT, HOST, () => {
-  console.log(`Bureau des agents sur http://${HOST}:${PORT} (statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
+  console.log(`Bureau des agents sur http://${HOST}:${PORT} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   poll().then(() => fastPoll());
   const look = () => readVersion(multica).then((v) => health.knows(v));
   look();

@@ -4,6 +4,19 @@ Connexion à Multica, actions, suivi en direct, exposition sur le réseau et var
 
 [← Retour au README](../README.md)
 
+## Sur votre ordinateur ou sur un serveur
+
+Le même code sert aux deux : au démarrage, le bureau regarde s’il y a un écran (Linux : `DISPLAY`, `WAYLAND_DISPLAY` ou `XDG_CURRENT_DESKTOP` ; macOS et Windows : toujours un poste) et le dit sur sa première ligne. `PROFIL=poste` ou `PROFIL=serveur` impose le choix.
+
+| | Poste (votre ordinateur) | Serveur (sans écran) |
+| --- | --- | --- |
+| Rythme de lecture par défaut | toutes les 30 s, l’état toutes les 2 s | toutes les 60 s, l’état toutes les 10 s |
+| `DESKTOP_NOTIFY=1` | notifications de l’ordinateur | ignoré : navigateur et téléphone |
+| Connexion à Multica | `multica login` suffit | `MULTICA_TOKEN` suffit, sans `multica login` |
+| Accès | `127.0.0.1`, mot de passe au choix | HTTPS et mot de passe |
+
+Un réglage écrit (`POLL_SECONDS`, `FAST_SECONDS`…) reste toujours le plus fort. Le jeton n’est prêté à la commande `multica` que si elle n’est pas connectée elle-même.
+
 ## Activer les actions
 
 Un mot de passe administrateur permet de créer des tâches, commenter, relancer, planifier, réunir des agents ou modifier leur configuration.
@@ -48,7 +61,8 @@ L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions march
 | `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
 | `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct et les discussions |
 | `MULTICA_URL` | celle de la CLI | Adresse du serveur Multica, utile seulement avec `MULTICA_TOKEN` |
-| `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` | Délai entre deux lectures complètes / deux lectures de l’état |
+| `PROFIL` | deviné | `poste` ou `serveur` : ne change que les valeurs par défaut (voir plus haut) |
+| `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` (serveur : `60` / `10`) | Délai entre deux lectures complètes / deux lectures de l’état |
 | `REST_SECONDS` | `60` | Délai entre deux lectures légères quand aucune page n’est ouverte |
 | `ADMIN_PASSWORD_HASH` | aucun | Empreinte du mot de passe ; active la connexion et les actions |
 | `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement |

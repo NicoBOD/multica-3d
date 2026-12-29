@@ -129,7 +129,8 @@ export function createPush({ file = null, reason = null, subject = "https://gith
     return writing;
   }
 
-  async function sendTo(sub, message, again = true) {
+  /** fresh = premier message d'un nouvel abonnement : le service peut ne pas le connaître encore. */
+  async function sendTo(sub, message, again = true, fresh = false) {
     const body = encrypt(JSON.stringify(message), sub.keys);
     const headers = { "content-type": "application/octet-stream", "content-encoding": "aes128gcm", ttl: "43200", urgency: "high", topic: "attente", authorization: vapid(sub.endpoint, keys, { subject, now: now() }) };
     const host = new URL(sub.endpoint).hostname; // l'adresse complète est un secret : jamais dans le journal
@@ -137,12 +138,14 @@ export function createPush({ file = null, reason = null, subject = "https://gith
       const { status, wait } = await send(sub.endpoint, headers, body);
       if (status >= 200 && status < 300) return true;
       if (status === 404 || status === 410) {
+        if (fresh && again) return await pause(2000), sendTo(sub, message, false, true);
+        if (fresh) console.error(`notification du téléphone : ${host} refuse ce nouvel abonnement (${status})`);
         // L'appareil s'est désabonné : on l'oublie.
         subs = subs.filter((s) => s.endpoint !== sub.endpoint);
         await save();
         return false;
       }
-      if (again && (status === 429 || status >= 500)) return await pause(Math.min(60, wait || 15) * 1000), sendTo(sub, message, false);
+      if (again && !fresh && (status === 429 || status >= 500)) return await pause(Math.min(60, wait || 15) * 1000), sendTo(sub, message, false);
       console.error(`notification du téléphone : ${host} a répondu ${status}`);
     } catch (e) {
       console.error(`notification du téléphone : ${host}, ${e.code ?? e.message}`);
@@ -208,7 +211,8 @@ export function createPush({ file = null, reason = null, subject = "https://gith
         subs = [...subs.filter((s) => s.endpoint !== next.endpoint), next];
         await save();
         // Le premier message confirme que tout marche ; il n'a rien à dire de plus.
-        const sent = known ? null : await sendTo(next, { title: "Les notifications sont activées", body: "Tu seras prévenu ici quand un agent t’attend.", url: "/", tag: "essai" }, false);
+        const hello = { title: "Les notifications sont activées", body: "Tu seras prévenu ici quand un agent t’attend.", url: "/", tag: "essai" };
+        const sent = known ? null : await sendTo(next, hello, true, true);
         return reply(res, 200, { ...view(idOf(next.endpoint)), sent }), true;
       }
       if (act === "off") {

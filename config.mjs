@@ -57,3 +57,19 @@ export function readOpenRead(value, host, passwordHash) {
   console.error("OPEN_READ ignoré : le serveur est joignable depuis d'autres ordinateurs (HOST).");
   return false;
 }
+
+/**
+ * « poste » (l'ordinateur de quelqu'un) ou « serveur » (sans écran) : deviné à la présence d'un bureau
+ * graphique sous Linux, et forçable avec PROFIL. Il ne change que les valeurs par défaut.
+ */
+export function readProfile(env, platform = process.platform) {
+  const asked = String(env.PROFIL ?? "").trim().toLowerCase();
+  if (asked === "poste" || asked === "serveur") return asked;
+  if (platform !== "linux") return "poste";
+  return env.DISPLAY || env.WAYLAND_DISPLAY || env.XDG_CURRENT_DESKTOP ? "poste" : "serveur";
+}
+const RHYTHMS = { poste: { poll: 30, fast: 2 }, serveur: { poll: 60, fast: 10 } };
+/** Secondes entre deux lectures complètes (poll) et deux lectures de l'état (fast). Un serveur est partagé. */
+export const rhythmOf = (env, profile) => ({ poll: Number(env.POLL_SECONDS ?? RHYTHMS[profile].poll), fast: Number(env.FAST_SECONDS ?? RHYTHMS[profile].fast) });
+/** Les notifications « de l'ordinateur » (notify-send) n'ont de sens que là où quelqu'un a un écran. */
+export const desktopNotify = (env, profile) => env.DESKTOP_NOTIFY === "1" && profile === "poste";

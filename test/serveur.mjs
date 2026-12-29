@@ -14,7 +14,7 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
   const { MULTICA_TOKEN, MULTICA_URL, DEMO, ADMIN_PASSWORD_HASH, ...base } = process.env;
   const child = spawn(process.execPath, ["server.mjs"], {
     cwd: root, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...base, HOST: "127.0.0.1", PORT: String(port), MULTICA_BIN: here("faux-multica.mjs"), FAUX_DIR: dir, ...Object.fromEntries(FILES.map((f) => [f, join(dir, `${f}.json`)])), ...env },
+    env: { ...base, PROFIL: "poste", HOST: "127.0.0.1", PORT: String(port), MULTICA_BIN: here("faux-multica.mjs"), FAUX_DIR: dir, ...Object.fromEntries(FILES.map((f) => [f, join(dir, `${f}.json`)])), ...env },
   });
   let log = "";
   child.stderr.on("data", (d) => (log += d));

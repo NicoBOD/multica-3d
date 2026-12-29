@@ -38,3 +38,14 @@ exit 1
   const multica = createCli({ bin, token: "mul_essai", env: { PATH: process.env.PATH } });
   assert.deepEqual(await Promise.all([multica(["runtime", "list"]), multica(["agent", "list"]), multica(["autopilot", "list"])]), [[], [], []]);
 });
+
+test("sur un poste déjà connecté, la commande ne reçoit jamais le jeton", { skip: process.platform === "win32" }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "multica-3d-")), bin = join(dir, "multica");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(bin, `#!/bin/sh
+[ -n "$MULTICA_TOKEN" ] && echo '["jeton"]' || echo '["connexion"]'
+`);
+  await chmod(bin, 0o755);
+  const multica = createCli({ bin, token: "mul_essai", env: { PATH: process.env.PATH, MULTICA_TOKEN: "mul_essai" } });
+  assert.deepEqual(await multica(["runtime", "list"]), ["connexion"]);
+});
