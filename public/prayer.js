@@ -190,8 +190,8 @@ export function phasesOf(p, season) {
 function nextOf(t, list, place) {
   const n = list.find((p) => p.at && p.at > t);
   if (n) return n;
-  const day = civil(t + DAY, place.tz);
-  return { ...PRAYERS[0], at: prayerTimes(day, place).fajr, tomorrow: true };
+  const { y, m, d } = civil(t, place.tz); // jour suivant du calendrier : « + 24 h » en sauterait un la nuit du passage à l'heure d'été
+  return { ...PRAYERS[0], at: prayerTimes({ y, m, d: d + 1 }, place).fajr, tomorrow: true };
 }
 
 /** Heure de la scène : le lever, le midi et le coucher réels tombent sur ceux du décor (6 h 24, 12 h, 17 h 54). */

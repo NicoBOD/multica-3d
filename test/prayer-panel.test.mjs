@@ -54,7 +54,7 @@ function panel() {
   const el = node(), said = [], every = globalThis.setInterval;
   Date.now = () => now;
   globalThis.setInterval = (f, ms) => (ms === 1000 && ticks.push(f), 0);
-  const api = createPrayerPanel(el, { office: { rites: createRites({ clock: () => now }), refreshRites() {} }, onShow() {}, toast: (text, ok, opt = {}) => { const t = { text, ...opt.action, closed: false }; return said.push(t), () => (t.closed = true); } });
+  const api = createPrayerPanel(el, { office: { rites: createRites({ clock: () => now }), refreshRites() {} }, onShow() {}, toast: (text, ok, opt = {}) => { const t = { text, ms: opt.ms, ...opt.action, closed: false }; return said.push(t), () => (t.closed = true); } });
   globalThis.setInterval = every;
   const tick = ticks.pop();
   return { api, el, said, box: el.querySelector(".pr-panel"), pill: el.querySelector(".pr-pill"), async at(t) { now = t, tick(), await settle(); } };
@@ -77,6 +77,32 @@ test("l'heure est annoncée par l'horloge du panneau, sans la 3D, une seule fois
   const hidden = panel();
   hidden.api.setVisible(false), await hidden.at(asr + 1000);
   assert.equal(hidden.said.length, 0, "rien hors du mode muslim");
+});
+
+test("deux onglets : celui que l'on regarde annonce et sonne ; caché et seul, le message attend le retour", async () => {
+  now = asr - 5000, kept.set("painel-priere-appel", "oui");
+  const a = panel(), b = panel(), from = async (p, hidden, t) => { document.hidden = hidden, await p.at(t), (document.hidden = false); };
+  await from(a, true, asr + 200), await from(b, false, asr + 900), await from(a, true, asr + 5000);
+  assert.deepEqual([a.said.length, b.said.map((t) => t.label), sound.outs.length], [0, ["Arrêter l’appel"], 1]);
+  b.said[0].run(), kept.clear();
+  await from(a, true, asr + 40_000);
+  assert.ok(a.said[0].ms > 5 * 60_000, "le message reste jusqu'à la fin des ablutions");
+});
+
+test("deux onglets réveillés au même instant : un seul sonne", async () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let last = Promise.resolve(), waited = 0;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: (name, f) => (waited++, (last = last.then(f))) } } });
+  try {
+    now = asr - 5000, kept.set("painel-priere-appel", "oui");
+    const a = panel(), b = panel();
+    await Promise.all([a.at(asr + 1000), b.at(asr + 1000)]);
+    assert.deepEqual([a.said.length + b.said.length, sound.outs.length], [1, 1]);
+    await a.at(asr + 9000), await b.at(asr + 9000);
+    assert.ok(waited >= 1 && waited <= 2, "une fois l'heure dite, plus rien n'est demandé");
+  } finally {
+    was ? Object.defineProperty(globalThis, "navigator", was) : delete globalThis.navigator;
+  }
 });
 
 test("Ramadan : l'annonce est faite à la rupture du jeûne, pas une seconde fois aux ablutions", async () => {

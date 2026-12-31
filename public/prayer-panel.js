@@ -9,7 +9,6 @@ import { MINUTES, IDS, cleanReminder, reminderAt } from "./reminder.js";
 import { PHASES, PREVIEWS, settings } from "./rites.js";
 import { today as verseToday } from "./verse.js";
 
-const DAY = 86_400_000;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clock = (t, tz) => new Date(t + tzOffset(tz, t)).toLocaleTimeString(LOCALE, { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
 const until = (ms) => {
@@ -25,10 +24,10 @@ const CLOCK_ICON = { fajr: "sunrise", dhuhr: "sun", asr: "sun", maghrib: "sunset
 
 /** Prochain ramadan : nombre de jours et date, ou null si c'est maintenant. */
 function nextRamadan(now, place, shift) {
+  const { y, m, d } = civil(now, place.tz);
   for (let n = 0; n < 390; n++) {
-    const d = civil(now + n * DAY, place.tz);
-    if (seasonOf(hijri(d, shift)) !== "ramadan") continue;
-    return n ? { days: n, date: new Date(Date.UTC(d.y, d.m - 1, d.d)).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "long" }) } : null;
+    if (seasonOf(hijri({ y, m, d: d + n }, shift)) !== "ramadan") continue;
+    return n ? { days: n, date: new Date(Date.UTC(y, m - 1, d + n)).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "long" }) } : null;
   }
   return null;
 }
@@ -71,7 +70,7 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
       for (const p of list) left.delete(p);
       return `<optgroup label="${label}">${list.map((p) => option(p.name, p.name, p.name === place.name)).join("")}</optgroup>`;
     }).join("");
-    const today = civil(s.evening ? now + DAY : now, tz); // le jour hégirien qui a commencé au coucher du soleil
+    const today = { ...s.day, d: s.day.d + (s.evening ? 1 : 0) }; // le jour hégirien qui a commencé au coucher du soleil
     box.innerHTML = `
       <header><div><h2>${esc(hijriText(s.hijri))}</h2><p>${feast ? `${feast}<br />` : ""}${esc(greg)}${s.evening ? " au soir" : ""}${ramadan ? `<br />Ramadan dans ${ramadan.days} jour${ramadan.days > 1 ? "s" : ""}, vers le ${esc(ramadan.date)}` : ""}</p></div>
         <button type="button" class="icon-btn" data-close aria-label="Fermer">${icon("x")}</button></header>
@@ -134,22 +133,29 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     endCall();
     if (heard === "playing" || heard === "flute") endCall = toast(text, true, { action: { label: "Arrêter l’appel", run: () => sound.stop() }, ms: 3_600_000 });
     else if (heard === "blocked") endCall = toast(`${text} Le son attend un clic.`, true, { action: { label: "Écouter l’appel", run: async () => say(text, await sound.play(), until) }, ms: Math.max(8000, until - Date.now()) });
-    else toast(text);
+    else toast(text, true, document.hidden ? { ms: until - Date.now() } : {}); // onglet caché : le message attend le retour
   }
+  /** Deux onglets se réveillent parfois au même instant : chacun son tour pour voir ce qui est déjà annoncé. */
+  const inTurn = (f) => (globalThis.navigator?.locks ? navigator.locks.request("painel-priere", f) : f());
   /** L'heure d'une prière : dite une seule fois même avec plusieurs onglets, que la 3D soit affichée ou non. */
   async function announce(s) {
     if (s.preview || !s.phase || s.since !== s.prayer?.at || s.elapsed > LATE) return;
-    const key = String(s.since), first = localStorage.getItem("painel-priere-annonce") !== key;
-    if (first) localStorage.setItem("painel-priere-annonce", key);
-    let heard = null;
+    if (document.hidden && s.elapsed < 3) return; // l'onglet que l'on regarde passe d'abord : il montre le message et « Arrêter »
+    const key = String(s.since), isNew = () => localStorage.getItem("painel-priere-annonce") !== key;
     // Un seul onglet joue l'appel. Celui que le navigateur garde muet laisse la place aux autres.
-    if (settings.sound && tried !== key && localStorage.getItem("painel-priere-sonne") !== key) {
-      tried = key;
-      localStorage.setItem("painel-priere-sonne", key);
-      heard = await sound.play();
-      if (heard === "blocked") localStorage.removeItem("painel-priere-sonne");
-    }
-    if (first || heard === "playing" || heard === "flute") say(`C’est l’heure : ${s.prayer.label}.`, heard, s.until);
+    const mayRing = () => settings.sound && tried !== key && localStorage.getItem("painel-priere-sonne") !== key;
+    if (isNew() || mayRing()) await inTurn(async () => {
+      const first = isNew();
+      if (first) localStorage.setItem("painel-priere-annonce", key);
+      let heard = null;
+      if (mayRing()) {
+        tried = key;
+        localStorage.setItem("painel-priere-sonne", key);
+        heard = await sound.play();
+        if (heard === "blocked") localStorage.removeItem("painel-priere-sonne");
+      }
+      if (first || heard === "playing" || heard === "flute") say(`C’est l’heure : ${s.prayer.label}.`, heard, s.until);
+    });
   }
 
   pill.addEventListener("click", () => toggle());

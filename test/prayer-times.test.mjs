@@ -128,6 +128,12 @@ test("été au nord : aucune heure ne saute d'un jour à l'autre", () => {
   }
 });
 
+test("la nuit du passage à l'heure d'été, la prochaine prière est bien celle du lendemain", () => {
+  const p = placeNamed("Paris"); // le 28 mars 2027 ne dure que 23 heures
+  assert.equal(moment(Date.UTC(2027, 2, 27, 22, 30), p).next.at, prayerTimes({ y: 2027, m: 3, d: 28 }, p).fajr);
+  assert.equal(moment(Date.UTC(2026, 11, 31, 22), p).next.at, prayerTimes({ y: 2027, m: 1, d: 1 }, p).fajr);
+});
+
 test("cercle de science : de la fin de maghrib jusqu'à peu avant icha, sauf s'il reste trop peu de temps", () => {
   const p = placeNamed("Paris");
   const t = prayerTimes({ y: 2026, m: 12, d: 22 }, p), at = (x) => moment(x, p);
