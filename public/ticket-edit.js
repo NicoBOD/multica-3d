@@ -5,6 +5,7 @@ import { starterOf } from "./mentions.js";
 import { ask, pick, typeIn } from "./pick.js";
 import { isEnded, statusClass, statusLabel, statusOptions } from "./statuses.js";
 import { PRIORITY, prio, propText } from "./ticket-view.js";
+import { OFF, WAITS } from "./work.js";
 import { plainDay, quickDays, readDay, todayIs } from "./when.js";
 
 const kept = new Map(); // listes de choix, gardées une minute
@@ -40,7 +41,7 @@ export function dateOnce(input, done, { wait = 600 } = {}) {
 /** Une action de la liste autorisée du serveur (catalog-actions.mjs). */
 export const act = (name, params) => api(`/api/catalog/do/${name}`, { params, confirmed: true });
 
-export function createEditor({ get, render, nameOf, portrait, people, toast, undo, onChanged, reload }) {
+export function createEditor({ get, render, nameOf, portrait, people, off = () => false, toast, undo, onChanged, reload }) {
   /** Montre l'effet, envoie, et revient en arrière si Multica refuse. */
   async function change(of, patch, send, { say = null, back = null } = {}) {
     const issue = get()?.issue?.id === of.id ? get().issue : of; // la fiche a pu se relire entre-temps
@@ -113,14 +114,14 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
     const go = (noStart) => change(i, { who: to }, () => send(to, noStart), { say: to ? `${i.identifier} est à ${nameOf(to)}.` : `${i.identifier} n’a plus de responsable.`, ...(noStart ? { back: () => send(was, true) } : {}) });
     const parked = get().around?.parked ?? ["backlog"];
     if (!to || to.type === "member" || parked.includes(i.status) || isEnded(i.status)) return go(true);
-    ask(anchor, { text: `${nameOf(to)} va se mettre au travail`, hint: to.type === "squad" ? "Le chef de l’équipe commence dès l’attribution." : "L’agent commence dès l’attribution.", choices: [
+    ask(anchor, { text: off(to) ? `Confier ${i.identifier} à ${nameOf(to)} ?` : `${nameOf(to)} va se mettre au travail`, hint: to.type === "squad" ? "Le chef de l’équipe commence dès l’attribution." : off(to) ? WAITS : "L’agent commence dès l’attribution.", choices: [
       { label: "Attribuer sans lancer", run: () => go(true) }, { label: "Attribuer et lancer", tone: "primary", run: () => go(false) },
     ] });
   }
   const GROUP = { agent: "Agents", squad: "Équipes", member: "Membres" };
   const owner = (anchor) => pick(anchor, {
     title: "Responsable", value: here().who?.id ?? "", placeholder: "Chercher un agent, une équipe, une personne…",
-    options: [{ value: "", label: "Personne" }, ...["agent", "squad", "member"].flatMap((t) => people().filter((p) => p.type === t && !p.gone).sort((a, b) => a.name.localeCompare(b.name, "fr")).map((p) => ({ value: p.id, label: p.name, html: portrait(p), group: GROUP[t], who: { type: t, id: p.id } })))],
+    options: [{ value: "", label: "Personne" }, ...["agent", "squad", "member"].flatMap((t) => people().filter((p) => p.type === t && !p.gone).sort((a, b) => a.name.localeCompare(b.name, "fr")).map((p) => ({ value: p.id, label: `${p.name}${off(p) ? OFF : ""}`, html: portrait(p), group: GROUP[t], who: { type: t, id: p.id } })))],
     onPick: (o) => setOwner(o.who ?? null, anchor),
   });
 

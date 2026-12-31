@@ -8,6 +8,8 @@ import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
 import { markdown } from "./markdown.js";
 import { closeOutside } from "./dismiss.js";
+import { ask, pickOpen } from "./pick.js";
+import { isOff, offNote } from "./work.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -58,6 +60,7 @@ export function suggestAgents(agents, text, limit = 4) {
 export function createMeetings({ getData, getAuth, login, toast, onChanged, onAgent, onWatch }) {
   const dlg = document.createElement("dialog");
   dlg.className = "meet-dlg";
+  dlg.setAttribute("aria-labelledby", "meet-titre");
   document.body.appendChild(dlg);
   guard(dlg, getAuth);
   let picked = []; // ids, na ordem (o primeiro coordena)
@@ -105,7 +108,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (mode === "minutes") renderMinutes();
   }
   function renderMinutes() {
-    keepFocus(dlg, () => (dlg.innerHTML = `<div class="meet-form"><header><h2>Compte rendu</h2>
+    keepFocus(dlg, () => (dlg.innerHTML = `<div class="meet-form"><header><h2 id="meet-titre">Compte rendu</h2>
         ${toList()}
         <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
       ${!minutes ? `<p class="muted">Lecture des messages…</p>` : minutes.error ? `<p class="error">${esc(minutes.error)}</p>` : `<div class="mn-text">${markdown(minutes.text.replace(/^# (Compte rendu : )?/, "## "))}</div>
@@ -119,7 +122,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const prompt = dlg.querySelector("[name=prompt]")?.value ?? opts.prompt ?? draftOf("reunion:ordre");
     keepFocus(dlg, () => (dlg.innerHTML = `
       <form method="dialog" class="meet-form">
-        <header><h2>${opts.pair ? "Conversation entre agents" : "Nouvelle réunion d’agents"}</h2>
+        <header><h2 id="meet-titre">${opts.pair ? "Conversation entre agents" : "Nouvelle réunion d’agents"}</h2>
           ${toList()}
           <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         <label>Sujet<input name="title" maxlength="120" required placeholder="Ex. : Campagne d’été" value="${esc(title)}" /></label>
@@ -129,7 +132,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
           <button type="button" data-x="suggest" title="Propose des agents d’après les mots du sujet et de l’ordre du jour">${icon("user-plus")} Proposer selon l’ordre du jour</button>
         </div>
         <div class="meet-chosen"></div>
-        <input class="meet-search" placeholder="Chercher un agent…" value="${esc(filterText)}" />
+        <input class="meet-search" aria-label="Chercher un agent" placeholder="Chercher un agent…" value="${esc(filterText)}" />
         <ul class="meet-list">${listItems()}</ul>
         <footer>
           <small class="muted">${opts.pair ? "Les deux discutent dans le même fil ; le premier coordonne." : "Crée un ticket avec l’ordre du jour pour le coordinateur et appelle les autres par mention, dans le même fil."}</small>
@@ -144,7 +147,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     };
     dlg.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
-      submit(opts);
+      check(opts);
     };
   }
 
@@ -154,8 +157,8 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     dlg.querySelector(".meet-count").textContent = `(${picked.length}/${MAX} · ${full ? "c’est le maximum" : "le 1er coordonne"})`;
     keepFocus(dlg, () => (dlg.querySelector(".meet-chosen").innerHTML = picked.length ? picked.map((id, i) => {
       const name = esc(byId(id)?.name ?? id);
-      return `<span class="chip-ag ${i === 0 ? "lead" : ""}">${i === 0 ? `${icon("star")} ` : ""}${name}
-            ${i ? `<button type="button" data-lead="${id}" title="Nommer coordinateur">${icon("star")}</button>` : ""}<button type="button" data-rm="${id}" title="Retirer">${icon("x")}</button></span>`;
+      return `<span class="chip-ag ${i === 0 ? "lead" : ""}">${i === 0 ? `${icon("star")} ` : ""}${name}${offNote(byId(id))}
+            ${i ? `<button type="button" data-lead="${id}" title="Nommer coordinateur" aria-label="Nommer ${name} coordinateur">${icon("star")}</button>` : ""}<button type="button" data-rm="${id}" title="Retirer" aria-label="Retirer ${name}">${icon("x")}</button></span>`;
     }).join("") : `<small class="muted">Clique sur les agents ci-dessous (ou utilise « Proposer »).</small>`), ...instead, ".meet-chosen [data-rm]", '[data-x="suggest"]');
     for (const li of dlg.querySelectorAll("[data-pick]")) {
       const on = picked.includes(li.dataset.pick);
@@ -171,7 +174,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       .filter((a) => !q || norm(a.name).includes(q) || norm(a.description).includes(q))
       .map((a) => `<li class="${a.state}" data-pick="${a.id}">
         <span class="dot ${a.state}"></span>${face(a)}
-        <span class="nm">${esc(a.name)}<small>${esc(a.machine)} · ${esc(a.provider)}${a.state === "working" ? " · au travail" : a.state === "offline" ? " · éteint" : ""}</small></span>
+        <span class="nm">${esc(a.name)}<small>${esc(a.machine)} · ${esc(a.provider)}${isOff(a) ? " · hors ligne" : a.state === "working" ? " · au travail" : ""}</small></span>
         <span class="ck">${icon("plus")}</span></li>`)
       .join("");
   }
@@ -185,7 +188,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const list = openOnes(), done = (past ?? []).filter((m) => !list.some((x) => x.id === m.id));
     keepFocus(dlg, () => (dlg.innerHTML = `
       <div class="meet-form">
-        <header><h2>Réunions ouvertes</h2>
+        <header><h2 id="meet-titre">Réunions ouvertes</h2>
           <button type="button" class="ghost" data-x="new">${icon("users-round")} Nouvelle réunion</button>
           <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         ${list.length ? list.map((m) => `
@@ -194,9 +197,9 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
             ${people(m)}
             ${m.absent ? `<p class="meet-absent">${icon("circle-alert")}<span>Multica n’a pas appelé ${esc(said(m.absent))}.</span><button type="button" data-recall="${m.id}" title="Les appelle de nouveau dans le ticket de la réunion : ils se mettent au travail">Rappeler</button></p>` : ""}
             ${see(m)}
-            <form class="meet-msg" data-form="${m.id}"><textarea rows="1" placeholder="Message à tous les participants…" data-msg="${m.id}">${esc(draftOf(`reunion:${m.id}`))}</textarea>
-              <button type="submit" data-send="${m.id}">${icon("send")} Envoyer</button>
-              <button type="button" class="primary" data-end="${m.id}">${icon("circle-check")} Clore</button>
+            <form class="meet-msg" data-form="${m.id}"><textarea rows="1" aria-label="Message aux participants de ${esc(m.title)}" placeholder="Message à tous les participants…" data-msg="${m.id}">${esc(draftOf(`reunion:${m.id}`))}</textarea>
+              <button type="submit" class="primary" data-send="${m.id}">${icon("send")} Envoyer</button>
+              <button type="button" data-end="${m.id}">${icon("circle-check")} Clore</button>
               <small class="muted">Entrée envoie : les ${m.agents.length + (m.absent?.length ?? 0)} participants se remettront au travail.</small></form>
           </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « Nouvelle réunion ».</p>`}
         ${done.length ? `<h3>Réunions passées</h3>${done.map((m) => `
@@ -245,6 +248,17 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     form.querySelector("[type=submit]").removeAttribute("aria-busy");
   }
 
+  /** Qui est éteint, avant de lancer : la réunion attendrait sans que rien n'explique pourquoi. */
+  function check(opts) {
+    const off = picked.filter((id) => isOff(byId(id)));
+    if (picked.length < 2 || !off.length) return submit(opts);
+    const lead = off.includes(picked[0]);
+    ask(dlg.querySelector("[type=submit]"), {
+      text: lead ? `${said([picked[0]])} coordonne, mais sa machine est éteinte` : `${said(off)} ${off.length > 1 ? "sont" : "est"} hors ligne`,
+      hint: lead ? "La réunion ne se conclura pas tant que sa machine est éteinte. Tu peux nommer un autre coordinateur, avec l’étoile." : "La réunion commence sans attendre. Une machine éteinte répond quand elle se rallume.",
+      choices: [{ label: "Lancer quand même", tone: "primary", run: () => submit(opts) }],
+    });
+  }
   async function submit(opts) {
     const title = dlg.querySelector("[name=title]").value.trim();
     const prompt = dlg.querySelector("[name=prompt]").value.trim();
@@ -309,18 +323,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (d.ask) {
       const m = (getData()?.meetings ?? []).find((x) => x.id === d.ask);
       if (!m) return toast("Cette réunion est close.", false);
-      if (!confirm("Demander une synthèse ? Un message est envoyé à tous les participants, et chacun peut se remettre au travail.")) return;
-      t.disabled = true;
-      try {
-        const { missed } = await api(`/api/meetings/${d.ask}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents) });
-        if (missed.includes(m.coordinator)) toast(`Message envoyé, mais ${notCalled([m.coordinator])} : la synthèse ne viendra pas toute seule.`, false);
-        else toast("Synthèse demandée. Elle arrivera dans le ticket de la réunion.");
-        onChanged();
-      } catch (err) {
-        toast(`Échec : ${err.message}`, false);
-        t.disabled = false;
-      }
-      return;
+      return ask(t, { text: "Demander une synthèse ?", hint: "Un message est envoyé à tous les participants, et chacun peut se remettre au travail.", choices: [{ label: "Demander la synthèse", tone: "primary", run: () => synthesis(m) }] });
     }
     if (d.x === "suggest") {
       if (picked.length >= MAX) return toast(`Une réunion compte ${MAX} participants au plus.`, false);
@@ -342,22 +345,37 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (d.agent) return dlg.close(), onAgent(d.agent);
     if (d.recall) return recall(d.recall);
     if (d.end) {
-      if (!confirm("Clore la réunion ? Le ticket passe à terminé et les agents regagnent leur place.")) return;
-      try {
-        await api(`/api/meetings/${d.end}/end`, {});
-        toast("Réunion close.");
-        onChanged();
-        loadPast();
-      } catch (err) {
-        toast(`Échec : ${err.message}`, false);
-      }
+      ask(t, { text: "Clore la réunion ?", hint: "Le ticket passe à terminé et les agents regagnent leur place.", choices: [{ label: "Clore la réunion", tone: "primary", run: () => end(d.end) }] });
     }
   });
+  async function synthesis(m) {
+    const button = dlg.querySelector("[data-ask]");
+    if (button) button.disabled = true;
+    try {
+      const { missed } = await api(`/api/meetings/${m.id}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents) });
+      if (missed.includes(m.coordinator)) toast(`Message envoyé, mais ${notCalled([m.coordinator])} : la synthèse ne viendra pas toute seule.`, false);
+      else toast("Synthèse demandée. Elle arrivera dans le ticket de la réunion.");
+      onChanged();
+    } catch (err) {
+      toast(`Échec : ${err.message}`, false);
+      if (button) button.disabled = false;
+    }
+  }
+  async function end(id) {
+    try {
+      await api(`/api/meetings/${id}/end`, {});
+      toast("Réunion close.");
+      onChanged();
+      loadPast();
+    } catch (err) {
+      toast(`Échec : ${err.message}`, false);
+    }
+  }
 
   /** Mantém a lista aberta em dia com os dados novos, sauf pendant qu'on y écrit. */
   function refresh() {
     const typing = dlg.contains(document.activeElement) && document.activeElement.matches("textarea");
-    if (dlg.open && mode === "list" && !typing) renderList();
+    if (dlg.open && mode === "list" && !typing && !pickOpen()) renderList(); // une question posée reste affichée
   }
 
   return { open, minutes: openMinutes, refresh };
