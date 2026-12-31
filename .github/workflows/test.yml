@@ -29,17 +29,22 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
-  # Windows et macOS : une seule version de Node, la plus récente des trois.
+  # Windows et macOS, avec la version de Node la plus récente des trois. Windows lance les programmes plus lentement : en trois parts.
   systemes:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest]
+        part: [1/1]
+        include:
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm test
+      - run: node --test --test-shard=${{ matrix.part }} --test-timeout=60000 "test/*.test.mjs"
