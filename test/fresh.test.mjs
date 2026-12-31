@@ -149,3 +149,24 @@ test("en direct : une tâche planifiée qui finit ne fait pas relire les autres,
     await d.s.stop(), await fake.stop();
   }
 });
+
+test("arrêt demandé : l'action en cours finit et reçoit sa réponse, une nouvelle est refusée avec une phrase (#129)", async () => {
+  const d = await desk();
+  try {
+    await d.quiet();
+    const agent = (await d.get("/api/office")).agents[0].id, id = "abcd0000-0000-4000-8000-000000000001";
+    d.rule({ rend: { "issue create": { id, identifier: "TASK-1", title: "Essai", status: "todo" } }, lent: { "issue create": 2000 } });
+    const sent = d.post(`/api/agents/${agent}/task`, { title: "Essai", prompt: "Fais-le." });
+    await until(() => count(d.s.calls().map((c) => c.args), "issue create"));
+    const ended = new Promise((ok) => d.s.child.once("exit", ok)), from = Date.now();
+    d.s.child.kill("SIGTERM");
+    await wait(300);
+    assert.match((await d.post(`/api/agents/${agent}/task`, { title: "Autre", prompt: "Aussi." })).error, /redémarre/);
+    assert.equal((await sent).issue.identifier, "TASK-1");
+    assert.equal(await ended, 0);
+    assert.ok(Date.now() - from < 9000);
+    assert.equal(count(d.s.calls().map((c) => c.args), "issue create"), 1);
+  } finally {
+    await d.s.stop();
+  }
+});

@@ -15,7 +15,7 @@ export function slice(all, count, now = Date.now()) {
   return { runs: all.slice(0, Math.max(count, Math.min(MOST, day.length))), total: all.length, day: { runs: day.length, ok: n(OK), bad: n(BAD), live: n(LIVE, all) } };
 }
 
-export function createHistory({ multica, redact, getSnapshot, today }) {
+export function createHistory({ multica, redact, getSnapshot, today, calm = () => false }) {
   const cache = new Map(); // chave → { at, value, pending }
 
   let lastAccess = 0;
@@ -200,7 +200,7 @@ export function createHistory({ multica, redact, getSnapshot, today }) {
 
   // Enquanto alguém usa o Histórico (últimos 20 min), mantém as agendadas aquecidas (as execuções já são relidas por today.mjs).
   setInterval(() => {
-    if (Date.now() - lastAccess > 20 * 60_000) return;
+    if (calm() || Date.now() - lastAccess > 20 * 60_000) return; // calm : plus personne devant l'écran
     scheduleRuns().catch(() => {});
   }, 150_000).unref();
 

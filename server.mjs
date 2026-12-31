@@ -461,7 +461,7 @@ const reminder = createReminder({ file: dataFile("reminder.json", "REMINDER_FILE
 await reminder.load();
 reminder.start();
 const translation = createTranslation({ file: dataFile("traduction-fr.json", "TRANSLATION_FILE", false) });
-const usage = createUsage({ multica: quiet, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60, onChange: () => tend(), calm: () => !presence.watched });
+const usage = createUsage({ multica: quiet, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60, onChange: () => tend(), calm: () => !presence.watched, endings: (ids) => today.endings(ids) });
 await usage.load();
 usage.start(() => snapshot?.agents.map((a) => a.id) ?? []);
 /** Une journée à revoir : ses exécutions, avec le nom des tickets. */
@@ -707,10 +707,17 @@ setInterval(() => emit(": ping\n\n"), 25_000).unref();
 // Avec IDLE_EXIT_MINUTES, le serveur s'éteint quand plus aucun onglet n'est ouvert. Il prévient
 // les pages encore ouvertes : sans cela, elles se reconnecteraient et le rallumeraient aussitôt.
 let lastVisit = Date.now();
-/** Un arrêt demandé attend que les fichiers de data/ soient écrits (deux secondes au plus). */
+let stopping = false, acting = 0; // actions reçues et pas encore finies
+/**
+ * Un arrêt demandé laisse finir les actions en cours (dix secondes au plus) : coupées, elles se feraient parfois quand même,
+ * et la personne recommencerait. Il attend ensuite que les fichiers de data/ soient écrits (deux secondes au plus).
+ */
 async function stop(why) {
-  console.log(`Bureau arrêté : ${why}.`);
+  if (stopping) return;
+  stopping = true;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const end = Date.now() + 10_000; acting && Date.now() < end; ) await wait(50);
+  console.log(`Bureau arrêté : ${why}.`);
   if (IDLE_EXIT_MINUTES) emit("event: stopped\ndata: {}\n\n");
   await Promise.all([wait(IDLE_EXIT_MINUTES ? 150 : 0), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved(), todo.saved(), push.saved()]).then(written), wait(2000)])]);
   process.exit(0);
@@ -878,7 +885,7 @@ function onScheduleStart(scheduleId) {
 }
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: () => (broadcast(), void refreshSoon()), initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key });
 await meetings.load();
-const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot, today });
+const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot, today, calm: () => !presence.watched });
 const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
 const files = createFiles({ multica, closed: DEMO && !DEMO_WRITE });
 const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean(line), onChange: refreshSoon, onStart });
@@ -988,11 +995,16 @@ async function answer(req, res) {
   }
 }
 
-createServer((req, res) => answer(req, res).catch((e) => {
-  console.error(`[${new Date().toISOString()}] demande abandonnée : ${e.message}`);
-  if (!res.headersSent) res.writeHead(500);
-  res.end();
-})).on("error", (e) => {
+createServer((req, res) => {
+  const act = req.method !== "GET" && req.method !== "HEAD";
+  if (act && stopping) return sendJson(res, 503, { error: "Le bureau redémarre. Réessaie dans un instant." });
+  if (act) acting++;
+  return answer(req, res).catch((e) => {
+    console.error(`[${new Date().toISOString()}] demande abandonnée : ${e.message}`);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  }).finally(() => act && acting--);
+}).on("error", (e) => {
   const at = `http://${isLoopback(HOST) ? "localhost" : HOST}`;
   console.error({
     EADDRINUSE: `Le port ${PORT} est déjà utilisé. Le bureau tourne peut-être déjà : ouvre ${at}:${PORT}, ou choisis un autre port avec PORT=${PORT + 1}.`,

@@ -60,7 +60,7 @@ test("quarante lectures d'un coup : six programmes à la fois, et une action ne 
   const action = turn(async () => (acted = true));
   await action;
   assert.ok(acted && running === 6, "l'action est passée devant 34 lectures en attente");
-  const clicks = Array.from({ length: 9 }, () => turn(job));
+  const clicks = Array.from({ length: 9 }, () => turn(job).catch(() => {}));
   assert.equal(running, 10, "dix en tout");
   for (let n = 0; open.length; n++) open.shift()(n % 5 === 0), await new Promise((r) => setImmediate(r));
   await Promise.allSettled([...reads, ...clicks]);

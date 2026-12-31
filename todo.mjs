@@ -47,7 +47,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
   async function issueOf(id) {
     const hit = issues.get(id);
     if (hit && within(hit.at, 3 * 60_000, now())) return hit.issue;
-    const issue = await multica(["issue", "get", id]);
+    const { identifier, title, status, updated_at } = await multica(["issue", "get", id]), issue = { id, identifier, title, status, updated_at }; // jamais la description
     issues.set(id, { at: now(), issue });
     return issue;
   }
@@ -165,6 +165,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
         issue: n.issue_id ? { id: n.issue_id, identifier: n.issue_identifier ?? "", title: clean(n.title).slice(0, 200) } : null, ...(n.issue_id ? {} : { title: clean(n.title).slice(0, 200) }),
       });
     }
+    for (const [id, hit] of issues) if (!within(hit.at, 3 * 60_000, now())) issues.delete(id);
     const next = [...byIssue.values()];
     const missing = [];
     for (const it of next) {

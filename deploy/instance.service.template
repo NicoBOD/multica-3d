@@ -19,6 +19,9 @@ EnvironmentFile=/etc/<service>.env
 ExecStart=/usr/bin/env node server.mjs
 Restart=always
 RestartSec=5
+# À l’arrêt, le bureau seul est prévenu : il laisse finir l’action en cours (dix secondes au plus) avant de s’éteindre.
+KillMode=mixed
+TimeoutStopSec=30
 # Sur une machine partagée : le bureau passe après le reste.
 MemoryMax=512M
 CPUQuota=25%
