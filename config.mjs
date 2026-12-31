@@ -1,4 +1,9 @@
 // Réglages communs au serveur. Une valeur refusée est toujours dite au démarrage, avec ce qui la remplace.
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { METHODS, placeNamed } from "./public/prayer.js";
 
 /** Un nombre écrit à la main : la virgule vaut le point. NaN si ce n'en est pas un. */
@@ -10,6 +15,14 @@ export function readSeconds(value, name, otherwise, { min = 1, max = 86_400 } = 
   if (n >= min && n <= max) return n;
   console.error(`${name} « ${value} » refusé : écris un nombre de secondes, de ${min} à ${max}. Le bureau garde ${otherwise}.`);
   return otherwise;
+}
+
+/** La version du bureau : « 1.0.0 (a1b2c3d) », sans le commit quand le dossier ne vient pas de git. */
+export async function readRelease(root = fileURLToPath(new URL(".", import.meta.url))) {
+  const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  // Sans .git ici, git répondrait pour un dépôt qui contient ce dossier.
+  const commit = existsSync(join(root, ".git")) ? await promisify(execFile)("git", ["rev-parse", "--short", "HEAD"], { cwd: root, timeout: 5000 }).then((r) => r.stdout.trim(), () => "") : "";
+  return commit ? `${version} (${commit})` : version;
 }
 
 /** Fuseau horaire de l'interface et des tâches planifiées (TIMEZONE, Europe/Paris par défaut). */

@@ -21,15 +21,29 @@ Un réglage écrit (`POLL_SECONDS`, `FAST_SECONDS`…) reste toujours le plus fo
 
 Un mot de passe administrateur permet de créer des tâches, commenter, relancer, planifier, réunir des agents ou modifier leur configuration.
 
+1. Affichez l’empreinte de votre mot de passe (8 caractères au moins), puis une clé pour les sessions :
+
 ```bash
-node server.mjs --hash-password 'votre-mot-de-passe'   # affiche une empreinte à copier
-MULTICA_WORKSPACE_ID=<identifiant-de-votre-espace> \
-ADMIN_PASSWORD_HASH='<empreinte>' \
-SESSION_SECRET="$(openssl rand -hex 32)" \
-npm start
+node server.mjs --hash-password 'votre-mot-de-passe'
+node -p "require('crypto').randomBytes(32).toString('hex')"
 ```
 
-Tout le site demande alors une connexion. Le mot de passe fait au moins 8 caractères ; gardez les apostrophes simples autour de l’empreinte, car elle contient des signes `$`. Une empreinte abîmée refuse toute connexion, et le journal le dit.
+2. Écrivez-les dans un fichier `.env`, à la racine du projet. Git l’ignore : il reste chez vous.
+
+```ini
+ADMIN_PASSWORD_HASH='<empreinte>'
+SESSION_SECRET=<clé>
+```
+
+3. Lancez le bureau avec ce fichier. La commande est la même sous Linux, macOS et Windows :
+
+```bash
+node --env-file=.env server.mjs
+```
+
+Tout le site demande alors une connexion. Gardez les apostrophes simples autour de l’empreinte, car elle contient des signes `$`. Une empreinte abîmée refuse toute connexion, et le journal le dit. Sans `SESSION_SECRET`, la clé change à chaque démarrage : tout le monde doit se reconnecter.
+
+Le fichier `.env` accepte toutes les [variables ci-dessous](#réglages). Sur un serveur, elles vont dans le fichier du service : voir [Installer sur un serveur](serveur.md).
 
 **Fermer les sessions.** « Se déconnecter » ferme la session de cet appareil. Pour fermer toutes les autres (téléphone perdu, mot de passe connu de trop de monde), changez le mot de passe et redémarrez : les anciennes connexions ne valent plus rien. Changer `SESSION_SECRET` a le même effet.
 
@@ -45,7 +59,7 @@ En option, le bureau peut écouter Multica au lieu de le relire : un agent qui c
 
 Ce jeton agit en votre nom, dans tous vos espaces de travail. Il reste sur le serveur du bureau : il n’arrive jamais dans la page ni dans les journaux. **Toute personne qui a le mot de passe du bureau peut lire vos discussions avec les agents, y répondre, et répondre en votre nom à leurs questions**, alors que Multica réserve ces discussions à vous seul. Une réponse envoyée remet un agent au travail et ne se reprend pas. Pour revenir en arrière, retirez la variable, redémarrez, puis supprimez le jeton dans Multica.
 
-L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions marchent, et l’état reste relu toutes les 2 secondes.
+L’écoute demande Node 22 ou plus récent. Avec Node 20, les discussions marchent, et l’état reste relu à intervalles réguliers (toutes les 2 secondes sur un poste, 10 sur un serveur).
 
 ## Agent chef de projet
 
@@ -74,7 +88,7 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 | `IDLE_EXIT_MINUTES` | jamais | Éteint le serveur après ce nombre de minutes sans onglet ouvert, pour un usage à la demande (voir plus bas) |
 | `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
 | `MULTICA_BIN` | `multica` | Chemin de la CLI |
-| `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
+| `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché ; `multica workspace list` donne les identifiants |
 | `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct, les discussions et les réponses en un clic |
 | `MULTICA_URL` | celle de la CLI | Adresse du serveur Multica, utile seulement avec `MULTICA_TOKEN` |
 | `PROFIL` | deviné | `poste` ou `serveur` : ne change que les valeurs par défaut (voir plus haut) |
@@ -125,4 +139,4 @@ Sans cette option, un bureau que personne ne regarde ne lit déjà Multica qu’
 
 ## Le service systemd
 
-Le dossier `deploy/` contient un modèle de service systemd et un script de mise à jour facultatif. Le modèle prévient d’abord le bureau, puis lui laisse finir l’action en cours (`KillMode=mixed`, `TimeoutStopSec=30`) : ajoutez ces deux lignes à un service déjà installé.
+[Installer sur un serveur](serveur.md) donne les commandes dans l’ordre : service, adresse et mises à jour automatiques, avec les modèles du dossier `deploy/`. Pour un service déjà installé, reprenez du modèle `KillMode=mixed` et `TimeoutStopSec=30`, qui laissent finir l’action en cours avant un arrêt.

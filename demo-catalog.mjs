@@ -1,11 +1,12 @@
 // Données fictives de la vue « Multica » en mode démonstration. Rien ici ne vient d'un vrai
 // espace de travail. Les commandes déjà simulées par demo.mjs n'y figurent pas.
+import { departures } from "./demo-dates.mjs";
 
 const uid = (n, p) => `${p}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ago = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
-/** La conversation de l'agent chef de projet (demo-chats.mjs). */
 /** Le commentaire qui porte la question à choix de la boîte de réception. */
 export const ASKED = "d0000000-0000-4000-8000-000000004900";
+/** La conversation de l'agent chef de projet (demo-chats.mjs). */
 export const LEAD_TALK = uid(1, "4");
 const PEOPLE = [["Camille Exemple", "owner"], ["Alice Démo", "admin"], ["Hugo Test", "member"]];
 
@@ -102,6 +103,12 @@ export function createDemoCatalog({ agents, issues }) {
     wake(4, "at", { enabled: false, disabled_at: ago(20), instruction: "Relance la personne qui devait relire.", fire_count: 1 }),
     wake(5, "every", { mode: "continuous", interval_seconds: 1800, enabled: false, paused_reason: "max_fires", instruction: "Regarde si la page est en ligne.", fire_count: 20, max_fires: 20 }),
   ];
+  /** Les prochains départs se comptent à partir de maintenant, même si la démonstration tourne depuis des jours. */
+  const plan = () => {
+    const every = (hours) => new Date((Math.floor(Date.now() / (hours * 3_600_000)) + 1) * hours * 3_600_000).toISOString();
+    projects[0].checkin_next_at = every(4), projects[0].checkin_last_checked_at = new Date(Date.parse(every(4)) - 4 * 3_600_000).toISOString();
+    wakeups[0].next_fire_at = every(2), wakeups[1].next_fire_at = new Date(departures({ h: 9, days: [1, 2, 3, 4, 5] }, Date.now())[0]).toISOString();
+  };
   const wakesOf = (i) => ({ 0: [4], 1: [0, 1], 2: [2], 3: [3], 5: [5], 9: [4] })[issues.indexOf(i)]?.map((n) => wakeups[n]) ?? [];
   const byId = (list, v) => list.find((x) => x.id === v);
   const flag = (args, name) => args.find((x) => String(x).startsWith(`${name}=`))?.slice(name.length + 1);
@@ -111,8 +118,9 @@ export function createDemoCatalog({ agents, issues }) {
   const got = (x) => x ?? missing();
 
   /** Réponse simulée, ou undefined si la commande n'est pas pour ce module. */
-  return function answer(args) {
+  return Object.assign(function answer(args) {
     const [a, b, c, d] = args;
+    plan();
     const two = `${a} ${b}`;
     const three = `${two} ${c}`;
     const issue = issues.find((i) => i.id === c || i.identifier === c);
@@ -199,7 +207,7 @@ export function createDemoCatalog({ agents, issues }) {
       case "issue metadata list": return { origine: "formulaire du site", version: 2 };
       case "issue subscriber list": return [{ user_type: "member", user_id: me.user_id, reason: "creator", created_at: ago(50) }, { user_type: "agent", user_id: agents[2].id, reason: "assignee", created_at: ago(49) }];
       case "issue wakeup list": return wakesOf(issues.find((i) => i.id === d || i.identifier === d));
-      case "project checkin get": return { status: "reported", manual: false, at: ago(2), next_at: ago(-2), overdue: false, brief: "Deux tickets avancent bien. **Un seul attend ta réponse** : les horaires de la page de contact.\n\nJe te propose de fermer « Alléger les images », tout est en ligne." };
+      case "project checkin get": return { status: "reported", manual: false, at: projects[0].checkin_last_checked_at, next_at: projects[0].checkin_next_at, overdue: false, brief: "Deux tickets avancent bien. **Un seul attend ta réponse** : les horaires de la page de contact.\n\nJe te propose de fermer « Alléger les images », tout est en ligne." };
       case "issue wakeup runs": return args[4] === wakeups[0].id ? [1, 2, 3].map((n) => ({ id: uid(970 + n, "9"), status: "completed", created_at: ago(n * 2), triggers: [], commented: n === 2, checkin_note: ["Toujours rien.", "Réponse reçue, je la résume.", "Rien de neuf."][n - 1] })) : [];
       default:
     }
@@ -215,5 +223,5 @@ export function createDemoCatalog({ agents, issues }) {
       return { issues: list, has_more: false, total: list.length };
     }
     return undefined;
-  };
+  }, { data: [members, labels, skillLabels, projects, activity, history, squads, skills, docs, quick, views, workflows, inbox, wakeups] }); // ce qui porte des dates écrites au démarrage
 }

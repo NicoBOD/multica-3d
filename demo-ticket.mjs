@@ -56,8 +56,8 @@ const mockup = (sky) => png(960, 600, 0xf7f5ef, [
 const chart = () => png(720, 420, 0xffffff, [line(40, 34, 220, 0x2b3330, 12), line(40, 58, 150), ...[90, 160, 230, 300].map((y) => ["r", 40, y + 30, 640, 1, 0xe3e7e3]),
   ...[62, 84, 71, 118, 142, 137, 188, 214].flatMap((v, k) => [["r", 62 + k * 78, 372 - v, 40, v, k > 5 ? 0x2f7d50 : 0xb9c7bd]]), ["r", 40, 372, 640, 2, 0x8b948f]]);
 
-export function createDemoSheet({ agents, tickets, catalog, base, workingAt, runId, start, writable = false }) {
-  const now = () => Date.now(), ago = (min) => iso(start - min * MIN);
+export function createDemoSheet({ agents, tickets, catalog, base, workingAt, workOf, runId, clock, writable = false }) {
+  const now = () => Date.now(), ago = (min) => iso(clock.start - min * MIN);
   const members = catalog(["workspace", "member", "list"]), me = members[0], squads = catalog(["squad", "list"]), props = catalog(["property", "list"]);
   const [design, writer, seo, reader] = [16, 2, 12, 9].map((i) => agents[i]);
   const at = (a) => `[@${a.name}](mention://agent/${a.id})`;
@@ -78,7 +78,7 @@ export function createDemoSheet({ agents, tickets, catalog, base, workingAt, run
   // ---------- discussions ----------
   const home = tickets.all.find((i) => i.title === "Refaire la page d’accueil");
   home.assignee_type = "agent", home.assignee_id = design.id;
-  Object.assign(home, { due_date: iso(start + 6 * 24 * HOUR).slice(0, 10), priority: "high", attachments: [plan], blocked_by: [], labels: catalog(["label", "list"]).slice(0, 2), description: `L’accueil doit dire en cinq secondes **où nous sommes** et **quoi faire cette semaine**.
+  Object.assign(home, { due_date: iso(clock.start + 6 * 24 * HOUR).slice(0, 10), priority: "high", attachments: [plan], blocked_by: [], labels: catalog(["label", "list"]).slice(0, 2), description: `L’accueil doit dire en cinq secondes **où nous sommes** et **quoi faire cette semaine**.
 
 ![maquette-accueil.png](${plan.markdown_url})
 
@@ -151,16 +151,21 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     ["tool", "Read", { file_path: "rapports/mois.csv" }], ["result", "31 lignes lues"], ["thinking", "Deux chiffres diffèrent : je garde celui du rapport le plus récent."],
     ["tool", "Edit", { file_path: "notes/resume.md", description: "Écrire le résumé" }], ["result", "1 fichier modifié."], ["text", "Le résumé est écrit. Je relis avant de le publier dans le ticket."],
   ];
-  const born = start - 3 * MIN, extra = []; // exécutions lancées pendant la démonstration (DEMO_WRITE)
-  const liveHome = { id: uid(8800, "e"), agent_id: design.id, kind: "direct", status: "running", created_at: iso(born), started_at: iso(born + 2000), issue_id: home.id, can_supplement: true, trigger_summary: "Alice Démo : « Peut-on garder l’ancienne photo du port quelque part ? »", attribution: { initiator: { name: "Alice Démo" } } };
+  const born = clock.start - 3 * MIN, extra = []; // exécutions lancées pendant la démonstration (DEMO_WRITE)
+  // Une nouvelle toutes les demi-heures : une démonstration laissée allumée n'en garde pas une qui dure depuis des jours.
+  let liveRun = null;
+  const liveHome = () => {
+    const nth = Math.max(0, Math.floor((now() - born) / (30 * MIN))), at = born + nth * 30 * MIN, id = uid(880_000 + nth, "e");
+    return liveRun?.id === id ? liveRun : (liveRun = { id, agent_id: design.id, kind: "direct", status: "running", created_at: iso(at), started_at: iso(at + 2000), issue_id: home.id, can_supplement: true, trigger_summary: "Alice Démo : « Peut-on garder l’ancienne photo du port quelque part ? »", attribution: { initiator: { name: "Alice Démo" } } });
+  };
   const guided = []; // consignes glissées : { run, at, text }
-  const slotAt = () => start + Math.floor((now() - start) / MIN) * MIN - 30_000;
+  const slotAt = () => clock.start + Math.floor((now() - clock.start) / MIN) * MIN - 30_000;
   const liveOf = (i) => [
-    ...(i.id === home.id && !liveHome.stopped ? [liveHome] : []), ...extra.filter((r) => r.issue_id === i.id && now() >= Date.parse(r.created_at)).map(({ until, ...r }) => (now() > until && r.status === "running" ? { ...r, status: "completed", completed_at: iso(until) } : r)),
-    ...agents.filter((a) => workingAt(now()).has(a.id) && base[parseInt(a.id.slice(-3), 10) % base.length].id === i.id).map((a) => ({ id: runId(a.id, "aaaa"), agent_id: a.id, kind: "direct", status: "running", created_at: iso(slotAt()), started_at: iso(slotAt() + 2000), issue_id: i.id, can_supplement: true })),
+    ...(i.id === home.id && !liveHome().stopped ? [liveHome()] : []), ...extra.filter((r) => r.issue_id === i.id && now() >= Date.parse(r.created_at)).map(({ until, ...r }) => (now() > until && r.status === "running" ? { ...r, status: "completed", completed_at: iso(until) } : r)),
+    ...agents.filter((a) => workingAt(now()).has(a.id) && workOf(a.id) === i).map((a) => ({ id: runId(a.id, "aaaa"), agent_id: a.id, kind: "direct", status: "running", created_at: iso(slotAt()), started_at: iso(slotAt() + 2000), issue_id: i.id, can_supplement: true })),
   ];
   function messages(id) {
-    const script = id === liveHome.id ? STEPS : PLAIN, known = id === liveHome.id ? liveHome : extra.find((r) => r.id === id), begun = known ? Date.parse(known.started_at) : slotAt();
+    const script = id === liveHome().id ? STEPS : PLAIN, known = id === liveHome().id ? liveHome() : extra.find((r) => r.id === id), begun = known ? Date.parse(known.started_at) : slotAt();
     const until = Math.min(now(), known?.until ?? Infinity, known?.stopped ?? Infinity), count = Math.min(400, 1 + Math.max(0, Math.floor((until - begun) / 5000)));
     const out = Array.from({ length: count }, (_, k) => {
       const [type, a, b] = script[k % script.length];
@@ -182,7 +187,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
   const wake = (i, a, wait = 3000, stay = 40_000) => {
     const t = now() + wait, r = { id: uid(8900 + extra.length, "e"), agent_id: a.id, kind: "direct", status: "running", created_at: iso(t), started_at: iso(t), issue_id: i.id, can_supplement: true, until: t + stay };
     extra.push(r);
-    talk(i).push(say(a, (start - t - stay) / MIN, "C’est fait. J’ai tenu compte de ton message ; dis-moi si un détail te gêne.", { parent_id: null }));
+    talk(i).push(say(a, (clock.start - t - stay) / MIN, "C’est fait. J’ai tenu compte de ton message ; dis-moi si un détail te gêne.", { parent_id: null }));
   };
   /** Les autres tickets de la même colonne, dans l'ordre. */
   const column = (i) => tickets.all.filter((x) => x.status === i.status && x !== i).sort((x, y) => x.position - y.position);
@@ -192,7 +197,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     const quiet = args.includes("--no-start");
     if (b === "comment" && c === "add" && i) {
       const content = readFileSync(flag(args, "--content-file"), "utf8"), live = liveOf(i)[0], steer = args.includes("--steer-active") && live;
-      const made = say(me, (start - now()) / MIN, content, { parent_id: flag(args, "--parent") ?? null, attachments: attach(args) });
+      const made = say(me, (clock.start - now()) / MIN, content, { parent_id: flag(args, "--parent") ?? null, attachments: attach(args) });
       talk(i).push(made), touch(i);
       const called = [...content.matchAll(/mention:\/\/(agent|squad)\/([0-9a-f-]+)/g)].map((m) => agents.find((a) => a.id === (m[1] === "squad" ? squads.find((s) => s.id === m[2])?.leader_id : m[2]))).filter(Boolean);
       if (steer) guided.push({ run: live.id, at: now(), text: content.split("\n\n---\n")[0].slice(0, 200) });
@@ -216,7 +221,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       return x;
     }
     if (b === "cancel-task") {
-      const r = c === liveHome.id ? liveHome : extra.find((x) => x.id === c);
+      const r = c === liveHome().id ? liveHome() : extra.find((x) => x.id === c);
       if (r) Object.assign(r, { status: "cancelled", stopped: now(), completed_at: iso(now()) });
       return { id: c };
     }
@@ -278,7 +283,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     if (q.question_answered_at) throw oops(409, { question: q });
     Object.assign(q, { question_answered_at: iso(now()), question_open: false });
     if (act === "dismiss") return Object.assign(q, { question_dismissed: true });
-    const made = say(me, (start - now()) / MIN, "Answered the question:", { parent_id: q.id, question_answer: { question_comment_id: q.id, ...body } });
+    const made = say(me, (clock.start - now()) / MIN, "Answered the question:", { parent_id: q.id, question_answer: { question_comment_id: q.id, ...body } });
     q.question_answer_comment_id = made.id;
     talk(i).push(made);
     wake(i, agents.find((a) => a.id === q.author_id));
@@ -321,7 +326,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       return [...liveOf(i).reverse(), ...old];
     }
     if (b === "run-messages") {
-      const live = c === liveHome.id || extra.some((r) => r.id === c) || String(c).slice(24, 28) === "aaaa" || /aaaa/.test(String(c));
+      const live = c === liveHome().id || extra.some((r) => r.id === c) || String(c).slice(24, 28) === "aaaa" || /aaaa/.test(String(c));
       if (!live) return undefined;
       const since = Number(flag(args, "--since")) || 0;
       return messages(c).filter((m) => m.seq > since);
@@ -339,5 +344,5 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       return i && (b === "label" ? i.labels ?? [] : props.filter((p) => i.properties?.[p.id] !== undefined).map((p) => ({ property_id: p.id, name: p.name, type: p.type, value: i.properties[p.id], display: named(p, i.properties[p.id]) })));
     }
     return writable ? write(args) : undefined;
-  }, { decide });
+  }, { decide, threads });
 }

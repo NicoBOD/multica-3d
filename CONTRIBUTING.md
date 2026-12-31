@@ -22,7 +22,7 @@ npm run banc       # compte ce qui est dessiné dans chaque vue
 
 1. Créez une branche à partir de `main`.
 2. Un sujet par pull request, avec une capture en mode démonstration si l’écran change.
-3. Vérifiez que `npm test` passe : les mêmes essais tournent sur GitHub.
+3. Vérifiez que `npm test` passe : les mêmes essais tournent sur GitHub, sous Linux avec Node 20, 22 et 24. Ni Windows ni macOS n’y sont vérifiés ; sous Windows, `npm test` demande Node 22.
 
 ## Repères
 
@@ -33,4 +33,6 @@ npm run banc       # compte ce qui est dessiné dans chaque vue
 - Une nouvelle commande `multica` doit passer par `execFile` avec des arguments séparés, et chaque valeur reçue du navigateur doit être vérifiée avant.
 - Ne publiez jamais d’identifiant d’espace de travail, de jeton ni de capture montrant de vraies données : utilisez le mode démonstration.
 - Un nouvel objet dans la scène reste sous les plafonds de `scripts/banc.mjs` ; un nouveau texte dans la scène se cache quand la photo masque les noms.
+- Un nouveau fichier du serveur a sa ligne dans `docs/architecture.md`, un nouveau réglage la sienne dans `docs/configuration.md` : les essais le vérifient.
+- Un geste important s’essaie dans `test/screens.test.mjs`, qui ouvre l’interface entière sans navigateur.
 - Un nouvel écran a sa place dans `public/entries.js`, et une nouvelle action son explication dans `public/tips-data.js` : les essais le vérifient.

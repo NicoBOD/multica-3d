@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { desktopNotify, hostAllowed, readHosts, readIdleMinutes, readPrayer, readProfile, readSeconds, rhythmOf } from "../config.mjs";
-import { launch } from "./serveur.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { desktopNotify, hostAllowed, readHosts, readIdleMinutes, readPrayer, readProfile, readRelease, readSeconds, rhythmOf } from "../config.mjs";
+import { clear, launch } from "./serveur.mjs";
 
 test("poste ou serveur : deviné à la présence d'un bureau graphique, et forçable", () => {
   for (const env of [{ DISPLAY: ":1" }, { WAYLAND_DISPLAY: "wayland-0" }, { XDG_CURRENT_DESKTOP: "GNOME" }]) assert.equal(readProfile(env, "linux"), "poste", JSON.stringify(env));
@@ -64,4 +67,15 @@ test("DEMO=true ouvre la démonstration ; un port déjà pris se dit en une phra
   } finally {
     await s.stop();
   }
+});
+test("version du bureau : le commit s'il y en a un, sinon la version seule (#246)", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "version-"));
+  t.after(() => clear(dir));
+  writeFileSync(join(dir, "package.json"), '{"version":"1.2.3"}');
+  assert.equal(await readRelease(dir), "1.2.3");
+  const git = (...args) => spawnSync("git", ["-C", dir, "-c", "user.name=Essai", "-c", "user.email=essai@exemple.test", ...args]);
+  if (git("init", "-q").status !== 0) return; // pas de git ici
+  assert.equal(await readRelease(dir), "1.2.3", "aucun commit encore");
+  git("commit", "-q", "--allow-empty", "-m", "un");
+  assert.match(await readRelease(dir), /^1\.2\.3 \([0-9a-f]{7,}\)$/);
 });

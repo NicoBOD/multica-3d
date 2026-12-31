@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { fbm, grid, noise, wind } from "./noise.js";
 import { quarter } from "./quarters.js";
-import { ball, instances, loft, weld } from "./shapes.js";
+import { instances, loft, weld } from "./shapes.js";
 
 const TAU = Math.PI * 2, C = (h) => new THREE.Color(h);
 /** Suite de nombres stables, propre à chaque forme. */

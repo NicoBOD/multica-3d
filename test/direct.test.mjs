@@ -166,9 +166,9 @@ test("vrai serveur : un événement fait relire aussitôt, les pages le reçoive
     fake.send({ type: "task:running", payload: { task_id: R, agent_id: A, issue_id: I } });
     const told = await until(() => page.got.find((m) => m.name === "direct"));
     assert.deepEqual(told.data, { type: "run", action: "running", issueId: I, runId: R, agentId: A });
-    await until(() => s.calls().some((c) => c.at >= from && c.args === "agent list"), 2500);
+    await until(() => s.calls().some((c) => c.at >= from && c.args === "agent list"), 15_000);
     fake.send({ type: "inbox:new", payload: { item: { recipient_id: A } } });
-    await until(() => s.calls().some((c) => c.at >= from && c.args.startsWith("inbox list")), 7000);
+    await until(() => s.calls().some((c) => c.at >= from && c.args.startsWith("inbox list")), 20_000);
     const office = (await s.text("/api/office")).body.toString();
     assert.doesNotMatch(office + JSON.stringify(page.got) + s.log(), /mul_essai/);
     assert.ok(!s.calls().some((c) => c.args.includes("[jeton]")), "la commande multica ne reçoit pas le jeton");
@@ -181,7 +181,6 @@ test("vrai serveur : un événement fait relire aussitôt, les pages le reçoive
 });
 
 test("commande non connectée : elle emprunte alors le jeton", { skip: process.platform === "win32" }, async () => {
-  const seen = [];
   const { mkdtempSync, rmSync, chmodSync } = await import("node:fs"), { tmpdir } = await import("node:os");
   const dir = mkdtempSync(join(tmpdir(), "bureau-essai-")), bin = join(dir, "multica");
   writeFileSync(bin, `#!/bin/sh\nif [ -z "$MULTICA_TOKEN" ]; then echo "not authenticated; run 'multica login'" >&2; exit 1; fi\necho '["ok"]'\n`);

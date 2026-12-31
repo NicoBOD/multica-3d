@@ -3,7 +3,6 @@
 import * as THREE from "three";
 import { fbm, grain, grid, noise, ridges } from "./noise.js";
 import { createMason } from "./masonry.js";
-import { finish } from "./stages.js";
 
 const K = THREE.MathUtils, TAU = Math.PI * 2;
 // Sommets : { x, z, hauteur, étendue }. Placés à la main pour composer la ligne d'horizon.
@@ -55,8 +54,7 @@ function cottage(tiled) {
   return g.build();
 }
 
-export const createMountains = () => finish(mountainSteps());
-/** Le même relief, étape par étape (voir stages.js). */
+/** Le relief, étape par étape (voir stages.js). */
 export function* mountainSteps() {
   const root = new THREE.Group(), COLS = 284, ROWS = 88, n = (COLS + 1) * (ROWS + 1);
   const pos = new Float32Array(n * 3), idx = [];

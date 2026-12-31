@@ -26,7 +26,7 @@ import { MIN_PASSWORD, createLogin, hashPassword } from "./login.mjs";
 import { mask } from "./mask.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, guardedHosts, hostAllowed, isLoopback, relayed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
-import { desktopNotify, readOpenRead, readProfile, readSeconds, readYes, rhythmOf } from "./config.mjs";
+import { desktopNotify, readOpenRead, readProfile, readRelease, readSeconds, readYes, rhythmOf } from "./config.mjs";
 import { createAside } from "./aside.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
@@ -71,6 +71,7 @@ if (!(Number.isInteger(PORT) && PORT >= 0 && PORT < 65_536)) {
 const HOST = process.env.HOST?.trim() || "127.0.0.1"; // vide, Node écouterait sur tout le réseau
 // Ordinateur de quelqu'un ou serveur sans écran : les valeurs par défaut s'adaptent (voir config.mjs).
 const PROFILE = readProfile(process.env);
+const RELEASE = await readRelease();
 // Leitura leve (só `agent list`) para o status mudar em segundos, não em meio minuto.
 const { poll: POLL_SECONDS, fast: FAST_SECONDS } = rhythmOf(process.env, PROFILE);
 // Sans personne devant l'écran : une seule lecture légère par minute.
@@ -697,7 +698,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: { ...today.of(ag.id), last: today.lastOf(ag.id) }, wins: feats.of(ag.id) })) }
+    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), release: RELEASE, direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: { ...today.of(ag.id), last: today.lastOf(ag.id) }, wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */
@@ -1021,7 +1022,7 @@ createServer((req, res) => {
   }[e.code] ?? `Le bureau n’a pas pu démarrer sur ${HOST}:${PORT} : ${e.message}`);
   process.exit(1);
 }).listen(PORT, HOST, function () {
-  console.log(`Bureau des agents sur http://${HOST}:${this.address().port} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
+  console.log(`Bureau des agents sur http://${HOST}:${this.address().port} (version ${RELEASE.replace(/[()]/g, "")}, profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   if (!DEMO && !login.enabled && !isLoopback(HOST)) console.error("Attention : le bureau est ouvert au réseau sans mot de passe. Toute personne qui atteint cette adresse voit les agents et les titres des tickets. Ajoute ADMIN_PASSWORD_HASH, ou écoute sur HOST=127.0.0.1.");
   poll().then(() => fastPoll());
   serve.survey().then(broadcast, (e) => console.error(`fichiers de l’interface : ${e.message}`));

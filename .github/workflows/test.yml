@@ -1,5 +1,10 @@
 name: test
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -10,4 +15,17 @@ jobs:
           node-version: 20
       - run: npm test
       - name: syntax check
-        run: for f in *.mjs public/*.js; do node --check "$f"; done
+        run: for f in *.mjs public/*.js scripts/*.mjs test/*.mjs; do node --check "$f"; done
+  # Le suivi en direct demande Node 22 : avec Node 20, ses essais sont sautés.
+  recent:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test

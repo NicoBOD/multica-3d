@@ -237,7 +237,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Quelqu'un, à la pause, a trouvé un flacon de bulles de savon. */
     bulles(root, o) {
-      const { p, x0, z0, front } = o, N = 34, who = [...ctx.avatars.values()].find((av) => av.spot && !av.path.length && ["sofa", "chat"].includes(av.spot.kind));
+      const { p, x0, front } = o, N = 34, who = [...ctx.avatars.values()].find((av) => av.spot && !av.path.length && ["sofa", "chat"].includes(av.spot.kind));
       const from = who ? [who.pos.x, elev + 1.5, who.pos.z] : [x0 + p.W / 2, elev + 1.3, front];
       const lot = instances(bare([[loft([[0, -0.1, 0, 0.004, 0.004], [0, -0.087, 0, 0.05, 0.05], [0, -0.05, 0, 0.087, 0.087], [0, 0, 0, 0.1, 0.1], [0, 0.05, 0, 0.087, 0.087], [0, 0.087, 0, 0.05, 0.05], [0, 0.1, 0, 0.004, 0.004]], { seg: 18, steps: 3, color: (t, a) => new THREE.Color().setHSL((0.5 + t * 0.45 + Math.sin(a) * 0.12) % 1, 0.75, 0.78) }), null]]), paint({ transparent: true, opacity: 0.52, roughness: 0.02, metalness: 0.25, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.05 }), N, { cast: false, receive: false });
       const shine = instances(ball(0.016, -0.045, 0.052, 0.07, 1.5, 1, 0.5, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), N, { cast: false, receive: false });
@@ -290,7 +290,7 @@ export function createScenes(ctx, { cats, courier, stickers }) {
 
     /** Un faucon tourne au-dessus de la terrasse, se pose sur le panneau de l'accueil, puis repart. */
     faucon(root, o) {
-      const { p, x0, z0, s } = o, R = p.reception, bird = new THREE.Group(), coat = paint({ roughness: 0.85 });
+      const { p, x0, z0 } = o, R = p.reception, bird = new THREE.Group(), coat = paint({ roughness: 0.85 });
       const wings = [-1, 1].map((k) => { const w = solid(falconWing(k), coat); return w.position.set(k * 0.06, 0.05, -0.05), w; });
       bird.add(solid(falconBody(), coat), ...wings), bird.scale.setScalar(1.9), (bird.rotation.order = "YXZ"), root.add(bird);
       const perch = new THREE.Vector3(x0 + R.x + R.w / 2 + 2.6, elev + 2.85 + 2.45 + 0.29, z0 + R.z + 0.3), mid = new THREE.Vector3(perch.x - 1, perch.y + 2.6, perch.z - 7), at = new THREE.Vector3(), was = new THREE.Vector3(), to = new THREE.Vector3();

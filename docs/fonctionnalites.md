@@ -6,7 +6,7 @@ Tout ce que fait le bureau, écran par écran. Les images viennent du mode démo
 
 ## Ce que vous voyez
 
-- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](configuration.md#suivre-discuter-et-répondre-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
+- **Le bureau en direct** : les agents marchent, s’assoient, travaillent et se saluent. L’état est relu toutes les 2 secondes (10 sur un [serveur sans écran](configuration.md#sur-votre-ordinateur-ou-sur-un-serveur), ou quand personne n’a touché à la page depuis dix minutes), ou [suivi en direct](configuration.md#suivre-discuter-et-répondre-en-direct) avec un jeton. Sans page ouverte, le bureau se repose : une lecture légère par minute.
 - **La journée en un coup d’œil** : le nombre d’exécutions du jour par agent, réussies ou échouées.
 - **Les tâches planifiées** : prochaines exécutions sur les écrans du bureau, agenda des 24 prochaines heures.
 - **L’historique** : exécutions, discussions et tickets, avec le détail de chaque étape.
@@ -53,6 +53,27 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 - **Les couleurs** se choisissent dans les réglages ⚙️ : clair, sépia, sombre, ou comme l’appareil. Le choix reste dans votre navigateur et vaut aussi pour la page de connexion. Le bureau en 3D garde ses couleurs : pour le voir de nuit, changez l’heure de la scène.
 
 Les noms restent écrits à toutes les tailles d’écran : quand la place manque, ils passent sous les icônes. Les textes des explications ne se chargent qu’à la première utilisation (14 Ko).
+
+### Les raccourcis clavier
+
+La touche `?` les rappelle partout. Ils se taisent quand vous écrivez dans un champ. La [fiche d’un ticket](#la-fiche-dun-ticket), le [tableau](#le-tableau-kanban) et [« À toi de jouer »](#savoir-quand-un-agent-a-besoin-de-vous) ont aussi les leurs.
+
+| Touche | Effet |
+| --- | --- |
+| `Ctrl` + `K` (`Cmd` + `K` sur Mac) | Rechercher partout |
+| `/` | Chercher un agent ; dans le tableau, chercher un ticket |
+| `1` à `5` | Accueil, Bureau, Travail, Agents, Automatismes |
+| `N` | Créer |
+| `T` | « À toi de jouer » |
+| `K` | Tableau des tickets |
+| `F` | Fil en direct : ce qui vient de changer |
+| `R` | Revoir une journée ; `Espace` met en pause |
+| `B` `M` | L’intérieur du bureau, la façade |
+| `V` `Y` | Visiter à pied ; de dos ou par ses yeux |
+| `P` | Aménager |
+| `C` | Photo ; `Espace` la prend |
+| `F1` | « Explique-moi » |
+| `Échap` | Fermer ce qui est ouvert |
 
 ### Une disposition selon votre usage
 
@@ -272,6 +293,6 @@ En qualité « Belle », votre réglage ne change pas, mais le bureau s’allèg
 
 Ce qui est loin est toujours dessiné plus simplement, et ce qui est derrière vous ne l’est pas du tout. À l’ouverture, le bureau et les agents apparaissent d’abord, puis la ville et les montagnes se posent autour.
 
-Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 20 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Le premier geste rend aussitôt la pleine cadence et fait tout relire. Après 5 minutes sans geste, la 3D se met en veille : la dernière image reste affichée, plus rien n’est dessiné et la liste des agents continue de se mettre à jour. Le délai se règle dans ⚙️ (1, 5, 15 minutes ou jamais), et rien ne s’endort pendant une journée revue, une réunion filmée, un agent suivi ou un tournage. Dans un onglet caché ou en vue « Liste », la 3D est en pause. Chaque image est dessinée du premier plan vers le fond, ciel en dernier : ce qui est caché derrière un mur ou un meuble n’est presque plus calculé.
+Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 20 quand vous regardez sans toucher à rien, et 12 quand une autre fenêtre est active depuis une minute. Après 5 minutes sans geste, la 3D se met en veille : la dernière image reste affichée, plus rien n’est dessiné et la liste des agents continue de se mettre à jour. Le délai se règle dans ⚙️ (1, 5, 15 minutes ou jamais) ; à 15 minutes ou sur « Jamais », la cadence tombe à 5 images par seconde après dix minutes. Le premier geste rend aussitôt la pleine cadence et fait tout relire. Rien ne s’endort pendant une journée revue, une réunion filmée, un agent suivi ou un tournage. Dans un onglet caché ou en vue « Liste », la 3D est en pause. Chaque image est dessinée du premier plan vers le fond, ciel en dernier : ce qui est caché derrière un mur ou un meuble n’est presque plus calculé.
 
 Si votre système demande de réduire les animations, la scène reste immobile : les agents sont directement à leur place, le décor ne bouge pas, et une image n’est redessinée que quand quelque chose change.

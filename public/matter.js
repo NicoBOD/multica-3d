@@ -1,7 +1,6 @@
 // Matières que l'on a envie de toucher : veinage du bois, trame des tissus et des tapis, grain de la pierre,
 // carreaux de zellige posés à la main. Tout vient du bruit de noise.js et de la place du point dans le
 // monde : aucune image à télécharger, et le motif s'efface avant de devenir plus fin qu'un point de l'écran.
-import * as THREE from "three";
 import { noiseTexture } from "./noise.js";
 
 const on = { value: 1 };
