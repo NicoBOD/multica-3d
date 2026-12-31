@@ -70,3 +70,15 @@ test("compte au-delà de 30 exécutions par jour", async () => {
   assert.equal(asked, 200); // le maximum accepté par la CLI
   assert.equal(t.of("a").runs, 120);
 });
+
+test("une tâche de nuit compte le jour où elle finit, comme au jardin ; une tâche en file, le jour où elle part (#264)", async () => {
+  const runs = [
+    { id: "1", status: "completed", created_at: "2026-10-21T21:50:00Z", started_at: "2026-10-21T21:51:00Z", completed_at: "2026-10-21T23:10:00Z" }, // 23 h 50 → 1 h 10 à Paris
+    { id: "2", status: "running", created_at: "2026-10-21T20:00:00Z", started_at: "2026-10-22T06:00:00Z" },
+    { id: "3", status: "completed", created_at: "2026-10-21T09:00:00Z", started_at: "2026-10-21T09:00:00Z", completed_at: "2026-10-21T10:00:00Z" },
+  ];
+  const t = createToday({ multica: async () => runs, now: () => NOW });
+  await t.refresh(["a"]);
+  assert.deepEqual([t.of("a").runs, t.of("a").ok], [2, 1]);
+  assert.equal(t.successes()["2026-10-22"], 1);
+});

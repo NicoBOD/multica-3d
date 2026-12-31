@@ -15,11 +15,12 @@ export function since(iso, now = Date.now()) {
 
 /**
  * Ce que dit le bandeau : rien, ou { title, text, retry, note }. Le bureau injoignable passe avant Multica
- * muet (on n'en sait plus rien) ; la version changée ne se dit qu'une fois, quand tout va bien.
+ * muet (on n'en sait plus rien), puis la mise à jour du bureau (news) ; la version changée ne se dit qu'une fois, quand tout va bien.
  */
-export function message({ lostAt = null, health = null, seen = null }, now = Date.now()) {
+export function message({ lostAt = null, health = null, seen = null, news = false }, now = Date.now()) {
   if (lostAt && now - lostAt >= 8000) return { title: `Le bureau ne répond plus${pad(since(lostAt, now))}`, text: "L’écran montre le dernier état connu. Vérifie que l’ordinateur du bureau est allumé et relié au réseau.", retry: true };
   if (health && !health.ok) return { title: `Multica ne répond plus${pad(since(health.since, now))}`, text: `${health.error ?? ""}${health.since ? " L’écran montre le dernier état connu." : ""}`.trim(), retry: true };
+  if (news) return { title: "Nouvelle version du bureau", text: "Recharge la page pour l’avoir. Si tu écris quelque chose, envoie-le d’abord.", note: true, reload: true };
   if (health?.warning && seen !== health.version) return { title: "Multica a changé de version", text: health.warning, note: true };
   return null;
 }
@@ -33,17 +34,17 @@ export function status({ health = null, link = null, pollSeconds = 30 }) {
 const pad = (s) => (s ? ` ${s}` : "");
 
 export function createHealth(el, { retry, store = globalThis.localStorage ?? null }) {
-  let lostAt = null, health = null, seen = null, busy = false, html = "", sure = null;
+  let lostAt = null, health = null, seen = null, news = false, busy = false, html = "", sure = null;
   try {
     seen = store?.getItem(SEEN) ?? null;
   } catch {}
   el.classList.add("health");
 
   function draw() {
-    const m = message({ lostAt, health, seen });
+    const m = message({ lostAt, health, seen, news });
     el.hidden = !m;
     if (!m) return void (html = "");
-    const next = `${icon(m.note ? "circle-alert" : "cloud-off")}<div><b>${esc(m.title)}</b><p>${esc(m.text)}</p></div>${m.retry ? `<button type="button" data-h="retry"${busy ? " disabled" : ""}>${busy ? "Essai…" : "Réessayer"}</button>` : `<button type="button" data-h="seen">Compris</button>`}`;
+    const next = `${icon(m.note ? "circle-alert" : "cloud-off")}<div><b>${esc(m.title)}</b><p>${esc(m.text)}</p></div>${m.retry ? `<button type="button" data-h="retry"${busy ? " disabled" : ""}>${busy ? "Essai…" : "Réessayer"}</button>` : m.reload ? `<button type="button" data-h="later">Plus tard</button> <button type="button" class="primary" data-h="reload">Recharger</button>` : `<button type="button" data-h="seen">Compris</button>`}`;
     if (next === html) return;
     const focused = el.contains(document.activeElement);
     el.classList.toggle("note", Boolean(m.note));
@@ -52,6 +53,8 @@ export function createHealth(el, { retry, store = globalThis.localStorage ?? nul
   }
   el.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-h]")?.dataset.h;
+    if (act === "reload") return location.reload();
+    if (act === "later") (news = false), draw();
     if (act === "seen") {
       seen = health.version;
       try {
@@ -71,6 +74,11 @@ export function createHealth(el, { retry, store = globalThis.localStorage ?? nul
     update(h) {
       if (h) health = h;
       lostAt = null, clearTimeout(sure), (sure = null);
+      draw();
+    },
+    /** Le bureau sert une autre version que celle de cette page. */
+    news() {
+      news = true;
       draw();
     },
     /** Le bureau lui-même ne répond pas. Un simple redémarrage (quelques secondes) ne se dit pas. */

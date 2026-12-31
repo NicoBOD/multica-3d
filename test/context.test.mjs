@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarize, plain, firstSentence } from "../context.mjs";
+import { advance, summarize, plain, firstSentence } from "../context.mjs";
 
 test("about = primeira fala do agente; now = última fala", () => {
   const r = summarize([
@@ -75,4 +75,19 @@ test("ce que fait l'agent est masqué avant d'être raccourci", () => {
   assert.equal(tool({ command: `curl -H "Authorization: Bearer ${key}" https://x.test` }), "🔧 Bash: curl -H \"Authorization: Bearer [secret]\" https://x.test");
   const r = summarize([{ seq: 1, type: "text", content: `Je vais essayer la clé ${key} de jean_paul@exemple.fr, au +212 6 12 34 56 78, tout de suite.` }]);
   assert.equal(r.about, "Je vais essayer la clé [secret] de j***@exemple.fr, au (téléphone), tout de suite.");
+});
+
+test("lire seulement la suite donne le même résumé que tout relire, sans garder les sorties d'outils (#256)", () => {
+  const all = [];
+  for (let n = 1; n <= 60; n++) all.push(n % 3 === 0 ? { seq: n, type: "tool_result", output: "x".repeat(4000) } : n % 3 === 1 ? { seq: n, type: "tool_use", tool: "Write", input: { file_path: `/home/x/projet/f${n}.js`, content: "y".repeat(9000) } } : { seq: n, type: "text", content: n === 8 ? "Je vais corriger la page d'accueil." : `Étape ${n} terminée.` });
+  let ctx = null;
+  for (let at = 0; at < all.length; at += 7) {
+    ctx = advance(ctx, all.slice(0, at + 7).filter((m) => m.seq > (ctx?.last ?? 0)));
+    const { about, now } = summarize(all.slice(0, at + 7));
+    assert.deepEqual({ about: ctx.about, now: ctx.now }, { about, now }, `après ${at + 7}`);
+  }
+  assert.equal(ctx.last, 60);
+  assert.ok(JSON.stringify(ctx.kept).length < 1500, "peu de mémoire");
+  assert.deepEqual(advance(ctx, []).now, ctx.now, "rien de neuf");
+  assert.deepEqual(advance(ctx, all).about, ctx.about, "une commande qui rend tout ne compte rien deux fois");
 });

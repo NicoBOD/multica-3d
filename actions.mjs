@@ -20,7 +20,7 @@ const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 
 export { hashPassword } from "./login.mjs";
 
-export function createActions({ multica, redact: clean = mask, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, talks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [], login = createLogin() }) {
+export function createActions({ multica, redact: clean = mask, onChange, onLocal = () => {}, onTouched = () => {}, onStart = () => {}, onScheduleStart = () => {}, acks, looks, talks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [], login = createLogin() }) {
   const passwordHash = login.enabled;
   const sessionOk = (req) => Boolean(login.sessionOf(req));
   const send = sendJson;
@@ -81,9 +81,12 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
     return { runs: runRows, issues: list.map((i) => ({ ...issueSummary(i), project: i.project_id ?? null, by: i.creator_id ? `${i.creator_type}:${i.creator_id}` : null })) };
   }
 
+  const STEPS = 150;
+  /** Les dernières étapes d'une exécution ; cut : combien d'étapes plus anciennes ne sont pas rendues. */
   async function messages(runId) {
     const raw = await multica(["issue", "run-messages", runId]);
-    return (Array.isArray(raw) ? raw : []).slice(-150).map((m) => {
+    const all = Array.isArray(raw) ? raw : [];
+    return { cut: Math.max(0, all.length - STEPS), messages: all.slice(-STEPS).map((m) => {
       if (m.type === "text") return { type: "text", seq: m.seq, at: m.created_at, text: clean(m.content).slice(0, 4000) };
       if (m.type === "tool_use") {
         const input = m.input?.command ?? m.input?.description ?? JSON.stringify(m.input ?? {});
@@ -91,7 +94,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
       }
       if (m.type === "tool_result") return { type: "result", seq: m.seq, at: m.created_at, text: clean(m.output).slice(0, 1200) };
       return { type: m.type, seq: m.seq, at: m.created_at, text: "" };
-    });
+    }) };
   }
 
   async function schedule(id, { canAct }) {
@@ -129,7 +132,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
     openRead && !passwordHash && !relayed(req)
     && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
     && hostAllowed(req.headers.host, allowedHosts ?? readHosts("localhost"));
-  const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart, acks, looks, talks });
+  const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onLocal, onStart, acks, looks, talks });
 
   /** Retorna true se tratou a requisição. */
   // O servidor usa isto para trancar o site inteiro atrás do login.
@@ -169,7 +172,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
       }
       if ((m = /^\/api\/runs\/([^/]+)\/messages$/.exec(path)) && req.method === "GET") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
-        return send(res, 200, { messages: await messages(m[1]) }), true;
+        return send(res, 200, await messages(m[1])), true;
       }
       if ((m = /^\/api\/schedules\/([^/]+)$/.exec(path)) && req.method === "GET") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
@@ -181,12 +184,14 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
           throw /not active/i.test(`${e.stderr ?? ""} ${e.message}`) ? Object.assign(new Error("cette tâche est en pause. Reprends-la d’abord."), { status: 409 }) : e;
         });
         onScheduleStart(m[1]);
+        onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/schedules\/([^/]+)\/status$/.exec(path)) && req.method === "POST") {
         const { status } = await readJson(req);
         if (!ID.test(m[1]) || !["active", "paused"].includes(status)) return send(res, 400, { error: "statut invalide" }), true;
         await multica(["autopilot", "update", m[1], "--status", status]);
+        onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/agents\/([^/]+)\/task$/.exec(path)) && req.method === "POST") {
@@ -200,6 +205,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
         );
         const issue = files && joined.length ? await files.use(joined, create) : await create([]);
         onStart(m[1], `${issue.identifier ?? ""} ${String(title).slice(0, 80)}`.trim());
+        onTouched();
         return send(res, 200, { issue: issueSummary(issue) }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/comment$/.exec(path)) && req.method === "POST") {
@@ -211,28 +217,33 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
           multica(["issue", "comment", "add", m[1], "--content-file", file, "--allow-external-file"]),
         )).includes(agentId);
         if (mention && !refused) onStart(agentId, "Répond à un commentaire");
+        onTouched();
         return send(res, 200, { ok: true, ...(refused ? { refused } : {}) }), true;
       }
       if ((m = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
         await multica(["issue", "cancel-task", m[1]]);
+        onTouched("run");
         return send(res, 200, { ok: true }), true;
       }
       // Cette exécution-là, par l'agent qui l'a faite ; « rerun » d'un ticket relance son responsable du moment.
       if ((m = /^\/api\/runs\/([^/]+)\/rerun$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
         await multica(["issue", "rerun-task", m[1]]);
+        onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/rerun$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
         await multica(["issue", "rerun", m[1]]);
+        onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/status$/.exec(path)) && req.method === "POST") {
         const { status, noStart } = await readJson(req);
         if (!ID.test(m[1]) || !statuses.has(status)) return send(res, 400, { error: "statut invalide" }), true;
         await multica(["issue", "status", m[1], status, ...(noStart === true ? ["--no-start"] : [])]);
+        onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile, clean }))) return true;

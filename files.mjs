@@ -65,11 +65,11 @@ export function createFiles({ multica, dir = tmpdir(), now = () => Date.now(), c
     if (f) await rm(f.folder, { recursive: true, force: true }).catch(() => {});
   };
   const sweep = () => Promise.all([...waiting].filter(([, f]) => !f.busy && now() - f.at > WAIT_MS).map(([t]) => drop(t)));
-  setInterval(sweep, 60_000).unref();
-  // Un arrêt brutal a pu laisser des fichiers : au démarrage, ceux de plus d'une heure s'en vont.
+  setInterval(() => (sweep(), prune()), 60_000).unref();
+  // Un arrêt brutal a pu laisser des fichiers, ou le texte d'une demande (actions.mjs) : au démarrage, ceux de plus d'une heure s'en vont.
   const tidy = async () => {
     for (const n of await readdir(dir)) {
-      const old = /^painel-(fichier|lecture)-\w{6}$/.test(n) && (await lstat(join(dir, n)).catch(() => null));
+      const old = /^painel-((fichier|lecture)-)?\w{6}$/.test(n) && (await lstat(join(dir, n)).catch(() => null));
       if (old && now() - old.mtimeMs > 60 * 60_000) await rm(join(dir, n), { recursive: true, force: true }).catch(() => {});
     }
   };
@@ -122,6 +122,11 @@ export function createFiles({ multica, dir = tmpdir(), now = () => Date.now(), c
   // ---------- fichiers déjà joints ----------
   const kept = new Map(); // identifiant → { at, file } ; un fichier joint ne change jamais
   const asked = new Map(); // lectures en route
+  /** Les fichiers gardés trop longtemps, ou de trop, s'en vont : à chaque lecture, et chaque minute même si personne n'en ouvre. */
+  function prune() {
+    let total = 0;
+    for (const [k, v] of [...kept].reverse()) if ((total += v.file.data.length) > KEEP_BYTES || now() - v.at > KEEP_MS) kept.delete(k);
+  }
   let running = 0;
   const queue = [];
   /** Quatre lectures à la fois : une fiche pleine d'images ne lance pas vingt commandes d'un coup. */
@@ -155,8 +160,7 @@ export function createFiles({ multica, dir = tmpdir(), now = () => Date.now(), c
     const file = await asked.get(id);
     kept.delete(id);
     kept.set(id, { at: now(), file });
-    let total = 0;
-    for (const [k, v] of [...kept].reverse()) if ((total += v.file.data.length) > KEEP_BYTES || now() - v.at > KEEP_MS) kept.delete(k);
+    prune();
     return file;
   }
 
@@ -184,5 +188,5 @@ export function createFiles({ multica, dir = tmpdir(), now = () => Date.now(), c
     return false;
   }
 
-  return { receive, use, read, handle, get waiting() { return waiting.size; } };
+  return { receive, use, read, handle, get waiting() { return waiting.size; }, get kept() { return kept.size; } };
 }

@@ -9,7 +9,7 @@ import { winsLine } from "./wins.js";
 import { bindDraft, failed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
-import { WAITS, busyOn, isOff } from "./work.js";
+import { WAITS, busyOn, cutNote, isOff } from "./work.js";
 import { SILENT, reach, refusal } from "./reach.js";
 import { ask } from "./pick.js";
 import { createUndo } from "./undo.js";
@@ -306,7 +306,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     box.dataset.status = r.status;
     if (!box.innerHTML) box.innerHTML = `<p class="muted">Chargement des étapes…</p>`;
     try {
-      const { messages } = await api(`/api/runs/${r.id}/messages`);
+      const { messages, cut } = await api(`/api/runs/${r.id}/messages`);
       const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 10;
       const html = {
         text: (m) => `<div class="step text">${icon("message-circle")} ${esc(m.text)}</div>`,
@@ -314,6 +314,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
         result: (m) => `<details class="step result"><summary>résultat</summary><pre>${esc(m.text)}</pre></details>`,
       };
       const rows = messages.filter((m) => Object.hasOwn(html, m.type)).map((m, k) => ({ key: m.seq ?? `n${k}`, html: html[m.type](m) }));
+      if (cut) rows.unshift({ key: "cut", html: `<p class="muted">${cutNote(cut)}</p>` });
       syncRows(box, rows.length ? rows : [{ key: "", html: `<p class="muted">Aucune étape enregistrée (les discussions ne gardent pas toujours leurs messages).</p>` }]);
       if (atBottom) box.scrollTop = box.scrollHeight;
     } catch (e) {

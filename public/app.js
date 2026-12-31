@@ -29,6 +29,7 @@ import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
+import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
 import { ENTRIES, MAKE, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
@@ -104,7 +105,7 @@ function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}
 
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
 const nop = () => {}, shut = { close: nop, active: false };
-const onError = () => toast("Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
+const onError = () => toast(update.old ? "Le bureau a été mis à jour : recharge la page pour ouvrir cet écran." : "Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
 setBase(view);
@@ -606,11 +607,11 @@ const todo = createTodoPanel($("#todo"), {
     notices.tell(items, nameOf, data?.todo?.urgent);
     for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
   },
-  onCount: (n) => {
+  onCount: (n, more) => {
     $("#todo-count").hidden = !n;
-    $("#todo-count").textContent = n;
+    $("#todo-count").textContent = more ? `${n}+` : n;
     phone?.badge(n);
-    $("#todo-btn").setAttribute("aria-label", n ? `À toi de jouer : ${n} point${n > 1 ? "s" : ""}` : "À toi de jouer");
+    $("#todo-btn").setAttribute("aria-label", n ? `À toi de jouer : ${more ? "plus de " : ""}${n} point${n > 1 ? "s" : ""}` : "À toi de jouer");
   },
 });
 const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => todo.open() });
@@ -887,9 +888,9 @@ function unsearch() {
 
 // ---------- dados ----------
 let refreshTimer = null;
-/** Depois de uma ação: o servidor já releu o Multica; busca o snapshot novo agora. */
+/** Depois de uma ação: le serveur répond une fois Multica relu, jamais avec l'état d'avant. */
 function refreshNow() {
-  setTimeout(refresh, 400);
+  setTimeout(refresh, 400, "after");
 }
 async function refresh(now = false) {
   clearTimeout(refreshTimer);
@@ -897,7 +898,7 @@ async function refresh(now = false) {
   let wait = 20;
   try {
     // Sans flux en direct, cette page dit qu'elle regarde (watch) : le serveur garde son rythme normal.
-    const res = await fetch(`/api/office${now === true ? "?now=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
+    const res = await fetch(`/api/office${now === true ? "?now=1" : now === "after" ? "?after=1" : live || presence.state === "calm" ? "" : "?watch=1"}`, { cache: "no-store" });
     panel.recheck();
     const json = await res.json();
     if (res.ok) (wait = json.pollSeconds), apply(json);
@@ -911,19 +912,32 @@ async function refresh(now = false) {
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(refresh, (live ? 60 : wait) * 1000);
+  refreshTimer = setTimeout(refresh, (live || presence.state === "calm" ? 60 : wait) * 1000);
 }
 // Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
 const health = createHealth($("#health"), { retry: () => refresh(true) });
+const update = createUpdate({ mine: buildOf(import.meta.url), idle: () => presence.state === "idle" && !replay?.active, onNews: () => health.news() });
 addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
-let live = false, stream = null;
+let live = false, stream = null, resting = false; // resting : trop d'onglets ouverts, celui-ci a laissé son flux
+/** Le même numéro pour tous les onglets de ce navigateur : le serveur n'en garde que quatre branchés (il n'ouvre que six connexions). */
+const browserId = (() => {
+  const KEY = "painel-navigateur";
+  try {
+    const id = localStorage.getItem(KEY) ?? Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 12).padEnd(10, "0")).join("");
+    return localStorage.setItem(KEY, id), id;
+  } catch {
+    return "";
+  }
+})();
 // Personne depuis dix minutes, ou page cachée : le serveur est prévenu, et lit Multica moins souvent.
-const presence = createPresence({ onChange: () => connectLive() });
+const presence = createPresence({ onChange: () => (resting && document.hidden) || connectLive() });
+document.addEventListener("visibilitychange", () => resting && !document.hidden && connectLive()); // on revient sur cet onglet : il reprend son flux
 function connectLive() {
   if (!window.EventSource || stopped) return;
   stream?.close();
-  const es = (stream = new EventSource(`/api/events${{ calm: "?calm=1", idle: "?idle=1" }[presence.state] ?? ""}`));
+  resting = false;
+  const es = (stream = new EventSource(`/api/events?nav=${browserId}${{ calm: "&calm=1", idle: "&idle=1" }[presence.state] ?? ""}`));
   es.onopen = () => (live = true);
   es.onmessage = (ev) => {
     try {
@@ -934,12 +948,17 @@ function connectLive() {
   es.addEventListener("health", (ev) => health.update(JSON.parse(ev.data)));
   // Ce qui vient de changer dans Multica, pour l'écran qui le montre (voir direct.mjs).
   es.addEventListener("direct", (ev) => window.dispatchEvent(new CustomEvent("multica:direct", { detail: JSON.parse(ev.data) })));
+  es.addEventListener("rest", () => {
+    es.close();
+    live = false, resting = true;
+    clearTimeout(refreshTimer), (refreshTimer = setTimeout(refresh, 30_000));
+  });
   es.addEventListener("stopped", () => {
     stopped = true;
     es.close();
     clearTimeout(refreshTimer);
     $("#error").hidden = false;
-    $("#error").textContent = "Le bureau est arrêté. Recharge la page pour le rallumer.";
+    $("#error").textContent = "Le bureau est arrêté. Relance-le sur sa machine, puis recharge la page. S’il se rallume à la demande chez toi, recharger suffit.";
   });
   es.onerror = () => {
     if (es !== stream) return;
@@ -962,6 +981,7 @@ function apply(json) {
   setStatuses(data.statuses);
   $("#error").hidden = true;
   health.update(data.health);
+  update.seen(json.build);
   $("#multica-link").textContent = linkStatus(data);
   office.update(data);
   furnish?.sync();
@@ -1338,7 +1358,7 @@ document.addEventListener("click", (e) => {
   if (!fails.length) return toast("Aucun échec en attente.");
   // Rien ne change dans Multica, et cela se défait : pas de question, un « Annuler » dans le message.
   const set = async (ack) => {
-    for (const s of fails) await api("/api/acks", { id: s.lastRun.id, ack });
+    await api("/api/acks", { ids: fails.map((s) => s.lastRun.id), ack });
     refreshNow();
   };
   const bad = (err) => (toast(err.message, false), refreshNow());

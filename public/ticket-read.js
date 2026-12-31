@@ -4,8 +4,8 @@
 export function merge(was, got) {
   return {
     ...got,
-    ...(got.commentsError && was?.comments?.length ? { comments: was.comments, more: was.more } : {}),
-    ...(got.runsError && was?.runs?.length ? { runs: was.runs } : {}),
+    ...(got.commentsError && was?.comments?.length ? { comments: was.comments, more: was.more, full: was.full } : {}),
+    ...(got.runsError && was?.runs?.length ? { runs: was.runs, runsMore: was.runsMore } : {}),
   };
 }
 /** Les messages arrivés depuis la dernière lecture, sauf les siens, du plus ancien au plus récent : leurs identifiants. */

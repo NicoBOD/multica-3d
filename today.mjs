@@ -33,24 +33,27 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
 
   const empty = () => ({ runs: 0, ok: 0, failed: 0, lastAt: null });
 
+  /** Le jour d'une exécution : celui de sa fin, sinon de son départ, sinon de sa demande. La même règle que le jardin et la consommation. */
+  const dateOf = (r) => r.completed_at ?? r.started_at ?? r.dispatched_at ?? r.created_at;
   /** Conta as execuções de hoje a partir da lista de runs de um agente. */
   function countRuns(list) {
     const c = empty();
     for (const r of list) {
-      const at = r.created_at ?? r.dispatched_at;
+      const at = dateOf(r);
       if (!at || dayOf(at) !== day) continue;
       c.runs++;
       if (OK.has(r.status)) c.ok++;
       else if (BAD.has(r.status)) c.failed++;
-      const end = r.completed_at ?? at;
-      if (!c.lastAt || end > c.lastAt) c.lastAt = end;
+      if (!c.lastAt || at > c.lastAt) c.lastAt = at;
     }
     return c;
   }
 
   const slim = (r) => ({ id: r.id, issue: r.issue_id ?? null, kind: r.kind, status: r.status, start: r.started_at ?? r.dispatched_at, end: r.completed_at ?? null });
   const line = (r) => ({ ...slim(r), at: r.created_at ?? r.dispatched_at ?? r.started_at ?? null, error: short(r.error), by: r.attribution?.initiator?.name ?? null });
-  const keep = (list) => ({ full: list.length >= limit, rows: list.filter((r) => r.started_at ?? r.dispatched_at).map(slim), list: list.filter((r) => r.id).map(line) });
+  // Pour la consommation (usage.mjs), qui n'a pas à relire la même liste : la fin de chaque exécution, et la mesure de celles sans ticket.
+  const ended = (r) => ({ id: r.id, agent_id: r.agent_id, issue_id: r.issue_id ?? null, status: r.status, created_at: r.created_at, completed_at: r.completed_at, ...(r.issue_id ? {} : { usage: r.usage }) });
+  const keep = (list) => ({ ended: list.filter((r) => r.completed_at).map(ended), full: list.length >= limit, rows: list.filter((r) => r.started_at ?? r.dispatched_at).map(slim), list: list.filter((r) => r.id).map(line) });
 
   /**
    * Les exécutions d'une journée (AAAA-MM-JJ), dans l'ordre. from = heure du plus ancien souvenir
@@ -122,6 +125,12 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
   /** Tout ce que Multica a rendu, agent par agent, non masqué ; full : il peut avoir des exécutions plus anciennes. */
   const known = () => [...runsOf].map(([agent, { list, full }]) => ({ agent, list, full }));
 
+  /** Les exécutions finies de tous les agents. Lues il y a moins de maxMs, elles resservent telles quelles. */
+  async function endings(agentIds, maxMs = 6 * 60_000) {
+    if (!readAt || now() - Date.parse(readAt) > maxMs) await refresh(agentIds);
+    return [...runsOf].flatMap(([agent, { ended }]) => ended.map((r) => ({ ...r, agent_id: r.agent_id ?? agent })));
+  }
+
   /** Relit un seul agent : il vient de finir, on veut savoir si c'est réussi. */
   async function reread(id) {
     if (reading) await reading.catch(() => {});
@@ -157,5 +166,5 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return setInterval(tick, refreshMs);
   }
 
-  return { refresh, reread, finished, of, start, countRuns, dayRuns, known, successes, successesBy, dayOf, get readAt() { return readAt; }, get ready() { return readAt !== null; } };
+  return { refresh, reread, endings, finished, of, start, countRuns, dayRuns, known, successes, successesBy, dayOf, get readAt() { return readAt; }, get ready() { return readAt !== null; } };
 }

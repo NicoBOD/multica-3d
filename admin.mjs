@@ -17,8 +17,12 @@ const CHAT_TITLE = "💬 Conversation depuis le panneau";
 const TALK_MAX = 60_000, SHOWN = 8000; // Multica accepte 65 536 caractères par commentaire, la mention et la signature comprises
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 
-export function createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart = () => {}, acks, looks, talks = createNotes() }) {
-  const changed = () => Promise.resolve(onChange?.()).catch(() => {});
+export function createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onLocal = () => {}, onStart = () => {}, acks, looks, talks = createNotes() }) {
+  /**
+   * Multica a changé : le bureau le relit. On ne l'attend pas, la page redemandera l'état une fois la lecture faite ;
+   * seule la création d'une tâche planifiée attend, car la page ouvre aussitôt sa fiche.
+   */
+  const changed = (kind, id) => Promise.resolve(onChange?.(kind, id)).catch(() => {});
   const ok = (res, body = { ok: true }) => send(res, 200, body);
   const bad = (res, msg) => send(res, 400, { error: msg });
 
@@ -259,7 +263,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     if ((m = /^\/api\/agents\/([^/]+)\/update$/.exec(path)) && POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
       await updateAgent(m[1], await readJson(req));
-      await changed();
+      changed("agent");
       return ok(res), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/skills$/.exec(path)) && POST) {
@@ -268,10 +272,10 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       await multica(["agent", "skills", "set", m[1], "--skill-ids", skillIds.join(",")]);
       return ok(res), true;
     }
-    if ((m = /^\/api\/agents\/([^/]+)\/(archive|restore)$/.exec(path)) && POST) {
+    if ((m = /^\/api\/agents\/([^/]+)\/archive$/.exec(path)) && POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
-      await multica(["agent", m[2], m[1]]);
-      await changed();
+      await multica(["agent", "archive", m[1]]);
+      changed("agent");
       return ok(res), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/copy$/.exec(path)) && POST) {
@@ -281,7 +285,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (name) args.push("--name", String(name).slice(0, 120));
       if (runtimeId) args.push("--runtime-id", runtimeId, "--model", "");
       const copy = await multica(args);
-      await changed();
+      changed("agent");
       return ok(res, { id: copy.id, name: copy.name }), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/conversation$/.exec(path))) {
@@ -310,34 +314,34 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         if (b.tool != null && !isTool(b.tool)) return bad(res, "objet invalide"), true;
         await looks.set(m[1], { outfit: b.outfit, skin: color(b.skin), hair: color(b.hair), tool: b.tool ?? undefined });
       }
-      await changed();
+      onLocal();
       return ok(res), true;
     }
 
     // Arquivar (ou desarquivar) uma falha: tira a pendência do painel.
     if (path === "/api/acks" && POST) {
-      const { id, ack } = await readJson(req);
-      if (!ID.test(id ?? "")) return bad(res, "identifiant invalide"), true;
-      await acks.set(id, ack !== false);
-      await changed();
+      const { id, ids = [id], ack } = await readJson(req);
+      if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((x) => ID.test(x ?? ""))) return bad(res, "identifiant invalide"), true;
+      await acks.set(ids, ack !== false);
+      onLocal({ back: ack === false });
       return ok(res), true;
     }
 
     if (path === "/api/schedules" && POST) {
       const out = await createSchedule(await readJson(req));
-      await changed();
+      await changed("autopilot", out.id);
       return ok(res, out), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/update$/.exec(path)) && POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
       await updateSchedule(m[1], await readJson(req));
-      await changed();
+      changed("autopilot", m[1]);
       return ok(res), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/delete$/.exec(path)) && POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
       await multica(["autopilot", "delete", m[1]], { json: false });
-      await changed();
+      changed("autopilot", m[1]);
       return ok(res), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/triggers$/.exec(path))) {
@@ -345,7 +349,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (!POST) return ok(res, { triggers: await scheduleTriggers(m[1]) }), true;
       const { cron, tz } = await readJson(req);
       await multica(["autopilot", "trigger-add", m[1], "--kind", "schedule", ...timing(cron ?? "", tz || TIMEZONE)]);
-      await changed();
+      changed("autopilot", m[1]);
       return ok(res), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/triggers\/([^/]+)(\/delete)?$/.exec(path)) && POST) {
@@ -359,7 +363,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         if (args.length === 4) return bad(res, "Rien à enregistrer."), true;
         await multica(args);
       }
-      await changed();
+      changed("autopilot", m[1]);
       return ok(res), true;
     }
     return false;

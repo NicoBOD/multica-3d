@@ -294,3 +294,15 @@ test("une question à choix : la liste donne ses réponses, relues une seule foi
   assert.equal(calls.filter((c) => c[1] === "comment").length, 1);
   assert.deepEqual(calls.find((c) => c[1] === "comment"), ["issue", "comment", "list", "i1", `--thread=${COMMENT}`]);
 });
+
+test("une liste coupée le dit, compteur compris (#262)", async () => {
+  const box = Array.from({ length: 43 }, (_, n) => ({ id: `n${n}`, type: "mentioned", title: "Message", created_at: `2026-12-24T10:${String(n).padStart(2, "0")}:00Z` }));
+  let more = true;
+  const t = createTodo({ multica: async (args) => (args[0] === "inbox" ? (args.includes("--unread") ? box : []) : { issues: [], has_more: more }) });
+  const get = async () => { let out; await t.handle({ method: "GET" }, {}, "/api/todo", null, { send: (_r, _s, b) => (out = b) }); return out; };
+  await t.refresh();
+  assert.deepEqual([t.summary().count, t.summary().more, (await get()).rest], [40, true, { messages: 3, tickets: true }]);
+  box.length = 5, more = false;
+  await t.refresh({ force: true });
+  assert.deepEqual([t.summary().count, t.summary().more, (await get()).rest], [5, undefined, undefined]);
+});

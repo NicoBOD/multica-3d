@@ -149,11 +149,11 @@ test("--hash-password refuse un mot de passe absent ou trop court", async () => 
 });
 
 test("vrai serveur : la déconnexion ferme la session et les pages ouvertes", async () => {
-  const s = await launch(31810, { ADMIN_PASSWORD_HASH: HASH, SESSION_SECRET: "essai", HOST: "" });
+  const s = await launch(0, { ADMIN_PASSWORD_HASH: HASH, SESSION_SECRET: "essai", HOST: "" });
   try {
     const post = (path, body, headers = {}) => s.text(path, { method: "POST", headers: { "content-type": "application/json", "x-painel": "1", ...headers }, body: JSON.stringify(body) });
     const entry = await post("/api/login", { password: GOOD }), cookie = String(entry.headers["set-cookie"]).split(";")[0];
-    assert.equal(entry.status, 200), assert.match(cookie, /^painel_31810=/);
+    assert.equal(entry.status, 200), assert.match(cookie, /^painel=/);
     await until(async () => (await s.text("/api/office", { headers: { cookie } })).status === 200);
     const flow = await s.ask("/api/events", { headers: { cookie } });
     let ended = false;
@@ -168,7 +168,7 @@ test("vrai serveur : la déconnexion ferme la session et les pages ouvertes", as
 });
 
 test("vrai serveur : sans mot de passe, un nom étranger est refusé avec une explication", async () => {
-  const s = await launch(31811);
+  const s = await launch(0);
   try {
     const no = await s.text("/api/office", { headers: { host: "piege.example" } });
     assert.equal(no.status, 403), assert.match(no.body.toString(), /ALLOWED_HOSTS/);

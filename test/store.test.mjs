@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createReminder } from "../reminder.mjs";
 import { readJson, writeJson, written } from "../store.mjs";
-import { launch } from "./serveur.mjs";
+import { FILES, launch } from "./serveur.mjs";
 
 const folder = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "m3d-"));
@@ -43,7 +43,7 @@ test("rappel : six réglages d'un coup réussissent, un disque en panne garde l'
 test("un fichier tronqué est mis de côté et le journal le dit ; un arrêt demandé finit d'écrire (#164)", async (t) => {
   const dir = await folder(t), at = (n) => join(dir, n);
   for (const n of ["acks.json", "looks.json", "meetings.json", "notify.json"]) await writeFile(at(n), '{"runs":{"00000000-0000-4000-8000-000000000001":{"at":"2026-');
-  const s = await launch(31851, { ACK_FILE: at("acks.json"), LOOK_FILE: at("looks.json"), MEETING_FILE: at("meetings.json"), NOTIFY_FILE: at("notify.json"), DEMO: "1" });
+  const s = await launch(0, { ACK_FILE: at("acks.json"), LOOK_FILE: at("looks.json"), MEETING_FILE: at("meetings.json"), NOTIFY_FILE: at("notify.json"), DEMO: "1" });
   t.after(() => s.stop());
   const files = await readdir(dir);
   for (const n of ["acks.json", "looks.json", "meetings.json", "notify.json"]) assert.ok(files.some((f) => f.startsWith(`${n}.abime-`)), `${n} : ${files}`);
@@ -55,4 +55,11 @@ test("un fichier tronqué est mis de côté et le journal le dit ; un arrêt dem
   const over = new Promise((ok) => s.child.once("exit", (code, signal) => ok([code, signal])));
   s.child.kill("SIGTERM");
   assert.deepEqual(await over, [0, null], "l'arrêt est soigné même sans IDLE_EXIT_MINUTES");
+});
+
+test("les essais n'ouvrent aucun fichier du vrai bureau : chaque fichier de données est envoyé ailleurs (#159)", async () => {
+  const code = await readFile(new URL("../server.mjs", import.meta.url), "utf8");
+  const used = [...code.matchAll(/dataFile\("[^"]+", "([A-Z_]+)"/g)].map(([, name]) => name);
+  assert.ok(used.length > 10);
+  assert.deepEqual(used.filter((name) => !FILES.includes(name)), []);
 });

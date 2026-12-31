@@ -133,13 +133,14 @@ export function createView({ nameOf, portrait }) {
       ${c.text.trim() ? markdown(c.text) : ""}${filesHtml(c.files, c.text)}${c.ask ? questionHtml(c.ask, { id: c.id, can, linked, name: nameOf(c.who) }) : ""}${c.said ? saidHtml(c.said) : ""}${c.offers && can ? offers(c, { issue, solved: solved || c.resolved }) : ""}</div></article>`;
   }
   /** [{ key, html }] : la page ne remplace que les fils qui ont changé. */
-  function talk({ comments, more, open, can, commentsError, issue, linked }) {
+  function talk({ comments, more, full, open, can, commentsError, issue, linked }) {
     const out = threadsOf(comments).map(({ id, list }) => {
       const shut = list[0].resolved && !open.has(id);
       return { key: id, html: shut ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("check")}<span>Discussion résolue, commencée par ${esc(nameOf(list[0].who))} (${plural(list.length, "message")})</span>${icon("chevron-down")}</button>`
         : list.map((c, k) => message(c, { reply: k > 0, can, issue, linked, solved: list[0].resolved })).join("") + (list[0].resolved ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("chevron-up")}<span>Replier cette discussion résolue</span></button>` : "") };
     });
     if (more) out.unshift({ key: "older", html: `<button type="button" class="wide" data-ok data-k="older">Afficher les messages plus anciens</button>` });
+    else if (full) out.unshift({ key: "older", html: `<p class="muted">Seules les 500 dernières discussions sont montrées. Les autres restent dans Multica.</p>` });
     if (out.length && commentsError) out.push({ key: "late", html: late("La discussion n’a pas pu être relue") });
     if (!out.length) out.push({ key: "none", html: `<p class="muted">${commentsError ? "La discussion n’a pas pu être lue. Appuie sur « Relire »." : "Aucun message pour l’instant."}</p>` });
     return out;

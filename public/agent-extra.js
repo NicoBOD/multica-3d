@@ -10,7 +10,7 @@ import { keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
 import { every, put, syncRows } from "./reread.js";
 import { bindDraft, failed } from "./sender.js";
-import { WAITS, isOff } from "./work.js";
+import { WAITS, cutNote, isOff } from "./work.js";
 
 /** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
 const RARE = { none: "Aucun", ultra: "Ultra" };
@@ -139,10 +139,10 @@ export function renderChats(tb, { agent, api }) {
     if (out.hidden || out.dataset.loaded) return;
     out.innerHTML = `<p class="muted">Chargement…</p>`;
     try {
-      const { messages } = await api(`/api/runs/${b.dataset.run}/messages`);
+      const { messages, cut } = await api(`/api/runs/${b.dataset.run}/messages`);
       out.dataset.loaded = "1";
       // Respostas em destaque; os passos de ferramenta entre elas ficam recolhidos.
-      const parts = [];
+      const parts = cut ? [`<p class="muted">${cutNote(cut)}</p>`] : [];
       let tools = [];
       const flush = () => {
         if (tools.length) parts.push(`<details class="tools"><summary>${tools.length} étape(s)</summary>${tools.join("")}</details>`);
