@@ -116,6 +116,20 @@ export function createStatic({ dir, shape = (body) => body, longCache = () => fa
   };
 }
 
+/**
+ * Un flux d'événements (SSE), compressé si le navigateur l'accepte. Chaque message part aussitôt, et ne pèse presque
+ * que ce qui a changé depuis le précédent : la compression garde les derniers 32 Ko en mémoire.
+ */
+export function openStream(req, res, headers = {}) {
+  const small = encodingOf(req.headers["accept-encoding"]) && /\bgzip\b/i.test(req.headers["accept-encoding"]);
+  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", connection: "keep-alive", "x-accel-buffering": "no", vary: "accept-encoding", ...(small ? { "content-encoding": "gzip" } : {}), ...headers });
+  if (!small) return { write: (msg) => res.write(msg), end: () => res.end(), destroy: () => res.destroy(), get waiting() { return res.writableLength; } };
+  const zip = zlib.createGzip({ flush: C.Z_SYNC_FLUSH, level: 5, memLevel: 7 });
+  zip.on("error", () => res.destroy()), res.on("close", () => zip.destroy());
+  zip.pipe(res);
+  return { write: (msg) => zip.destroyed || zip.write(msg), end: () => zip.end(), destroy: () => res.destroy(), get waiting() { return zip.writableLength + zip.readableLength + res.writableLength; } };
+}
+
 const HEAVY = 2048; // une réponse JSON plus courte part telle quelle
 /** Répond en JSON, compressé vite (les données changent sans cesse) quand c'est assez gros. */
 export function sendJson(res, status, value, headers = {}) {

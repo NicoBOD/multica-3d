@@ -897,7 +897,7 @@ async function refresh(now = false) {
   let wait = 20;
   try {
     // Sans flux en direct, cette page dit qu'elle regarde (watch) : le serveur garde son rythme normal.
-    const res = await fetch(`/api/office${now === true ? "?now=1" : now === "after" ? "?after=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
+    const res = await fetch(`/api/office${now === true ? "?now=1" : now === "after" ? "?after=1" : live || presence.state === "calm" ? "" : "?watch=1"}`, { cache: "no-store" });
     panel.recheck();
     const json = await res.json();
     if (res.ok) (wait = json.pollSeconds), apply(json);
@@ -911,19 +911,31 @@ async function refresh(now = false) {
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(refresh, (live ? 60 : wait) * 1000);
+  refreshTimer = setTimeout(refresh, (live || presence.state === "calm" ? 60 : wait) * 1000);
 }
 // Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
 const health = createHealth($("#health"), { retry: () => refresh(true) });
 addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
-let live = false, stream = null;
+let live = false, stream = null, resting = false; // resting : trop d'onglets ouverts, celui-ci a laissé son flux
+/** Le même numéro pour tous les onglets de ce navigateur : le serveur n'en garde que quatre branchés (il n'ouvre que six connexions). */
+const browserId = (() => {
+  const KEY = "painel-navigateur";
+  try {
+    const id = localStorage.getItem(KEY) ?? Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 12).padEnd(10, "0")).join("");
+    return localStorage.setItem(KEY, id), id;
+  } catch {
+    return "";
+  }
+})();
 // Personne depuis dix minutes, ou page cachée : le serveur est prévenu, et lit Multica moins souvent.
-const presence = createPresence({ onChange: () => connectLive() });
+const presence = createPresence({ onChange: () => (resting && document.hidden) || connectLive() });
+document.addEventListener("visibilitychange", () => resting && !document.hidden && connectLive()); // on revient sur cet onglet : il reprend son flux
 function connectLive() {
   if (!window.EventSource || stopped) return;
   stream?.close();
-  const es = (stream = new EventSource(`/api/events${{ calm: "?calm=1", idle: "?idle=1" }[presence.state] ?? ""}`));
+  resting = false;
+  const es = (stream = new EventSource(`/api/events?nav=${browserId}${{ calm: "&calm=1", idle: "&idle=1" }[presence.state] ?? ""}`));
   es.onopen = () => (live = true);
   es.onmessage = (ev) => {
     try {
@@ -934,6 +946,11 @@ function connectLive() {
   es.addEventListener("health", (ev) => health.update(JSON.parse(ev.data)));
   // Ce qui vient de changer dans Multica, pour l'écran qui le montre (voir direct.mjs).
   es.addEventListener("direct", (ev) => window.dispatchEvent(new CustomEvent("multica:direct", { detail: JSON.parse(ev.data) })));
+  es.addEventListener("rest", () => {
+    es.close();
+    live = false, resting = true;
+    clearTimeout(refreshTimer), (refreshTimer = setTimeout(refresh, 30_000));
+  });
   es.addEventListener("stopped", () => {
     stopped = true;
     es.close();

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createGunzip } from "node:zlib";
 import { hashPassword } from "../actions.mjs";
 import { launch, until } from "./serveur.mjs";
 
@@ -74,6 +75,44 @@ test("toute réponse interdit de deviner le type, et la page refuse les cadres",
     assert.match(page.headers["content-security-policy"], /script-src 'self' 'sha256-/), assert.equal(page.headers["x-frame-options"], "DENY");
     assert.match(page.body.toString(), /<title>Bureau des agents · Chez &#34;Nico&#34;<\/title>/);
     assert.match((await s.text("/looks.js")).body.toString(), /"Polo Chez \\"Nico\\""/);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("flux en direct : compressé, chaque message part aussitôt et ne pèse que ce qui change (#283)", async () => {
+  const s = await launch(0, { DEMO: "1" });
+  try {
+    await until(async () => (await s.text("/api/office")).status === 200);
+    const res = await s.ask("/api/events", { headers: { "accept-encoding": "gzip, br" } }), zip = createGunzip();
+    assert.equal(res.headers["content-encoding"], "gzip");
+    let sent = 0, text = "";
+    res.on("data", (d) => (sent += d.length)).pipe(zip).on("error", () => {});
+    zip.on("data", (d) => (text += d));
+    const messages = () => text.split("\n\n").filter((m) => m.startsWith("data: ")).length;
+    await until(() => messages() >= 1, 3000);
+    const first = sent, { json } = await s.json("/api/office");
+    assert.ok(first < text.length / 3, `${first} octets pour ${text.length}`);
+    await s.text(`/api/agents/${json.agents[0].id}/look`, { method: "POST", headers: { "x-painel": "1" }, body: JSON.stringify({ outfit: "terno" }) });
+    await until(() => text.includes('"outfit":"terno"'), 3000);
+    assert.ok((sent - first) / (messages() - 1) < first / 2, `${sent - first} octets de plus`);
+    res.destroy();
+  } finally {
+    await s.stop();
+  }
+});
+
+test("un cinquième onglet du même navigateur prend la place d'un onglet caché, jamais celle d'un autre navigateur (#290)", async () => {
+  const s = await launch(0, { DEMO: "1" }), rests = (p) => p.got.some((m) => m.name === "rest");
+  try {
+    const open = (more = "") => s.page(`/api/events?nav=abcdefgh1234${more}`);
+    const other = await s.page("/api/events?nav=zzzzzzzz9999"), bare = await s.page();
+    const tabs = [await open(), await open("&calm=1"), await open(), await open()];
+    await open();
+    await until(() => rests(tabs[1]), 3000);
+    await open();
+    await until(() => rests(tabs[0]), 3000);
+    assert.deepEqual([other, bare, tabs[2], tabs[3]].map(rests), [false, false, false, false]);
   } finally {
     await s.stop();
   }

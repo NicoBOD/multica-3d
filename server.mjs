@@ -44,7 +44,7 @@ import { addPlace } from "./public/prayer.js";
 import { createPresence, plan, within } from "./rhythm.mjs";
 import { readJson, writeJson, written } from "./store.mjs";
 import { createHealth, readVersion } from "./health.mjs";
-import { SAFE_HEADERS, TYPES, createStatic, pageHeaders, rebrand, sendJson } from "./static.mjs";
+import { SAFE_HEADERS, TYPES, createStatic, openStream, pageHeaders, rebrand, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
 import { createAnswers } from "./answers.mjs";
@@ -672,14 +672,23 @@ const changedAt = new Map(); // agentId → quando a leitura rápida viu o statu
 
 // ---------- tempo real ----------
 // Navegadores ficam conectados em /api/events (SSE) e recebem o snapshot assim que muda.
-const clients = new Set();
+const clients = new Set(); // { write, end, destroy, waiting, session, browser, calm }
+// Sans HTTPS, un navigateur n'ouvre que six connexions vers le bureau, tous onglets compris : à six flux, plus rien ne passe.
+const TABS = 4;
+/** Un cinquième onglet du même navigateur prend la place d'un onglet caché, ou du plus ancien, qui redemandera l'état de temps en temps. */
+function makeRoom(browser) {
+  const same = browser ? [...clients].filter((c) => c.browser === browser) : [];
+  if (same.length < TABS) return;
+  const gone = same.find((c) => c.calm) ?? same[0];
+  clients.delete(gone), gone.write("event: rest\ndata: {}\n\n"), gone.end();
+}
 let retriedAt = 0;
 /** Envoie un message aux pages. Une page qui ne lit plus rien est coupée : elle se reconnectera. */
 function emit(msg) {
-  for (const res of clients) {
-    if (res.session && !login.live(res.session)) clients.delete(res), res.end(); // déconnexion ou fin de session : plus rien ne part
-    else if (res.writableLength > 16 * 1024 * 1024) res.destroy();
-    else res.write(msg);
+  for (const c of clients) {
+    if (c.session && !login.live(c.session)) clients.delete(c), c.end(); // déconnexion ou fin de session : plus rien ne part
+    else if (c.waiting > 16 * 1024 * 1024) c.destroy();
+    else c.write(msg);
   }
 }
 function officeBody() {
@@ -952,21 +961,16 @@ async function answer(req, res) {
     return sendJson(res, snapshot ? 200 : 503, officeBody());
   }
   if (url.pathname === "/api/events") {
-    res.writeHead(200, {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "no-store, no-transform",
-      connection: "keep-alive",
-      "x-accel-buffering": "no",
-    });
-    res.write("retry: 3000\n\n");
-    if (snapshot) res.write(`data: ${JSON.stringify(officeBody())}\n\n`);
-    else res.write(`event: health\ndata: ${JSON.stringify(health.of())}\n\n`);
-    res.session = login.sessionOf(req);
-    clients.add(res);
+    const calm = url.searchParams.get("calm") === "1", browser = /^[a-z0-9]{8,32}$/.exec(url.searchParams.get("nav") ?? "")?.[0] ?? null;
+    makeRoom(browser);
+    const client = Object.assign(openStream(req, res), { session: login.sessionOf(req), browser, calm });
+    client.write("retry: 3000\n\n");
+    client.write(snapshot ? `data: ${JSON.stringify(officeBody())}\n\n` : `event: health\ndata: ${JSON.stringify(health.of())}\n\n`);
+    clients.add(client);
     // calm=1 : la page est cachée depuis longtemps, elle reste prévenue mais n'accélère pas les lectures.
     // idle=1 : elle est affichée, mais personne n'y touche depuis dix minutes.
-    if (presence.join(res, { calm: url.searchParams.get("calm") === "1", idle: url.searchParams.get("idle") === "1" })) wake();
-    res.on("close", () => (clients.delete(res), presence.leave(res)));
+    if (presence.join(res, { calm, idle: url.searchParams.get("idle") === "1" })) wake();
+    res.on("close", () => (clients.delete(client), presence.leave(res)));
     return;
   }
   if (url.pathname === "/api/verses" && req.method === "GET") {
