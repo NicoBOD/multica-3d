@@ -1,19 +1,18 @@
 // L'avenue du bord de mer : trottoirs, chaussée marquée, passages piétons et feux, piste cyclable,
 // promenade, place à la fontaine, lanternes, bancs, kiosques et parasols.
 import * as THREE from "three";
-import { grain, noise } from "./noise.js";
+import { grain } from "./noise.js";
 import { hash } from "./people.js";
 import { patch, shrubShape, treeShape } from "./plants.js";
 import { slabs } from "./paving.js";
 import { quarter } from "./quarters.js";
-import { finish } from "./stages.js";
 import { beachAt } from "./sea.js";
 import { ball, block, instances, rod, slab, weld } from "./shapes.js";
 /** Terrain de football de la plage. */
 export const PITCH = { x: -168, z: 73.5, w: 24, d: 9 };
 
 /** Tout se règle ici : la circulation, les passants et les chats lisent les mêmes nombres. */
-export const ROAD = { z0: 39.4, z1: 48.9, lane: { "-1": 41.8, "1": 46.5 } }, WALK = { inner: [35.4, 38.4], outer: [52.9, 58.1] }, BIKE = { "-1": 49.55, "1": 50.45 };
+export const ROAD = { z0: 39.4, z1: 48.9, lane: { "-1": 41.8, "1": 46.5 } }, BIKE = { "-1": 49.55, "1": 50.45 };
 export const CROSSINGS = [-236, -150, -62, 0, 62, 150, 236].map((x, i) => ({ x, light: i % 3 === 0 || x === 0, shift: i * 9 }));
 export const SQUARE = { x: 0, z: 67, r: 10.4, y: 0.16 }, STOPS = [{ x: -104, dir: 1 }, { x: 112, dir: -1 }];
 const LAMP = { z: 51.45, step: 22, from: -296 }, CYCLE = { go: 21, amber: 2.4, walk: 10, clear: 1.6 };
@@ -78,8 +77,7 @@ const ROSETTE = {
   }),
 };
 
-export const createStreet = (...a) => finish(streetSteps(...a));
-/** La même rue, étape par étape (voir stages.js). */
+/** La rue, étape par étape (voir stages.js). */
 export function* streetSteps(root, cityMats) {
   const still = new THREE.Group(), live = new THREE.Group();
   root.add(still, live);
@@ -91,7 +89,7 @@ export function* streetSteps(root, cityMats) {
     still.add(o);
     return o;
   };
-  const L = 620, paving = slabs(stone(0xb4ae9f, 1), { w: 1.2, d: 0.72, joint: 0.035, bond: 0.5, line: 0.66, mix: 0.16, shift: [0, 0.75] }), kerb = stone(0xe6dcc6, 0.6), curb = slabs(stone(0xa8a297, 0.8), { w: 1.6, d: 9, joint: 0.05, line: 0.6, mix: 0.12, shift: [0, 3] }), asphalt = stone(0x43454a, 1.7), white = plain(0xf1eee4), track = stone(0x9c5a43, 1);
+  const L = 620, paving = slabs(stone(0xb4ae9f, 1), { w: 1.2, d: 0.72, joint: 0.035, bond: 0.5, line: 0.66, mix: 0.16, shift: [0, 0.75] }), kerb = stone(0xe6dcc6, 0.6), curb = slabs(stone(0xa8a297, 0.8), { w: 1.6, d: 9, joint: 0.05, line: 0.6, mix: 0.12, shift: [0, 3] }), asphalt = stone(0x43454a, 1.7), track = stone(0x9c5a43, 1);
   // Chaussée, bordures, trottoir côté ville, piste cyclable.
   put(block(L, 0.1, ROAD.z1 - ROAD.z0, 0, -0.03, (ROAD.z0 + ROAD.z1) / 2), asphalt);
   put(block(L, 0.3, 4.3, 0, 0, 37), paving);

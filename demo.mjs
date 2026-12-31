@@ -172,8 +172,8 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
   Object.assign(autopilots[8], { assignee_type: "squad", assignee_id: catalog(["squad", "list"])[0].id }); // Multica le permet
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
   const clock = createSlide(start, () => [issues, tickets.all, sheet.threads, catalog.data]);
-  // Un agent au travail l'est sur un ticket en cours, jamais sur un ticket terminé.
-  const underway = tickets.all.filter((i) => i.status === "in_progress"), workOf = (agentId, more = 0) => underway[(parseInt(agentId.slice(-3), 10) + more) % underway.length];
+  // Un agent au travail l'est sur un ticket en cours, jamais sur un ticket terminé. « Refaire la page d'accueil » a déjà le sien (demo-ticket.mjs).
+  const underway = tickets.all.filter((i) => i.status === "in_progress" && !tickets.all.some((x) => x.parent_issue_id === i.id)), workOf = (agentId, more = 0) => underway[(parseInt(agentId.slice(-3), 10) + more) % underway.length];
   const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, workOf, runId, clock, writable }); // leur fiche : discussions, images, étapes
   const meetings = demoMeetings().map(({ agents: _, coordinator, createdAt, ...m }) => ({ ...m, description: "Réunion de démonstration.", priority: "none", assignee_type: "agent", assignee_id: coordinator, created_at: createdAt, updated_at: createdAt }));
 

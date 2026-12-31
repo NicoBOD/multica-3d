@@ -14,7 +14,7 @@ import { PALETTES, canvasTex, khatam, lit, zellige } from "./muslim.js";
 export const FLOOR = 1.8;
 /** Milieu de la salle et de l'esplanade : le porche et le minaret occupent la gauche. */
 export const AXIS = 4;
-const OCHRE = 0xa0846a, CREAM = 0xead9b8, STUCCO = 0xf3ecdf, MARBLE = 0xf4f1ea, TILE = 0x2c5f47, WOOD = 0x6e4529;
+const OCHRE = 0xa0846a, CREAM = 0xead9b8, STUCCO = 0xf3ecdf, MARBLE = 0xf4f1ea, TILE = 0x2c5f47;
 const TAU = Math.PI * 2, LEAN = 0.36; // LEAN : de combien l'arc outrepassé se referme, en radians
 
 // ---------- L'image ----------

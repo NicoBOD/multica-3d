@@ -13,7 +13,6 @@ const lazy = (make) => {
   let v = null;
   return () => (v ??= make());
 };
-const lathe = (pts, sides, from = 0, len = TAU) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides, from, len);
 /** Tissu rayé dans le sens de la hauteur ; la couleur vient du vêtement. */
 const stripes = lazy(() => {
   const c = document.createElement("canvas");

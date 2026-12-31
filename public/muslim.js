@@ -148,12 +148,6 @@ export function zellige(x, w, h, step, { ground, stars, line, core }) {
 export const PALETTES = {
   zellige: { ground: "#f4ecd9", stars: ["#2f6b50", "#8fa677"], line: "#d2b061", core: "#f4ecd9" },
 };
-/** Dessine un sol islamique sur un canvas 256×256. Renvoie false si le motif est inconnu. */
-export function drawFloor(kind, x) {
-  if (!PALETTES[kind]) return false;
-  zellige(x, 256, 256, 128, PALETTES[kind]);
-  return true;
-}
 
 /** Contour d'un arc brisé (ouverture de largeur w, hauteur h), sur un Path/Shape ou un canvas. */
 function arch(p, cx, y0, w, h, up = 1) {

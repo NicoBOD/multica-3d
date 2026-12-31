@@ -181,7 +181,6 @@ test("vrai serveur : un événement fait relire aussitôt, les pages le reçoive
 });
 
 test("commande non connectée : elle emprunte alors le jeton", { skip: process.platform === "win32" }, async () => {
-  const seen = [];
   const { mkdtempSync, rmSync, chmodSync } = await import("node:fs"), { tmpdir } = await import("node:os");
   const dir = mkdtempSync(join(tmpdir(), "bureau-essai-")), bin = join(dir, "multica");
   writeFileSync(bin, `#!/bin/sh\nif [ -z "$MULTICA_TOKEN" ]; then echo "not authenticated; run 'multica login'" >&2; exit 1; fi\necho '["ok"]'\n`);

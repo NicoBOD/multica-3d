@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { BED, PLANTS, bedAt, daysIn, onPath, plantsOf } from "./beds.js";
 import { join } from "./batch.js";
-import { GOLD, at, box, fountain, gate, lanternPost, mat, mesh, zelligeBandMat } from "./muslim.js";
+import { GOLD, at, box, fountain, gate, lanternPost, mat, zelligeBandMat } from "./muslim.js";
 import { hash } from "./people.js";
 import { foliage, hedgeShape, orangeShape, palmShape, plantOf, roseShape, single } from "./plants.js";
 

@@ -1,7 +1,6 @@
 // Place des étiquettes au-dessus des agents et des salles, sans pile ni escalier. De loin, une pastille
 // avec le visage ; de près, le nom et le travail ; là où deux agents se touchent, un simple point.
 // Rien n'est mesuré dans la page à chaque passage : les tailles ne sont relues que si le texte change.
-import { face } from "./faces.js";
 
 export const PIN = 26, DOT = 11, NAME_H = 22; // tailles à l'écran (voir styles.css)
 /** Part d'une pastille qui peut passer derrière sa voisine, comme une rangée de portraits. */

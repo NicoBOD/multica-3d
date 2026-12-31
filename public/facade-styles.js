@@ -9,7 +9,6 @@ const rgb = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, c.g,
 // ---------- moulures : [saillie, hauteur], du haut vers le bas ----------
 const CORNICE = [[0, 0.72], [0.82, 0.72], [0.82, 0.54], [0.62, 0.46], [0.46, 0.22], [0.24, 0.12], [0.16, -0.12], [0, -0.12]];
 const BAND = [[0, 0.26], [0.27, 0.26], [0.27, 0.10], [0.13, 0], [0, -0.05]];
-const LEDGE = [[0, 0.2], [0.5, 0.2], [0.5, 0], [0, 0]];
 
 /** Verre des lampes, et vitres des portes : ce qui s'allume le soir. */
 export const LAMP = 0xe2cfa6;
