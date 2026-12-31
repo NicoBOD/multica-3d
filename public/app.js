@@ -397,9 +397,9 @@ function renderMain() {
         <td class="num">${a.today?.runs ?? 0}</td>${usageCells(a.id)}</tr>`;
     $("#grid2d").innerHTML = `<table class="list"><thead><tr><th>Agent</th><th>État</th><th>Travail en cours</th><th>Équipe</th><th class="num">Aujourd’hui</th>${usage?.ready ? `<th class="num">Jetons du mois</th><th class="num"><button type="button" class="link" data-usage title="Voir la consommation de tous les agents">Tarif public</button></th>` : ""}</tr></thead>${groups
       .map(({ m, agents }) => `<tbody><tr class="machine"><th colspan="${usage?.ready ? 7 : 5}"><i class="dot ${m.online ? "working" : "offline"}"></i>${esc(m.name)} <small>${agents.length} agent${agents.length > 1 ? "s" : ""}${m.online ? "" : ", machine éteinte"}</small></th></tr>${agents.map(row).join("")}</tbody>`)
-      .join("")}</table>`;
+      .join("")}</table>${groups.length ? "" : `<div class="a-none"><p>Aucun agent ne correspond.</p><button type="button" data-unsearch>${icon("x")} Tout afficher</button></div>`}`;
   } else if (view === "agenda") {
-    schedUi.renderAgenda($("#agenda"), { data, selectedId: sched.id });
+    schedUi.renderAgenda($("#agenda"), { data, query, filter: schedFilter, selectedId: sched.id });
   }
 }
 
@@ -520,6 +520,7 @@ const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer
     if (view === "agenda") setView("3d");
     select(id, true);
   },
+  onFull: (id) => (selectSchedule(null), setView("multica", `planifiees/${id}`)),
   toast,
   onChanged: () => refreshNow(),
 }), { id: null, refresh: nop, authChanged: nop, show: only((id) => id) }, { onError });
@@ -827,11 +828,13 @@ $("#schedule-list").addEventListener("click", (e) => {
 });
 $("#agenda").addEventListener("click", (e) => {
   if (e.target.closest("[data-new-sched]")) return createSchedule();
+  if (e.target.closest("[data-unsearch]")) return unsearch();
   const row = e.target.closest(".arow[data-sched]");
   if (row) selectSchedule(row.dataset.sched);
 });
 $("#grid2d").addEventListener("click", (e) => {
   if (e.target.closest("[data-usage]")) return usage.open();
+  if (e.target.closest("[data-unsearch]")) return unsearch();
   const row = e.target.closest("tr[data-id]");
   if (row) select(row.dataset.id);
 });
@@ -843,7 +846,7 @@ $("#filters").addEventListener("click", (e) => {
   else schedFilter = b.dataset.f;
   renderSide();
   applyOfficeFilter();
-  if (view === "2d") renderMain();
+  if (["2d", "agenda"].includes(view)) renderMain();
 });
 $("#filters").addEventListener("change", (e) => {
   if (!e.target.matches("[data-unified]")) return;
@@ -855,8 +858,15 @@ $("#search").addEventListener("input", (e) => {
   query = e.target.value.trim().toLowerCase();
   renderSide();
   applyOfficeFilter();
-  if (view === "2d") renderMain();
+  if (["2d", "agenda"].includes(view)) renderMain();
 });
+/** Depuis un tableau vide : plus de recherche ni de filtre. */
+function unsearch() {
+  if (side === "agents") filter = "all";
+  else schedFilter = "all";
+  $("#search").value = "";
+  $("#search").dispatchEvent(new Event("input"));
+}
 
 // ---------- dados ----------
 let refreshTimer = null;

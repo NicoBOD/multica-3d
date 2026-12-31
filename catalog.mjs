@@ -339,8 +339,16 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     }
     done();
     // Jamais la réponse brute : elle peut contenir une adresse secrète ou un e-mail.
-    const made = out?.id ? out : (out?.issue ?? out?.autopilot ?? null);
-    return { ok: true, id: ID.test(made?.id ?? "") ? made.id : null };
+    const made = out?.id ? out : (out?.issue ?? out?.autopilot ?? null), id = ID.test(made?.id ?? "") ? made.id : null;
+    if (a.then && id && params[a.then.when] !== undefined) {
+      try {
+        await run(a.then.args, { ...params, id });
+      } catch (e) {
+        // La création est faite : une erreur ferait tout recommencer, et créer un double.
+        return { ok: true, id, note: `${a.then.fail} : ${clean(String(e.stderr || e.message)).trim().slice(0, 300)}` };
+      }
+    }
+    return { ok: true, id };
   }
 
   /** Ce que l'interface doit connaître pour dessiner les menus et les formulaires. */

@@ -563,7 +563,7 @@ export const READS = {
           { type: "text", label: "Consignes", text: c.text(a.description, 40_000), empty: "Aucune consigne.", markdown: true },
         ],
         values: { title: c.raw(a.title), description: c.raw(a.description), mode: a.execution_mode ?? "", worker: actor(a.assignee_type, a.assignee_id), project: a.project_id ?? "", subscribers: (a.subscribers ?? []).map((x) => x.user_id), template: c.raw(a.issue_title_template) },
-        do: [{ action: "schedule-run", with: w }, { action: "schedule-edit", with: w }, { action: a.status === "active" ? "schedule-pause" : "schedule-resume", with: w }, { action: "schedule-delete", with: w }],
+        do: [...(a.status === "active" ? [{ action: "schedule-run", with: w }] : []), { action: "schedule-edit", with: w }, { action: a.status === "active" ? "schedule-pause" : "schedule-resume", with: w }, { action: "schedule-delete", with: w }],
       };
     },
   },
@@ -575,7 +575,7 @@ export const READS = {
         const w = { id: c.params.id, trigger: t.id };
         const hook = t.kind === "webhook";
         return {
-          id: t.id, title: c.text(t.label, 80) || (hook ? "Webhook" : t.cron_expression), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
+          id: t.id, title: c.text(t.label, 80) || (hook ? "Webhook" : cronText(t.cron_expression)), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
           sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.cron_expression ?? ""} (${t.timezone ?? "UTC"})`, t.event_filters?.length ? `seulement ${c.text(t.event_filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", "), 300)}` : null, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
           values: { cron: t.cron_expression ?? "", tz: t.timezone ?? "", label: c.raw(t.label), filters: (t.event_filters ?? []).map((f) => ({ event: f.event, actions: (f.actions ?? []).join(", "), ...(f.conditions?.length ? { conditions: f.conditions } : {}) })) },
           do: [{ action: "schedule-trigger-edit", with: { ...w, kind: hook ? "webhook" : "schedule" } }, { action: t.enabled ? "schedule-trigger-off" : "schedule-trigger-on", with: w }, ...(hook ? [{ action: "schedule-trigger-rotate", with: w }] : []), { action: "schedule-trigger-delete", with: w }],

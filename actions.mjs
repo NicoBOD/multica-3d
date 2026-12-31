@@ -139,7 +139,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
     });
   }
 
-  async function schedule(id) {
+  async function schedule(id, { canAct }) {
     const [got, runs] = await Promise.all([multica(["autopilot", "get", id]), multica(["autopilot", "runs", id])]);
     const ap = got.autopilot ?? got;
     const rows = (runs.runs ?? []).slice(0, 12);
@@ -147,8 +147,10 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       rows.map((r) => (r.issue_id ? multica(["issue", "get", r.issue_id]).catch(() => null) : null)),
     );
     return {
-      description: clean(ap.description ?? "").slice(0, 3000),
+      description: clean(ap.description ?? "").slice(0, 40_000),
       titleTemplate: clean(ap.issue_title_template ?? ""),
+      // Le texte exact, pour le modifier : masqué ou coupé, il écraserait l'original.
+      ...(canAct ? { raw: { title: ap.title ?? "", description: ap.description ?? "", titleTemplate: ap.issue_title_template ?? "" } } : {}),
       runs: rows.map((r, i) => ({
         id: r.id,
         status: r.status,
@@ -226,11 +228,13 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
       }
       if ((m = /^\/api\/schedules\/([^/]+)$/.exec(path)) && req.method === "GET") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
-        return send(res, 200, await schedule(m[1])), true;
+        return send(res, 200, await schedule(m[1], access)), true;
       }
       if ((m = /^\/api\/schedules\/([^/]+)\/trigger$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
-        await multica(["autopilot", "trigger", m[1]]);
+        await multica(["autopilot", "trigger", m[1]]).catch((e) => {
+          throw /not active/i.test(`${e.stderr ?? ""} ${e.message}`) ? Object.assign(new Error("cette tâche est en pause. Reprends-la d’abord."), { status: 409 }) : e;
+        });
         onScheduleStart(m[1]);
         return send(res, 200, { ok: true }), true;
       }

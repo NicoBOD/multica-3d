@@ -107,6 +107,23 @@ export function cronText(expr) {
   return `${days} à ${and(hours.flatMap((h) => mins.map((m) => `${two(h)}:${two(m)}`)))}${tail}`;
 }
 
+/** Le rythme qu'un horaire suit, parmi ceux qui se choisissent sans écrire de cron ; sinon « cron ». */
+export function pickOf(expr) {
+  const c = splitTz(expr).tz ? null : parseCron(expr), free = { every: "cron", time: "09:00", days: [1], dom: 1 };
+  if (!c || c.min.size > 1 || c.hour.size > 1 || c.mon.size < 12) return free;
+  const time = `${two([...c.hour][0])}:${two([...c.min][0])}`, days = weekFirst(c.dow);
+  if (c.anyDom && c.anyDow) return { ...free, every: "day", time };
+  if (c.anyDom) return { ...free, every: days.join() === "1,2,3,4,5" ? "work" : "days", time, days };
+  return c.anyDow && c.dom.size === 1 ? { ...free, every: "month", time, dom: [...c.dom][0] } : free;
+}
+/** Le cron de ce rythme, ou une chaîne vide s'il n'est pas fini de choisir. */
+export function cronOfPick({ every, time, days, dom }) {
+  const [, h, m] = /^(\d\d):(\d\d)/.exec(time ?? "") ?? [];
+  const when = { day: "* * *", work: "* * 1-5", days: days?.length ? `* * ${days.length === 7 ? "*" : days.join(",")}` : null, month: `${dom} * *` }[every];
+  const cron = h && when ? `${Number(m)} ${Number(h)} ${when}` : "";
+  return cronOk(cron) ? cron : "";
+}
+
 /** Execuções do cron entre agora e +horas (em instantes UTC). */
 export function occurrences(expr, tz, fromMs, hours) {
   const c = parseCron(expr);
