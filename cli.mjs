@@ -40,9 +40,10 @@ export function createTurns({ most = 10, quiet = 6 } = {}) {
 }
 const run = (bin, workspace, env, args, { json = true } = {}) =>
   new Promise((resolve, reject) => {
+    const script = /\.m?js$/.test(bin); // un script (les essais) : Windows ne sait pas le lancer seul
     execFile(
-      bin,
-      [...(workspace ? ["--workspace-id", workspace] : []), ...(json ? [...args, "--output", "json"] : args)],
+      script ? process.execPath : bin,
+      [...(script ? [bin] : []), ...(workspace ? ["--workspace-id", workspace] : []), ...(json ? [...args, "--output", "json"] : args)],
       { maxBuffer: 64 * 1024 * 1024, timeout: args.some((a) => a.startsWith("--attachment=") || a.startsWith("--output-dir=")) ? 300_000 : 60_000, killSignal: "SIGKILL", windowsHide: true, env }, // une commande qui refuserait de s'arrêter garderait sa place pour toujours
       (err, stdout, stderr) => {
         // stdout aussi : un lot refusé en partie écrit le détail par ticket, puis sort en erreur.
