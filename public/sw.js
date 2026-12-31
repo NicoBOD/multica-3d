@@ -32,7 +32,7 @@ async function answer(e) {
     const slow = new Promise((ok) => setTimeout(ok, LATE)).then(copy).then((c) => c ?? net);
     const res = await Promise.race([net, slow]);
     // Le relais (Caddy, Tailscale) répond, mais pas le bureau : la copie vaut mieux qu'une page d'erreur.
-    return req.mode === "navigate" && res.status >= 502 && res.status <= 504 ? ((await copy()) ?? res) : res;
+    return res.status >= 502 && res.status <= 504 ? ((await copy()) ?? res) : res;
   } catch (err) {
     const c = await copy();
     if (c) return c;
@@ -62,9 +62,19 @@ self.addEventListener("notificationclick", (e) => {
     open.postMessage({ open: url.hash });
   })());
 });
-// Le navigateur a changé l'adresse de l'abonnement : on la redonne au bureau.
-self.addEventListener("pushsubscriptionchange", (e) => {
-  const old = e.oldSubscription, post = (body) => fetch("/api/push", { method: "POST", headers: { "content-type": "application/json", "x-painel": "1" }, body: JSON.stringify(body) });
-  if (!old) return;
-  e.waitUntil(self.registration.pushManager.subscribe(old.options).then(async (s) => (await post({ act: "on", sub: s.toJSON() }), post({ act: "off", endpoint: old.endpoint }))).catch(() => {}));
-});
+// Le navigateur a changé l'adresse de l'abonnement : on la redonne au bureau, qui garde le même réglage.
+const MOVED = "/abonnement-deplace"; // l'ancienne adresse, si le bureau n'a pas pu la remplacer : la page le fera (phone.js)
+async function moved({ oldSubscription: old, newSubscription: given }) {
+  const push = self.registration.pushManager, headers = { "content-type": "application/json", "x-painel": "1" };
+  let res = null;
+  try {
+    // Le navigateur ne donne pas toujours l'ancien abonnement, ni le nouveau.
+    const sub = given ?? (old ? await push.subscribe(old.options) : ((await push.getSubscription()) ?? (await push.subscribe({ userVisibleOnly: true, applicationServerKey: (await (await fetch("/api/push")).json()).key }))));
+    res = await fetch("/api/push", { method: "POST", headers, body: JSON.stringify({ act: "move", endpoint: old?.endpoint ?? "", sub: sub.toJSON() }) });
+  } catch {}
+  if (res?.ok || res?.status === 409) return; // 409 : appareil coupé entre-temps, il le reste
+  // Session finie, ou bureau injoignable : sans un geste, cet appareil ne serait plus prévenu.
+  await (await caches.open(CACHE)).put(MOVED, new Response(old?.endpoint ?? ""));
+  await self.registration.showNotification("Tes notifications risquent de s’arrêter", { body: "Ouvre le bureau, puis vérifie « Prévenir cet appareil » dans les réglages.", tag: "abonnement", icon: "/brand/icon-192.png", badge: "/brand/badge-96.png", lang: "fr", data: { url: "/" } });
+}
+self.addEventListener("pushsubscriptionchange", (e) => e.waitUntil(moved(e)));

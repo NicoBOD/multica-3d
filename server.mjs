@@ -8,8 +8,7 @@
 // login. Instruções, env, MCP e skills nunca saem do servidor.
 
 import { createServer } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createActions } from "./actions.mjs";
 import { createBoard } from "./board.mjs";
@@ -42,7 +41,8 @@ import { GOODBYE, PHONE_APP, manifest } from "./phone.mjs";
 import { createPush } from "./push.mjs";
 import { createTranslation } from "./verses.mjs";
 import { addPlace } from "./public/prayer.js";
-import { createPresence, plan } from "./rhythm.mjs";
+import { createPresence, plan, within } from "./rhythm.mjs";
+import { readJson, writeJson, written } from "./store.mjs";
 import { createHealth, readVersion } from "./health.mjs";
 import { SAFE_HEADERS, TYPES, createStatic, pageHeaders, rebrand, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
@@ -94,9 +94,7 @@ const LOOK_FILE = dataFile("looks.json", "LOOK_FILE");
 const looks = {
   map: {}, // cada instalação guarda o seu em data/looks.json
   async load() {
-    try {
-      this.map = JSON.parse(await readFile(LOOK_FILE, "utf8"));
-    } catch {}
+    this.map = (await readJson(LOOK_FILE)) ?? {};
   },
   get(id) {
     return this.map[id] ?? null;
@@ -105,8 +103,7 @@ const looks = {
     if (look && !nameOf(id)) throw Object.assign(new Error("Cet agent n’est pas dans le bureau."), { status: 404 });
     if (look) this.map[id] = look;
     else delete this.map[id];
-    await mkdir(dirname(LOOK_FILE), { recursive: true });
-    await writeFile(LOOK_FILE, JSON.stringify(this.map, null, 1));
+    await writeJson(LOOK_FILE, this.map);
   },
 };
 const MEETING_FILE = dataFile("meetings.json", "MEETING_FILE");
@@ -117,10 +114,7 @@ const ACK_FILE = dataFile("acks.json", "ACK_FILE");
 const acks = {
   ids: new Map(), // id da run → { at }
   async load() {
-    try {
-      const raw = JSON.parse(await readFile(ACK_FILE, "utf8"));
-      this.ids = new Map(Object.entries(raw.runs ?? {}));
-    } catch {}
+    this.ids = new Map(Object.entries((await readJson(ACK_FILE))?.runs ?? {}));
   },
   has(id) {
     return this.ids.has(id);
@@ -129,8 +123,7 @@ const acks = {
     if (on) this.ids.set(id, { at: new Date().toISOString() });
     else this.ids.delete(id);
     if (DEMO && this.ids.size > 200) this.ids.delete(this.ids.keys().next().value); // une démonstration en ligne accepte tout le monde
-    await mkdir(dirname(ACK_FILE), { recursive: true });
-    await writeFile(ACK_FILE, JSON.stringify({ runs: Object.fromEntries(this.ids) }, null, 1));
+    await writeJson(ACK_FILE, { runs: Object.fromEntries(this.ids) });
   },
 };
 
@@ -154,7 +147,7 @@ const issueCache = new Map(); // id → { at, issue }
 const workAt = new Map(); // agentId → última leitura das execuções em andamento
 async function issueById(id) {
   const hit = issueCache.get(id);
-  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.issue;
+  if (hit && within(hit.at, 5 * 60_000)) return hit.issue;
   const full = await multica(["issue", "get", id]);
   const project = full.project_id ? (await projectNames().catch(() => new Map())).get(full.project_id) : null;
   const issue = { id: full.id ?? id, identifier: full.identifier, title: mask(full.title), status: full.status, ...(project ? { project } : {}) };
@@ -165,7 +158,7 @@ async function issueById(id) {
 let projectCache = { at: 0, names: new Map(), goals: [] };
 /** id do projeto → nome (cache de 10 min). */
 async function projectNames() {
-  if (Date.now() - projectCache.at < 10 * 60_000) return projectCache.names;
+  if (within(projectCache.at, 10 * 60_000)) return projectCache.names;
   const res = await multica(["project", "list"]);
   const list = Array.isArray(res) ? res : (res.projects ?? []);
   projectCache = {
@@ -183,7 +176,7 @@ const contextCache = new Map(); // runId → { at, about, now }
 /** Do que se trata a execução e o que o agente está fazendo agora (mensagens da run, cache de 25 s). */
 async function runContext(runId) {
   const hit = contextCache.get(runId);
-  if (hit && Date.now() - hit.at < 25_000) return hit;
+  if (hit && within(hit.at, 25_000)) return hit;
   const { about, now } = summarize(await multica(["issue", "run-messages", runId]));
   const ctx = { at: Date.now(), about, now };
   contextCache.set(runId, ctx);
@@ -229,7 +222,7 @@ async function currentWork(agentId) {
 let squadCache = { at: 0, byAgent: new Map(), names: new Map() };
 /** agente → nome do squad (cache de 5 min; squads mudam pouco). */
 async function squadsByAgent() {
-  if (Date.now() - squadCache.at < 5 * 60_000) return squadCache.byAgent;
+  if (within(squadCache.at, 5 * 60_000)) return squadCache.byAgent;
   const squads = await multica(["squad", "list"]);
   const byAgent = new Map();
   for (const sq of squads.filter((q) => !q.archived_at)) {
@@ -248,7 +241,7 @@ const triggerCache = new Map(); // autopilot → { at, triggers }
 /** Crons das tarefas agendadas (cache de 10 min; mudam pouco, e ninguém os vê sem página aberta). */
 async function triggersOf(id) {
   const hit = triggerCache.get(id);
-  if (hit && Date.now() - hit.at < (presence.watched ? 10 : 60) * 60_000) return hit.triggers;
+  if (hit && within(hit.at, (presence.watched ? 10 : 60) * 60_000)) return hit.triggers;
   const res = await multica(["autopilot", "trigger-list", id]);
   const triggers = (res.triggers ?? [])
     .filter((t) => t.enabled)
@@ -258,6 +251,7 @@ async function triggersOf(id) {
 }
 
 const lastRunCache = new Map(); // autopilot → { at, last }
+const failedWhy = new Map(); // autopilot → { run, why } : à part, car l'état des tâches part vers la page sans connexion
 const RUN_OVER = new Set(["completed", "failed", "skipped", "cancelled"]);
 /**
  * Última execução (para colorir os quiosques); cache de 5 min. Une exécution finie est gardée une
@@ -265,9 +259,11 @@ const RUN_OVER = new Set(["completed", "failed", "skipped", "cancelled"]);
  */
 async function lastRunOf(id, mark = null) {
   const hit = lastRunCache.get(id);
-  if (hit && hit.mark === mark && Date.now() - hit.at < (mark && RUN_OVER.has(hit.last?.status) ? 30 : 5) * 60_000) return hit.last;
+  if (hit && hit.mark === mark && within(hit.at, (mark && RUN_OVER.has(hit.last?.status) ? 30 : 5) * 60_000)) return hit.last;
   const res = await multica(["autopilot", "runs", id]);
   const r = (res.runs ?? [])[0];
+  if (r?.status === "failed" && r.failure_reason) failedWhy.set(id, { run: r.id, why: String(r.failure_reason) });
+  else failedWhy.delete(id);
   const last = r ? { id: r.id, status: r.status, at: r.triggered_at ?? r.created_at } : null;
   lastRunCache.set(id, { at: Date.now(), last, mark });
   return last;
@@ -411,7 +407,7 @@ async function buildSnapshot() {
 
 const statuses = createStatuses({ multica });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()) });
+const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()), onList: () => broadcast(), whyOf: (run) => [...failedWhy.values()].find((x) => x.run === run)?.why, file: DEMO ? null : dataFile("seen.json", "SEEN_FILE") });
 await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
@@ -423,6 +419,7 @@ await notifier.load();
 const push = createPush({
   file: dataFile("push.json", "PUSH_FILE"), subject: process.env.PUSH_CONTACT || undefined,
   reason: !PHONE_APP ? "Coupées sur ce serveur (PHONE_APP=0)." : DEMO ? "Pas dans la démonstration." : !process.env.ADMIN_PASSWORD_HASH ? "Il faut d’abord un mot de passe administrateur (voir le README)." : null,
+  still: (item) => todo.items().some((i) => i.key === item.key),
 });
 await push.load();
 addPlace(PRAYER);
@@ -458,12 +455,12 @@ let snapshot = null;
 const health = createHealth({ onChange: () => announce() });
 // Qui regarde, et donc à quel rythme lire Multica (voir rhythm.mjs).
 const presence = createPresence();
-const rhythm = () => plan({ watched: presence.watched, idle: presence.idle, direct: link.state === "on", boosted: Date.now() < boostUntil, failures: health.missed(presence.watched && snapshot ? "fast" : "full") }, { fullMs: POLL_SECONDS * 1000, fastMs: FAST_SECONDS * 1000, restMs: REST_SECONDS * 1000 });
+const rhythm = () => plan({ watched: presence.watched, idle: presence.idle, direct: link.state === "on", boosted: Date.now() < boostUntil && boostUntil - Date.now() <= 60_000, failures: health.missed(presence.watched && snapshot ? "fast" : "full") }, { fullMs: POLL_SECONDS * 1000, fastMs: FAST_SECONDS * 1000, restMs: REST_SECONDS * 1000 });
 /** Une page s'ouvre alors que le bureau se reposait, ou quelqu'un revient : tout relire, puis reprendre le rythme normal. */
 function wake() {
   poll({ full: true }).then(fastPoll);
   if (!warmed && snapshot) warm();
-  if (Date.now() - tendedAt > 5 * 60_000) tendAll();
+  if (!within(tendedAt, 5 * 60_000)) tendAll();
 }
 let pollTimer = null;
 let polling = null; // { done: promesse, light: vrai pour une lecture légère }
@@ -533,7 +530,7 @@ const GAP = { full: 20_000, todo: 5000, pulse: Math.max(1000, FAST_SECONDS * 100
 /** Une rafale d'événements ne déclenche qu'une lecture, et deux lectures du même genre restent espacées. */
 function soon(name, ms, fn) {
   if (later.has(name)) return;
-  const wait = Math.max(ms, (lastly.get(name) ?? 0) + GAP[name] - Date.now());
+  const last = lastly.get(name) ?? 0, wait = within(last, GAP[name]) ? Math.max(ms, last + GAP[name] - Date.now()) : ms;
   later.set(name, setTimeout(() => (later.delete(name), lastly.set(name, Date.now()), fn()), wait));
 }
 function setLink(state, note = "") {
@@ -555,7 +552,7 @@ function heard(ev) {
   } else if (ev.type === "steps") {
     // Ce qu'un agent est en train de faire : au plus toutes les 20 s, comme sans le direct.
     const who = watched && snapshot?.agents.find((a) => a.work.some((w) => w.id === ev.runId));
-    if (who && Date.now() - (workAt.get(who.id) ?? 0) > WORK_FRESH) soon("pulse", 1500, pulseNow);
+    if (who && !within(workAt.get(who.id) ?? 0, WORK_FRESH)) soon("pulse", 1500, pulseNow);
   } else if (ev.type === "issue") {
     // Un titre retouché attendra la relecture suivante ; un statut qui change déplace des agents et des compteurs.
     const known = statusOf.get(ev.issueId) ?? issueCache.get(ev.issueId)?.issue.status;
@@ -603,7 +600,7 @@ function tendAll() {
   tendedAt = Date.now();
   today.refresh(snapshot.agents.map((a) => a.id)).then(tend).then(broadcast, () => {});
 }
-setInterval(() => (presence.watched || Date.now() - tendedAt >= 30 * 60_000) && tendAll(), 5 * 60_000).unref();
+setInterval(() => (presence.watched || !within(tendedAt, 30 * 60_000)) && tendAll(), 5 * 60_000).unref();
 // Jardin des tâches réussies : il pousse dès qu'un agent réussit une tâche.
 const garden = createGarden({ today, usage: DEMO ? null : usage, file: DEMO ? null : dataFile("garden.json", "GARDEN_FILE"), initial: DEMO ? demoGarden(today.dayOf(Date.now())) : {} });
 await garden.load();
@@ -664,17 +661,18 @@ setInterval(() => emit(": ping\n\n"), 25_000).unref();
 // Avec IDLE_EXIT_MINUTES, le serveur s'éteint quand plus aucun onglet n'est ouvert. Il prévient
 // les pages encore ouvertes : sans cela, elles se reconnecteraient et le rallumeraient aussitôt.
 let lastVisit = Date.now();
+/** Un arrêt demandé attend que les fichiers de data/ soient écrits (deux secondes au plus). */
+async function stop(why) {
+  console.log(`Bureau arrêté : ${why}.`);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (IDLE_EXIT_MINUTES) emit("event: stopped\ndata: {}\n\n");
+  await Promise.all([wait(IDLE_EXIT_MINUTES ? 150 : 0), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved(), todo.saved(), push.saved()]).then(written), wait(2000)])]);
+  process.exit(0);
+}
+for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));
 if (IDLE_EXIT_MINUTES) {
-  const stop = async (why) => {
-    console.log(`Bureau arrêté : ${why}.`);
-    emit("event: stopped\ndata: {}\n\n");
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    await Promise.all([wait(150), Promise.race([Promise.all([garden.saved(), feats.saved(), catNames.saved(), todo.saved()]), wait(2000)])]); // le jardin finit de s'écrire
-    process.exit(0);
-  };
-  for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => stop("à ta demande"));
   setInterval(() => {
-    if (clients.size) lastVisit = Date.now();
+    if (clients.size || lastVisit > Date.now()) lastVisit = Date.now();
     else if (Date.now() - lastVisit > IDLE_EXIT_MINUTES * 60_000) stop(`aucun onglet ouvert depuis ${IDLE_EXIT_MINUTES} min`);
   }, Math.min(15_000, IDLE_EXIT_MINUTES * 30_000)).unref();
 }
@@ -686,7 +684,7 @@ function applyStarting(agents) {
   for (const a of agents) {
     const s = starting.get(a.id);
     if (!s) continue;
-    if (s.until < now || (a.state === "working" && a.work.length && a.work[0].kind !== "starting")) {
+    if (s.until < now || s.at > now || (a.state === "working" && a.work.length && a.work[0].kind !== "starting")) {
       starting.delete(a.id);
       continue;
     }
@@ -780,7 +778,7 @@ async function pulse() {
     // Quem já está trabalhando pode pegar mais um chat/tarefa em paralelo:
     // relê as execuções de até 6 agentes por ciclo, a cada ~20 s cada.
     const stale = snapshot.agents
-      .filter((a) => a.state === "working" && !needWork.includes(a.id) && Date.now() - (workAt.get(a.id) ?? 0) > WORK_FRESH)
+      .filter((a) => a.state === "working" && !needWork.includes(a.id) && !within(workAt.get(a.id) ?? 0, WORK_FRESH))
       .slice(0, 6);
     if (stale.length) {
       const fresh = new Map(await Promise.all(stale.map(async (a) => [a.id, await currentWork(a.id).catch(() => null)])));
@@ -881,7 +879,7 @@ async function answer(req, res) {
     // watch=1 : une page sans flux en direct, qui compte comme quelqu'un qui regarde.
     if (url.searchParams.get("watch") === "1" && presence.seen()) wake();
     // now=1 : le bouton « Réessayer » du bandeau. Une lecture au plus toutes les 3 secondes.
-    if (url.searchParams.get("now") === "1" && Date.now() - retriedAt > 3000) {
+    if (url.searchParams.get("now") === "1" && !within(retriedAt, 3000)) {
       retriedAt = Date.now();
       await poll({ full: true });
     }

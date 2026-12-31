@@ -3,10 +3,12 @@
 // DESKTOP_NOTIFY=1 les autorise ; l'interrupteur des réglages les coupe et les remet.
 
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { within } from "./rhythm.mjs";
+import { readJson as readFileJson, writeJson } from "./store.mjs";
 
 const GAP = 5000;
+const SOON = 1500; // un envoi raté se sait tout de suite ; au-delà, la notification est à l'écran et attend un clic
 const WHY = { question: "te pose une question", decision: "attend ta décision", blocked: "est bloqué", failed: "a échoué sur une tâche planifiée" };
 
 /** Le texte d'une notification. Jamais le contenu d'une question : l'écran peut être vu par d'autres. */
@@ -22,39 +24,68 @@ export function describe(items, nameOf) {
 
 export function createNotifier({ enabled = false, file, url = "http://localhost:3050", icon = "dialog-information", run = spawn, now = () => Date.now() }) {
   let on = true, lastAt = -Infinity;
+  let able = true, buttons = true, failed = false; // able : notify-send existe ; buttons : il connaît --action (0.7.10) ; failed : le dernier envoi a raté
   let waiting = [], timer = null; // points arrivés trop près de la notification précédente
 
   async function load() {
-    try {
-      on = JSON.parse(await readFile(file, "utf8")).on !== false;
-    } catch {}
+    on = (await readFileJson(file))?.on !== false;
+    if (enabled) await probe();
+  }
+  /** notify-send est-il là, et connaît-il « --action » ? Il manque sur un Mac et sous Windows, et l'option manque aux versions anciennes. */
+  async function probe() {
+    const help = await new Promise((ok) => {
+      const p = run("notify-send", ["--help"], { stdio: ["ignore", "pipe", "ignore"] }), t = setTimeout(() => (p.kill?.(), ok(null)), 3000);
+      let out = "";
+      p.stdout?.on("data", (d) => (out += d));
+      p.on("error", () => (clearTimeout(t), ok(null)));
+      p.on("close", (code) => (clearTimeout(t), ok(code === 0 ? out : null)));
+    });
+    able = help !== null, buttons = Boolean(help?.includes("--action"));
+    if (!able) console.error("DESKTOP_NOTIFY : le programme notify-send ne répond pas sur cette machine. Les notifications passent par le navigateur et le téléphone.");
   }
   function open(hash = "") {
     run("xdg-open", [`${url.replace(/\/+$/, "")}/${hash}`], { stdio: "ignore", detached: true }).on("error", () => {}).unref?.();
   }
-  function send({ title, body }, hash = "") {
+  /** Affiche une notification. Rend la raison d'un échec, ou "" si elle est partie. */
+  async function send(message, hash = "") {
+    let why = await show(message, hash);
+    if (why && buttons) (why = await show(message, hash, false)), why || (buttons = false);
+    failed = Boolean(why);
+    if (why) console.error(`notification : ${why}`);
+    return why;
+  }
+  function show({ title, body }, hash, action = buttons) {
     // Les textes passent en arguments séparés, après « -- » : jamais interprétés comme des options.
-    const p = run("notify-send", ["--app-name=Multica 3D", `--icon=${icon}`, "--expire-time=20000", "--action=default=Ouvrir le bureau", "--", title, body ?? ""], { stdio: ["ignore", "pipe", "ignore"] });
-    let out = "";
+    const p = run("notify-send", ["--app-name=Multica 3D", `--icon=${icon}`, "--expire-time=20000", ...(action ? ["--action=default=Ouvrir le bureau"] : []), "--", title, body ?? ""], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", err = "";
     p.stdout?.on("data", (d) => (out += d));
-    p.on("error", (e) => console.error(`notification : ${e.message}`));
+    p.stderr?.on("data", (d) => (err = (err + d).slice(-300)));
     p.on("close", () => out.trim() === "default" && open(hash));
     const t = setTimeout(() => p.kill?.(), 10 * 60_000); // une notification oubliée ne garde pas de programme ouvert
     t.unref?.();
     p.on("close", () => clearTimeout(t));
+    return new Promise((ok) => {
+      setTimeout(() => ok(""), SOON).unref?.();
+      p.on("error", (e) => ok(e.message));
+      p.on("close", (code) => ok(code ? err.trim().split("\n").at(-1) || `notify-send a rendu le code ${code}` : ""));
+    });
   }
 
   return {
-    load, send, enabled,
+    load, send,
+    /** L'ordinateur peut-il prévenir ? Après un échec, non : le navigateur prend le relais, jusqu'à ce qu'un envoi passe. */
+    get enabled() {
+      return enabled && able && !failed;
+    },
     get on() {
-      return enabled && on;
+      return enabled && able && on;
     },
     /** Prévient pour les nouveautés. Au plus une notification toutes les 5 s : les suivantes attendent et partent ensemble. */
     tell(items, nameOf) {
-      if (!enabled || !on) return (waiting = []), false;
+      if (!this.on) return (waiting = []), false;
       waiting.push(...items);
       if (!waiting.length) return false;
-      const left = lastAt + GAP - now();
+      const left = within(lastAt, GAP, now()) ? lastAt + GAP - now() : 0;
       if (left > 0) {
         timer ??= setTimeout(() => ((timer = null), this.tell([], nameOf)), left);
         timer.unref?.();
@@ -66,17 +97,17 @@ export function createNotifier({ enabled = false, file, url = "http://localhost:
       return true;
     },
     async handle(req, res, path, _url, { send: reply, readJson }) {
-      if (path === "/api/notify" && req.method === "GET") return reply(res, 200, { available: enabled, on: enabled && on }), true;
-      if (path === "/api/notify" && req.method === "POST") {
-        if (!enabled) return reply(res, 409, { error: "Notifications de l’ordinateur non activées sur ce serveur (DESKTOP_NOTIFY)." }), true;
-        const body = await readJson(req);
+      if (path !== "/api/notify" || !["GET", "POST"].includes(req.method)) return false;
+      if (req.method === "POST") {
+        if (enabled && !this.enabled) (failed = false), await probe(); // réparé depuis ?
+        if (!this.enabled) return reply(res, 409, { error: enabled ? "Cet ordinateur n’affiche pas de notification : notify-send ne répond pas (voir docs/configuration.md)." : "Notifications de l’ordinateur non activées sur ce serveur (DESKTOP_NOTIFY)." }), true;
+        const body = await readJson(req), was = on;
         on = Boolean(body.on);
-        await mkdir(dirname(file), { recursive: true });
-        await writeFile(file, JSON.stringify({ on }));
-        if (on && body.test) send({ title: "Les notifications sont activées", body: "Tu seras prévenu quand un agent t’attend." });
-        return reply(res, 200, { available: true, on }), true;
+        const why = on && body.test ? await send({ title: "Les notifications sont activées", body: "Tu seras prévenu quand un agent t’attend." }) : "";
+        if (why) return (on = was), reply(res, 502, { error: `la notification d’essai n’est pas partie (${why})` }), true;
+        await writeJson(file, { on });
       }
-      return false;
+      return reply(res, 200, { available: this.enabled, on: this.enabled && on }), true;
     },
   };
 }

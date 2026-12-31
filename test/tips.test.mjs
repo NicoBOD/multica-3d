@@ -6,7 +6,7 @@ import { ACTIONS } from "../catalog-actions.mjs";
 import { SECTIONS } from "../catalog-reads.mjs";
 import { ENTRIES, MAKE, TOOLS } from "../public/entries.js";
 import { PAGES, TIPS, WHERE } from "../public/tips-data.js";
-import { tipOf } from "../public/tips.js";
+import { createTips, tipOf } from "../public/tips.js";
 
 const dir = new URL("../public/", import.meta.url), read = (f) => readFile(new URL(f, dir), "utf8");
 const has = (k) => Object.hasOwn(TIPS, k);
@@ -54,4 +54,21 @@ test("explications : la plus proche gagne, sinon celle du cadre, sinon le titre 
   assert.equal(tipOf(node(), DATA), null);
   const dialog = node({ is: ["dialog"] }, box);
   assert.equal(tipOf(node({}, dialog), DATA), null, "une fenêtre ne prend pas le texte de ce qu'elle recouvre");
+});
+
+test("explications : le focus donné par la page n'ouvre rien, celui de la touche Tab oui (#153)", () => {
+  const heard = {}, on = (k, f) => (heard[k] ??= []).push(f), was = [globalThis.document, globalThis.addEventListener];
+  globalThis.document = { addEventListener: on }, globalThis.addEventListener = on;
+  let asked = 0;
+  createTips({ button: { addEventListener() {} }, here: () => "", load: () => (asked++, new Promise(() => {})) });
+  const say = (k, e) => heard[k].forEach((f) => f({ preventDefault() {}, ...e })), focus = (...is) => say("focusin", { target: { matches: (s) => [":focus-visible", ...is].includes(s) } });
+  focus();
+  say("keydown", { key: "t" }), focus();
+  assert.equal(asked, 0, "une fenêtre qui s'ouvre toute seule, ou par un raccourci");
+  say("keydown", { key: "Tab" }), focus();
+  assert.equal(asked, 1);
+  focus();
+  say("keydown", { key: "Tab" }), focus('[tabindex="-1"]');
+  assert.equal(asked, 1, "une seule fois par appui, et jamais sur un cadre");
+  [globalThis.document, globalThis.addEventListener] = was;
 });

@@ -12,7 +12,7 @@ export function muralOf(data) {
   }
   return {
     goals: (data?.goals ?? []).map((g) => ({ ...g, part: g.total ? g.done / g.total : 0 })),
-    waits: (data?.todo?.items ?? []).filter((i) => WAITS[i.kind]).map((i) => ({ kind: i.kind, label: WAITS[i.kind], ref: i.ref, agentId: i.agentId, who: names.get(i.agentId) ?? "" })),
+    waits: (data?.todo?.items ?? []).filter((i) => WAITS[i.kind]).map((i) => ({ key: i.key, kind: i.kind, label: WAITS[i.kind], ref: i.ref, agentId: i.agentId, who: names.get(i.agentId) ?? "" })),
     doing: doing.filter((d, i) => doing.findIndex((x) => x.id === d.id && x.agentId === d.agentId) === i),
   };
 }

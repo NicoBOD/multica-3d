@@ -14,9 +14,9 @@ import { FAILED, activeWork, lastDone, workTitle } from "./work.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const some = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
-export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIssue, onRun, onSearch, onOffice, onHistory, onAsk, onLayout, onPrepare, muslim, install }) {
+export function createHome(el, { getData, getAuth, login, onTodo, onRetry, onAgent, onIssue, onRun, onSearch, onOffice, onHistory, onAsk, onLayout, onPrepare, muslim, install }) {
   let shown = false, wait = { items: [], ready: false, error: "" };
-  let day = null, readAt = 0, reading = false, sig = {};
+  let day = null, dayError = "", readAt = 0, reading = false, sig = {};
   el.innerHTML = `<div class="hm"><header class="hm-hello"><h2></h2><p></p><div class="hm-layout"></div></header>
     <button type="button" class="hm-search" data-hm="search">${icon("search")}<span>Chercher un ticket, un agent…</span></button>
     <form class="hm-ask"><label for="hm-ask">Que veux-tu faire ?</label><div><textarea id="hm-ask" rows="1" maxlength="60000" placeholder="Écris ta demande avec tes mots…"></textarea><button type="submit" class="primary" disabled>${icon("send")}<span>Confier</span></button></div><div class="hm-ideas"></div></form>
@@ -32,10 +32,11 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
     $(sel).innerHTML = html;
   }
 
+  const failed = (why, again) => `<p class="muted">Lecture impossible : ${esc(why)} <button type="button" class="link" data-hm="${again}">Réessayer</button></p>`;
   function drawTodo() {
     const n = getData()?.todo?.items.length ?? 0, title = (count) => `<h3>${icon("hand")} À toi de jouer${count ? `<span class="count-badge urgent">${count}</span>` : ""}</h3>`;
     if (!canSee(getAuth())) return put(".hm-todo", `${title(n)}<p class="muted">${n ? `${some(n, "point")} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend."}</p><button type="button" class="primary wide" data-hm="login">${icon("lock")} Connexion</button>`);
-    if (!wait.ready) return put(".hm-todo", `${title(n)}<p class="muted">${wait.error ? `Lecture impossible : ${esc(wait.error)}` : "Chargement…"}</p>`);
+    if (!wait.ready) return put(".hm-todo", `${title(n)}${wait.error ? failed(wait.error, "retry") : `<p class="muted">Chargement…</p>`}`);
     const [first, ...next] = wait.items;
     if (!first) return put(".hm-todo", `${title(0)}<p class="hm-calm">${icon("circle-check")}<span>Rien ne t’attend.</span></p>`);
     const a = agentOf(first.agentId), who = a?.name ?? first.from ?? "Un ticket";
@@ -58,7 +59,7 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
     put(".hm-done", `<h3>${icon("history")} Dernières activités</h3>${runs.length ? `<ul class="hm-list">${runs.map((r) => {
       const a = agentOf(r.agent), it = day.issues?.[r.issue], bad = FAILED.has(r.status);
       return `<li><button type="button" class="hm-row" data-hm="${r.issue ? "issue" : "run"}" data-id="${esc(r.issue ?? r.id)}">${a ? face(a) : `<span class="td-ic">${icon("play")}</span>`}<span><b>${esc(it ? it.title : r.kind === "chat" ? "Discussion" : "Exécution")}</b><small class="${bad ? "bad" : ""}">${esc([it?.identifier, a?.name, `${bad ? "échec, " : ""}${ago(r.end)}`].filter(Boolean).join(" · "))}</small></span>${icon("chevron-right")}</button></li>`;
-    }).join("")}</ul><button type="button" class="wide" data-hm="history">Tout l’historique</button>` : `<p class="muted">${day ? "Rien de terminé aujourd’hui." : "Chargement…"}</p>`}`);
+    }).join("")}</ul><button type="button" class="wide" data-hm="history">Tout l’historique</button>` : !day && dayError ? failed(dayError, "reread") : `<p class="muted">${day ? "Rien de terminé aujourd’hui." : "Chargement…"}</p>`}`);
   }
   function drawLayout() {
     const l = layout();
@@ -85,9 +86,9 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
         const before = await api(`/api/day?date=${new Date(Date.parse(`${got.date}T12:00:00Z`) - 864e5).toISOString().slice(0, 10)}`).catch(() => ({ runs: [], issues: {} }));
         got = { ...got, runs: [...before.runs, ...got.runs], issues: { ...before.issues, ...got.issues } };
       }
-      day = got;
-    } catch {
-      day ??= { runs: [] };
+      day = got, dayError = "";
+    } catch (e) {
+      dayError = e.message;
     }
     reading = false;
     draw();
@@ -122,6 +123,8 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
     if (hm === "login") return login();
     if (hm === "layout") return onLayout(b);
     if (hm === "prepare") return onPrepare();
+    if (hm === "retry") return onRetry();
+    if (hm === "reread") return (readAt = 0), (dayError = ""), draw(), void read();
     if (hm === "idea") return idea(layout().asks[b.dataset.n]);
     if (hm === "todo" || hm === "answer") return onTodo(key ?? null, { answer: hm === "answer" });
     if (hm === "agent") return onAgent(id);
@@ -143,7 +146,7 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
     update: () => (draw(), read()),
     /** La liste d'« À toi de jouer », telle que son panneau la montre. */
     setTodo: (next) => ((wait = next), draw()),
-    authChanged: () => ((readAt = 0), (day = null), draw(), read()),
+    authChanged: () => ((readAt = 0), (day = null), (dayError = ""), draw(), read()),
     get shown() {
       return shown;
     },
