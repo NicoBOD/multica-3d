@@ -24,6 +24,14 @@ export function statusLabel(key) {
   return text.replace(/^./, (c) => c.toUpperCase());
 }
 export const statusClass = (key) => BASE[key]?.[1] ?? CLASS_OF[custom.get(key)?.category] ?? "muted";
+const FAMILY = { completed: "done", closed: "done", canceled: "cancelled" }; // les mêmes que pour le tableau
+/** La famille d'un statut : lui-même, ou celle choisie dans Multica pour un statut ajouté. */
+export function familyOf(key) {
+  const f = BASE[key] ? key : custom.get(key)?.category;
+  return FAMILY[f] ?? f ?? null;
+}
+/** Terminé ou annulé, y compris pour un statut ajouté dans Multica. */
+export const isEnded = (key) => ["done", "cancelled"].includes(familyOf(key));
 /** Ouvert = ni terminé, ni annulé, ni bloqué. */
 export const isOpenStatus = (key) => !["done", "cancelled", "blocked"].includes(BASE[key] ? key : custom.get(key)?.category);
 /** [[clé, libellé], …] pour les listes déroulantes. */

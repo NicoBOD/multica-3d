@@ -3,7 +3,7 @@ import { filesHtml } from "./attach.js";
 import { icon } from "./icons.js";
 import { markdown } from "./markdown.js";
 import { questionHtml, saidHtml } from "./question-card.js";
-import { statusClass, statusLabel, statusOptions } from "./statuses.js";
+import { familyOf, isEnded, statusClass, statusLabel, statusOptions } from "./statuses.js";
 import { ago, lasted, plainDay, todayIs, when } from "./when.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -14,13 +14,16 @@ const SAYS = {
   created: "a créé le ticket", status_changed: "a changé le statut", priority_changed: "a changé la priorité", assignee_changed: "a changé le responsable", title_changed: "a changé le titre", description_updated: "a modifié la description", description_changed: "a modifié la description",
   start_date_changed: "a changé la date de début", due_date_changed: "a changé l’échéance", project_changed: "a changé le projet", label_added: "a ajouté une étiquette", label_removed: "a retiré une étiquette", parent_changed: "a changé le ticket parent", stage_changed: "a changé l’étape",
   blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a annulé une exécution", task_rerun: "a relancé une exécution",
-  task_reassigned: "a confié l’exécution à un autre agent", squad_leader_evaluated: "a évalué le travail de l’équipe", squad_handoff: "a passé le relais", duplicate_marked: "a marqué un doublon", duplicate_unmarked: "a retiré la marque de doublon",
+  task_reassigned: "a confié l’exécution à un autre agent", squad_leader_evaluated: "a évalué le travail de l’équipe", squad_handoff: "a passé le relais", duplicate_marked: "a marqué un doublon", duplicate_unmarked: "a retiré la marque de doublon", duplicate_added: "a reçu un doublon", duplicate_removed: "a perdu un doublon",
 };
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n ?? 0)).replace(".", ",");
 export const pill = (key) => `<span class="h-st ${statusClass(key)}">${esc(statusLabel(key))}</span>`;
 const tag = ([, label, tone]) => `<span class="h-st ${tone}">${label}</span>`;
 export const prio = (p) => `<span class="tk-prio ${esc(p)}" aria-hidden="true"><i></i><i></i><i></i></span>`;
+
+/** Ce qui reste affiché quand Multica n'a pas répondu à une partie de la lecture. */
+export const late = (what) => `<p class="muted small">${what} : voici ce que montrait la lecture d’avant.</p>`;
 
 /** Fil de discussion : le premier message, puis toutes ses réponses, dans l'ordre. */
 export function threadsOf(comments) {
@@ -49,14 +52,14 @@ export function createView({ nameOf, portrait }) {
       <button type="button" class="icon-btn" data-ok data-k="close" title="Fermer (Échap)" aria-label="Fermer la fiche">${icon("x")}</button>`;
   }
 
-  function head({ issue: i, around, quick = null }) {
+  function head({ issue: i, around, quick = null, live = false }) {
     const p = around?.parent;
     return `${i.parentId ? `<p class="tk-parent">Sous-ticket de ${p ? ticketLink(p) : "…"}</p>` : ""}
       <h2 class="tk-title"><button type="button" data-k="title" title="Modifier le titre">${esc(i.title)}<i>${icon("pencil")}</i></button></h2>
       <div class="tk-acts">
-        ${i.status === "done" ? "" : `<button type="button" class="primary" data-k="done">${icon("circle-check")}<span>Terminer</span></button>`}
+        ${familyOf(i.status) === "done" ? "" : `<button type="button"${live ? "" : ' class="primary"'} data-k="done">${icon("circle-check")}<span>Terminer</span></button>`}
         ${i.who && i.who.type !== "member" ? `<button type="button" data-k="rerun">${icon("repeat-2")}<span>Relancer</span></button>` : ""}
-        ${i.status === "cancelled" ? "" : `<button type="button" data-k="cancel">${icon("ban")}<span>Annuler le ticket</span></button>`}
+        ${familyOf(i.status) === "cancelled" ? "" : `<button type="button" data-k="cancel">${icon("ban")}<span>Annuler le ticket</span></button>`}
         ${i.who?.type === "agent" ? `<button type="button" data-ok data-k="agent" data-id="${esc(i.who.id)}">${icon("user")}<span>Voir l’agent</span></button>` : ""}
         <button type="button" data-k="wake" aria-haspopup="dialog">${icon("alarm-clock")}<span>Faire revenir</span></button>
       </div>
@@ -72,7 +75,7 @@ export function createView({ nameOf, portrait }) {
   /** Les propriétés, sur le côté. Chaque ligne est un bouton qui ouvre son choix. */
   function side({ issue: i, around, project }) {
     const row = (k, label, value, title = "", id = "") => `<li><span>${label}</span><button type="button" data-k="${k}"${id ? ` data-id="${esc(id)}"` : ""}${title ? ` title="${esc(title)}"` : ""}>${value}</button></li>`;
-    const none = (t) => `<em>${t}</em>`, late = i.due && i.due < todayIs() && !["done", "cancelled"].includes(i.status);
+    const none = (t) => `<em>${t}</em>`, late = i.due && i.due < todayIs() && !isEnded(i.status);
     const defs = around?.properties ?? [], set = defs.filter((d) => i.props[d.id] !== undefined && i.props[d.id] !== null && i.props[d.id] !== "");
     const list = (label, items, more = "") => (items || more ? `<section><h3>${label}</h3>${items}${more}</section>` : "");
     const wait = (b) => `<li>${ticketLink(b)}${b.status ? pill(b.status) : ""}</li>`;
@@ -100,14 +103,12 @@ export function createView({ nameOf, portrait }) {
   function kids({ around }) {
     const all = around?.children;
     if (!all) return "";
-    const done = all.filter((c) => ["done", "cancelled"].includes(statusClassKey(c.status))).length, percent = all.length ? Math.round((100 * done) / all.length) : 0;
+    const done = all.filter((c) => isEnded(c.status)).length, percent = all.length ? Math.round((100 * done) / all.length) : 0;
     let stage = null;
     return `${all.length ? `<h3>Sous-tickets <span class="muted">${done} sur ${all.length}</span></h3><span class="x-track" role="img" aria-label="${percent} % terminé"><i style="width:${percent}%"></i></span>
       <ul class="tk-kids">${all.map((c) => `${c.stage && c.stage !== stage ? `<li class="tk-stage">Étape ${(stage = c.stage)}</li>` : ""}<li>${pill(c.status)}${ticketLink(c)}${c.who ? portrait(c.who) : ""}</li>`).join("")}</ul>` : ""}
       <form class="tk-kid"><button type="button" class="tk-more" data-k="kid">${icon("plus")}<span>Ajouter un sous-ticket</span></button></form>`;
   }
-  // Un statut ajouté dans Multica compte selon sa famille.
-  const statusClassKey = (key) => (key === "cancelled" ? key : statusClass(key) === "ok" ? "done" : key);
 
   /** Les réglages que l'agent propose sous son message : un bouton chacun, ou « c'est fait ». */
   function offers(c, { issue: i, solved }) {
@@ -139,6 +140,7 @@ export function createView({ nameOf, portrait }) {
         : list.map((c, k) => message(c, { reply: k > 0, can, issue, linked, solved: list[0].resolved })).join("") + (list[0].resolved ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("chevron-up")}<span>Replier cette discussion résolue</span></button>` : "") };
     });
     if (more) out.unshift({ key: "older", html: `<button type="button" class="wide" data-ok data-k="older">Afficher les messages plus anciens</button>` });
+    if (out.length && commentsError) out.push({ key: "late", html: late("La discussion n’a pas pu être relue") });
     if (!out.length) out.push({ key: "none", html: `<p class="muted">${commentsError ? "La discussion n’a pas pu être lue. Appuie sur « Relire »." : "Aucun message pour l’instant."}</p>` });
     return out;
   }
@@ -164,20 +166,23 @@ export function createView({ nameOf, portrait }) {
     });
     return out;
   }
-  function run(r, { shown, can }) {
+  const state = (r) => {
     const [ic, label, tone] = RUN[r.status] ?? ["clock", esc(r.status), "muted"];
-    return `<header>${portrait({ type: "agent", id: r.agentId })}<div><b>${esc(nameOf({ type: "agent", id: r.agentId }))}</b><small>${esc(when(r.createdAt))}${r.completedAt ? `, ${lasted(r.startedAt ?? r.createdAt, r.completedAt)}` : r.live && r.startedAt ? `, depuis <span data-since="${esc(r.startedAt)}">${lasted(r.startedAt)}</span>` : ""}</small></div><span class="h-st ${tone}">${icon(ic)} ${label}</span></header>
+    return `<span class="h-st ${tone}">${icon(ic)} ${label}</span>`;
+  };
+  function run(r, { shown, can }) {
+    return `<header>${portrait({ type: "agent", id: r.agentId })}<div><b>${esc(nameOf({ type: "agent", id: r.agentId }))}</b><small>${esc(when(r.createdAt))}${r.completedAt ? `, ${lasted(r.startedAt ?? r.createdAt, r.completedAt)}` : r.live && r.startedAt ? `, depuis <span data-since="${esc(r.startedAt)}">${lasted(r.startedAt)}</span>` : ""}</small></div>${state(r)}</header>
       ${r.trigger ? `<p class="muted small">${esc(r.trigger)}</p>` : ""}${r.error ? `<p class="error small">${esc(r.error)}</p>` : ""}
       <div class="tk-acts"><button type="button" data-ok data-k="steps" data-id="${esc(r.id)}" aria-expanded="${shown}">${icon(shown ? "chevron-up" : "chevron-down")}<span>${shown ? "Masquer les étapes" : "Voir les étapes"}</span></button>${r.live && r.status === "running" && r.canGuide !== false && can ? `<button type="button" data-k="guide" data-id="${esc(r.id)}">${icon("send")}<span>Glisser une consigne</span></button>` : ""}${r.live ? `<button type="button" class="danger" data-k="stop" data-id="${esc(r.id)}">${icon("circle-stop")}<span>Arrêter</span></button>` : ""}</div>`;
   }
 
-  const timeline = (list) => (!list ? `<p class="muted">Lecture…</p>` : list.error ? `<p class="error">${esc(list.error)}</p>` : !list.length ? `<p class="muted">Aucun événement.</p>` : `<ol class="tk-time">${[...list].reverse().map((e) => {
+  const timeline = (list, cut = false) => (!list ? `<p class="muted">Lecture…</p>` : list.error ? `<p class="error">${esc(list.error)}</p>` : !list.length ? `<p class="muted">Aucun événement.</p>` : `<ol class="tk-time">${[...list].reverse().map((e) => {
     const said = (v) => (!v ? "" : e.action === "status_changed" ? pill(v) : e.action === "priority_changed" ? esc(PRIORITY[v] ?? v) : /_date_changed$/.test(e.action) && /^\d{4}-\d\d-\d\d/.test(v) ? esc(plainDay(v.slice(0, 10))) : /^[0-9a-f-]{36}$/i.test(v) ? "" : esc(v));
     const from = said(e.from), to = said(e.to);
     return `<li>${portrait(e.who)}<span><b>${esc(e.who?.id && nameOf(e.who, null) || e.name || "Multica")}</b> ${esc(SAYS[e.action] ?? String(e.action ?? "").replaceAll("_", " "))}${to ? ` ${from ? `${from} ` : ""}<span aria-label="devient">→</span> ${to}` : ""}<small>${esc(when(e.at))}</small></span></li>`;
-  }).join("")}</ol>`);
+  }).join("")}</ol>${cut ? `<p class="muted small">Le début n’est pas affiché : seuls les ${list.length} derniers événements le sont.</p>` : ""}`);
 
-  return { bar, head, now, side, desc, kids, talk, steps, run, timeline };
+  return { bar, head, now, side, desc, kids, talk, steps, state, run, timeline };
 }
 
 /** Une propriété personnalisée en clair. */
@@ -190,22 +195,29 @@ export function propText(def, v, nameOf) {
   return (Array.isArray(v) ? v : [v]).map(one).join(", ");
 }
 
+/** Le HTML sans ses durées (« il y a 12 min ») : la page les met à jour sur place, elles ne comptent pas comme un changement. */
+export const still = (html) => html.replace(/( data-(?:ago|since)="[^"]*">)[^<]*/g, "$1");
 /**
  * Remplace seulement ce qui a changé : les éléments gardent leur place, leurs détails ouverts et la
- * sélection en cours. items : [{ key, html }] dans l'ordre voulu.
+ * sélection en cours. items : [{ key, html, cls }] dans l'ordre voulu.
  */
 export function patch(box, items, cls = "") {
-  const have = new Map([...box.children].map((el) => [el.dataset.key, el]));
+  const have = new Map([...box.children].map((el) => [el.dataset.key, el])), stay = new Set(items.map((x) => String(x.key)));
+  // Les absents d'abord : déplacer un élément lui ferait perdre son défilement et le curseur.
+  for (const [k, el] of have) if (!stay.has(k)) el.remove(), have.delete(k);
   let prev = null;
-  for (const { key, html } of items) {
-    const k = String(key);
+  for (const { key, html, cls: own = cls } of items) {
+    const k = String(key), sig = still(html);
     let el = have.get(k);
     have.delete(k);
-    if (!el) (el = document.createElement("div")), (el.dataset.key = k), cls && (el.className = cls);
-    if (el.sig !== html) (el.innerHTML = html), (el.sig = html);
+    if (!el) (el = document.createElement("div")), (el.dataset.key = k), own && (el.className = own);
+    if (el.sig !== sig) {
+      const wide = el.firstElementChild?.open; // le résultat d'un outil arrive : son détail reste ouvert
+      (el.innerHTML = html), (el.sig = sig);
+      if (wide && el.firstElementChild) el.firstElementChild.open = true;
+    }
     const want = prev ? prev.nextSibling : box.firstChild;
     if (want !== el) box.insertBefore(el, want);
     prev = el;
   }
-  for (const el of have.values()) el.remove();
 }

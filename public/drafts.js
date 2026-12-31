@@ -24,8 +24,11 @@ globalThis.addEventListener?.("storage", (e) => e.key === KEY && (mem = null));
 
 /** Texte en cours pour cette clé (« ticket:<id> », « agent:<id> »…), ou une chaîne vide. */
 export const draftOf = (key) => read().get(key)?.text ?? "";
-export function keepDraft(key, text) {
-  if (text?.trim()) read().set(key, { text, at: Date.now() });
+/** Le brouillon entier : { text, at, from }, ou null. */
+export const draftInfo = (key) => read().get(key) ?? null;
+/** `from` : ce que le texte modifie, pour savoir au retour si l'original a changé depuis. */
+export function keepDraft(key, text, from) {
+  if (text?.trim()) read().set(key, { text, at: Date.now(), ...(from ? { from } : {}) });
   else if (!read().delete(key)) return;
   save();
 }
