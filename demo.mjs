@@ -169,6 +169,7 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
   };
 
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
+  const HOOKED = 1; // cette tâche part aussi sur un appel extérieur, et porte un projet et un membre prévenu
   Object.assign(autopilots[8], { assignee_type: "squad", assignee_id: catalog(["squad", "list"])[0].id }); // Multica le permet
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
   const clock = createSlide(start, () => [issues, tickets.all, sheet.threads, catalog.data]);
@@ -239,11 +240,15 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
     }
     if (a === "autopilot" && b === "get") {
       const p = autopilots.find((x) => x.id === c);
-      return { autopilot: { ...p, description: `Prépare « ${p?.title} » et publie le résultat dans le ticket.`, issue_title_template: p?.title } };
+      return { autopilot: { ...p, description: `Prépare « ${p?.title} » et publie le résultat dans le ticket.`, issue_title_template: p?.title, ...(p === autopilots[HOOKED] ? { project_id: catalog(["project", "list"])[1].id, subscribers: [{ user_id: catalog(["workspace", "member", "list"])[1].user_id }] } : {}) } };
     }
     if (a === "autopilot" && b === "trigger-list") {
       const i = autopilots.findIndex((p) => p.id === c);
-      return { triggers: [{ id: "00000000-0000-4000-8000-00000000d001", kind: "schedule", enabled: true, cron_expression: cronOf(PLANS[i][1]), timezone: "Europe/Paris", next_run_at: nextRun(i) }] };
+      return { triggers: [{ id: "00000000-0000-4000-8000-00000000d001", kind: "schedule", enabled: true, cron_expression: cronOf(PLANS[i][1]), timezone: "Europe/Paris", next_run_at: nextRun(i) }, ...(i === HOOKED ? [{ id: "00000000-0000-4000-8000-00000000d002", kind: "webhook", label: "Nouvel article", enabled: true, event_filters: [{ event: "article", actions: ["publié"] }], last_fired_at: iso(NOW() - 95 * 60_000) }] : [])] };
+    }
+    if (a === "autopilot" && b === "deliveries") {
+      const list = c === autopilots[HOOKED].id ? [[95, "dispatched"], [1500, "ignored"]] : [];
+      return { deliveries: list.map(([min, status], k) => ({ id: uid(900 + k, "d"), event: "article", status, received_at: iso(NOW() - min * 60_000) })), total: list.length };
     }
     if (a === "autopilot" && b === "runs") {
       const i = autopilots.findIndex((p) => p.id === c);

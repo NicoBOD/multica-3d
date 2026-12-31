@@ -568,9 +568,15 @@ form.instruct, form.new-task, form.cfg, form.cfg-skills, form.cfg-copy, form.sch
 :is(form.new-task, form.cfg, form.cfg-copy, form.sched-form, form.trig, form.trig-add, .meet-form) :is(input:not([type="checkbox"]), select, textarea) { width: 100%; font-weight: 400; }
 .grid2 { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 .grid2 > * { min-width: 0; }
+.sched-form .x-extra { margin: 4px 0; }
+.sched-who { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: var(--sm); }
+.sched-who > b { width: 100%; font-weight: 500; }
+.sched-who [data-who] { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.sched-calls { margin-top: 16px; }
+.sched-calls summary { min-height: max(32px, var(--tap)); font-size: var(--sm); font-weight: 600; cursor: pointer; }
 label.check { flex-direction: row !important; align-items: flex-start; gap: 8px !important; padding: 6px 0; color: var(--text) !important; font-size: var(--sm) !important; }
 form.trig, form.trig-add { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
-form.trig .row { align-items: center; }
+form.trig .row { align-items: center; flex-wrap: wrap; }
 form.trig .row label { margin-right: auto; }
 .when-pick { display: flex; flex-direction: column; gap: 8px; }
 .when-pick [hidden] { display: none !important; }

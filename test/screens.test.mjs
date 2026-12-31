@@ -115,7 +115,7 @@ test("depuis une fiche ticket, une tâche à programmer ou « À toi de jouer »
   const { id } = (await json("/api/board")).issues[0], sheet = $("#issue-detail");
   goTo(id), await until(() => text("#issue-detail .tk-title"));
   $("#new-btn").click(), $$("#new-menu button").find((b) => /Programmer une tâche/.test(flat(b))).click();
-  await until(() => $('#sched-detail [name="agentId"]'));
+  await until(() => $('#sched-detail [name="worker"]'));
   assert.deepEqual([sheet.hidden, $("#sched-detail").hidden], [true, false]);
   goTo(id), await until(() => text("#issue-detail .tk-title"));
   $("#todo-btn").click();
@@ -173,6 +173,26 @@ test("créer un ticket : un refus garde ce qui est écrit, puis il part", async 
   net = null, $("dialog[open] form").requestSubmit();
   await until(async () => (await json("/api/board?force=1")).issues.some((i) => i.title === wanted));
   assert.deepEqual(wrong, []);
+});
+
+test("tâches planifiées : une seule fiche et un seul formulaire, depuis la rubrique comme depuis l'agenda (#118)", async () => {
+  $('[data-entry="auto"]').click(), $('[data-page="multica/planifiees"]').click();
+  const row = await until(() => $("#multica .x-row"));
+  assert.equal($$('#multica [data-tip="do:new-schedule"]').length, 1, "un seul bouton pour en créer une");
+  row.click();
+  await until(() => $('#sched-detail [data-act="edit"]'));
+  assert.equal($("#multica [data-xtab]"), null, "pas de seconde fiche derrière");
+  $('#sched-detail [data-act="edit"]').click();
+  const form = await until(() => $("#sched-detail .sched-edit"));
+  const names = (f) => [...f.querySelectorAll("[name]")].map((x) => x.getAttribute("name")).filter((n) => !["subscriber", "every", "dom", "time", "day", "cron", "tz"].includes(n));
+  const editing = names(form);
+  assert.deepEqual(editing, ["title", "worker", "description", "mode", "titleTemplate", "project"]);
+  await until(() => form.querySelector('[label="Équipes"]'));
+  $("#sched-detail .close").click();
+  $('#multica [data-tip="do:new-schedule"]').click();
+  const fresh = await until(() => $("#sched-detail .sched-form:not(.sched-edit)"));
+  assert.deepEqual(names(fresh), editing, "les mêmes champs, dans le même ordre");
+  $("#sched-detail .close").click();
 });
 
 test("chaque bouton affiché a son explication : historique, agent, tâche planifiée, ticket (#325)", async () => {

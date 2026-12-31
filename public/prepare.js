@@ -8,7 +8,8 @@ import { icon } from "./icons.js";
 import { ASK } from "./tips.js";
 import { PACKS, offerOf, orderOf } from "./packs.js";
 import { stepsOf } from "./templates.js";
-import { act, choices } from "./ticket-edit.js";
+import { choices } from "./choices.js";
+import { act } from "./ticket-edit.js";
 import { quickActions } from "./ticket-more.js";
 import { offNote } from "./work.js";
 

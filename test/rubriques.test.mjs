@@ -59,8 +59,7 @@ test("champs vidés : ce que Multica sait vider se vide d’ici (#81)", async ()
   };
   assert.deepEqual(await sent("squad-edit", { id: ID, description: "", instructions: "" }), ["squad", "update", ID, "--description=", "--instructions="]);
   assert.deepEqual(await sent("squad-edit", { id: ID, instructions: "Suivre" }), ["squad", "update", ID, "--instructions-file=/tmp/fichier-6"]);
-  assert.deepEqual(await sent("schedule-edit", { id: ID, template: "" }), ["autopilot", "update", ID, "--issue-title-template="]);
-  assert.deepEqual(await sent("schedule-trigger-edit", { id: ID, trigger: ID, kind: "schedule", label: "" }), ["autopilot", "trigger-update", ID, ID, "--label="]);
+  assert.deepEqual(await sent("schedule-trigger-edit", { id: ID, trigger: ID, label: "" }), ["autopilot", "trigger-update", ID, ID, "--label="]);
   assert.deepEqual(await sent("skill-edit", { id: ID, revision: 2, description: "" }), ["skill", "update", ID, "--base-revision=2", "--description="]);
   assert.deepEqual(await sent("workspace-edit", { description: "", context: "" }), ["workspace", "update", "--description=", "--context="]);
   assert.deepEqual(await sent("issue-describe", { id: ID, revision: 3, description: "" }), ["issue", "update", ID, "--description=", "--description-base-revision=3"]);
@@ -188,9 +187,7 @@ test("mots de Multica : messages, événements, horaires et livraisons en franç
   assert.equal(new Set(rows.map((r) => r.sub[0])).size, types.length);
   const { blocks: [wakes] } = await office({ "issue wakeup": [{ id: ID, agent_id: ID, kind: "event", enabled: true, event_types: ["attachment.attached", "task.completed"] }] }).read("issue-wakeups", { id: "ABC-1" });
   assert.equal(wakes.items[0].sub[0], "sur un événement : un fichier est joint, une exécution se termine");
-  const plan = { "autopilot trigger-list": { triggers: [{ id: ID, kind: "schedule", enabled: true, cron_expression: "0 9 * * 1-5", timezone: "Europe/Paris" }, { id: uid(2), kind: "schedule", label: "Matin", enabled: true, cron_expression: "0 9 * * 1-5" }] }, "autopilot deliveries": { deliveries: [{ id: ID, event: "push", status: "ignored" }] } };
-  const { blocks: [triggers] } = await office(plan).read("schedule-triggers", { id: ID });
-  assert.deepEqual(triggers.items.map((t) => [t.title, t.sub[0]]), [["Du lundi au vendredi à 09:00", "fuseau Europe/Paris"], ["Matin", "du lundi au vendredi à 09:00, fuseau UTC"]]);
+  const plan = { "autopilot deliveries": { deliveries: [{ id: ID, event: "push", status: "ignored" }] } };
   assert.equal((await office(plan).read("schedule-deliveries", { id: ID })).blocks[0].items[0].badge.tag, "Ignorée");
 });
 

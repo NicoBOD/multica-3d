@@ -76,7 +76,7 @@ test("menus : chaque lecture et chaque action citée existe", () => {
     }
     for (const a of s.create ?? []) assert.ok(ACTIONS[a] || a === "new-schedule", `action ${a}`);
   }
-  assert.deepEqual(Object.keys(READS).filter((r) => !used.has(r)), ["issue-wakeup-runs", "doc-version"]); // ouvertes depuis une ligne
+  assert.deepEqual(Object.keys(READS).filter((r) => !used.has(r)), ["issue-wakeup-runs", "schedule-deliveries", "doc-version"]); // ouvertes depuis une ligne, ou une fiche
   assert.ok(TERMINAL.every((t) => t.commands.length && t.why));
   assert.ok(WEB.every((t) => t.label && t.what));
   for (const [name, a] of Object.entries(ACTIONS)) {
@@ -89,7 +89,7 @@ test("menus : chaque lecture et chaque action citée existe", () => {
 
 test("liste autorisée : chaque modèle n'emploie que ses champs, sans texte libre sans protection", () => {
   const templates = [
-    ...Object.entries(ACTIONS).flatMap(([k, a]) => [[k, a.args, a.fields], ...(a.first ? [[`${k} (avant)`, a.first.args, a.fields]] : []), ...(a.then ? [[`${k} (après)`, a.then.args, [...a.fields, { name: "id", type: "id" }]]] : []), ...(a.typed?.args ? [[`${k} (nom)`, a.typed.args, a.fields]] : [])]),
+    ...Object.entries(ACTIONS).flatMap(([k, a]) => [[k, a.args, a.fields], ...(a.first ? [[`${k} (avant)`, a.first.args, a.fields]] : []), ...(a.typed?.args ? [[`${k} (nom)`, a.typed.args, a.fields]] : [])]),
     ...Object.entries(READS).flatMap(([k, r]) => {
       if (r.more) assert.deepEqual(r.more({ issue: { parent_issue_id: "--all" } }), {}); // un identifiant venu de Multica est contrôlé aussi
       const full = Object.fromEntries((r.params ?? []).map((f) => [f.name, valueOf(f, "texte")]));
@@ -190,7 +190,6 @@ test("secrets : ni variables, ni webhook, ni configuration MCP, ni e-mail, ni mo
     "agent get": { id: ID, name: "A", description: `écrire à ${S}@exemple.test`, custom_env: { CLE: S }, custom_env_key_count: 1, mcp_config: { url: S }, custom_args: [S], runtime_config: { k: S } },
     "agent mcp": [{ id: ID, name: "outil", enabled: true, config: { token: S }, url: S }],
     "workspace mcp": [{ id: ID, name: "outil", config: S, url: S }],
-    "autopilot trigger-list": { triggers: [{ id: ID, kind: "webhook", enabled: true, webhook_url: S, webhook_path: S, webhook_token: S, signing_secret_hint: S }] },
     "autopilot deliveries": { deliveries: [{ id: ID, event: "push", headers: { a: S }, payload: S, status: "ok" }] },
     "workspace member": [{ id: ID, user_id: ID, name: "Camille", email: `${S}@exemple.test`, role: "owner", created_at: "2026-01-01" }],
     "user profile": { id: ID, name: "Camille", email: `${S}@exemple.test`, git_email: `${S}@exemple.test` },
@@ -199,7 +198,7 @@ test("secrets : ni variables, ni webhook, ni configuration MCP, ni e-mail, ni mo
     "runtime list": [{ id: ID, name: "PC", daemon_id: S, device_info: S, launch_header: S, metadata: { version: "1", token: S } }],
   });
   const c = createCatalog({ multica, clean });
-  for (const read of ["agent", "agent-mcp", "mcp-library", "schedule-triggers", "schedule-deliveries", "members", "profile", "repos", "project-resources", "machines", "machine"]) {
+  for (const read of ["agent", "agent-mcp", "mcp-library", "schedule-deliveries", "members", "profile", "repos", "project-resources", "machines", "machine"]) {
     const params = READS[read].params?.some((p) => p.name === "id") ? { id: ID } : {};
     for (const canAct of [false, true]) {
       const view = await c.read(read, params, { canAct });
@@ -219,7 +218,7 @@ test("démonstration : chaque menu, chaque onglet et chaque choix a des données
     if (!s.list) continue;
     const { rows } = await c.read(s.list, {}, { canAct: true });
     assert.ok(rows.length, s.id);
-    for (const r of rows) assert.ok(r.title && (r.inline || s.tabs), `${s.id} : ${r.title}`);
+    for (const r of rows) assert.ok(r.title && (r.inline || s.tabs || s.sheet === "schedule"), `${s.id} : ${r.title}`);
     for (const t of (s.tabs ?? []).filter((x) => x.read)) {
       const view = await c.read(t.read, { id: rows.find((r) => !r.inline).id }); // un dossier porte sa fiche dans la liste
       assert.ok(view.blocks.length, t.read);
@@ -290,8 +289,7 @@ test("champs liés : un champ sans son choix est refusé, les options suivent le
 
 test("champs vidés : chaque commande reçoit l'option qui convient", async () => {
   assert.deepEqual((await commandOf("quick-edit", { id: ID, target: "" })).args.slice(3), ["--clear-target"]);
-  assert.deepEqual((await commandOf("schedule-edit", { id: ID, subscribers: [], project: "" })).args.slice(3), ["--project=", "--clear-subscribers"]);
-  assert.deepEqual((await commandOf("schedule-trigger-edit", { id: ID, trigger: ID, kind: "webhook", filters: [] })).args.slice(4), ["--clear-event-filters"]);
+  assert.deepEqual((await commandOf("schedule-trigger-edit", { id: ID, trigger: ID, filters: [] })).args.slice(4), ["--clear-event-filters"]);
   assert.deepEqual((await commandOf("repo-paths", { repo: mark(SAMPLE.repo), paths: [] }, BEFORE)).args.slice(2), ["--url=https://exemple.test/x", "--clear-sparse-paths"]);
   assert.deepEqual((await commandOf("agent-edit", { id: ID, starters: [], extra: [], config: "" })).args.slice(3), ["--conversation-starters=[]", "--custom-args=[]", "--runtime-config={}"]);
   assert.deepEqual((await commandOf("view-edit", { id: ID, statuses: [], labels: [] })).args.slice(3), ["--status=", "--label="]);
@@ -346,7 +344,7 @@ test("flux, vues et filtres : le JSON est relu clé par clé", async () => {
   for (const bad of [{}, { query: { autre: 1 } }, { query: { statusFilters: ["--x"] } }, { display: { viewMode: "3d" } }, { definition_version: 9 }, { query: { assigneeFilters: [{ type: "agent", id: ID, secret: 1 }] } }, "texte"]) {
     await assert.rejects(commandOf("view-create", { name: "V", definition: bad }), { status: 400 }, JSON.stringify(bad));
   }
-  const hook = await commandOf("schedule-trigger-edit", { id: ID, trigger: ID, kind: "webhook", filters: [{ event: "push", actions: "a, b", conditions: [{ path: "ref", op: "equals", value: "main" }] }] });
+  const hook = await commandOf("schedule-trigger-edit", { id: ID, trigger: ID, filters: [{ event: "push", actions: "a, b", conditions: [{ path: "ref", op: "equals", value: "main" }] }] });
   assert.deepEqual(JSON.parse(hook.files[0]), [{ event: "push", actions: ["a", "b"], conditions: [{ path: "ref", op: "equals", value: "main" }] }]);
 });
 

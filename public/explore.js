@@ -345,7 +345,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const isFirst = d.alone || !section.tabs || t === first;
     const body = isFirst ? d : tabView;
     const acts = d.do ?? [];
-    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${{ issue: "Fiche du ticket", schedule: "Fiche rapide" }[section.sheet] ?? "Fiche complète"}</span></button>` : "";
+    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${section.sheet === "issue" ? "Fiche du ticket" : "Fiche complète"}</span></button>` : "";
     const toBoard = !d.alone && { projets: onBoard, vues: onBoardView }[section.id] ? `<button type="button" data-board>${icon("square-kanban")}<span>Voir en tableau</span></button>` : "";
     detailEl.innerHTML = `${back}
       <header class="x-dhead">
@@ -362,7 +362,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   /** Sans droit de lecture, montre quand même ce que la rubrique permet. */
   function previewActions() {
-    const names = Object.keys(catalog.actions).filter((k) => !actionOf(k).hidden && FAMILIES[section.id]?.includes(k.split("-")[0]));
+    const names = [...(section.create ?? []).filter((a) => !catalog.actions[a]), ...Object.keys(catalog.actions).filter((k) => !actionOf(k).hidden && FAMILIES[section.id]?.includes(k.split("-")[0]))];
     return `<div class="x-block"><h3>Ce que tu pourras faire ici</h3><div class="x-actions">${names.map((a) => button({ action: a, label: fullLabel(a, actionOf(a).label) }, { small: true })).join("") || "Consulter, sans rien changer."}</div></div>`;
   }
 
@@ -431,7 +431,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   const here = (id = itemId) => (!section ? "" : section.pages ? path(section.id, tab) : path(section.id, id, id && id === itemId ? tab : null));
 
   function go(place, { focus = false } = {}) {
-    const [sid, id = null, tid = null] = String(place ?? "").split("/").map((x) => decodeURIComponent(x));
+    let [sid, id = null, tid = null] = String(place ?? "").split("/").map((x) => decodeURIComponent(x));
     const s = sectionOf(sid) ?? section ?? catalog.sections[0];
     const changed = s !== section;
     section = s;
@@ -440,6 +440,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       itemId = null;
       tab = s.pages.find((p) => p.id === id)?.id ?? s.pages[0].id;
     } else {
+      if (id && s.sheet === "schedule") onSchedule(id), (id = null); // l'ancienne adresse d'une tâche planifiée
       itemId = id;
       if (!id) announce.of = null;
       tab = s.tabs?.find((t) => t.id === tid && t.read)?.id ?? s.tabs?.[0].id ?? null;
@@ -952,6 +953,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const s = b.dataset;
     // Un ticket s'ouvre partout dans la même fiche ; sa page à onglets est derrière « Plus », « Toutes les actions ».
     if (s.item && section.sheet === "issue") return onIssue(s.item);
+    if (s.item && section.sheet === "schedule") return onSchedule(s.item); // sa seule fiche : elle s'ouvre par-dessus tous les écrans
     if (s.item) return go(`${section.id}/${encodeURIComponent(s.item)}`, { focus: true });
     if (s.page) return go(`${section.id}/${s.page}`);
     const ticket = /^tickets\/([^/]+)$/.exec(s.go ?? "")?.[1]; // un onglet précis, lui, reste une page
@@ -967,7 +969,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       return go(`${section.id}/${encodeURIComponent(itemId)}/${t.id}`);
     }
     if ("board" in s) return section.id === "vues" ? onBoardView(itemId) : onBoard(itemId);
-    if ("sheet" in s) return section.sheet === "agent" ? onAgent(itemId) : section.sheet === "schedule" ? onSchedule(itemId) : onIssue(itemId);
+    if ("sheet" in s) return section.sheet === "agent" ? onAgent(itemId) : onIssue(itemId);
     if ("show" in s) {
       const n = showing;
       showing += PAGE;
@@ -1093,6 +1095,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       if (!catalog.canAct) return getAuth()?.enabled ? login() : toast(`${catalog.reason}.`, false);
       openAction({ ...d, owner: d.owner ?? {}, onDone });
     },
+    /** Une fiche ouverte par-dessus a changé quelque chose : la liste se relit, tout de suite si on la voit. */
+    changed(sheet) {
+      if (section?.sheet !== sheet) return;
+      if (!el.hidden) loadList({ keep: true });
+      else dirty = true;
+    },
     /** Listes de choix des formulaires : statuts, projets, responsables… */
     choices,
     /** Ce que la personne connectée peut faire. Une lecture ratée est une erreur, pas un refus. */
@@ -1131,7 +1139,7 @@ const FAMILIES = { tickets: ["issue", "comment", "wakeup"], projets: ["project"]
 const NOUNS = {
   issue: "le ticket", "issue-rerun": "l’exécution", "issue-metadata": "la donnée", mcp: "le serveur MCP", "issue-label": "l’étiquette", "issue-property": "la propriété", "issue-subscriber": "cette personne", "issue-pr": "la pull request", comment: "le commentaire", wakeup: "le réveil",
   project: "le projet", "project-member": "le membre", "project-resource": "la ressource", agent: "l’agent", "agent-skill": "la compétence", "agent-mcp": "le serveur MCP", squad: "l’équipe", "squad-member": "le membre",
-  schedule: "la tâche", "schedule-trigger": "le déclencheur", quick: "l’action rapide", inbox: "le message", doc: "le document", folder: "le dossier", view: "la vue", workflow: "le flux", status: "le statut", label: "l’étiquette",
+  "schedule-trigger": "l’appel extérieur", quick: "l’action rapide", inbox: "le message", doc: "le document", folder: "le dossier", view: "la vue", workflow: "le flux", status: "le statut", label: "l’étiquette",
   property: "la propriété", skill: "la compétence", "skill-file": "le fichier", "skill-label": "l’étiquette", runtime: "la machine", workspace: "l’espace de travail", repo: "le dépôt", profile: "le profil",
 };
 function fullLabel(name, label) {

@@ -168,6 +168,8 @@ Ce que Multica permet de voir et de faire tient en 18 rubriques, rangées dans l
 
 Chaque fiche a ses onglets et ses boutons : créer, modifier, attribuer, archiver… Une suppression définitive demande de recopier le nom de l’élément. Les actions demandent un [mot de passe administrateur](configuration.md#activer-les-actions) ; sans lui, les boutons restent visibles mais inactifs.
 
+**Tâches planifiées** : une tâche a une seule fiche, la même depuis l’agenda, l’historique ou cette page. On y lit la fréquence en clair, les prochains départs, les cinquante dernières exécutions et les appels reçus d’autres services. Un seul formulaire sert à créer et à modifier : le projet, les membres prévenus et le fuseau horaire sont sous « Plus d’options ».
+
 **Réveils** réunit tous les agents qui vont revenir d’eux-mêmes sur un ticket : à une heure prévue, ou quand quelque chose change. « Arrêtés » montre ceux que vous avez désactivés et ceux que Multica a coupés. Avec un [jeton](configuration.md#suivre-discuter-et-répondre-en-direct), la page se lit en une fois et montre aussi vos discussions ; sans jeton, elle regarde les 60 tickets ouverts les plus récents, seulement quand vous l’ouvrez.
 
 ![Les réveils à venir](reveils.jpg)
