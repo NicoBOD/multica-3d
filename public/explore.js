@@ -548,17 +548,18 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   /**
    * La valeur d'une propriété se remplit avec une commande de son type : liste, date, cases, personnes. La case de
-   * texte reste dessous et garde ce qui part vers Multica. Rend vrai si la valeur a dû être réécrite (le nom d'un choix).
+   * texte reste dessous et garde ce qui part vers Multica : l'identifiant d'un choix, jamais son nom, car un réveil
+   * compare avec ce que Multica a gardé. Plusieurs valeurs : à la suite pour remplir, en JSON pour un réveil.
    */
-  async function dress(box, id, { rename = false } = {}) {
+  async function dress(box, id) {
     const input = box.querySelector("input[name], [data-col]"), name = input.getAttribute("aria-label"), mine = (dress.n = (dress.n ?? 0) + 1);
     box.dataset.turn = mine;
     const def = id && (await choices("properties").catch(() => [])).find((o) => o.value === id), kind = def?.type ?? "text";
     const people = /actor$/.test(kind) ? (await choices("members").catch(() => [])).map((m) => ({ id: `member:${m.value}`, name: m.label, value: `member:${m.value}` })) : null;
-    if (box.dataset.turn !== String(mine) || !box.isConnected) return false;
+    if (box.dataset.turn !== String(mine) || !box.isConnected) return;
     box.querySelector("[data-dress]")?.remove();
-    const all = people ?? def?.options.map((o) => ({ ...o, value: o.name })) ?? [], known = (v) => all.find((o) => o.value === v || o.id === v);
-    const was = input.value, list = kind.startsWith("multi_") ? (/_(text|url)$/.test(kind) ? parsed(was) : was.split(",").map((x) => x.trim()).filter(Boolean)) : [was];
+    const all = people ?? def?.options.map((o) => ({ ...o, value: o.id ?? o.name })) ?? [], known = (v) => all.find((o) => o.value === v || o.name === v);
+    const was = input.value, list = kind.startsWith("multi_") ? (was.startsWith("[") ? parsed(was) : was.split(",").map((x) => x.trim()).filter(Boolean)) : [was];
     const select = (opts) => `<select data-dress aria-label="${esc(name)}"><option value="">Choisir…</option>${was && !opts.some((o) => o.value === (known(was)?.value ?? was)) ? `<option value="${esc(was)}" selected>Valeur actuelle</option>` : ""}${opts.map((o) => `<option value="${esc(o.value)}"${o.value === (known(was)?.value ?? was) ? " selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
     const html = kind === "select" || kind === "actor" ? select(all)
       : kind === "checkbox" ? select([{ value: "true", name: "Oui" }, { value: "false", name: "Non" }])
@@ -570,22 +571,15 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     input.placeholder = kind === "url" ? "https://…" : "";
     box.insertAdjacentHTML("beforeend", html);
     const tool = box.querySelector("[data-dress]");
-    tool?.addEventListener("input", () => (input.value = tool.matches("div") ? [...tool.querySelectorAll(":checked")].map((x) => x.value).join(",") : tool.matches("textarea") ? lined(tool.value) : kind === "number" ? tool.value.trim().replace(",", ".") : tool.value));
-    // Multica garde l'identifiant d'un choix, et sa commande attend son nom.
-    const now = rename && /select$/.test(kind) ? list.map((v) => known(v)?.value ?? v).join(",") : was;
-    input.value = now;
-    return now !== was;
+    const several = (all) => (!all.length ? "" : (tool.matches("textarea") || box.dataset.by === "untilProperty") ? JSON.stringify(all) : all.join(","));
+    tool?.addEventListener("input", () => (input.value = tool.matches("div") ? several([...tool.querySelectorAll(":checked")].map((x) => x.value)) : tool.matches("textarea") ? several(tool.value.split("\n").map((x) => x.trim()).filter(Boolean)) : kind === "number" ? tool.value.trim().replace(",", ".") : tool.value));
   }
   const parsed = (text) => {
     try {
       return [JSON.parse(text)].flat().map(String);
     } catch {
-      return text ? [text] : [];
+      return [text];
     }
-  };
-  const lined = (text) => {
-    const all = text.split("\n").map((x) => x.trim()).filter(Boolean);
-    return all.length ? JSON.stringify(all) : "";
   };
   const chosen = (x) => (x.dataset.ref && !("ready" in x.dataset) ? x.dataset.value : x.value); // liste pas encore arrivée
   function readField(form, f) {
@@ -772,10 +766,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     };
     settle();
     // La case d'une valeur suit la propriété choisie, dans le formulaire ou sur sa ligne.
-    for (const f of live.filter((x) => x.by)) {
-      const box = form.querySelector(`[data-by="${f.by}"]`);
-      if (start[f.by]) dress(box, start[f.by], { rename: f.by === "property" }).then((renamed) => renamed && (initial[f.name] = current(f)));
-    }
+    for (const f of live.filter((x) => x.by && start[x.by])) dress(form.querySelector(`[data-by="${f.by}"]`), start[f.by]);
     form.addEventListener("change", (e) => {
       const key = e.target.tagName === "SELECT" && (e.target.dataset.col ?? e.target.name), box = key && (e.target.closest("li") ?? form).querySelector(`[data-by="${key}"]`);
       if (box) (box.querySelector("input[name], [data-col]").value = ""), dress(box, e.target.value);

@@ -243,7 +243,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       const p = props.find((x) => x.id === flag(args, "--name")), v = flag(args, "--value");
       i.properties = { ...i.properties };
       if (c === "unset") delete i.properties[p.id];
-      else i.properties[p.id] = p.type === "select" ? p.config.options.find((o) => o.name === v)?.id : v;
+      else i.properties[p.id] = p.type === "select" ? p.config.options.find((o) => o.id === v || o.name === v)?.id : v;
     } else if (b === "update") {
       for (const [k, name] of [["title", "--title"], ["priority", "--priority"], ["project_id", "--project"], ["due_date", "--due-date"], ["start_date", "--start-date"]]) if (flag(args, name) !== undefined) note(i, `${k.replace(/_(id|date)$/, (_, x) => (x === "date" ? "_date" : ""))}_changed`, i[k], flag(args, name)), (i[k] = flag(args, name) || null);
       if (flag(args, "--description-file")) i.description = readFileSync(flag(args, "--description-file"), "utf8");
