@@ -242,12 +242,12 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
       return send(res, 200, await create(await readJson(req), withTempFile)), true;
     }
     if ((mm = /^\/api\/meetings\/([^/]+)\/(thread|minutes)$/.exec(path)) && req.method === "GET") {
-      if (!ID.test(mm[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+      if (!ID.test(mm[1])) return send(res, 400, { error: "Cette réunion n’existe plus. Rouvre la liste des réunions." }), true;
       const t = await thread(mm[1], clean, mm[2] === "minutes");
       return send(res, 200, mm[2] === "thread" ? t : { file: `compte-rendu-${t.meeting.identifier}.md`, text: minutes({ ...t, nameOf, tz }) }), true;
     }
     if ((mm = /^\/api\/meetings\/([^/]+)\/(message|end|recall)$/.exec(path)) && req.method === "POST") {
-      if (!ID.test(mm[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+      if (!ID.test(mm[1])) return send(res, 400, { error: "Cette réunion n’existe plus. Rouvre la liste des réunions." }), true;
       if (mm[2] === "recall") return send(res, 200, await recall(mm[1], withTempFile)), true;
       if (mm[2] === "end") return await end(mm[1]), send(res, 200, { ok: true }), true;
       return send(res, 200, await message(mm[1], await readJson(req), withTempFile, clean)), true;

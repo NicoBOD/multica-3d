@@ -42,7 +42,7 @@ export function createSender({ send, onState = () => {} }) {
       } catch (e) {
         last = { sig: mark, again };
         busy = false;
-        onState({ busy, error: e.message || "erreur inconnue" });
+        onState({ busy, error: e.message || "le bureau n’a pas répondu" });
         return null;
       }
     },

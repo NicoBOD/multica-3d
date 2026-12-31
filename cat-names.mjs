@@ -1,5 +1,6 @@
 // Le nom des chats : le même pour tous ceux qui regardent le bureau, gardé dans data/cats.json.
 // Tout le monde peut lire ; pour écrire, voir mayName dans server.mjs.
+import { OLD_PAGE } from "./health.mjs";
 import { readJson, writeJson } from "./store.mjs";
 
 const ID = /^(bureau|rue):[^\p{Cc}]{1,120}$/u, MOST = 200, LONG = 20;
@@ -12,7 +13,7 @@ export function createCatNames({ file = null, initial = {}, onChange = () => {} 
 
   /** Retient un nom, ou l'efface s'il est vide. Renvoie [statut, réponse]. */
   function set(id, name) {
-    if (typeof id !== "string" || !ID.test(id)) return [400, { error: "Ce chat est inconnu." }];
+    if (typeof id !== "string" || !ID.test(id)) return [400, { error: "Ce chat n’est plus là. Recharge la page." }];
     const n = cleanName(name);
     if (n && !(id in names) && Object.keys(names).length >= MOST) return [400, { error: "Il y a déjà trop de chats nommés." }];
     if (n) names = { ...names, [id]: n };
@@ -39,15 +40,15 @@ export function createCatNames({ file = null, initial = {}, onChange = () => {} 
       if (path !== "/api/cats") return false;
       const send = (status, out) => (res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }), res.end(JSON.stringify(out)), true);
       if (req.method === "GET") return send(200, { names });
-      if (req.method !== "POST") return send(405, { error: "Méthode refusée." });
-      if (req.headers["x-painel"] !== "1") return send(403, { error: "Requête refusée." });
+      if (req.method !== "POST") return send(405, { error: OLD_PAGE });
+      if (req.headers["x-painel"] !== "1") return send(403, { error: OLD_PAGE });
       const ok = may(req);
       if (ok !== true) return send(401, { error: ok || "Connecte-toi pour nommer un chat." });
       try {
         const { id, name } = await body(req);
         return send(...set(id, name));
       } catch {
-        return send(400, { error: "Requête illisible." });
+        return send(400, { error: "Ce nom n’est pas arrivé en entier. Réessaie." });
       }
     },
   };

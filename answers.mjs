@@ -51,14 +51,14 @@ export function offersOf(c) {
 /** Réponses reçues de la page → celles que Multica attend. Une question peut rester sans réponse. */
 export function readAnswers(body) {
   const list = body?.answers ?? [], note = String(body?.note ?? "").trim();
-  if (!Array.isArray(list) || list.length > MAX_QUESTIONS) throw oops(400, "Réponse illisible.");
+  if (!Array.isArray(list) || list.length > MAX_QUESTIONS) throw oops(400, "Ta réponse n’est pas arrivée en entier. Réessaie.");
   const answers = list.map((a) => {
     const picks = a?.picks ?? [], other = String(a?.other ?? "").trim();
-    if (!OPTION.test(a?.id ?? "") || !Array.isArray(picks) || picks.length > 12 || !picks.every((p) => OPTION.test(p))) throw oops(400, "Réponse illisible.");
+    if (!OPTION.test(a?.id ?? "") || !Array.isArray(picks) || picks.length > 12 || !picks.every((p) => OPTION.test(p))) throw oops(400, "Ta réponse n’est pas arrivée en entier. Réessaie.");
     if (other.length > MAX_TEXT) throw oops(400, `Ta réponse est trop longue : ${MAX_TEXT.toLocaleString("fr-FR")} caractères au plus.`);
     return { question_id: a.id, option_ids: [...new Set(picks)], ...(other ? { other } : {}) };
   }).filter((a) => a.option_ids.length || a.other);
-  if (new Set(answers.map((a) => a.question_id)).size !== answers.length) throw oops(400, "Réponse illisible.");
+  if (new Set(answers.map((a) => a.question_id)).size !== answers.length) throw oops(400, "Ta réponse n’est pas arrivée en entier. Réessaie.");
   if (note.length > MAX_TEXT) throw oops(400, `Ta note est trop longue : ${MAX_TEXT.toLocaleString("fr-FR")} caractères au plus.`);
   if (!answers.length && !note) throw oops(400, "Choisis une réponse, ou écris la tienne.");
   return { answers, ...(note ? { note } : {}) };
@@ -69,7 +69,7 @@ const PATIENCE = { timeoutMs: 60_000 };
 /** Pourquoi Multica a refusé. `gone` : la carte n'est plus à jour, la page relit le ticket. */
 function why(e) {
   if (e.status === 409) return e.data?.question ? Object.assign(oops(409, "Cette question est déjà fermée : quelqu’un y a répondu, ou l’a fermée."), { gone: true }) : oops(409, "Cet agent ne peut pas reprendre : il est archivé, ou sans machine. Ta réponse n’est pas partie.");
-  if (e.status === 403) return oops(403, "Le jeton du bureau ne permet pas de faire travailler cet agent. Ta réponse n’est pas partie.");
+  if (e.status === 403) return oops(403, "Le jeton d’accès du bureau ne permet pas de faire travailler cet agent. Ta réponse n’est pas partie.");
   if (e.status === 404) return Object.assign(oops(404, "Cette question n’existe plus, ou ce Multica est trop ancien pour y répondre d’ici."), { gone: true });
   if (e.status === 503) return oops(503, "L’agent n’a pas pu démarrer. Multica n’a pas gardé ta réponse : réessaie.");
   // Coupure en cours de route : elle est peut-être arrivée. Recommencer est sans risque, Multica n'en garde qu'une.
@@ -85,9 +85,9 @@ export function createAnswers({ link, onStart = () => {}, onChange = () => {} })
     const say = (status, body) => (send(res, status, body), true);
     if (!access?.canAct) return say(403, { error: "Connecte-toi pour répondre." });
     const now = link();
-    if (!now) return say(409, { error: "Il manque le jeton Multica du bureau : réponds plutôt par un message." });
+    if (!now) return say(409, { error: "Il manque le jeton d’accès du bureau : réponds plutôt par un message." });
     try {
-      if (!isId(id)) throw oops(400, "Question inconnue.");
+      if (!isId(id)) throw oops(400, "Cette question n’existe plus. Actualise la fiche.");
       const body = await readJson(req);
       if (close) {
         await now.api("POST", `/api/comments/${id}/question-dismiss`, null, PATIENCE);

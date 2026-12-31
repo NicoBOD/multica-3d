@@ -35,8 +35,8 @@ const jsonOf = (text) => {
   }
 };
 const SAYS = {
-  401: "Multica refuse le jeton : il a expiré, ou il a été supprimé. Crée-en un nouveau et remplace MULTICA_TOKEN.",
-  403: "Multica ne t’y autorise pas avec ce jeton.",
+  401: "Multica refuse le jeton d’accès : il a expiré, ou il a été supprimé. Crée-en un nouveau et remplace MULTICA_TOKEN.",
+  403: "Multica ne t’y autorise pas avec ce jeton d’accès.",
   404: "Multica ne trouve pas cet élément. Il a peut-être été supprimé.",
   409: "Multica ne peut pas le faire maintenant : l’agent est archivé, sans machine, ou déjà occupé à autre chose.",
 };
@@ -82,7 +82,7 @@ export function createApi({ url, token, workspace, fetch: ask = globalThis.fetch
 export async function openLink({ env = process.env, multica, fetch = globalThis.fetch }) {
   const token = String(env.MULTICA_TOKEN ?? "").trim();
   if (!token) return { on: false, why: "off" };
-  if (/[^\x21-\x7e]/.test(token)) return { on: false, why: "Le jeton contient des caractères inattendus. Recopie-le en entier, sans espace." };
+  if (/[^\x21-\x7e]/.test(token)) return { on: false, why: "Le jeton d’accès contient des caractères inattendus. Recopie-le en entier, sans espace." };
   let url = env.MULTICA_URL ? readUrl(env.MULTICA_URL) : null, workspace = isId(env.MULTICA_WORKSPACE_ID) ? env.MULTICA_WORKSPACE_ID : null;
   if (env.MULTICA_URL && !url) return { on: false, why: "L’adresse MULTICA_URL n’est pas valable. Exemple : https://api.multica.ai" };
   if (!url || !workspace) {

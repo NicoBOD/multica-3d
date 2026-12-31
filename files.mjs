@@ -177,7 +177,7 @@ export function createFiles({ multica, dir = tmpdir(), now = () => Date.now(), c
     }
     const m = /^\/api\/files\/([^/]+)$/.exec(path);
     if (m && req.method === "GET") {
-      if (!FILE_ID.test(m[1])) throw fail(400, "Fichier invalide.");
+      if (!FILE_ID.test(m[1])) throw fail(400, "Ce fichier n’existe plus. Actualise la fiche.");
       const file = await read(m[1].toLowerCase());
       // Sans mot de passe, le bureau masque les secrets dans les textes : un fichier, lui, ne peut pas l'être.
       if (!access?.canAct && !imageType(file.data)) throw fail(403, "Connecte-toi pour télécharger ce fichier.");
