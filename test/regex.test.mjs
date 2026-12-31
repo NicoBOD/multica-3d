@@ -1,21 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { redactSecrets } from "../actions.mjs";
 import { inFrench } from "../answers.mjs";
-import { firstSentence, plain, redact, summarize } from "../context.mjs";
+import { firstSentence, plain, summarize } from "../context.mjs";
 import { flat } from "../find.mjs";
+import { mask, redact, redactSecrets } from "../mask.mjs";
 import { plain as minutes } from "../meetings.mjs";
 import { markdown } from "../public/markdown.js";
 
 // Tout ce qu'écrit un agent passe par ces fonctions, sur le fil principal : leur durée doit suivre la longueur
 // du texte, pas son carré. 100 000 signes se lisent en quelques millisecondes ; au carré, il faut plus de dix secondes.
-const reads = { redact, redactSecrets, plain, flat, minutes, inFrench, firstSentence: (t) => firstSentence(t, 160),
+const reads = { mask, redact, redactSecrets, plain, flat, minutes, inFrench, firstSentence: (t) => firstSentence(t, 160),
   summarize: (t) => summarize([{ seq: 1, type: "text", content: t }, { seq: 2, type: "tool_use", tool: "Bash", input: { command: t } }]) };
-const long = { "un vidage hexadécimal": "0a1f", "des crochets ouverts": "[", "des images sans fin": "![a](", "des mentions sans fin": "[@a](mention://agent/", "des retours à la ligne": "\n", "des espaces": " ", "des arobases": "a@", "des domaines sans fin": "a@b." };
+const long = { "un vidage hexadécimal": "0a1f", "des crochets ouverts": "[", "des images sans fin": "![a](", "des mentions sans fin": "[@a](mention://agent/", "des retours à la ligne": "\n", "des espaces": " ", "des arobases": "a@", "des domaines sans fin": "a@b.",
+  "des lettres": "a", "des tirets bas": "a_", "des tirets": "-eyJ", "des jetons à moitié écrits": "eyJabcdefghi.", "des majuscules mêlées": "aB3/", "des chiffres": "0 1", "des indicatifs": "+33 6 ", "des mots de passe": "password: ", "des clés sans valeur": "token \"",
+  "des guillemets ouverts": "secret=\"a", "des adresses à moitié écrites": "://a:b", "des clés à tirets": "sk-ant-", "des porteurs": "bearer ", "des chemins": "/a/b=", "des en-têtes": "authorization: basic " };
+const alone = { "un seul jeton sans point": `eyJ${"a".repeat(100_000)}`, "un domaine sans fin": `a@${"b".repeat(100_000)}`, "un mot de passe d'adresse sans fin": `://a:${"b".repeat(100_000)}`, "une suite de tirets bas": `a${"_".repeat(100_000)}b`, "des espaces après un nom": `password${" ".repeat(100_000)}x` };
 
 for (const [name, read] of Object.entries(reads)) test(`${name} : un très long texte ne fige pas le serveur`, () => {
-  for (const [what, unit] of Object.entries(long)) {
-    const text = `${unit.repeat(100_000 / unit.length)}x`, start = performance.now();
+  for (const [what, text] of [...Object.entries(long).map(([k, unit]) => [k, `${unit.repeat(100_000 / unit.length)}x`]), ...Object.entries(alone)]) {
+    const start = performance.now();
     read(text);
     const ms = performance.now() - start;
     assert.ok(ms < 1000, `${what} : ${Math.round(ms)} ms`);

@@ -28,6 +28,7 @@
     </style>
   </head>
   <body>
+    <main>
     <form id="f">
       <div class="brand">
         <img src="/brand/logo.svg" alt="Multica 3D" width="46" height="46" />
@@ -37,28 +38,34 @@
       <input id="p" type="password" autocomplete="current-password" required autofocus />
       <button type="submit">Se connecter</button>
       <div class="err" id="e" role="alert"></div>
+      <noscript><div class="err">La connexion a besoin de JavaScript. Autorise-le pour cette page dans ton navigateur, puis recharge-la.</div></noscript>
     </form>
+    </main>
     <script>
-      const f = document.getElementById("f");
+      const f = document.getElementById("f"), field = document.getElementById("p"), btn = f.querySelector("button"), err = document.getElementById("e");
+      const SILENT = "Le bureau ne répond pas. Vérifie le réseau, puis réessaie.";
       f.addEventListener("submit", async (ev) => {
         ev.preventDefault();
-        const btn = f.querySelector("button");
-        const err = document.getElementById("e");
+        if (btn.disabled) return;
+        const sent = field.value;
         btn.disabled = true;
         err.textContent = "";
         try {
           const r = await fetch("/api/login", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ password: document.getElementById("p").value }),
-          });
+            body: JSON.stringify({ password: sent }),
+          }).catch(() => { throw new Error(SILENT); });
           const j = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(j.error || "Connexion impossible.");
+          if (!r.ok) throw new Error(j.error || ([502, 503, 504].includes(r.status) ? SILENT : "Connexion impossible. Réessaie dans un instant."));
           // Avec un # dans l'adresse, replace() ne rechargerait pas la page.
           location.pathname === "/login" ? location.replace("/") : location.reload();
         } catch (e) {
           err.textContent = e.message;
           btn.disabled = false;
+          // Prêt à réessayer : tout est sélectionné, sauf si une autre saisie a déjà commencé.
+          field.focus();
+          if (field.value === sent) field.select();
         }
       });
     </script>

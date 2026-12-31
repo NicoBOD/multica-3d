@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createActions, hashPassword, redactSecrets } from "./actions.mjs";
+import { createActions } from "./actions.mjs";
 import { createBoard } from "./board.mjs";
 import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
@@ -22,8 +22,10 @@ import { createFiles } from "./files.mjs";
 import { createTicket } from "./ticket.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
-import { redact, summarize } from "./context.mjs";
-import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
+import { summarize } from "./context.mjs";
+import { MIN_PASSWORD, createLogin, hashPassword } from "./login.mjs";
+import { mask } from "./mask.mjs";
+import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, guardedHosts, hostAllowed, isLoopback, relayed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { desktopNotify, readOpenRead, readProfile, rhythmOf } from "./config.mjs";
 import { createAside } from "./aside.mjs";
@@ -42,7 +44,7 @@ import { createTranslation } from "./verses.mjs";
 import { addPlace } from "./public/prayer.js";
 import { createPresence, plan } from "./rhythm.mjs";
 import { createHealth, readVersion } from "./health.mjs";
-import { TYPES, createStatic, sendJson } from "./static.mjs";
+import { SAFE_HEADERS, TYPES, createStatic, pageHeaders, rebrand, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
 import { createAnswers } from "./answers.mjs";
@@ -51,12 +53,17 @@ import { createDemoChats } from "./demo-chats.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
-  console.log(hashPassword(process.argv[3] ?? ""));
+  const password = process.argv[3] ?? "";
+  if (password.length < MIN_PASSWORD) {
+    console.error(`Il faut un mot de passe d’au moins ${MIN_PASSWORD} caractères, entre apostrophes : npm run hash -- 'ton mot de passe'`);
+    process.exit(1);
+  }
+  console.log(hashPassword(password));
   process.exit(0);
 }
 
-const PORT = Number(process.env.PORT ?? 3050);
-const HOST = process.env.HOST ?? "127.0.0.1";
+const PORT = Number(process.env.PORT || 3050);
+const HOST = process.env.HOST?.trim() || "127.0.0.1"; // vide, Node écouterait sur tout le réseau
 // Ordinateur de quelqu'un ou serveur sans écran : les valeurs par défaut s'adaptent (voir config.mjs).
 const PROFILE = readProfile(process.env);
 // Leitura leve (só `agent list`) para o status mudar em segundos, não em meio minuto.
@@ -75,12 +82,9 @@ function brand(body, file) {
   if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', () => JSON.stringify(TIMEZONE)).replace("PRAYER = null", () => `PRAYER = ${JSON.stringify(PRAYER)}`), "utf8");
   if (!BRAND_NAME && !BRAND_LOGO) return body;
   if (file.endsWith(".webmanifest")) return Buffer.from(manifest(body.toString("utf8"), { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8");
-  if (!/\.(html|js)$/.test(file)) return body;
-  let s = body.toString("utf8");
-  if (BRAND_NAME) s = s.replaceAll("Multica 3D", BRAND_NAME).replaceAll("MULTICA 3D", BRAND_NAME.toUpperCase());
-  if (BRAND_LOGO) s = s.replaceAll("/brand/logo.svg", BRAND_LOGO);
-  return Buffer.from(s, "utf8");
+  return /\.(html|js)$/.test(file) ? Buffer.from(rebrand(body.toString("utf8"), file, { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8") : body;
 }
+const page = (html) => pageHeaders(html, { logo: BRAND_LOGO });
 const LOGIN_PAGE = fileURLToPath(new URL("./login.html", import.meta.url));
 const ROBOTS = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 // La démonstration a ses propres fichiers : elle ne touche jamais à ceux du vrai bureau.
@@ -98,6 +102,7 @@ const looks = {
     return this.map[id] ?? null;
   },
   async set(id, look) {
+    if (look && !nameOf(id)) throw Object.assign(new Error("Cet agent n’est pas dans le bureau."), { status: 404 });
     if (look) this.map[id] = look;
     else delete this.map[id];
     await mkdir(dirname(LOOK_FILE), { recursive: true });
@@ -123,6 +128,7 @@ const acks = {
   async set(id, on) {
     if (on) this.ids.set(id, { at: new Date().toISOString() });
     else this.ids.delete(id);
+    if (DEMO && this.ids.size > 200) this.ids.delete(this.ids.keys().next().value); // une démonstration en ligne accepte tout le monde
     await mkdir(dirname(ACK_FILE), { recursive: true });
     await writeFile(ACK_FILE, JSON.stringify({ runs: Object.fromEntries(this.ids) }, null, 1));
   },
@@ -151,7 +157,7 @@ async function issueById(id) {
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.issue;
   const full = await multica(["issue", "get", id]);
   const project = full.project_id ? (await projectNames().catch(() => new Map())).get(full.project_id) : null;
-  const issue = { id: full.id ?? id, identifier: full.identifier, title: redact(full.title), status: full.status, ...(project ? { project } : {}) };
+  const issue = { id: full.id ?? id, identifier: full.identifier, title: mask(full.title), status: full.status, ...(project ? { project } : {}) };
   issueCache.set(id, { at: Date.now(), issue });
   return issue;
 }
@@ -163,13 +169,13 @@ async function projectNames() {
   const res = await multica(["project", "list"]);
   const list = Array.isArray(res) ? res : (res.projects ?? []);
   projectCache = {
-    at: Date.now(), names: new Map(list.map((p) => [p.id, redact(p.title ?? p.name ?? "")])),
+    at: Date.now(), names: new Map(list.map((p) => [p.id, mask(p.title ?? p.name ?? "")])),
     // Les objectifs du tableau mural : les projets en cours, et où ils en sont.
     goals: list.filter((p) => p.status === "in_progress" && !p.archived_at)
-      .map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
+      .map((p) => ({ id: p.id, title: mask(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
       .filter((p) => p.total).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8).map(({ at, ...p }) => p),
   };
-  if (feats.projects(list.map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? ""), status: p.status })))) broadcast();
+  if (feats.projects(list.map((p) => ({ id: p.id, title: mask(p.title ?? p.name ?? ""), status: p.status })))) broadcast();
   return projectCache.names;
 }
 
@@ -179,7 +185,7 @@ async function runContext(runId) {
   const hit = contextCache.get(runId);
   if (hit && Date.now() - hit.at < 25_000) return hit;
   const { about, now } = summarize(await multica(["issue", "run-messages", runId]));
-  const ctx = { at: Date.now(), about: redact(about), now: redact(now) };
+  const ctx = { at: Date.now(), about, now };
   contextCache.set(runId, ctx);
   if (contextCache.size > 300) contextCache.delete(contextCache.keys().next().value);
   return ctx;
@@ -281,7 +287,7 @@ async function buildSchedules() {
     batch.forEach((a, k) =>
       out.push({
         id: a.id,
-        title: redact(a.title),
+        title: mask(a.title),
         agentId: a.assignee_type === "agent" ? a.assignee_id : null,
         ...(a.assignee_type === "squad" ? { squadId: a.assignee_id } : {}),
         status: a.status,
@@ -367,7 +373,7 @@ async function buildSnapshot() {
     const rt = runtimeById.get(a.runtime_id);
     const myBlocked = blocked
       .filter((i) => i.assignee_id === a.id)
-      .map(({ id, identifier, title }) => ({ id, identifier, title: redact(title) }));
+      .map(({ id, identifier, title }) => ({ id, identifier, title: mask(title) }));
     const online = rt?.status === "online";
     let state = "idle";
     if (a.status === "working") state = "working";
@@ -377,7 +383,7 @@ async function buildSnapshot() {
       id: a.id,
       name: a.name,
       emoji: emojiOf(a.avatar_url),
-      description: redact(a.description),
+      description: mask(a.description),
       state,
       provider: rt?.provider ?? "?",
       machine: machineOf(rt),
@@ -405,7 +411,7 @@ async function buildSnapshot() {
 
 const statuses = createStatuses({ multica });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()) });
+const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()) });
 await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
@@ -438,7 +444,7 @@ const day = {
     // Les tickets du jour en quelques pages, plutôt qu'un appel par ticket.
     for (let page = 0; page < 6 && ids.some((id) => !issueCache.has(id)); page++) {
       const res = await multica(["issue", "list", "--include-closed", "--updated-since", `${date}T00:00:00Z`, "--updated-until", new Date(Date.now() + 60_000).toISOString().replace(/\.\d+Z$/, "Z"), "--limit", "100", "--offset", String(page * 100), "--fields", "id,identifier,title,status"]).catch(() => ({}));
-      for (const i of res.issues ?? []) if (!issueCache.has(i.id)) issueCache.set(i.id, { at: Date.now(), issue: { id: i.id, identifier: i.identifier, title: redact(i.title), status: i.status } });
+      for (const i of res.issues ?? []) if (!issueCache.has(i.id)) issueCache.set(i.id, { at: Date.now(), issue: { id: i.id, identifier: i.identifier, title: mask(i.title), status: i.status } });
       if (!res.has_more) break;
     }
     for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map(async (id) => {
@@ -581,7 +587,7 @@ async function connect() {
   createDirect({ ...got, onEvent: heard, onState: setLink }).start();
   broadcast();
 }
-const chats = createChats({ link: () => line, why: () => link.note, clean: (t) => redactSecrets(redact(t)), onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
+const chats = createChats({ link: () => line, why: () => link.note, clean: mask, onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
 const answers = createAnswers({ link: () => line, onStart: DEMO ? () => {} : (id, label) => onStart(id, label), onChange: () => refreshSoon() });
 if (DEMO) {
   const talk = createDemoChats({ agents: await demoCli(["agent", "list"]), tell: (ev) => relay(ev) });
@@ -618,7 +624,7 @@ const catNames = createCatNames({ file: dataFile("cats.json", "CAT_FILE"), onCha
 await catNames.load();
 /** Nommer un chat : les personnes connectées ; sans mot de passe, seulement depuis cet ordinateur (jamais à travers un proxy). */
 const mayName = (req) => DEMO || (handleActions.enabled ? handleActions.sessionOk(req)
-  : (/^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])) || "Ici, les chats se nomment seulement depuis l’ordinateur du bureau.");
+  : (/^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !relayed(req) && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])) || "Ici, les chats se nomment seulement depuis l’ordinateur du bureau.");
 const changedAt = new Map(); // agentId → quando a leitura rápida viu o status mudar
 
 // ---------- tempo real ----------
@@ -628,7 +634,8 @@ let retriedAt = 0;
 /** Envoie un message aux pages. Une page qui ne lit plus rien est coupée : elle se reconnectera. */
 function emit(msg) {
   for (const res of clients) {
-    if (res.writableLength > 16 * 1024 * 1024) res.destroy();
+    if (res.session && !login.live(res.session)) clients.delete(res), res.end(); // déconnexion ou fin de session : plus rien ne part
+    else if (res.writableLength > 16 * 1024 * 1024) res.destroy();
     else res.write(msg);
   }
 }
@@ -817,22 +824,26 @@ function onScheduleStart(scheduleId) {
 }
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key });
 await meetings.load();
-const history = createHistory({ multica, redact, getSnapshot: () => snapshot, today });
-const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
-const files = createFiles({ multica });
-const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), linked: () => Boolean(line), onChange: refreshSoon, onStart });
+const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot, today });
+const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
+const files = createFiles({ multica, closed: DEMO && process.env.DEMO_WRITE !== "1" });
+const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean(line), onChange: refreshSoon, onStart });
 if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const login = createLogin({ port: PORT, file: dataFile("sessions.json", "SESSION_FILE"), onLogout: () => emit(": fin\n\n") });
+await login.load();
+const handleActions = createActions({ multica, login, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
-const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
+const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, page, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
 
+const HOSTS = guardedHosts({ allowed: ALLOWED_HOSTS, host: HOST, open: !DEMO && !login.enabled, publicUrl: process.env.PUBLIC_URL });
 /** Répond à une demande. Ce qu'elle lève est rattrapé par createServer : personne ne doit pouvoir éteindre le bureau. */
 async function answer(req, res) {
-  if (!hostAllowed(req.headers.host, ALLOWED_HOSTS)) {
+  for (const [k, v] of Object.entries(SAFE_HEADERS)) res.setHeader(k, v);
+  if (!hostAllowed(req.headers.host, HOSTS)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-    return res.end("Adresse non autorisée (voir ALLOWED_HOSTS).");
+    return res.end("Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages (docs/configuration.md), puis redémarre-le.");
   }
   lastVisit = Date.now();
   if (!URL.canParse(req.url, "http://x")) return res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("Adresse illisible.");
@@ -858,8 +869,9 @@ async function answer(req, res) {
       return res.end(JSON.stringify({ error: "Connecte-toi." }));
     }
     if (/\.(js|css|png|jpg|svg|json|map|glb)$/.test(url.pathname)) return res.writeHead(401).end();
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    return res.end(brand(await readFile(LOGIN_PAGE), "login.html"));
+    const body = brand(await readFile(LOGIN_PAGE), "login.html");
+    res.writeHead(200, { ...page(body), "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    return res.end(body);
   }
   if (url.pathname === "/login") {
     res.writeHead(302, { location: "/" });
@@ -886,6 +898,7 @@ async function answer(req, res) {
     res.write("retry: 3000\n\n");
     if (snapshot) res.write(`data: ${JSON.stringify(officeBody())}\n\n`);
     else res.write(`event: health\ndata: ${JSON.stringify(health.of())}\n\n`);
+    res.session = login.sessionOf(req);
     clients.add(res);
     // calm=1 : la page est cachée depuis longtemps, elle reste prévenue mais n'accélère pas les lectures.
     // idle=1 : elle est affichée, mais personne n'y touche depuis dix minutes.
@@ -925,6 +938,7 @@ createServer((req, res) => answer(req, res).catch((e) => {
   res.end();
 })).listen(PORT, HOST, () => {
   console.log(`Bureau des agents sur http://${HOST}:${PORT} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
+  if (!DEMO && !login.enabled && !isLoopback(HOST)) console.error("Attention : le bureau est ouvert au réseau sans mot de passe. Toute personne qui atteint cette adresse voit les agents et les titres des tickets. Ajoute ADMIN_PASSWORD_HASH, ou écoute sur HOST=127.0.0.1.");
   poll().then(() => fastPoll());
   const look = () => readVersion(multica).then((v) => health.knows(v));
   look();

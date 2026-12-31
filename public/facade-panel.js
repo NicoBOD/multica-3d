@@ -62,8 +62,8 @@ export function createFacadePanel({ office, say, toast = say }) {
       <fieldset data-set="style"><legend>Façade<small>${esc(STYLES[style()].note)}</small></legend><div class="fn-styles fa-styles">${list.map((s, i) => `${heading(list, i)}
         <label><input type="radio" name="fa-style" value="${s.id}"${style() === s.id ? " checked" : ""} /><img data-shot="${s.id}" src="${shots.get(s.id) ?? EMPTY}" alt="" width="160" height="100" /><b>${esc(s.label)}</b><span class="sr-only">, ${esc(s.note)}</span></label>`).join("")}</div></fieldset>
       <h3>Enseigne</h3>
-      <label class="fa-field"><span>Texte</span><input type="text" data-text="text" maxlength="${TEXT_MAX * 2}" value="${esc(sign.text)}" placeholder="${BRAND[0]}" autocomplete="off" spellcheck="false" /></label>
-      <label class="fa-field"><span>Petite ligne</span><input type="text" data-text="line" maxlength="${LINE_MAX * 2}" value="${esc(sign.line)}" placeholder="${BRAND[1]}" autocomplete="off" spellcheck="false" /></label>
+      <label class="fa-field"><span>Texte</span><input type="text" data-text="text" maxlength="${TEXT_MAX * 2}" value="${esc(sign.text)}" placeholder="${esc(BRAND[0])}" autocomplete="off" spellcheck="false" /></label>
+      <label class="fa-field"><span>Petite ligne</span><input type="text" data-text="line" maxlength="${LINE_MAX * 2}" value="${esc(sign.line)}" placeholder="${esc(BRAND[1])}" autocomplete="off" spellcheck="false" /></label>
       <fieldset><legend>Logo<small data-logo-name>${LOGOS[sign.logo]}</small></legend><div class="fa-grid" data-logos>${logos()}</div>
         <div class="fa-mine"><button type="button" data-file>${icon("image")} ${signImage() ? "Changer mon image" : "Mettre mon image"}</button><button type="button" data-drop${signImage() ? "" : " hidden"}>${icon("trash-2")} Retirer</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden /></div></fieldset>
       <fieldset><legend>Matière</legend><div class="fa-chips">${chips("look", LOOKS, sign.look)}</div></fieldset>
