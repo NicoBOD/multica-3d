@@ -39,6 +39,7 @@ test("redessiner rend la main au bouton équivalent, sinon à celui prévu (#32)
 });
 test("un élément se retrouve par ses données, son nom, puis sa classe", () => {
   assert.equal(keyOf({ dataset: { openIssue: 'a"b' } }), '[data-open-issue="a\\"b"]');
+  assert.equal(keyOf({ dataset: { rm: "x", said: "Retirer" } }), '[data-rm="x"]'); // posé après coup par les explications
   assert.equal(keyOf({ name: "bulk", className: "x" }), '[name="bulk"]');
   assert.equal(keyOf({ className: "h-search big" }), ".h-search.big");
 });

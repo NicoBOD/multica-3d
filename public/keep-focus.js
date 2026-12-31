@@ -1,9 +1,9 @@
 // Redessiner un écran sans perdre la main : le bouton utilisé disparaît avec l'ancien contenu, son remplaçant la reprend.
 
-/** De quoi retrouver un élément après le dessin : ses data-…, sinon son nom, sinon sa classe. */
+/** De quoi retrouver un élément après le dessin : ses data-… (sauf data-said, posé après coup par tips.js), sinon son nom, sinon sa classe. */
 export function keyOf({ dataset = {}, name = "", className = "" }) {
   const quote = (v) => `"${String(v).replace(/["\\]/g, "\\$&")}"`;
-  const data = Object.entries(dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=${quote(v)}]`).join("");
+  const data = Object.entries(dataset).filter(([k]) => k !== "said").map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=${quote(v)}]`).join("");
   if (data || name) return data || `[name=${quote(name)}]`;
   return String(className).split(/\s+/).filter((c) => /^[a-z][\w-]*$/i.test(c)).map((c) => `.${c}`).join("") || null;
 }
