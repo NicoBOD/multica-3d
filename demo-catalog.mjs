@@ -204,7 +204,9 @@ export function createDemoCatalog({ agents, issues }) {
     if (two === "issue list" && args.some((x) => String(x).startsWith("--fields=")) && !args.includes("--status")) {
       // La liste filtrée de la vue « Multica » (options écrites « --option=valeur »).
       const want = (i) => (!flag(args, "--status") || flag(args, "--status").split(",").includes(i.status)) && (!flag(args, "--priority") || i.priority === flag(args, "--priority")) && (!flag(args, "--project") || i.project_id === flag(args, "--project")) && (!flag(args, "--assignee-id") || i.assignee_id === flag(args, "--assignee-id"));
-      const list = issues.map(full).filter(want);
+      const rank = { priority: (i) => ["urgent", "high", "medium", "low", "none"].indexOf(i.priority ?? "none"), due_date: (i) => i.due_date, title: (i) => i.title, created_at: (i) => i.created_at }[flag(args, "--sort")] ?? (() => null), way = flag(args, "--direction") === "desc" ? -1 : 1;
+      const order = (x, y) => (x == null || y == null ? (x == null) - (y == null) : (typeof x === "string" ? x.localeCompare(y, "fr") : x - y) * way); // sans échéance : à la fin dans les deux sens
+      const list = issues.map(full).filter(want).sort((x, y) => order(rank(x), rank(y)));
       return { issues: list, has_more: false, total: list.length };
     }
     return undefined;
