@@ -10,6 +10,7 @@ import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
 import { nextOf } from "./later.js";
+import { isCut, sameName, toCopy } from "./typed.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 
@@ -107,7 +108,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const label = d.label ?? a.label;
     const full = fullLabel(d.action, label);
     const off = catalog.canAct ? (full === label ? "" : ` aria-label="${esc(full)}"`) : ` disabled title="${esc(catalog.reason)}"`;
-    return `<button type="button" class="${a.tone ?? ""}${small ? " x-small" : ""}" data-do="${n}" data-tip="do:${d.action}"${off}>${icon(a.icon)}<span>${esc(label)}</span></button>`;
+    return `<button type="button" class="${a.tone ?? ""}${small ? " x-small" : ""}" data-do="${n}" data-tip="do:${d.action}"${off}>${icon(d.icon ?? a.icon)}<span>${esc(label)}</span></button>`;
   }
   const menu = (items, label, html, owner) => (items.length ? `<details class="x-menu"><summary${html ? "" : ` aria-label="${esc(label)}" title="${esc(label)}"`}>${html || icon("ellipsis")}</summary><div class="x-pop">${items.map((d) => button(d, { owner })).join("")}${catalog.canAct ? "" : `<p class="x-why">${icon("lock")} ${esc(catalog.reason)}</p>`}</div></details>` : "");
   const rowActions = (r) => (!r.do?.length ? "" : r.do.length === 1 ? button(r.do[0], { small: true, owner: r }) : menu(r.do, "Actions", "", r));
@@ -493,6 +494,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   function fieldHtml(f, value, editing) {
     const name = `name="${f.name}"`, req = f.required ? " required" : "", ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : "";
     const label = `<span>${esc(f.label)}${optional(f, editing)}</span>`;
+    if (f.by) return `<div class="x-by" data-by="${f.by}">${label}<input type="text" ${name} aria-label="${esc(f.label)}" value="${esc(value ?? "")}" /></div>`;
     if (f.type === "upload") return `<div class="x-files" data-files="${f.name}"><button type="button" class="x-small" data-join>${icon("paperclip")}<span>Joindre une image ou un fichier</span></button> <small class="muted">ou colle-la dans le texte</small><div class="tk-tray" hidden></div></div>`;
     if (f.type === "bool") return `<label class="x-check"><input type="checkbox" ${name}${value ? " checked" : ""} /> ${esc(f.label)}</label>`;
     if (f.cols) return `<fieldset class="x-lines" data-rows="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><ol>${(value ?? []).map((row, k) => lineHtml(f, row, k)).join("")}</ol><button type="button" class="x-small" data-add="${f.name}">${icon("plus")}<span>${esc(f.add ?? "Ajouter")}</span></button></fieldset>`;
@@ -517,6 +519,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       const v = row[c.name];
       if (c.bool) return `<label class="x-check" data-cell="${c.name}"><input type="checkbox" data-col="${c.name}"${v ? " checked" : ""} /> ${esc(c.label)}</label>`;
       if (c.ref) return `<label data-cell="${c.name}"><span>${esc(c.label)}</span><select data-col="${c.name}" data-ref="${c.ref}" data-value="${esc(v ?? "")}" data-empty="${esc(c.empty ?? "Choisir…")}"><option value="">Chargement…</option></select></label>`;
+      if (c.by) return `<div class="x-by" data-by="${c.by}" data-cell="${c.name}"><span>${esc(c.label)}</span><input type="text" data-col="${c.name}" aria-label="${esc(c.label)}" value="${esc(v ?? "")}" /></div>`;
       const attrs = `data-col="${c.name}"${c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : ""}`;
       return `<label data-cell="${c.name}"${c.long ? ' class="wide"' : ""}><span>${esc(c.label)}</span>${c.long ? `<textarea ${attrs} rows="3">${esc(v ?? "")}</textarea>` : `<input type="text" ${attrs} value="${esc(v ?? "")}" />`}</label>`;
     };
@@ -543,6 +546,47 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       }).catch((e) => (x.innerHTML = x.tagName === "SELECT" ? `<option value="">${esc(e.message)}</option>` : `<span class="error">${esc(e.message)}</span>`));
     }
   }
+  /**
+   * La valeur d'une propriété se remplit avec une commande de son type : liste, date, cases, personnes. La case de
+   * texte reste dessous et garde ce qui part vers Multica. Rend vrai si la valeur a dû être réécrite (le nom d'un choix).
+   */
+  async function dress(box, id, { rename = false } = {}) {
+    const input = box.querySelector("input[name], [data-col]"), name = input.getAttribute("aria-label"), mine = (dress.n = (dress.n ?? 0) + 1);
+    box.dataset.turn = mine;
+    const def = id && (await choices("properties").catch(() => [])).find((o) => o.value === id), kind = def?.type ?? "text";
+    const people = /actor$/.test(kind) ? (await choices("members").catch(() => [])).map((m) => ({ id: `member:${m.value}`, name: m.label, value: `member:${m.value}` })) : null;
+    if (box.dataset.turn !== String(mine) || !box.isConnected) return false;
+    box.querySelector("[data-dress]")?.remove();
+    const all = people ?? def?.options.map((o) => ({ ...o, value: o.name })) ?? [], known = (v) => all.find((o) => o.value === v || o.id === v);
+    const was = input.value, list = kind.startsWith("multi_") ? (/_(text|url)$/.test(kind) ? parsed(was) : was.split(",").map((x) => x.trim()).filter(Boolean)) : [was];
+    const select = (opts) => `<select data-dress aria-label="${esc(name)}"><option value="">Choisir…</option>${was && !opts.some((o) => o.value === (known(was)?.value ?? was)) ? `<option value="${esc(was)}" selected>Valeur actuelle</option>` : ""}${opts.map((o) => `<option value="${esc(o.value)}"${o.value === (known(was)?.value ?? was) ? " selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
+    const html = kind === "select" || kind === "actor" ? select(all)
+      : kind === "checkbox" ? select([{ value: "true", name: "Oui" }, { value: "false", name: "Non" }])
+      : kind === "date" ? `<input type="date" data-dress aria-label="${esc(name)}" value="${esc(was.slice(0, 10))}" />`
+      : kind === "number" ? `<input type="text" inputmode="decimal" data-dress aria-label="${esc(name)}" placeholder="12 ou 3,5" value="${esc(was.replace(".", ","))}" />`
+      : kind === "multi_select" || kind === "multi_actor" ? `<div class="x-checks" data-dress role="group" aria-label="${esc(name)}">${[...list.filter((v) => !known(v)).map((v) => ({ value: v, name: "Valeur actuelle" })), ...all].map((o) => `<label class="x-check"><input type="checkbox" value="${esc(o.value)}"${list.some((v) => (known(v)?.value ?? v) === o.value) ? " checked" : ""} /> ${esc(o.name)}</label>`).join("") || '<span class="muted">Rien à choisir.</span>'}</div>`
+      : kind.startsWith("multi_") ? `<textarea data-dress rows="3" aria-label="${esc(name)}" placeholder="Une valeur par ligne">${esc(list.join("\n"))}</textarea>` : "";
+    input.hidden = Boolean(html);
+    input.placeholder = kind === "url" ? "https://…" : "";
+    box.insertAdjacentHTML("beforeend", html);
+    const tool = box.querySelector("[data-dress]");
+    tool?.addEventListener("input", () => (input.value = tool.matches("div") ? [...tool.querySelectorAll(":checked")].map((x) => x.value).join(",") : tool.matches("textarea") ? lined(tool.value) : kind === "number" ? tool.value.trim().replace(",", ".") : tool.value));
+    // Multica garde l'identifiant d'un choix, et sa commande attend son nom.
+    const now = rename && /select$/.test(kind) ? list.map((v) => known(v)?.value ?? v).join(",") : was;
+    input.value = now;
+    return now !== was;
+  }
+  const parsed = (text) => {
+    try {
+      return [JSON.parse(text)].flat().map(String);
+    } catch {
+      return text ? [text] : [];
+    }
+  };
+  const lined = (text) => {
+    const all = text.split("\n").map((x) => x.trim()).filter(Boolean);
+    return all.length ? JSON.stringify(all) : "";
+  };
   const chosen = (x) => (x.dataset.ref && !("ready" in x.dataset) ? x.dataset.value : x.value); // liste pas encore arrivée
   function readField(form, f) {
     if (f.type === "upload") return undefined; // voir « trays »
@@ -692,11 +736,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       ${open.filter((f) => !f.more).map(draw).join("")}
       ${extra.length ? `<details class="x-extra"${showExtra ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>${extra.map(draw).join("")}</div></details>` : ""}
       ${a.confirm ? `<p class="x-confirm${a.tone === "danger" ? " bad" : ""}">${icon(a.tone === "danger" ? "triangle-alert" : "circle-alert")}<span>${esc(a.confirm)}</span></p>` : ""}
-      ${a.typed ? `<label><span>Pour confirmer, recopie ${esc(a.typed)} : <b>${esc(target)}</b></span><input type="text" data-typed autocomplete="off" spellcheck="false" /></label>` : ""}
+      ${a.typed ? `<label><span>Pour confirmer, recopie ${esc(a.typed)}${isCut(target) ? " (son début suffit)" : ""} : <b>${esc(toCopy(target))}</b></span><input type="text" data-typed autocomplete="off" spellcheck="false" /><small class="muted x-alone" role="status" data-unlike hidden>Ce n’est pas encore le même texte.</small></label>` : ""}
       <footer><p class="error" hidden role="alert"></p><button type="button" data-close>Annuler</button><button type="submit" class="${a.tone === "danger" ? "danger" : "primary"}"${a.typed ? " disabled" : ""}>${icon(a.icon)}<span> ${esc(verb)}</span></button></footer></form>`;
     const form = dlg.querySelector("form"), submit = form.querySelector("[type=submit]"), typed = form.querySelector("[data-typed]");
     if (d.action === "quick-create" || d.action === "workflow-create") Promise.all([import("./templates.js"), import("./packs.js")]).then(([t, p]) => form.isConnected && models(form, open, d.action, { ...t, list: p.models(d.action === "quick-create" ? "quick" : "flow") }), () => {});
-    typed?.addEventListener("input", () => (submit.disabled = typed.value.trim() !== String(target ?? "").trim()));
+    typed?.addEventListener("input", () => {
+      submit.disabled = !sameName(typed.value, target);
+      form.querySelector("[data-unlike]").hidden = !submit.disabled || !typed.value.trim();
+    });
     fillRefs(form);
     // Fichiers joints : gardés dans la page, envoyés au bureau seulement quand le formulaire part.
     const trays = [...form.querySelectorAll("[data-files]")].map((box) => {
@@ -724,7 +771,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       return { now, on };
     };
     settle();
+    // La case d'une valeur suit la propriété choisie, dans le formulaire ou sur sa ligne.
+    for (const f of live.filter((x) => x.by)) {
+      const box = form.querySelector(`[data-by="${f.by}"]`);
+      if (start[f.by]) dress(box, start[f.by], { rename: f.by === "property" }).then((renamed) => renamed && (initial[f.name] = current(f)));
+    }
     form.addEventListener("change", (e) => {
+      const key = e.target.tagName === "SELECT" && (e.target.dataset.col ?? e.target.name), box = key && (e.target.closest("li") ?? form).querySelector(`[data-by="${key}"]`);
+      if (box) (box.querySelector("input[name], [data-col]").value = ""), dress(box, e.target.value);
       if (e.target.dataset.col === "route") e.target.closest("li").classList.toggle("routed", e.target.checked);
       settle();
     });

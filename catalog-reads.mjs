@@ -43,6 +43,11 @@ const spoken = (seconds) => delay(seconds).replace(/(\d+)([hms])/g, (_, n, u) =>
 const MASKED = "il contient un texte masqué par ce bureau. Change-le dans Multica.";
 const EXCLUDED = "cette vue montre tout sauf ces choix. Ce filtre se change avec « Voir en tableau ».";
 const emoji = (u) => (String(u ?? "").startsWith("emoji:") ? String(u).slice(6) : "");
+/** La valeur d'une propriété, comme la commande l'attend. */
+function wireOf({ type, value }) {
+  const one = (x) => (x && typeof x === "object" ? actor(x.type, x.id) : String(x ?? ""));
+  return !Array.isArray(value) ? one(value) : /^multi_(text|url)$/.test(type) ? JSON.stringify(value) : value.map(one).join(",");
+}
 const actor = (type, id) => (type && id ? `${type}:${id}` : "");
 const rowsBlock = (label, items, empty, more = {}) => ({ type: "rows", label, items, empty, ...more });
 
@@ -260,10 +265,10 @@ export const READS = {
     calls: { got: ["issue", "property", "list", "{id}"], "meta?": ["issue", "metadata", "list", "{id}"] },
     view: ({ got, meta }, c) => ({
       blocks: [
-        rowsBlock("Propriétés", c.rows(got, "properties").map((p) => ({ id: p.property_id, title: c.text(p.name, 80), sub: [c.text(String(p.display ?? p.value ?? ""), 500)], do: [{ action: "issue-property-unset", with: { id: c.params.id, property: p.property_id } }] })), "Aucune propriété remplie."),
+        rowsBlock("Propriétés", c.rows(got, "properties").map((p) => ({ id: p.property_id, title: c.text(p.name, 80), sub: [c.text(String(p.display ?? p.value ?? ""), 500)], do: [{ action: "issue-property-set", label: "Modifier", icon: "pencil", with: { id: c.params.id, property: p.property_id, value: c.raw(wireOf(p)) } }, { action: "issue-property-unset", with: { id: c.params.id, property: p.property_id } }] })), "Aucune propriété remplie."),
         rowsBlock("Données techniques", Object.entries(meta ?? {}).map(([k, v]) => {
           const kind = typeof v === "number" ? "number" : typeof v === "boolean" ? "bool" : "string";
-          return { id: k, title: c.text(k, 60), sub: [c.text(typeof v === "string" ? v : JSON.stringify(v), 300)], do: [{ action: "issue-metadata-set", label: "Modifier", with: { id: c.params.id, key: k, type: kind }, blank: true }, { action: "issue-metadata-delete", with: { id: c.params.id, key: k } }] };
+          return { id: k, title: c.text(k, 60), sub: [c.text(typeof v === "string" ? v : JSON.stringify(v), 300)], do: [{ action: "issue-metadata-set", label: "Modifier", icon: "pencil", with: { id: c.params.id, key: k, type: kind, value: c.raw(typeof v === "string" ? v : JSON.stringify(v)) } }, { action: "issue-metadata-delete", with: { id: c.params.id, key: k } }] };
         }), "Aucune donnée technique.", { note: "Des données que les agents et les outils se laissent d’une exécution à l’autre." }),
       ],
       do: [{ action: "issue-property-set", with: { id: c.params.id } }, { action: "issue-metadata-set", with: { id: c.params.id } }],

@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { ACTIONS } from "./catalog-actions.mjs";
 import { ID, bad, buildArgs, checkParams } from "./catalog-fields.mjs";
 import { READS, SECTIONS, TERMINAL, WEB } from "./catalog-reads.mjs";
+import { sameName } from "./public/typed.js";
 import { createWakeups } from "./wakeups.mjs";
 
 export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (voir le README)";
@@ -189,7 +190,8 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     skills: async () => choice(await LISTS.skills(), (s) => s.name).sort(byLabel),
     runtimes: async () => choice(await LISTS.runtimes(), (r) => r.custom_name || r.name).sort(byLabel),
     folders: async () => [{ value: "root", label: "Racine" }, ...choice(await LISTS.folders(), (f) => f.title)],
-    properties: async () => choice(alive(await LISTS.properties()), (p) => p.name).sort(byLabel),
+    // Le type et les choix d'une propriété : la case de sa valeur s'y adapte.
+    properties: async () => alive(await LISTS.properties()).map((p) => ({ value: p.id, label: clean(p.name), type: p.type, options: (p.config?.options ?? []).map((o) => ({ id: o.id ?? null, name: clean(o.name) })) })).sort(byLabel),
     mcp: async () => choice(await LISTS.mcp(), (s) => s.name).sort(byLabel),
     // Les boutons de la fiche d'un ticket : les plus utilisées d'abord, avec qui s'en charge et ce qui est demandé.
     quick: async () => {
@@ -315,7 +317,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     if ((a.confirm || a.typed) && confirmed !== true) throw bad("Confirmation manquante.");
     if (a.typed) {
       const want = await expectedName(a, params);
-      if (!want || String(typedName ?? "").trim() !== want) throw bad(`${a.typed.phrase ? "La phrase tapée" : "Le nom tapé"} ne correspond pas : rien n’a été supprimé.`);
+      if (!want || !sameName(typedName, want)) throw bad(`${a.typed.phrase ? "La phrase tapée" : "Le nom tapé"} ne correspond pas : rien n’a été supprimé.`);
     }
     // Relecture juste avant d'écrire : l'état a-t-il changé, faut-il une question de plus ?
     const now = await a.before?.(params, { read: (args) => multica(args), rows, clean, sure: confirmed === true });

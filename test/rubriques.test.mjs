@@ -7,6 +7,7 @@ import { checkField } from "../catalog-fields.mjs";
 import { SECTIONS } from "../catalog-reads.mjs";
 import { createDemoCli } from "../demo.mjs";
 import { REF } from "../public/ref.js";
+import { sameName, toCopy } from "../public/typed.js";
 
 const uid = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ID = uid(1);
@@ -145,4 +146,29 @@ test("ticket créé : son numéro revient, pour pouvoir l’ouvrir (#151)", asyn
   const { act } = office({ "issue create": { id: ID, identifier: "ABC-7", title: "secret" } });
   assert.deepEqual(await act("issue-create", { title: "T" }), { ok: true, id: ID, key: "ABC-7" });
   assert.ok(ACTIONS["issue-create"].fields.find((f) => f.name === "assignee").alone);
+});
+
+test("supprimer : un nom se recopie au clavier, même avec une apostrophe, deux espaces ou deux cents lettres (#224)", async () => {
+  const long = `Rapport ${"très ".repeat(50)}long`;
+  for (const [title, typed] of [["L’équipe du matin", "L'équipe du matin"], ["Plan  de  site", "Plan de site"], [long, toCopy(long.slice(0, 200))]]) {
+    const { act, calls } = office({ "project get": { id: ID, title } });
+    await act("project-delete", { id: ID }, { typedName: typed });
+    assert.equal(calls.at(-1)[1], "delete", title);
+    await assert.rejects(act("project-delete", { id: ID }, { typedName: typed.slice(0, 9) }), /ne correspond pas/);
+  }
+  assert.equal(sameName("", ""), false);
+  assert.equal(sameName("site web", "Site web"), false);
+  assert.equal(toCopy("L’équipe  du matin"), "L’équipe du matin");
+});
+
+test("propriétés : le type et les choix arrivent dans le formulaire, et « Modifier » part de la valeur en place (#225)", async () => {
+  const o = office({ "property list": [{ id: ID, name: "Canal", type: "select", config: { options: [{ id: "a", name: "Site" }] } }], "issue property": [{ property_id: ID, name: "Canal", type: "select", value: "a", display: "Site" }, { property_id: uid(2), name: "Relu par", type: "multi_actor", value: [{ type: "member", id: uid(3) }] }, { property_id: uid(4), name: "Liens", type: "multi_url", value: ["https://a.test"] }], "issue metadata": { origine: "formulaire" } });
+  let got;
+  await o.c.handle({ method: "GET" }, {}, "/api/catalog/options/properties", new URL("http://x"), { send: (_, _s, body) => (got = body), access: {} });
+  assert.deepEqual(got.options, [{ value: ID, label: "Canal", type: "select", options: [{ id: "a", name: "Site" }] }]);
+  const { blocks: [props, meta] } = await o.read("issue-properties", { id: "ABC-1" });
+  assert.deepEqual(props.items.map((i) => i.do[0].with.value), ["a", `member:${uid(3)}`, "[\"https://a.test\"]"]);
+  assert.deepEqual([meta.items[0].do[0].action, meta.items[0].do[0].with.value], ["issue-metadata-set", "formulaire"]);
+  assert.equal((await o.read("issue-properties", { id: "ABC-1" }, {})).blocks[0].items[0].do[0].with.value, undefined, "le texte exact reste réservé à qui peut agir");
+  for (const [name, field] of [["issue-property-set", "value"], ["wakeup-new", "untilValue"]]) assert.ok(ACTIONS[name].fields.find((f) => f.name === field).by, name);
 });

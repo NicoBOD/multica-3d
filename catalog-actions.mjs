@@ -16,7 +16,8 @@
 //
 // Champs : more = sous « Plus d'options » ; only = selon le choix d'un champ placé avant ;
 // aside = réglage de l'envoi, pas une modification ; lines = une valeur par ligne ; cols = lignes à remplir ;
-// empty = nom du choix vide ; alone = ce qu'il faut savoir tant que rien n'est choisi.
+// empty = nom du choix vide ; alone = ce qu'il faut savoir tant que rien n'est choisi ;
+// by = valeur d'une propriété, choisie dans ce champ : la case prend la forme de son type.
 
 import { ACTOR, bad, choose, byType, emptied, file, joined, many, mark, markOfOptions, markOfSteps, on, oneLine, opt, paired, split, tail } from "./catalog-fields.mjs";
 import { TIMEZONE } from "./config.mjs";
@@ -152,7 +153,7 @@ const WAKE_FIELDS = [
   field("untilStatus", "Statut attendu", "slug", { ref: "statuses", ...must, ...when("condition", "status") }),
   field("untilAssignee", "Responsable attendu", "actor", { ref: "actors", ...must, ...when("condition", "assignee") }),
   ref("untilLabel", "Étiquette attendue", "labels", { ...must, ...when("condition", "label") }),
-  ref("untilProperty", "Propriété", "properties", { ...must, ...when("condition", "property") }), text("untilValue", "Valeur attendue", { ...must, max: 500, ...when("condition", "property") }),
+  ref("untilProperty", "Propriété", "properties", { ...must, ...when("condition", "property") }), text("untilValue", "Valeur attendue", { ...must, max: 500, by: "untilProperty", ...when("condition", "property") }),
   field("untilStage", "Jusqu’à l’étape (vide : tous)", "int", { min: 1, max: 999, ...when("condition", "children") }),
   pick("untilPr", "La pull request", [["checks", "a fini ses vérifications"], ["merged", "est fusionnée"], ["conflicts", "a un conflit"]], { ...must, ...when("condition", "pr") }),
   field("untilIssue", "Autre ticket", "issue", { placeholder: "ABC-123", ...must, ...when("condition", "issue") }), pick("untilIssueState", "Il est", [["done", "terminé"], ["ended", "terminé ou annulé"], ["in_review", "en revue"], ["blocked", "bloqué"]], when("condition", "issue")),
@@ -195,7 +196,7 @@ const STEP_COLS = [
 ];
 const STEPS = { cols: STEP_COLS, rows: 40, ordered: true, add: "Ajouter une étape" };
 const MAP = { cols: [{ name: "from", label: "Ancien statut", ref: "statuses" }, { name: "to", label: "Nouveau statut", ref: "statuses" }], rows: 50, add: "Ajouter une correspondance" };
-const PAIRS = { cols: [{ name: "property", label: "Propriété", ref: "properties" }, { name: "value", label: "Valeur", max: 1000 }], rows: 50, add: "Ajouter une propriété" };
+const PAIRS = { cols: [{ name: "property", label: "Propriété", ref: "properties" }, { name: "value", label: "Valeur", max: 1000, by: "property" }], rows: 50, add: "Ajouter une propriété" };
 const HOOK = { cols: [{ name: "event", label: "Événement", max: 100, placeholder: "push" }, { name: "actions", label: "Actions (facultatif, séparées par des virgules)", max: 1000, placeholder: "opened, closed" }], rows: 50, keep: ["conditions"], add: "Ajouter un filtre" };
 
 export const ACTIONS = {
@@ -302,8 +303,7 @@ export const ACTIONS = {
   "issue-label-remove": { label: "Retirer", icon: "x", done: "Étiquette retirée.", fields: [fixed("id", "issue"), fixed("label")], args: ["issue", "label", "remove", "{id}", "{label}"] },
   "issue-property-set": {
     label: "Remplir une propriété", icon: "sliders-horizontal", done: "Propriété enregistrée.",
-    hint: "Choix : le nom de l’option. Plusieurs valeurs : sépare-les par des virgules. Date : 2026-07-13. Case : true ou false.",
-    fields: [fixed("id", "issue"), ref("property", "Propriété", "properties", must), text("value", "Valeur", { ...must, max: 1000 })],
+    fields: [fixed("id", "issue"), ref("property", "Propriété", "properties", must), text("value", "Valeur", { ...must, max: 1000, by: "property" })],
     args: ["issue", "property", "set", "{id}", opt("--name", "property"), opt("--value", "value")],
   },
   "issue-property-unset": { label: "Vider", icon: "x", done: "Propriété vidée.", fields: [fixed("id", "issue"), fixed("property")], args: ["issue", "property", "unset", "{id}", opt("--name", "property")] },
