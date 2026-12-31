@@ -5,6 +5,7 @@
 //   demande par les actions déjà contrôlées de catalog.mjs. Pas de jeton, et l'agent ne repart pas pour les lire.
 
 import { isId } from "./multica-api.mjs";
+import { REF } from "./public/ref.js";
 
 const OPTION = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/, STATUS = /^[a-z0-9][a-z0-9_-]{0,63}$/i, PRIORITIES = new Set(["urgent", "high", "medium", "low", "none"]);
 const MAX_QUESTIONS = 10, MAX_TEXT = 2000; // les limites de Multica
@@ -40,7 +41,7 @@ export function offersOf(c) {
     if (a?.type === "set_status" && STATUS.test(a.status ?? "")) return { kind: "status", to: a.status };
     if (a?.type === "set_priority" && PRIORITIES.has(a.priority)) return { kind: "priority", to: a.priority };
     if (a?.type === "resolve_thread") return { kind: "resolve" };
-    if (a?.type === "mark_duplicate" && isId(a.duplicate_of_issue_id)) return { kind: "duplicate", to: a.duplicate_of_issue_id, name: /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/i.test(a.duplicate_of_identifier ?? "") ? a.duplicate_of_identifier : null };
+    if (a?.type === "mark_duplicate" && isId(a.duplicate_of_issue_id)) return { kind: "duplicate", to: a.duplicate_of_issue_id, name: REF.test(a.duplicate_of_identifier ?? "") ? a.duplicate_of_identifier : null };
     if (a?.type === "assign" && !a.assignee_id) return { kind: "assign", to: null };
     if (a?.type === "assign" && ["agent", "member", "squad"].includes(a.assignee_type) && isId(a.assignee_id)) return { kind: "assign", to: { type: a.assignee_type, id: a.assignee_id } };
     return null;

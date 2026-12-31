@@ -1,13 +1,14 @@
 // Ce que tu as ouvert en dernier (tickets, documents, projets), pour la recherche rapide. Gardé sur ce navigateur.
 import { keep, kept } from "./kept.js";
+import { REF } from "./ref.js";
 
 const KEY = "painel-recents", MAX = 12;
 const KIND = { tickets: "issue", documents: "doc", projets: "project" };
-const REF = /^([0-9a-f][0-9a-f-]{7,39}|[A-Z][A-Z0-9]{1,9}-\d{1,7})$/i;
+const isRef = (id) => /^[0-9a-f][0-9a-f-]{7,39}$/i.test(id) || REF.test(id);
 
 export function recents() {
   try {
-    return JSON.parse(kept(KEY) ?? "[]").filter((r) => r && REF.test(r.id) && Object.values(KIND).includes(r.kind)).slice(0, MAX);
+    return JSON.parse(kept(KEY) ?? "[]").filter((r) => r && isRef(r.id) && Object.values(KIND).includes(r.kind)).slice(0, MAX);
   } catch {
     return [];
   }
@@ -17,7 +18,7 @@ const same = (a, b) => a.kind === b.kind && (a.id === b.id || Boolean(a.key && (
 
 /** Note une ouverture. Ce que l'on savait déjà du même élément (son titre…) est gardé. */
 export function opened(item) {
-  if (!item || !REF.test(item.id ?? "")) return;
+  if (!item || !isRef(item.id ?? "")) return;
   const list = recents(), old = list.find((r) => same(r, item)) ?? {};
   const known = Object.fromEntries(Object.entries({ key: item.key, title: item.title }).filter(([, v]) => v));
   write([{ kind: item.kind, id: item.id, key: old.key, title: old.title, ...known }, ...list.filter((r) => !same(r, item))]);

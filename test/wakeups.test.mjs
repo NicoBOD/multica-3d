@@ -55,6 +55,18 @@ test("réveils sans jeton : les tickets ouverts seulement, quelques-uns à la fo
   t = 60_000;
   await w.all();
   assert.equal(c.wakes(), 36);
+  await w.all({ fresh: true });
+  assert.equal(c.wakes(), 48, "« Actualiser » relit tout");
+});
+
+test("réveils sans jeton : une action ne fait relire que le ticket qu’elle change (#79)", async () => {
+  const c = cli({ issues: 12, list: () => [wake(1)] }), catalog = createCatalog({ multica: c.multica, clean }), page = () => catalog.read("wakeups-active", {}, { canAct: true });
+  const act = (name, params) => catalog.act(name, { params, confirmed: true }, (_, fn) => fn("/tmp/x")), more = async (fn) => { const n = c.wakes(); await fn(), await page(); return c.wakes() - n; };
+  await page();
+  assert.equal(await more(() => act("inbox-read", { id: uid(5) })), 0);
+  assert.equal(await more(() => act("wakeup-disable", { id: uid(10), wakeup: uid(101) })), 1 + 1); // la commande elle-même, puis ce ticket
+  assert.equal(await more(() => act("wakeup-disable", { id: "ABC-3", wakeup: uid(101) })), 1 + 1);
+  assert.equal(await more(() => act("agent-archive", { id: AGENT })), 12);
 });
 
 test("réveils sans jeton : un ticket illisible se dit, tous illisibles est une erreur", async () => {
