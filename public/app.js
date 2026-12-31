@@ -33,7 +33,8 @@ import { ENTRIES, MAKE, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
 import { LAYOUTS, layout, setLayout } from "./layouts.js";
 import { createMenu } from "./menu.js";
-import { pick } from "./pick.js";
+import { ask, pick } from "./pick.js";
+import { createUndo } from "./undo.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { later, lazy, only, preload } from "./lazy.js";
@@ -405,6 +406,7 @@ function renderMain() {
 
 // ---------- painéis ----------
 const panel = createAgentPanel($("#detail"), {
+  toast,
   getAgent: (id) => data?.agents.find((a) => a.id === id),
   getAgents: () => data?.agents ?? [],
   onClose: () => select(null),
@@ -664,7 +666,7 @@ replay = lazy(() => import("./replay.js"), (m) => m.createReplay($("#replay"), {
     furnish.sync();
     renderStats();
     renderSide();
-    if (selectedId) panel.refresh();
+    if (selectedId) panel.refresh(false);
   },
   onClose: () => {
     document.body.classList.remove("replaying");
@@ -781,12 +783,12 @@ panel.init();
 $("#auth").addEventListener("click", async () => {
   const me = await api("/api/me").catch((e) => void toast(e.message, false));
   if (!me) return;
-  if (me.auth) {
-    if (!confirm("Se déconnecter du panneau ?")) return;
+  if (!me.auth) return panel.login();
+  ask($("#auth"), { text: "Se déconnecter du panneau ?", hint: "Il faudra le mot de passe pour revenir.", choices: [{ label: "Se déconnecter", tone: "primary", run: async () => {
     await panel.logout();
     forget();
     location.reload();
-  } else panel.login();
+  } }] });
 });
 
 function select(id, fly = false) {
@@ -883,6 +885,7 @@ async function refresh(now = false) {
   try {
     // Sans flux en direct, cette page dit qu'elle regarde (watch) : le serveur garde son rythme normal.
     const res = await fetch(`/api/office${now === true ? "?now=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
+    panel.recheck();
     const json = await res.json();
     if (res.ok) (wait = json.pollSeconds), apply(json);
     else if (json.health) health.update(json.health);
@@ -939,6 +942,7 @@ function apply(json) {
   liveData = json;
   if (replay?.active) return keepLive(json);
   data = json;
+  panel.recheck();
   data.schedules ??= [];
   // La lecture en cours arrive avec un pictogramme devant l'outil : l'interface n'en a pas besoin.
   for (const g of data.agents ?? []) for (const w of g.work ?? []) if (w.now) w.now = w.now.replace(/^[^\p{L}\p{N}«"'(\[]+/u, "");
@@ -1313,19 +1317,18 @@ const openPalette = () => (palette.open(), (menus ??= explore.load().then(() => 
 $("#palette-btn").addEventListener("click", openPalette);
 
 // ---------- arquivar todas as falhas (Agenda) ----------
-document.addEventListener("click", async (e) => {
+document.addEventListener("click", (e) => {
   if (!e.target.closest("[data-ack-all]")) return;
   if (!panel.auth.auth) return panel.login();
   const fails = data.schedules.filter((s) => s.lastRun?.status === "failed" && !s.lastRun.acked);
   if (!fails.length) return toast("Aucun échec en attente.");
-  if (!confirm(`Archiver ${fails.length} échec(s) en attente ? Ils quittent la liste du panneau (rien ne change dans Multica).`)) return;
-  try {
-    for (const s of fails) await api("/api/acks", { id: s.lastRun.id, ack: true });
-    toast(`${fails.length} échec(s) archivé(s).`);
+  // Rien ne change dans Multica, et cela se défait : pas de question, un « Annuler » dans le message.
+  const set = async (ack) => {
+    for (const s of fails) await api("/api/acks", { id: s.lastRun.id, ack });
     refreshNow();
-  } catch (err) {
-    toast(err.message, false);
-  }
+  };
+  const bad = (err) => (toast(err.message, false), refreshNow());
+  set(true).then(() => createUndo({ toast }).offer(fails.length > 1 ? `${fails.length} échecs archivés.` : "Échec archivé.", () => set(false).then(() => toast("Action annulée."), bad)), bad);
 });
 
 // ---------- atalhos ----------

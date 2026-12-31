@@ -401,15 +401,15 @@ export const WHERE = [
   ["reveil", '.tk [data-k="wake"]'], ["plus", '.tk [data-k="plus"]'], ["actionrapide", ".tk-quick"], ["terminer", '.tk [data-k="done"]'], ["annulerticket", '.tk [data-k="cancel"]'], ["relancer", '.tk [data-k="rerun"]'], ["voiragent", '.tk [data-k="agent"], [data-td="agent"], #sched-detail [data-act="agent"]'], ["modifierdesc", '.tk [data-k="desc"]'], ["ftitre", '.tk [data-k="title"]'], ["pr", ".tk-refs a"],
   ["repondremsg", '.tk [data-k="reply"]'], ["plusmessage", '.tk [data-k="more"]'], ["etapes", '[data-k="steps"], [data-act="steps"]'], ["relire", '.tk [data-k="reload"], [data-act="reload"], [data-td="reload"]'], ["lire", '.tk [data-k="close"], .tk [data-k="back"]'],
   ["discussion", '.tk [data-id="talk"]'], ["executions", '.tk [data-id="runs"]'], ["chronologie", '.tk [data-id="time"]'],
-  ["consigne", '[data-k="guide"]'], ["arreter", '[data-k="stop"], [data-act="cancel"]'], ["relancer", '[data-act="rerun"]'], ["lien", '.tk [data-k="copy"], .tk [data-k="link"]'],
+  ["consigne", '[data-k="guide"]'], ["arreter", '[data-k="stop"], [data-act="cancel"]'], ["relancer", '[data-act="rerun"], [data-act="again"]'], ["lien", '.tk [data-k="copy"], .tk [data-k="link"]'],
   ["discussion", ".tk-write textarea"],
   ["joindre", '[data-w="file"], [data-join], [data-k="descfile"], [data-e="file"]'], ["mentionner", '[data-w="at"]'], ["sansreveil", '[data-w="quiet"]'], ["consigne", '[data-w="steer"]'], ["envoyer", '[data-w="send"]'],
   // À toi de jouer
   ["choix", '.q-opts [data-qa="go"], .q-other summary, .q-other [data-qa="send"]'], ["envoyerchoix", '.q-send [data-qa="send"]'], ["fermerquestion", '[data-qa="close"]'], ["propose", '[data-k="offer"]'],
   ["reponse", '[data-td="send"], [data-td="quick"], .td-reply textarea, [data-hm="answer"]'], ["plustard", '[data-td="later"], .td-when'], ["cestfait", '[data-td="done"]'], ["valider", '[data-td="approve"]'],
   // La fiche d'un agent
-  ["suivre", '[data-act="follow"]'], ["yeux", '[data-act="eyes"]'], ["tenue", '[data-act="wear"], #detail [data-tab="look"]'], ["reunion", '[data-act="meet"], [data-act="talk"]'], ["discuter", '[data-act="say"], #detail [data-tab="chats"]'], ["conso", '[data-act="usage"], [data-usage]'],
-  ["executions", '#detail [data-tab="activity"]'], ["nouveauticket", '#detail [data-tab="new"]'], ["tickets", '#detail [data-tab="issues"]'], ["discussion", '#detail [data-tab="chat"]'], ["tousagents", '#detail [data-tab="config"]'], ["archiver", '[data-act="archive"]'],
+  ["suivre", '[data-act="follow"]'], ["yeux", '[data-act="eyes"]'], ["tenue", '[data-act="wear"], #detail [data-tab="look"]'], ["reunion", '[data-act="meet"], [data-act="talk"]'], ["discuter", '[data-act="say"]'], ["conso", '[data-act="usage"], [data-usage]'],
+  ["executions", '#detail [data-tab="activity"]'], ["nouveauticket", '#detail [data-tab="new"], [data-act="give"]'], ["tickets", '#detail [data-tab="issues"]'], ["discussion", '#detail [data-tab="chat"]'], ["tousagents", '#detail [data-tab="config"]'], ["archiver", '[data-act="archive"]'],
   ["instructions", '[name="instructions"]'], ["machine", '[name="runtimeId"], [name="runtime"]'], ["modele", '[name="model"], [name="thinkingLevel"], [name="thinking"]'], ["enmemetemps", '[name="maxConcurrent"]'], ["quiappelle", '[name="permission"]'], ["mcp", '[name="mcp"], [name="mcpConfig"]'],
   // Les tâches planifiées
   ["horaire", '[name="cron"], .when-pick, .trig'], ["sortie", '#sched-detail [name="mode"]'], ["do:schedule-edit", '#sched-detail [data-act="edit"]'], ["do:schedule-delete", '#sched-detail [data-act="delete"]'], ["essai", '[data-act="trigger"]'], ["pause", '[data-act="pause"], [data-act="resume"]'], ["filtretaches", '[data-f="active"], [data-f="paused"]'], ["planifiees", ".arow, .sched"],

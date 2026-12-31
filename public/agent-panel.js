@@ -4,13 +4,17 @@ import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
 import { LOCALE, TZ } from "./locale.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
-import { statusLabel, statusOptions } from "./statuses.js";
+import { isEnded, statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
 import { bindDraft, failed } from "./sender.js";
-import { dropDraft } from "./drafts.js";
+import { draftOf, dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 import { WAITS, isOff } from "./work.js";
-import { reach, refusal } from "./reach.js";
+import { SILENT, reach, refusal } from "./reach.js";
+import { ask } from "./pick.js";
+import { createUndo } from "./undo.js";
+import { every, put, syncRows } from "./reread.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -26,6 +30,7 @@ const RUN_STATUS = {
   failed: `${icon("circle-x")} échouée`,
   cancelled: `${icon("circle-stop")} annulée`,
 };
+const LIVE = ["running", "dispatched", "queued"];
 const STATE_LABEL = { working: "Au travail", blocked: "Bloqué", idle: "Disponible", offline: "Hors ligne" };
 
 function ago(iso) {
@@ -62,14 +67,23 @@ export async function api(path, body, { keepalive = false } = {}) {
   return json;
 }
 
-export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
+const TABS = [["activity", "history", "Activité"], ["chat", "messages-square", "Échanges"], ["issues", "clipboard-list", "Tickets"], ["new", "plus", "Tâche"], ["look", "shirt", "Tenue"], ["config", "sliders-horizontal", "Configurer"]];
+/** Ce que fait l'agent, en une ligne : quand elle change, ses exécutions et ses tickets ont changé aussi. */
+const workOf = (a) => (a ? [a.state, a.today?.runs, ...(a.work ?? []).map((w) => `${w.id}${w.queued ? " en file" : ""}`), ...(a.blocked ?? []).map((b) => b.identifier)].join("|") : "");
+
+export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
   let cleanup = () => {};
   let agentId = null;
   let tab = "activity";
-  let auth = { enabled: false, auth: false };
-  let activity = null;
-  let poller = null;
+  // unknown : le serveur n'a pas dit si l'on est connecté. Ce n'est pas « pas de mot de passe ».
+  let auth = { enabled: false, auth: false, unknown: "wait" }, checking = false; // « wait », puis « silent » si le serveur n'a pas répondu
+  let activity = null, asked = 0, reading = false;
+  let seen = "", stale = false; // le travail de l'agent à la dernière lecture, et s'il a changé depuis
+  let poller = () => {}; // arrête la relecture des étapes
+  let faith = isMuslim();
+  let back = null; // ce qui avait la main avant l'ouverture
   const openRuns = new Set();
+  const undo = createUndo({ toast });
 
   el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button><div class="head"></div><div class="body"></div>`;
   const head = el.querySelector(".head");
@@ -80,51 +94,59 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
     const b = e.target.closest("[data-act]");
     if (!b) return;
     if (handleFailAction(b)) return;
-    if (b.dataset.act === "wear") {
-      setWear(agentId, b.dataset.wear);
-      renderHead();
-      return onWear();
-    }
     if (b.dataset.act === "usage") return onUsage();
+    if (b.dataset.act === "give") return give();
     if (b.dataset.act === "say") return onChat(agentId);
     if (b.dataset.act === "follow" || b.dataset.act === "eyes") return onFollow(agentId, b.dataset.act === "eyes");
     if (b.dataset.act === "meet" || b.dataset.act === "talk") return onMeet(agentId, b.dataset.act === "talk");
-    if (b.dataset.act === "rerun" && confirm(`Lancer ${b.dataset.label} de nouveau avec cet agent ?`)) {
-      actRaw(() => api(`/api/issues/${b.dataset.issue}/rerun`, {}), `${b.dataset.label} remis en file.`);
-    }
+    if (b.dataset.act === "rerun") rerun(b);
   });
-
-  head.addEventListener("change", (e) => {
-    const { clothes } = e.target.dataset;
-    if (!clothes) return;
-    setClothes(agentId, wearOf(getAgent(agentId)), clothes, e.target.value);
-    renderHead(true);
-    head.querySelector(`[data-clothes="${clothes}"]`)?.focus();
-    onWear();
-  });
+  /** « Confier un travail » : le formulaire, prêt à écrire. */
+  function give() {
+    if (!canSee(auth)) return login();
+    if (!body.querySelector(".new-task")) (tab = "new"), renderBody();
+    const title = body.querySelector("[name=title]");
+    title?.scrollIntoView({ block: "center" }), title?.focus({ preventScroll: true });
+  }
+  const nameOf = () => getAgent(agentId)?.name ?? "cet agent";
+  /** Relance le responsable du ticket : Multica prend celui du moment, même s'il a changé depuis la lecture. */
+  const rerun = (b) => ask(b, { text: `Relancer ${nameOf()} sur ${b.dataset.label} ?`, hint: "Le responsable actuel du ticket refait un passage. Cela consomme à nouveau.", choices: [
+    { label: "Relancer", tone: "primary", run: () => run(() => api(`/api/issues/${b.dataset.issue}/rerun`, {}), `${b.dataset.label} remis en file.`) },
+  ] });
 
   /** Barbe ou hijab, puis la tenue et la coiffe. */
   function clothesRow(a) {
     const wear = wearOf(a), c = choiceOf(a.id, wear);
     const pick = (part, label, list) => `<label>${label}<select data-clothes="${part}">${[["auto", "Au hasard"], ...list].map(([k, l]) => `<option value="${k}"${c[part] === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
-    return `<div class="wear" role="group" aria-label="Barbe ou hijab">${[["barbe", "Barbe"], ["hijab", "Hijab"]].map(([k, l]) => `<button type="button" data-act="wear" data-wear="${k}" aria-pressed="${wear === k}">${l}</button>`).join("")}</div>
-      <div class="clothes">${pick("outfit", "Tenue", OUTFITS[wear])}${wear === "barbe" ? pick("hat", "Coiffe", HATS) : ""}</div>`;
+    return `<div class="section-title">En mode muslim</div><div class="wear" role="group" aria-label="Barbe ou hijab">${[["barbe", "Barbe"], ["hijab", "Hijab"]].map(([k, l]) => `<button type="button" data-act="wear" data-wear="${k}" aria-pressed="${wear === k}">${l}</button>`).join("")}</div>
+      <div class="clothes">${pick("outfit", "Tenue", OUTFITS[wear])}${wear === "barbe" ? pick("hat", "Coiffe", HATS) : ""}</div><p class="muted small">Ce choix reste dans ce navigateur.</p>`;
   }
+  const dress = () => {
+    const box = body.querySelector(".wear-at"), a = getAgent(agentId);
+    if (box) keepFocus(box, () => put(box, a && isMuslim() ? clothesRow(a) : ""));
+  };
+  body.addEventListener("change", (e) => {
+    const { clothes } = e.target.dataset;
+    if (!clothes) return;
+    setClothes(agentId, wearOf(getAgent(agentId)), clothes, e.target.value);
+    dress(), renderHead(), onWear();
+  });
 
   let drawn = "";
-  /** L'en-tête suit l'agent en direct, sans jamais fermer une liste que l'on est en train d'utiliser. */
-  function renderHead(force = false) {
+  /** L'en-tête suit l'agent en direct. */
+  function renderHead() {
     const a = getAgent(agentId);
-    if (!a || (!force && document.activeElement?.matches("select") && head.contains(document.activeElement))) return;
+    if (!a) return;
     const html = `
-      <h2>${face(a, "big")}<span>${esc(a.name)}</span></h2>
+      <h2>${face(a, "big")}<span id="detail-nom">${esc(a.name)}</span></h2>
       <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
       <div class="meta">${a.today?.runs ? `<b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ${a.today.ok} terminée${a.today.ok > 1 ? "s" : ""}${a.today.failed ? ` · ${a.today.failed} en échec` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · ${a.review} en revue` : ""}</div>
       ${winsLine(a.wins) ? `<div class="meta wins">${icon("trophy")} ${esc(winsLine(a.wins, isMuslim()))}</div>` : ""}
-      ${isMuslim() ? clothesRow(a) : ""}
       ${usageLine(agentId)}
       <div class="head-actions">
-        <button type="button" data-act="say" title="Lui parler, sans créer de ticket">${icon("message-circle")} Discuter</button>
+        <button type="button" class="primary" data-act="give" title="Écrire une tâche pour cet agent">${icon("send")} Confier un travail</button>
+        <button type="button" data-act="say" title="Lui parler, sans créer de ticket. L’onglet « Échanges » garde tout ce que vous vous êtes dit.">${icon("message-circle")} Discuter</button></div>
+      <div class="head-actions">
         <button type="button" data-act="follow" title="La caméra accompagne cet agent partout">${icon("locate-fixed")} Suivre</button>
         <button type="button" data-act="eyes" title="Voir ce que cet agent voit">${icon("eye")} Voir par ses yeux</button></div>
       ${canSee(auth) ? `<div class="head-actions">
@@ -133,10 +155,9 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
       ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
         .map((b) => `<div class="item pend"><div>${ticketHtml(b)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
-            <button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("circle-check")} Terminer</button>
+            <button type="button" class="primary" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
             <button type="button" data-act="issue-status" data-status="todo" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("undo-2")} Remettre en file</button>
-            <button type="button" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
-            <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("ban")} Annuler</button></div>` : ""}</div>`)
+            ${endButtons(b, "blocked")}</div>` : ""}</div>`)
         .join("")}` : ""}
       ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}`;
     if (html === drawn) return;
@@ -146,25 +167,22 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
     if (key) head.querySelector(key)?.focus({ preventScroll: true });
   }
 
+  /** Terminer ou annuler un ticket : jamais le bouton mis en avant, et rien si c'est déjà fait. `was` : son statut, pour y revenir. */
+  const endButtons = (issue, was) => (isEnded(was) ? "" : [["done", "circle-check", "Terminer"], ["cancelled", "ban", "Annuler"]].map(([to, ic, verb]) => `<button type="button"${to === "cancelled" ? ' class="danger"' : ""} data-act="issue-status" data-status="${to}" data-was="${esc(was)}" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">${icon(ic)} ${verb} le ticket</button>`).join(""));
   /** Botões para uma execução que falhou: resolver a issue ou arquivar a falha. */
   function failActions(runId, issue, acked) {
-    const iss = issue
-      ? `<button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">${icon("circle-check")} Terminer le ticket</button>
-         <button type="button" class="danger" data-act="issue-status" data-status="cancelled" data-issue="${issue.id}" data-label="${esc(issue.identifier)}">${icon("ban")} Annuler le ticket</button>`
-      : "";
-    return `${iss}<button type="button" data-act="ack" data-run="${runId}" data-ack="${acked ? "0" : "1"}">${acked ? `${icon("undo-2")} Désarchiver l’échec` : `${icon("archive")} Archiver l’échec`}</button>`;
+    return `${issue ? endButtons(issue, issue.status) : ""}<button type="button" data-act="ack" data-run="${runId}" data-ack="${acked ? "0" : "1"}">${acked ? `${icon("undo-2")} Désarchiver l’échec` : `${icon("archive")} Archiver l’échec`}</button>`;
   }
 
   const STATUS_MSG = { done: "terminé", cancelled: "annulé", todo: "remis en file", in_progress: "en cours" };
   /** Change le statut d'un ticket de cet agent, après avoir dit qui se mettra au travail. Rend faux si on renonce. */
   async function toStatus(anchor, ticket, status, done) {
-    const go = await import("./starters.js").then((m) => m.confirmStatus(anchor, { tickets: [{ ...ticket, owner: `agent:${agentId}` }], status, agents: getAgents() }), () => flash("Rien n’a changé : la page n’a pas pu se charger. Réessaie.", false));
-    if (go) await actRaw(() => api(`/api/issues/${ticket.id}/status`, { status, ...(go.noStart ? { noStart: true } : {}) }), done);
-    return Boolean(go);
+    const go = await import("./starters.js").then((m) => m.confirmStatus(anchor, { tickets: [{ ...ticket, owner: `agent:${agentId}` }], status, agents: getAgents() }), () => toast("Rien n’a changé : la page n’a pas pu se charger. Réessaie.", false));
+    return Boolean(go) && run(() => api(`/api/issues/${ticket.id}/status`, { status, ...(go.noStart ? { noStart: true } : {}) }), done);
   }
   /** Trata os botões de falha/pendência (no cabeçalho ou no corpo). Retorna true se tratou. */
   function handleFailAction(b) {
-    const { act: kind, run, issue, label, status } = b.dataset;
+    const { act: kind, run: runId, issue, label, status, was } = b.dataset;
     if (kind === "issue-status") {
       // Remettre en file peut lancer un agent : on dit lequel. Le projet d'un ticket bloqué n'est pas connu ici.
       if (status === "todo") {
@@ -172,46 +190,52 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
         toStatus(b, { id: issue, identifier: label, status: "blocked", project: known?.project, by: known?.by }, status, `${label} ${STATUS_MSG[status]}.`);
         return true;
       }
-      const verb = { done: "Terminer", cancelled: "Annuler" }[status] ?? status;
-      if (!confirm(`${verb} ${label} ?`)) return true;
-      actRaw(() => api(`/api/issues/${issue}/status`, { status }), `${label} ${STATUS_MSG[status] ?? status}.`);
+      // Cela se défait : on le fait tout de suite, avec « Annuler » dans le message. Sauf si l'agent est en plein dedans.
+      const go = () => run(() => api(`/api/issues/${issue}/status`, { status }), `${label} ${STATUS_MSG[status] ?? status}.`, () => api(`/api/issues/${issue}/status`, { status: was, noStart: true }));
+      if (getAgent(agentId)?.work.some((w) => w.issue?.id === issue && !w.queued)) ask(b, { text: `${nameOf()} travaille encore sur ${label}`, hint: "Changer le statut n’arrête pas forcément son travail.", choices: [{ label: `${status === "done" ? "Terminer" : "Annuler"} le ticket`, run: go }] });
+      else go();
       return true;
     }
     if (kind === "ack") {
       const on = b.dataset.ack === "1";
-      actRaw(() => api("/api/acks", { id: run, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.");
+      run(() => api("/api/acks", { id: runId, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.");
       return true;
     }
     return false;
   }
 
   function renderBody() {
-    clearInterval(poller);
+    poller(), (poller = () => {});
     cleanup();
     cleanup = () => {};
-    if (!auth.enabled && !auth.read) {
-      body.innerHTML = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur (aucun mot de passe administrateur défini).</p>`;
+    faith = isMuslim();
+    if (auth.unknown) {
+      body.innerHTML = auth.unknown === "silent" ? `<p class="muted">${SILENT}</p><button type="button" data-act="recheck">Réessayer</button>` : `<p class="muted">Chargement…</p>`;
       return;
+    }
+    const dressed = `<div class="wear-at"></div>`; // la tenue du mode muslim se choisit aussi sans être connecté
+    if (!auth.enabled && !auth.read) {
+      body.innerHTML = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur (aucun mot de passe administrateur défini).</p>${dressed}`;
+      return dress();
     }
     if (!canSee(auth)) {
-      body.innerHTML = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>`;
-      return;
+      body.innerHTML = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>${dressed}`;
+      return dress();
     }
     body.innerHTML = `
-      <div class="tabs" role="tablist">
-        ${[["activity", `${icon("history")} Activité`], ["chat", `${icon("message-circle")} Conversation`], ["chats", `${icon("messages-square")} Chats`], ["issues", `${icon("clipboard-list")} Tickets`], ["new", `${icon("plus")} Tâche`], ["look", `${icon("shirt")} Tenue`], ["config", `${icon("sliders-horizontal")} Configurer`]]
-          .map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`)
-          .join("")}
+      <div class="tabs" role="tablist" aria-label="Rubriques de la fiche">
+        ${TABS.map(([k, ic, l]) => `<button type="button" role="tab" id="detail-${k}" aria-controls="detail-onglet" data-tab="${k}" aria-selected="${tab === k}" tabindex="${tab === k ? 0 : -1}">${icon(ic)} ${l}</button>`).join("")}
       </div>
-      <div class="tab-body"></div>`;
+      ${tab === "look" ? dressed : ""}<div class="tab-body" id="detail-onglet" role="tabpanel" aria-labelledby="detail-${tab}"></div>`;
+    dress();
     const tb = body.querySelector(".tab-body");
     if (tab === "new") return renderNew(tb);
-    const extra = { chat: "renderConversation", chats: "renderChats", config: "renderConfig", look: "renderLook" }[tab];
+    const extra = { chat: "renderTalks", config: "renderConfig", look: "renderLook" }[tab];
     if (extra) {
       const a = getAgent(agentId);
       let left = false, end = null; // l'onglet peut changer avant que son code soit arrivé
       cleanup = () => ((left = true), end?.());
-      import("./agent-extra.js").then((m) => left || (end = m[extra](tb, { agent: a, api, flash, onChanged: (info) => onChanged(agentId, info) }) ?? null), () => left || (tb.innerHTML = `<p class="error">Cet onglet n’a pas pu se charger. Réessaie.</p>`));
+      import("./agent-extra.js").then((m) => left || (end = m[extra](tb, { agent: a, api, toast, onChanged: (info) => onChanged(agentId, info) }) ?? null), () => left || (tb.innerHTML = `<p class="error">Cet onglet n’a pas pu se charger. Réessaie.</p>`));
       return;
     }
     if (!activity) {
@@ -225,93 +249,99 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
     }
     if (tab === "activity") renderActivity(tb);
     else renderIssues(tb);
+    freshen();
+  }
+  const shows = () => ["activity", "issues"].includes(tab); // les onglets faits de cette lecture
+  /** Après une lecture : les autres onglets ne bougent pas, on y écrit peut-être. */
+  function drawActivity() {
+    if (!shows()) return;
+    const tb = body.querySelector(".tab-body");
+    if (!canSee(auth) || !activity || activity.error || !tb?.querySelector(".rows")) return renderBody();
+    keepFocus(body, () => (tab === "activity" ? renderActivity(tb) : renderIssues(tb)));
+  }
+  /** Le travail de l'agent a changé : on relit si l'onglet le montre et si quelqu'un regarde ; sinon, plus tard. */
+  function freshen() {
+    if (stale && !reading && activity && agentId && shows() && canSee(auth) && !document.hidden) loadActivity();
+  }
+  document.addEventListener("visibilitychange", freshen);
+
+  /** Le cadre d'un onglet en liste, puis ses lignes : redessinées une à une, sans refermer ce qui est ouvert. */
+  function listIn(tb, title) {
+    if (!tb.querySelector(".rows")) tb.innerHTML = `<div class="toolbar"><small class="muted"></small><button type="button" data-act="reload">${icon("refresh-cw")} Actualiser</button></div><div class="rows"></div>`;
+    tb.querySelector(".toolbar small").textContent = title;
+    return tb.querySelector(".rows");
   }
 
   function renderActivity(tb) {
-    const runs = activity.runs;
-    tb.innerHTML =
-      `<div class="toolbar"><small class="muted">${runs.length} dernières exécutions</small><button type="button" data-act="reload">${icon("refresh-cw")} Actualiser</button></div>` +
-      (runs.length
-        ? runs
-            .map((r) => {
-              const live = ["running", "dispatched", "queued"].includes(r.status);
-              const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Chat${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
-              const failed = r.status === "failed";
-              return `<div class="run ${live ? "live" : ""} ${failed ? (r.acked ? "acked" : "failed") : ""}" data-run="${r.id}">
-                <div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${failed && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${[ago(r.createdAt), duration(r.startedAt, r.completedAt)].filter(Boolean).join(" · ")}</small></div>
+    const runs = activity.runs, list = listIn(tb, `${runs.length} dernières exécutions`);
+    syncRows(list, runs.length ? runs.map((r) => ({ key: r.id, html: `<div class="run" data-run="${r.id}"><div class="run-info"></div><div class="steps" hidden></div></div>` })) : [{ key: "", html: `<p class="muted">Aucune exécution récente.</p>` }]);
+    for (const r of runs) {
+      const row = list.querySelector(`.run[data-run="${r.id}"]`), steps = row.querySelector(".steps");
+      const live = LIVE.includes(r.status), failed = r.status === "failed", open = openRuns.has(r.id);
+      const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Chat${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
+      const again = r.issue && !live ? `<button type="button"${failed && !r.acked ? ' class="primary"' : ""} data-act="again" data-run="${r.id}" data-label="${esc(r.issue.identifier)}">${icon("repeat-2")} Relancer</button>` : "";
+      row.className = `run ${live ? "live" : ""} ${failed ? (r.acked ? "acked" : "failed") : ""}`;
+      put(row.querySelector(".run-info"), `<div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${failed && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${[ago(r.createdAt), duration(r.startedAt, r.completedAt)].filter(Boolean).join(" · ")}</small></div>
                 <div class="run-what">${what}</div>
                 ${r.error ? `<div class="error small">${esc(r.error)}</div>` : ""}
                 <div class="run-actions">
-                  <button type="button" data-act="steps" data-run="${r.id}">${openRuns.has(r.id) ? `${icon("chevron-up")} Masquer les étapes` : `${icon("chevron-down")} Voir les étapes`}</button>
-                  ${live ? `<button type="button" class="danger" data-act="cancel" data-run="${r.id}">${icon("circle-stop")} Annuler</button>` : ""}
-                  ${r.issue && !live ? `<button type="button" data-act="rerun" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("repeat-2")} Relancer</button>` : ""}
-                  ${failed ? failActions(r.id, r.issue, r.acked) : ""}
-                </div>
-                <div class="steps" ${openRuns.has(r.id) ? "" : "hidden"}></div>
-              </div>`;
-            })
-            .join("")
-        : `<p class="muted">Aucune exécution récente.</p>`);
-    for (const id of openRuns) loadSteps(id);
-    // Enquanto houver run ao vivo aberta, atualiza os passos a cada 6 s.
-    if (runs.some((r) => openRuns.has(r.id) && ["running", "dispatched", "queued"].includes(r.status))) {
-      poller = setInterval(() => {
-        for (const id of openRuns) loadSteps(id);
-      }, 6000);
+                  ${failed ? again : ""}
+                  <button type="button" data-act="steps" data-run="${r.id}" aria-expanded="${open}">${open ? `${icon("chevron-up")} Masquer les étapes` : `${icon("chevron-down")} Voir les étapes`}</button>
+                  ${live ? `<button type="button" class="danger" data-act="cancel" data-run="${r.id}">${icon("circle-stop")} Arrêter</button>` : ""}
+                  ${failed ? failActions(r.id, r.issue, r.acked) : again}
+                </div>`);
+      steps.hidden = !open;
+      if (open && steps.dataset.status !== r.status) loadSteps(r);
     }
+    // Enquanto houver run ao vivo aberta, atualiza os passos a cada 6 s.
+    const follow = () => runs.filter((r) => openRuns.has(r.id) && LIVE.includes(r.status));
+    poller();
+    poller = follow().length ? every(6000, () => Promise.all(follow().map(loadSteps))) : () => {};
   }
 
-  async function loadSteps(runId) {
-    const box = body.querySelector(`.run[data-run="${runId}"] .steps`);
+  async function loadSteps(r) {
+    const box = body.querySelector(`.run[data-run="${r.id}"] .steps`);
     if (!box) return;
+    box.dataset.status = r.status;
     if (!box.innerHTML) box.innerHTML = `<p class="muted">Chargement des étapes…</p>`;
     try {
-      const { messages } = await api(`/api/runs/${runId}/messages`);
+      const { messages } = await api(`/api/runs/${r.id}/messages`);
       const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 10;
-      box.innerHTML = messages.length
-        ? messages
-            .map((m) =>
-              m.type === "text"
-                ? `<div class="step text">${icon("message-circle")} ${esc(m.text)}</div>`
-                : m.type === "tool"
-                  ? `<div class="step tool">${icon("wrench")} <b>${esc(m.tool)}</b> <code>${esc(m.text)}</code></div>`
-                  : m.type === "result"
-                    ? `<details class="step result"><summary>résultat</summary><pre>${esc(m.text)}</pre></details>`
-                    : "",
-            )
-            .join("")
-        : `<p class="muted">Aucune étape enregistrée (les discussions ne gardent pas toujours leurs messages).</p>`;
+      const html = {
+        text: (m) => `<div class="step text">${icon("message-circle")} ${esc(m.text)}</div>`,
+        tool: (m) => `<div class="step tool">${icon("wrench")} <b>${esc(m.tool)}</b> <code>${esc(m.text)}</code></div>`,
+        result: (m) => `<details class="step result"><summary>résultat</summary><pre>${esc(m.text)}</pre></details>`,
+      };
+      const rows = messages.filter((m) => Object.hasOwn(html, m.type)).map((m, k) => ({ key: m.seq ?? `n${k}`, html: html[m.type](m) }));
+      syncRows(box, rows.length ? rows : [{ key: "", html: `<p class="muted">Aucune étape enregistrée (les discussions ne gardent pas toujours leurs messages).</p>` }]);
       if (atBottom) box.scrollTop = box.scrollHeight;
     } catch (e) {
-      box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      delete box.dataset.status;
+      if (!box.querySelector(".step")) syncRows(box, [{ key: "", html: `<p class="error">${esc(e.message)}</p>` }]); // une relecture ratée n'efface pas ce qui est lu
     }
   }
 
   function renderIssues(tb) {
-    const issues = activity.issues;
-    tb.innerHTML =
-      `<div class="toolbar"><small class="muted">Tickets attribués (${issues.length} plus récents)</small><button type="button" data-act="reload">${icon("refresh-cw")} Actualiser</button></div>` +
-      (issues.length
-        ? issues
-            .map(
-              (i) => `<div class="issue" data-issue="${i.id}">
-                <div>${ticketHtml(i)}</div>
+    const issues = activity.issues, list = listIn(tb, `Tickets attribués (${issues.length} plus récents)`);
+    // Le formulaire reste hors de ce qui se redessine : on y écrit peut-être.
+    syncRows(list, issues.length ? issues.map((i) => ({ key: i.id, html: `<div class="issue" data-issue="${i.id}"><div class="issue-info"></div>
+                <form class="instruct" data-issue="${i.id}" hidden>
+                  <textarea required rows="3" aria-label="Consigne pour ${esc(i.identifier)}" placeholder="Que doit faire l’agent sur ce ticket ?"></textarea>
+                  <small class="muted">Elle s’ajoute à la discussion du ticket, et le met au travail.</small>
+                  <button type="submit" class="primary">Envoyer à l’agent</button>
+                </form></div>` })) : [{ key: "", html: `<p class="muted">Aucun ticket attribué.</p>` }]);
+    for (const i of issues) {
+      const row = list.querySelector(`.issue[data-issue="${i.id}"]`), info = row.querySelector(".issue-info"), field = row.querySelector("textarea");
+      if (!info.querySelector("select:focus")) put(info, `<div>${ticketHtml(i)}</div>
                 <div class="issue-actions">
                   <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}">
                     ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${esc(l)}</option>`).join("")}
                   </select>
                   <button type="button" data-act="instruct" data-issue="${i.id}">${icon("message-circle")} Donner une consigne</button>
                   <button type="button" data-act="rerun" data-issue="${i.id}" data-label="${esc(i.identifier)}">${icon("repeat-2")} Relancer</button>
-                </div>
-                <form class="instruct" data-issue="${i.id}" hidden>
-                  <textarea required rows="3" placeholder="Que doit faire l’agent sur ce ticket ?"></textarea>
-                  <button type="submit" class="primary">Envoyer à l’agent</button>
-                </form>
-              </div>`,
-            )
-            .join("")
-        : `<p class="muted">Aucun ticket attribué.</p>`);
-    for (const f of tb.querySelectorAll("form.instruct")) bindDraft(f.querySelector("textarea"), `ticket:${f.dataset.issue}`);
+                </div>`);
+      if (!field.dataset.bound) (field.dataset.bound = "1"), bindDraft(field, `ticket:${i.id}`);
+    }
   }
 
   function renderNew(tb) {
@@ -325,83 +355,100 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
         <div class="result"></div>
       </form>`;
     const form = tb.querySelector("form");
-    form.tray = createTray({ tray: form.querySelector(".tk-tray"), field: form.elements.prompt, drop: form, toast: flash });
+    form.tray = createTray({ tray: form.querySelector(".tk-tray"), field: form.elements.prompt, drop: form, toast });
     form.querySelector("[data-join]").addEventListener("click", form.tray.choose);
     bindDraft(tb.querySelector("[name=title]"), `agent:${agentId}:titre`);
     bindDraft(tb.querySelector("[name=prompt]"), `agent:${agentId}:tache`);
   }
 
   async function loadActivity() {
-    const id = agentId;
+    const id = agentId, mine = ++asked;
     if (!id) return;
+    (seen = workOf(getAgent(id))), (stale = false), (reading = true);
+    let got;
     try {
-      const a = await api(`/api/agents/${id}/activity`);
-      if (id !== agentId) return;
-      activity = a;
+      got = await api(`/api/agents/${id}/activity`);
     } catch (e) {
+      got = { error: e.message, status: e.status };
       if (e.status === 401) {
         auth.auth = false;
         onAuthChange(auth);
       }
-      activity = { error: e.message };
     }
-    renderBody();
+    if (mine !== asked) return; // un autre agent, ou une lecture plus récente
+    reading = false;
+    if (id !== agentId) return;
+    if (got.error && activity && !activity.error && got.status !== 401) return void (stale = true); // ce qui est affiché reste, on réessaiera
+    activity = got;
+    drawActivity();
+    freshen();
   }
 
-  function flash(msg, ok = true) {
-    const t = document.createElement("div");
-    t.className = `toast ${ok ? "" : "bad"}`;
-    t.textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), 4000);
-  }
-
-  async function act(fn, okMsg) {
-    return actRaw(fn, okMsg);
-  }
-
-  async function actRaw(fn, okMsg) {
+  /** Une action : dit ce qui s'est passé, puis relit. `undoing` la défait ; il est alors proposé huit secondes. */
+  async function run(fn, said, undoing = null) {
+    const on = agentId;
     try {
       await fn();
-      flash(okMsg);
-      activity = null;
-      renderBody();
-      onChanged(agentId);
     } catch (e) {
-      flash(e.message, false);
+      toast(e.message, false);
+      return false;
     }
+    if (undoing) undo.offer(said, () => run(undoing, "Action annulée."));
+    else toast(said);
+    if (on === agentId) {
+      if (activity && shows()) loadActivity();
+      else activity = null;
+    }
+    onChanged(on);
+    return true;
   }
 
   body.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act], [data-tab]");
     if (!b || b.tagName === "SELECT") return;
     if (b.dataset.tab) {
+      if (tab === b.dataset.tab && body.querySelector(".tab-body")) return; // déjà là : ce qui est écrit reste
       tab = b.dataset.tab;
-      return renderBody();
+      return keepFocus(body, renderBody);
     }
-    const { act: kind, run, issue, label } = b.dataset;
+    const { act: kind, run: runId, issue, label } = b.dataset;
     if (kind === "login") return login();
+    if (kind === "recheck") return recheck();
+    if (kind === "wear") return setWear(agentId, b.dataset.wear), dress(), renderHead(), onWear();
     if (handleFailAction(b)) return;
     if (kind === "reload") {
       activity = null;
       return renderBody();
     }
     if (kind === "steps") {
-      if (openRuns.has(run)) openRuns.delete(run);
-      else openRuns.add(run);
-      return renderActivity(body.querySelector(".tab-body"));
+      if (openRuns.has(runId)) openRuns.delete(runId), delete body.querySelector(`.run[data-run="${runId}"] .steps`).dataset.status; // rouvertes, elles se relisent
+      else openRuns.add(runId);
+      return drawActivity();
     }
-    if (kind === "cancel" && confirm("Annuler cette exécution ? L’agent est interrompu aussitôt.")) {
-      return act(() => api(`/api/runs/${run}/cancel`, {}), "Exécution annulée.");
+    if (kind === "cancel") {
+      return ask(b, { text: "Arrêter cette exécution ?", hint: "Son travail en cours s’interrompt. Ce qui est déjà fait reste.", choices: [
+        { label: "Arrêter l’exécution", tone: "danger", run: () => run(() => api(`/api/runs/${runId}/cancel`, {}), "Exécution arrêtée.") },
+      ] });
     }
-    if (kind === "rerun" && confirm(`Lancer ${label} de nouveau avec cet agent ?`)) {
-      return act(() => api(`/api/issues/${issue}/rerun`, {}), `${label} remis en file.`);
+    if (kind === "rerun") return rerun(b);
+    if (kind === "again") {
+      return ask(b, { text: `Relancer cette exécution de ${label} ?`, hint: `${nameOf()} reprend ce travail. Cela consomme à nouveau.`, choices: [
+        { label: "Relancer", tone: "primary", run: () => run(() => api(`/api/runs/${runId}/rerun`, {}), `${label} remis en file.`) },
+      ] });
     }
     if (kind === "instruct") {
       const f = body.querySelector(`form.instruct[data-issue="${issue}"]`);
       f.hidden = !f.hidden;
       if (!f.hidden) f.querySelector("textarea").focus();
     }
+  });
+  // Les flèches vont d'un onglet à l'autre ; Entrée ouvre celui qui a la main, pour ne pas tout lire au passage.
+  body.addEventListener("keydown", (e) => {
+    const at = e.target.closest?.('[role="tab"]'), all = [...body.querySelectorAll('[role="tab"]')], k = all.indexOf(at);
+    const to = { ArrowRight: (k + 1) % all.length, ArrowLeft: k - 1, Home: 0, End: -1 }[e.key];
+    if (!at || to === undefined) return;
+    e.preventDefault(), e.stopPropagation(); // la vue 3D suit aussi les flèches
+    all.at(to).focus();
   });
 
   body.addEventListener("change", (e) => {
@@ -419,65 +466,86 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
     try {
       if (f.classList.contains("new-task")) {
         const to = agentId; // on peut ouvrir un autre agent pendant l’envoi
-        const { issue } = await api(`/api/agents/${to}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value, files: await uploadAll(f.tray.files) });
+        const title = f.elements.title.value, prompt = f.elements.prompt.value;
+        const { issue } = await api(`/api/agents/${to}/task`, { title, prompt, files: await uploadAll(f.tray.files) });
         f.tray.set([]);
-        dropDraft(`agent:${to}:titre`), dropDraft(`agent:${to}:tache`);
         f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent a déjà reçu la tâche."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
-        f.reset();
+        // Écrit pendant l'envoi : ce n'est pas ce qui vient de partir, on le garde.
+        for (const [n, sent, key] of [["title", title, "titre"], ["prompt", prompt, "tache"]]) {
+          if (f.elements[n].value === sent) f.elements[n].value = "";
+          if (draftOf(`agent:${to}:${key}`) === sent) dropDraft(`agent:${to}:${key}`);
+        }
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
-        const { refused } = await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
-        dropDraft(`ticket:${f.dataset.issue}`);
-        flash(refused ? "Consigne envoyée, mais Multica n’a pas voulu réveiller cet agent." : isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.", !refused);
-        f.reset();
-        f.hidden = true;
+        const field = f.querySelector("textarea"), text = field.value, key = `ticket:${f.dataset.issue}`;
+        const { refused } = await api(`/api/issues/${f.dataset.issue}/comment`, { text, agentId, agentName: a?.name });
+        if (draftOf(key) === text) dropDraft(key);
+        toast(refused ? "Consigne envoyée, mais Multica n’a pas voulu réveiller cet agent." : isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.", !refused);
+        if (field.value === text) (field.value = ""), (f.hidden = true);
       }
     } catch (err) {
-      flash(failed(err), false);
+      toast(failed(err), false);
     } finally {
       btn.disabled = false;
     }
   });
 
   async function login() {
-    if (!auth.enabled) return flash(`${READ_ONLY}.`, false); // pas de mot de passe sur ce serveur : rien à saisir
+    if (auth.unknown) return toast(SILENT, false), recheck();
+    if (!auth.enabled) return toast(`${READ_ONLY}.`, false); // pas de mot de passe sur ce serveur : rien à saisir
+    if (document.querySelector("dialog.login")) return;
     const dlg = document.createElement("dialog");
     dlg.className = "login";
+    dlg.setAttribute("aria-labelledby", "login-titre");
     dlg.innerHTML = `<form method="dialog">
-        <h3>Se connecter au panneau</h3>
-        <input type="password" name="password" autocomplete="current-password" required placeholder="Mot de passe administrateur" />
-        <p class="error small" hidden></p>
-        <div class="row"><button value="cancel" formnovalidate type="submit">Annuler</button><button class="primary" value="ok" type="submit">Se connecter</button></div>
+        <h3 id="login-titre">Se connecter au panneau</h3>
+        <label>Mot de passe administrateur<input type="password" name="password" autocomplete="current-password" required /></label>
+        <p class="error small" role="alert" hidden></p>
+        <div class="row"><button type="button">Annuler</button><button class="primary" type="submit">Se connecter</button></div>
       </form>`;
     document.body.appendChild(dlg);
     dlg.showModal();
-    const form = dlg.querySelector("form");
+    const form = dlg.querySelector("form"), go = form.querySelector("[type=submit]"), p = form.querySelector(".error");
+    form.querySelector("[type=button]").addEventListener("click", () => dlg.close());
     form.addEventListener("submit", async (e) => {
-      if (e.submitter?.value !== "ok") return dlg.close();
       e.preventDefault();
+      if (go.disabled) return;
+      (go.disabled = true), (p.hidden = true);
       try {
         await api("/api/login", { password: form.password.value });
         auth = await api("/api/me");
         onAuthChange(auth);
         dlg.close();
         activity = null;
-        if (agentId) renderBody();
+        // La session a pu expirer pendant qu'on écrivait : le formulaire ouvert reste.
+        if (agentId) body.querySelector(".tab-body") ? drawActivity() : renderBody();
       } catch (err) {
-        const p = form.querySelector(".error");
         p.hidden = false;
         p.textContent = err.message;
       }
+      go.disabled = false;
     });
     dlg.addEventListener("close", () => dlg.remove());
   }
 
+  /** Demande au serveur si l'on est connecté. Sans réponse, on ne sait pas : on redemandera. */
+  async function check() {
+    if (checking) return auth;
+    checking = true;
+    const got = await api("/api/me").catch(() => null), first = auth.unknown === "wait";
+    checking = false;
+    auth = got ?? { ...auth, unknown: "silent" };
+    if (got || first) onAuthChange(auth);
+    if (agentId && (got || first)) renderBody();
+    return auth;
+  }
+  const recheck = () => void (auth.unknown === "silent" && check());
+
   return {
-    async init() {
-      auth = await api("/api/me").catch(() => ({ enabled: false, auth: false }));
-      onAuthChange(auth);
-      return auth;
-    },
+    init: check,
+    /** Le bureau répond de nouveau : la question restée sans réponse repart. */
+    recheck,
     login,
     get auth() {
       return auth;
@@ -491,29 +559,43 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
     /** Abre o painel do agente já numa aba (ex.: "new", "chat"). */
     showTab(id, t) {
       this.show(id);
-      if (!id) return;
+      if (!id || (tab === t && body.querySelector(".tab-body"))) return;
       tab = t;
       renderBody();
     },
     show(id) {
-      if (id !== agentId) {
+      const same = id === agentId, inside = el.contains(document.activeElement);
+      if (!same) {
         agentId = id;
         activity = null;
         openRuns.clear();
         tab = "activity";
       }
+      if (id && !inside) back = holdFocus();
       el.hidden = !id;
       if (!id) {
-        cleanup();
-        cleanup = () => {};
-        return clearInterval(poller);
+        poller(), cleanup();
+        poller = cleanup = () => {};
+        if (inside) back?.();
+        back = null;
+        return;
       }
-      renderHead(true);
-      renderBody();
+      renderHead();
+      if (!same) renderBody(); // le même agent : ce qu'on écrit dans sa fiche reste
+      if (!inside) el.focus({ preventScroll: true });
     },
-    /** A cada atualização do escritório: só o resumo, para não apagar formulários. */
-    refresh() {
-      if (agentId) renderHead();
+    /**
+     * A cada atualização do escritório: o resumo, e as execuções se o trabalho do agente mudou.
+     * live = false : une journée revue en accéléré, rien n'est à relire.
+     */
+    refresh(live = true) {
+      if (!agentId) return;
+      renderHead();
+      if (faith !== isMuslim()) (faith = isMuslim()), body.querySelector(".wear-at") && dress();
+      const now = workOf(getAgent(agentId));
+      if (!live || now === seen) return;
+      (seen = now), (stale = true);
+      freshen();
     },
   };
 }

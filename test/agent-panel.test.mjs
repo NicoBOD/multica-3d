@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import "./three.mjs";
+import { until } from "./serveur.mjs";
+
+/** Un élément de poche : il retient ce qu'on y écrit, et rend toujours le même enfant pour un même sélecteur. */
+function node() {
+  const kids = new Map(), heard = {};
+  const el = {
+    dataset: {}, style: {}, hidden: false, disabled: false, value: "", innerHTML: "", textContent: "", isConnected: true, children: [], childNodes: [], heard, scrollTop: 0, scrollHeight: 0, clientHeight: 0,
+    classList: { add() {}, toggle() {} },
+    addEventListener(t, f) { (heard[t] ??= []).push(f); },
+    fire(t, e = {}) { return Promise.all((heard[t] ?? []).map((f) => f({ preventDefault() {}, stopPropagation() {}, target: el, ...e }))); },
+    querySelector(s) { return this.miss?.(s) ? null : kids.get(s) ?? (kids.set(s, node()), kids.get(s)); },
+    querySelectorAll: () => [], contains: () => false, closest: () => null, matches: () => false, focus() {}, setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
+    insertBefore(x) { this.childNodes.push(x); }, remove() {},
+  };
+  return el;
+}
+const doc = { ...node(), body: node(), activeElement: null, hidden: false, createElement: () => ({ ...node(), content: { firstElementChild: node() } }) };
+Object.assign(globalThis, { document: doc, window: globalThis, addEventListener() {}, MutationObserver: class { observe() {} } });
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const { createAgentPanel } = await import("../public/agent-panel.js");
+const { createChat } = await import("../public/chat.js");
+const { whoCan } = await import("../public/agent-extra.js");
+const { initials } = await import("../public/faces.js");
+const { HAIRS, HAIR_NAMES, SKINS, SKIN_NAMES } = await import("../public/looks.js");
+
+const agent = (id, name) => ({ id, name, state: "idle", machine: "poste", provider: "essai", work: [], blocked: [], today: null });
+/** Une fiche, et un serveur dont on tient les réponses : `reply(adresse, statut, corps)`. */
+function sheet(t) {
+  const waiting = [], auths = [], says = [], agents = [agent("a1", "Un"), agent("a2", "Deux")];
+  t.mock.method(globalThis, "fetch", (path) => new Promise((ok, ko) => waiting.push({ path, ok, ko })));
+  const el = node(), body = el.querySelector(".body");
+  body.miss = (s) => s === ".tab-body" && !/tab-body/.test(body.innerHTML);
+  const panel = createAgentPanel(el, { toast: (m, good = true) => says.push([m, good]), getAgent: (id) => agents.find((a) => a.id === id), onClose() {}, onAuthChange: (a) => auths.push({ ...a }) });
+  const take = async (part) => waiting.splice(waiting.indexOf(await until(() => waiting.find((w) => w.path.includes(part)))), 1)[0];
+  const reply = async (part, status, json) => {
+    (await take(part)).ok({ ok: status < 400, status, json: async () => json });
+    await new Promise((r) => setTimeout(r, 5));
+  };
+  return { panel, body, auths, says, agents, reply, take, asked: (part) => waiting.filter((w) => w.path.includes(part)).length };
+}
+const READY = { enabled: true, auth: true }, EMPTY = { runs: [], issues: [] };
+
+test("fiche d'un agent : la lecture qui arrive ne touche pas l'onglet où l'on écrit (#19)", async (t) => {
+  const s = sheet(t);
+  s.panel.init(), await s.reply("/api/me", 200, READY);
+  s.panel.showTab("a1", "config");
+  assert.match(s.body.innerHTML, /tab-body/);
+  s.panel.show("a1");
+  s.panel.showTab("a1", "activity"), s.panel.showTab("a1", "config");
+  s.body.innerHTML += "<!-- en cours d'écriture -->";
+  await s.reply("/activity", 200, EMPTY);
+  assert.match(s.body.innerHTML, /en cours d'écriture/);
+  s.panel.show("a1"); // le même agent, choisi une seconde fois
+  assert.match(s.body.innerHTML, /en cours d'écriture/);
+});
+
+test("fiche d'un agent : l'échec d'un autre agent ne s'y affiche pas (#211)", async (t) => {
+  const s = sheet(t);
+  s.panel.init(), await s.reply("/api/me", 200, READY);
+  s.panel.show("a1"), s.panel.show("a2");
+  await s.reply("a1/activity", 500, { error: "Échec : panne du premier" });
+  assert.doesNotMatch(s.body.querySelector(".tab-body").innerHTML, /panne/i);
+  await s.reply("a2/activity", 500, { error: "Échec : panne du second" });
+  assert.match(s.body.querySelector(".tab-body").innerHTML, /Panne du second/);
+});
+
+test("fiche d'un agent : relue quand son travail change, pas à chaque lecture générale (#53)", async (t) => {
+  const s = sheet(t);
+  s.panel.init(), await s.reply("/api/me", 200, READY);
+  s.panel.show("a1"), await s.reply("/activity", 200, EMPTY);
+  s.panel.refresh(), s.panel.refresh();
+  assert.equal(s.asked("/activity"), 0);
+  s.agents[0].work = [{ id: "r1", kind: "direct", issue: null, startedAt: new Date().toISOString() }];
+  s.panel.refresh(false);
+  assert.equal(s.asked("/activity"), 0, "journée revue en accéléré : rien à relire");
+  s.panel.refresh(), s.panel.refresh();
+  assert.equal(s.asked("/activity"), 1);
+  await s.reply("/activity", 200, EMPTY);
+  doc.hidden = true, (s.agents[0].work = []);
+  s.panel.refresh();
+  assert.equal(s.asked("/activity"), 0, "page cachée");
+  doc.hidden = false;
+});
+
+test("connexion : sans réponse, on ne dit pas « pas de mot de passe », et on redemande (#123)", async (t) => {
+  const s = sheet(t);
+  s.panel.init();
+  (await s.take("/api/me")).ko(new TypeError("Failed to fetch"));
+  await until(() => s.auths.length);
+  assert.equal(s.auths[0].unknown, "silent");
+  s.panel.show("a1");
+  assert.match(s.body.innerHTML, /Le bureau ne répond pas/);
+  assert.doesNotMatch(s.body.innerHTML, /aucun mot de passe/);
+  s.panel.recheck(), s.panel.recheck();
+  assert.equal(s.asked("/api/me"), 1, "une seule demande à la fois");
+  await s.reply("/api/me", 200, READY);
+  assert.deepEqual(s.auths.at(-1), READY);
+  assert.match(s.body.innerHTML, /tab-body/);
+  s.panel.recheck();
+  assert.equal(s.asked("/api/me"), 0, "la réponse est connue");
+});
+
+/** La bulle « Discuter », connectée, avec une discussion ouverte. */
+async function bubble(answers) {
+  const calls = [], says = [], el = node(), id = "a1";
+  const api = (path, body) => (calls.push([path, body]), Promise.resolve(answers(path, body)));
+  const chat = createChat(el, { api, getData: () => ({ agents: [agent(id, "Un")] }), getAuth: () => READY, login() {}, toast: (m, good, o) => says.push([m, good, o]), onTicket() {}, onAgent() {} });
+  chat.show(id, "s1");
+  await new Promise((r) => setTimeout(r, 5));
+  const form = el.querySelector("form"), input = form.querySelector("textarea");
+  const click = (c) => el.fire("click", { target: { closest: (s) => (s === "button[data-c]" ? { dataset: { c } } : null) } });
+  return { chat, calls, says, form, input, click, stop: () => chat.close() };
+}
+const pause = () => new Promise((r) => setTimeout(r, 10));
+
+test("discuter : ce qu'on tape pendant l'envoi reste (#41)", async () => {
+  let go;
+  const b = await bubble((p) => (/message$/.test(p) ? new Promise((ok) => (go = ok)) : p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: null }));
+  b.input.value = "Bonjour", b.form.fire("submit");
+  await pause();
+  b.input.value = "Bonjour et la suite";
+  go({ runId: "r1" });
+  await pause();
+  assert.equal(b.input.value, "Bonjour et la suite");
+  b.form.fire("submit"), await pause(), go({ runId: "r2" }), await pause();
+  assert.equal(b.input.value, "", "ce qui est parti s'efface");
+  b.stop();
+});
+
+test("discuter : un envoi raté se dit même bulle fermée, et « Revenir » rend le texte avec la même clé (#42)", async () => {
+  let fail;
+  const b = await bubble((p) => (/message$/.test(p) ? new Promise((_, ko) => (fail = ko)) : p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: null }));
+  b.input.value = "Important", b.form.fire("submit");
+  await pause();
+  b.chat.close();
+  fail(new Error("Multica ne répond pas."));
+  await pause();
+  const [text, good, { action }] = b.says[0];
+  assert.match(text, /Ton message à Un n’est pas parti : Multica ne répond pas/);
+  assert.deepEqual([good, action.label], [false, "Revenir"]);
+  action.run(), await pause();
+  assert.equal(b.input.value, "Important");
+  b.form.fire("submit"), await pause();
+  const keys = b.calls.filter(([p]) => /message$/.test(p)).map(([, x]) => x.key);
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1], "Multica reconnaît le même envoi");
+  fail(new Error("fin")), await pause(), b.stop();
+});
+
+test("discuter : « Arrêter » demandé trop tôt part dès que l'exécution est connue (#42)", async () => {
+  let runId = null;
+  const b = await bubble((p) => (/message$/.test(p) ? { runId: null, queued: true } : /stop$/.test(p) ? { ok: true } : p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: { runId, live: true, text: "", doing: "", queued: [], at: null } }));
+  await b.click("stop"), await pause();
+  assert.equal(b.calls.filter(([p]) => /stop$/.test(p)).length, 0);
+  runId = "r9";
+  await b.click("stop"), await pause();
+  assert.deepEqual(b.calls.find(([p]) => /stop$/.test(p)), ["/api/chat/s1/stop", { runId: "r9" }]);
+  b.stop();
+});
+
+test("qui peut lancer un agent : trois réponses, pas deux (#268)", () => {
+  assert.equal(whoCan({ permissionMode: "private" }), "private");
+  assert.equal(whoCan({ permissionMode: "public_to" }), "workspace");
+  assert.equal(whoCan({ permissionMode: "public_to", guests: 2 }), "some");
+  assert.equal(whoCan({ permissionMode: "public_to", guests: 0 }), "some");
+});
+
+test("couleurs : chacune a son nom (#215)", () => {
+  for (const [colors, names] of [[SKINS, SKIN_NAMES], [HAIRS, HAIR_NAMES]]) assert.deepEqual([names.length, new Set(names).size], [colors.length, colors.length]);
+});
+
+test("portrait sans 3D : les initiales, sans rien laisser passer dans l'image (#270)", () => {
+  const read = (n) => decodeURIComponent(initials(n).split(",")[1]);
+  assert.match(read("Réseaux sociaux"), />RS<\/text>/);
+  assert.match(read("élan"), />É<\/text>/);
+  assert.match(read("<script>&"), />S<\/text>/);
+  assert.match(read(""), />\?<\/text>/);
+});
+
+test("questions : les écrans des agents, des tâches et des réunions n'utilisent plus la fenêtre du navigateur (#114)", async () => {
+  const dir = new URL("../public/", import.meta.url);
+  for (const f of ["agent-panel.js", "agent-extra.js", "schedules.js", "history.js", "meetings.js", "app.js"]) assert.doesNotMatch(await readFile(new URL(f, dir), "utf8"), /(?<![.\w])(confirm|prompt)\(/, f);
+});
