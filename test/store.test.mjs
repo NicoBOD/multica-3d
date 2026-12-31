@@ -5,11 +5,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { createReminder } from "../reminder.mjs";
 import { readJson, writeJson, written } from "../store.mjs";
-import { FILES, launch } from "./serveur.mjs";
+import { FILES, clear, launch } from "./serveur.mjs";
 
 const folder = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "m3d-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => clear(dir));
   return dir;
 };
 

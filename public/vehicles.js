@@ -5,7 +5,6 @@ import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { hash } from "./people.js";
 import { ball, block, instances, rod, slab, weld } from "./shapes.js";
 import { CROSSINGS, ROAD, STOPS, lightAt } from "./street.js";
-import { finish } from "./stages.js";
 import { createTiers, farFrom, forms, tierAt } from "./tiers.js";
 import { createTraffic } from "./traffic.js";
 
@@ -181,8 +180,7 @@ const FLEET = [
   ["sedan", -1, 9.2], ["taxi", -1, 9.4], ["hatch", -1, 9], ["bus", -1, 7.4], ["taxi", -1, 9.1], ["suv", -1, 9.3], ["carriage", -1, 4.4], ["van", -1, 8.4], ["taxi", -1, 9.6], ["sedan", -1, 9], ["hatch", -1, 9.2],
 ];
 
-export const createVehicles = (...a) => finish(vehicleSteps(...a));
-/** Le même parc, un modèle par étape (voir stages.js). */
+/** Le parc de véhicules, un modèle par étape (voir stages.js). */
 export function* vehicleSteps(root, { cityMats, shiny, walkers, busy }) {
   const paintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.12 }), glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2428, roughness: 0.07, metalness: 0.55 }), trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
   const headMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xf6f3e8, roughness: 0.15, emissive: 0xffe9bd, emissiveIntensity: 0 }), tailMat = new THREE.MeshBasicMaterial({ color: 0xffffff });

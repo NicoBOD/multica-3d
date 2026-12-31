@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createMeetings } from "../meetings.mjs";
+import { clear } from "./serveur.mjs";
 
 const id = (n) => `a0000000-0000-4000-8000-00000000000${n}`, [A, B, C] = [1, 2, 3].map(id), M = "c0000000-0000-4000-8000-000000000001";
 const NAMES = { [A]: "Alma", [B]: "Bilal", [C]: "Chloé" };
@@ -11,7 +12,7 @@ const NAMES = { [A]: "Alma", [B]: "Bilal", [C]: "Chloé" };
 /** Des réunions rangées dans un dossier d'essai, une commande simulée, et ce qui s'est passé. */
 async function room(t, answers = {}, { initial = [], categoryOf } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "reunions-")), calls = [], started = [];
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => clear(dir));
   t.mock.method(console, "error", () => {});
   const multica = async (args) => {
     calls.push(args.join(" "));

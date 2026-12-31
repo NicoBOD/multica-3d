@@ -6,29 +6,68 @@ Pour comprendre le code ou contribuer.
 
 ## Comment ça marche
 
+Le serveur est à la racine (`*.mjs`), l’interface dans `public/`, les essais dans `test/`. Les premières lignes de chaque fichier disent son rôle ; les listes ci-dessous aident à trouver le bon.
+
+### Le serveur
+
 - `server.mjs` lit l’espace de travail avec la CLI `multica`, puis envoie les changements au navigateur.
 - `mask.mjs` masque les e-mails, les téléphones, les clés et les jetons dans tout ce qui part vers la page. Une seule façon de faire, avec deux listes d’exemples dans `test/mask.test.mjs` : « à masquer » et « à laisser ».
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `login.mjs` vérifie le mot de passe et tient les sessions.
+- `config.mjs` lit et vérifie les réglages (variables), `store.mjs` écrit les petits fichiers de `data/` sans jamais les laisser à moitié écrits.
 - `cli.mjs` appelle la commande `multica`, sans passer par un shell : dix programmes au plus à la fois, dont six pour les lectures du bureau lui-même.
-- `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `templates.js` (les modèles), `composer.js` et `find.js`.
+- `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`.
 - `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers, pose les en-têtes de protection et sert le code sous une adresse qui porte son empreinte (`/v-1a2b3c4d5e/app.js`) : le navigateur le garde sans rien redemander, et une page ouverte sait qu’une nouvelle version est servie (`public/update.js`). Un script écrit dans une page HTML y est reconnu à son empreinte ; un gestionnaire en ligne (`onclick="…"`) serait refusé par le navigateur.
 - `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions. `answers.mjs` met en forme les questions à choix et les réglages proposés par les agents ; seules les réponses aux questions demandent le jeton.
-- `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
+- `push.mjs`, `phone.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
 - `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.
 - `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.
 - `catalog*.mjs` contient la liste fermée des lectures et des actions des rubriques de Multica : une commande figée par ligne, chaque champ contrôlé. `wakeups.mjs` réunit les réveils de tous les tickets, en une lecture avec le jeton, ou ticket par ticket (60 au plus, quatre à la fois) sans lui. `public/ref.js` (le numéro d’un ticket) et `public/typed.js` (le nom à recopier avant une suppression) servent au serveur et à la page.
-- `public/entries.js` dit ce que range chaque entrée, `address.js` compose l’adresse de la page et les étapes de « Retour », `layouts.js` ce que chaque disposition met devant, `packs.js` et `prepare.js` ce qu’elle propose de créer ; `tips.js` montre les explications, écrites dans `tips-data.js`.
-- `public/kept.js` est le seul fichier qui touche au stockage du navigateur, `locale.js` et `when.js` les seuls à écrire une heure ou une date, `toast.js` montre les messages brefs, dans la fenêtre ouverte s’il y en a une.
-- `public/theme.js` garde le choix des couleurs (clair, sépia, sombre). Les jeux sont des variables en tête de `styles.css` ; un court script au début d’`index.html` et de `login.html` les pose avant le premier dessin. Une feuille n’écrit pas de couleur en dur : les essais la refusent, comme un contraste trop faible.
-- `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
+- `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo. `aside.mjs` retient les points réglés ou remis à plus tard, `prices.mjs` les tarifs publics.
+- `statuses.mjs` lit les statuts de l’espace, `today.mjs` les exécutions du jour, `context.mjs` ce que fait chaque agent, en quelques mots.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
-- `public/` contient l’interface, en JavaScript simple avec three.js. `pace.js` règle la cadence, `presence.js` dit au serveur si quelqu’un est là, `world.js` et `shadows.js` évitent de recalculer ce qui n’a pas bougé, `order.js` dessine du premier plan vers le fond, `batch.js` et `gang.js` regroupent les objets, `tiers.js` et `quarters.js` allègent ce qui est loin ou hors champ, `stages.js` construit le décor par étapes et `ladder.js` règle la qualité « Belle » sur la machine. `dismiss.js` ferme un menu dès qu’on clique ailleurs, `keep-focus.js` rend la main au bouton utilisé quand un écran se redessine, `reread.js` relit une fiche ouverte sans refermer ce qu’on y lit, `starters.js` dit quels agents un changement de statut met au travail. `keys.js` lit les raccourcis quel que soit le clavier et sait couper ceux d’une seule lettre, `shortcuts.js` les montre. `first-agent.js` dit par où commencer quand Multica n’a encore aucun agent. `lazy.js` charge un écran à sa première ouverture. `reach.js` parle au serveur et dit en français quand il ne répond pas. `facade-styles.js` décrit chaque façade (forme des fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne, `forecourt.js` et `paving.js` le parvis et ses dalles, `mosque.js` les mosquées ; `npm run banc -- --facades` pèse chaque style.
+- `demo.mjs` et `demo-*.mjs` jouent la commande `multica` en démonstration : tickets, fiches, rubriques, discussions. `demo-dates.mjs` garde des dates justes quand elle reste allumée.
 - Pas de base de données, pas de compilation, aucune dépendance npm.
+
+### L’interface (`public/`)
+
+Du JavaScript simple, avec three.js pour la 3D. Une puce par famille :
+
+- **La page** : `app.js` (l’assemblage), `entries.js` et `entries-bar.js` (la barre du haut), `home.js` (l’accueil), `menu.js`, `address.js` (l’adresse de la page et les étapes de « Retour »), `extras.js` (recherche, fil en direct), `icons.js`, `locale.js` (langue et fuseau), `layouts.js`, `packs.js` et `prepare.js` (dispositions), `first-agent.js` (par où commencer sans aucun agent), `theme.js` (clair, sépia ou sombre).
+- **Parler au serveur** : `reach.js` (et dire en français quand il ne répond pas), `presence.js` (quelqu’un est là), `health.js` (Multica ne répond plus), `update.js` (nouvelle version servie), `readonly.js`, `lazy.js` (un écran se charge à sa première ouverture).
+- **Écrire sans rien perdre** : `drafts.js`, `sender.js`, `undo.js`, `reread.js`, `keep-focus.js`, `attach.js`, `mentions.js`, `kept.js` (réglages du navigateur).
+- **Petits outils des écrans** : `pick.js`, `dismiss.js` (un clic ailleurs ferme), `toast.js` (messages brefs, dans la fenêtre ouverte s’il y en a une), `keys.js` (raccourcis, quel que soit le clavier) et `shortcuts.js` (leur liste, et de quoi couper ceux d’une lettre), `tips.js` et `tips-data.js` (explications), `markdown.js`, `when.js`, `later.js`, `find.js`, `recent.js`.
+- **Tickets** : `ticket*.js` (la fiche), `composer.js` (la réponse), `question-card.js` (questions à choix), `templates.js` (modèles), `starters.js` (qui se met au travail), `statuses.js`, `board*.js` (le tableau).
+- **Rubriques et automatismes** : `explore.js`, `ref.js`, `typed.js`, `schedules.js`, `cron.js`.
+- **Agents** : `agent-panel.js`, `agent-extra.js`, `chat.js`, `meetings.js`, `history.js`, `work.js` (ce qu’un agent fait), `trade.js` (son métier), `wins.js` (ses souvenirs).
+- **Ce qui attend, ce qui s’est passé** : `todo.js`, `rest-scene.js`, `usage.js`, `mural.js`, `mural-data.js`, `replay.js`, `film.js`.
+- **Téléphone** : `phone.js`, `subscribe.js`, `sw.js`.
+- **La scène** : `office-later.js` (la 3D seulement quand on la demande), `office3d.js`, `floorplan.js`, `interior.js`, `desk.js`, `cozy.js`, `models.js`, `navigate.js`, `follow.js`, `tags.js`, `labels.js`, `glance.js`, `roomlight.js`, `furnish.js`.
+- **Dessiner moins** : `pace.js` (la cadence), `render.js` (les qualités), `ladder.js` (« Belle » s’adapte à la machine), `world.js` et `shadows.js` (ne pas recalculer ce qui n’a pas bougé), `order.js` (du premier plan vers le fond), `batch.js` et `gang.js` (regrouper), `tiers.js` et `quarters.js` (alléger ce qui est loin ou hors champ), `stages.js` (construire par étapes), `reflections.js`.
+- **Les personnages** : `avatar.js`, `body.js`, `features.js`, `faces.js`, `expression.js`, `poses.js`, `looks.js`, `props.js`, `robe.js`, `tailor.js`, `wardrobe.js`, `me.js` et `me-panel.js` (le vôtre).
+- **La vie du bureau** : `visits.js`, `chatter.js`, `moods.js`, `stickers.js`, `courier.js`, `parcels.js`, `keepsakes.js`, `party.js`, `party-data.js`, `delights.js`, `surprise.js`, `scenes.js`, `sounds.js`, `soundscape.js`, `photo.js`, `photo-draw.js`.
+- **Façade et enseigne** : `facade-styles.js` décrit chaque façade (fenêtres, mur, reliefs), `facade.js` et `masonry.js` la construisent, `sign.js` et `logos.js` dessinent l’enseigne, `forecourt.js` et `paving.js` le parvis, `outside.js` pose le tout, `facade-prefs.js` et `facade-panel.js` gardent et proposent les choix.
+- **Le monde autour** : `rio.js` (l’assemblage), `sky.js`, `mountains.js`, `sea.js`, `boats.js`, `land.js`, `grass.js`, `plants.js`, `season.js`, `weather.js`, `rain.js`, `street.js`, `vehicles.js`, `traffic.js`, `crowd.js`, `people.js`.
+- **Les animaux** : `beasts.js`, `cats.js` et `cat-card.js`, `birds.js`, `flock.js`, `caravan.js`, `gait.js`, `trail.js`.
+- **Formes et matières** : `shapes.js`, `matter.js`, `noise.js`.
+- **Mode muslim** : `muslim.js`, `decor.js`, `salon.js`, `mosque.js`, `souk.js`, `lots.js`, `garden.js`, `beds.js`, `garden-card.js`, `feast.js`, `teapot.js`, `circle.js`, `jumua.js`, `quran.js`, `rites.js`, `prayer.js`, `prayer-panel.js`, `reminder.js`, `calendar.js`, `hijri-calendar.js`, `verse.js`, `verses.js`, `verses-data.js`.
+
+Trois règles que des essais vérifient :
+
+- `kept.js` est le seul fichier qui touche au stockage du navigateur.
+- `locale.js` est le seul à écrire une heure dans un fuseau ; les autres passent par lui ou par `when.js`.
+- Une feuille de style n’écrit pas de couleur en dur, et ses contrastes sont mesurés. Les jeux de couleurs sont des variables en tête de `styles.css` ; un court script au début d’`index.html` et de `login.html` les pose avant le premier dessin.
+
+### Essayer et mesurer
+
+- `test/serveur.mjs` lance le vrai serveur avec une fausse commande `multica` (`faux-multica.mjs`), ses fichiers rangés dans un dossier d’essai.
+- `test/petit-dom.mjs` est un petit navigateur sans image : `screens.test.mjs` y ouvre l’interface entière devant la démonstration et appuie sur ses vrais boutons.
+- `scripts/faux-navigateur.mjs` remplace la carte graphique, pour construire la vraie scène et compter ce qu’elle dessine.
 
 ```bash
 npm test         # la CLI est simulée, aucun compte nécessaire
 npm run banc     # compte ce qui est dessiné dans chaque vue, sans navigateur
+npm run banc -- --facades   # pèse chaque façade
 ```
 
 Les essais refusent une nouveauté qui dépasse les plafonds de `scripts/banc.mjs`. Pour savoir d’où vient le poids d’une vue : `npm run banc -- --mode=muslim --views=souk --who=15`.

@@ -161,7 +161,7 @@ test("vrai serveur : la déconnexion ferme la session et les pages ouvertes", as
     assert.equal((await s.text("/api/todo", { headers: { cookie } })).status, 200);
     assert.equal((await post("/api/logout", {}, { cookie })).status, 200);
     assert.equal((await s.text("/api/todo", { headers: { cookie } })).status, 401);
-    await until(() => ended, 3000);
+    await until(() => ended);
   } finally {
     await s.stop();
   }

@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { install } from "../scripts/faux-navigateur.mjs";
-import { THREE } from "./three.mjs";
+import "./three.mjs";
 await install({});
-const { createCaravan } = await import("../public/caravan.js"), { createFlock } = await import("../public/flock.js"), { createTrack, lotsOf, march } = await import("../public/lots.js");
+const { createCaravan } = await import("../public/caravan.js"), { createFlock } = await import("../public/flock.js"), { createTrack, lotsOf } = await import("../public/lots.js");
 
 const lots = lotsOf([{ x0: -53, x1: 53, z0: -27, z1: 37 }]), track = createTrack(lots.track);
 

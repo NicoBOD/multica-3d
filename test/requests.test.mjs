@@ -90,11 +90,11 @@ test("flux en direct : compressé, chaque message part aussitôt et ne pèse que
     res.on("data", (d) => (sent += d.length)).pipe(zip).on("error", () => {});
     zip.on("data", (d) => (text += d));
     const messages = () => text.split("\n\n").filter((m) => m.startsWith("data: ")).length;
-    await until(() => messages() >= 1, 3000);
+    await until(() => messages() >= 1);
     const first = sent, { json } = await s.json("/api/office");
     assert.ok(first < text.length / 3, `${first} octets pour ${text.length}`);
     await s.text(`/api/agents/${json.agents[0].id}/look`, { method: "POST", headers: { "x-painel": "1" }, body: JSON.stringify({ outfit: "terno" }) });
-    await until(() => text.includes('"outfit":"terno"'), 3000);
+    await until(() => text.includes('"outfit":"terno"'));
     assert.ok((sent - first) / (messages() - 1) < first / 2, `${sent - first} octets de plus`);
     res.destroy();
   } finally {
@@ -109,9 +109,9 @@ test("un cinquième onglet du même navigateur prend la place d'un onglet caché
     const other = await s.page("/api/events?nav=zzzzzzzz9999"), bare = await s.page();
     const tabs = [await open(), await open("&calm=1"), await open(), await open()];
     await open();
-    await until(() => rests(tabs[1]), 3000);
+    await until(() => rests(tabs[1]));
     await open();
-    await until(() => rests(tabs[0]), 3000);
+    await until(() => rests(tabs[0]));
     assert.deepEqual([other, bare, tabs[2], tabs[3]].map(rests), [false, false, false, false]);
   } finally {
     await s.stop();

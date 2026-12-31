@@ -1,4 +1,5 @@
 # À copier dans /etc/systemd/system/<service>.service, puis remplacer les valeurs entre <>.
+# Pas à pas : docs/serveur.md
 [Unit]
 Description=Multica 3D <NOM> (bureau des agents)
 After=network-online.target
@@ -15,7 +16,9 @@ Environment=MULTICA_BIN=/usr/local/bin/multica
 Environment=MULTICA_WORKSPACE_ID=<id-de-l-espace-de-travail>
 # ADMIN_PASSWORD_HASH, SESSION_SECRET, COOKIE_SECURE=1, BRAND_NAME, BRAND_LOGO
 # En option, pour suivre et discuter en direct : MULTICA_TOKEN, MULTICA_URL (fichier en chmod 600)
-EnvironmentFile=/etc/<service>.env
+# Le « - » rend ce fichier facultatif.
+EnvironmentFile=-/etc/<service>.env
+# Node installé avec nvm : écris son chemin entier à la place de « /usr/bin/env node » (celui que donne « command -v node »).
 ExecStart=/usr/bin/env node server.mjs
 # Avec IDLE_EXIT_MINUTES, écris « on-failure » : « always » rallumerait le bureau cinq secondes après chaque arrêt voulu.
 Restart=always
@@ -29,6 +32,11 @@ CPUQuota=25%
 Nice=10
 NoNewPrivileges=yes
 PrivateTmp=yes
+# Le bureau n’écrit que dans son dossier et dans celui de son compte : le système reste en lecture seule pour lui.
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
 
 [Install]
 WantedBy=multi-user.target

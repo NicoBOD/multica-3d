@@ -26,12 +26,12 @@ export function message({ lostAt = null, health = null, seen = null, news = fals
   if (health?.warning && seen !== health.version) return { title: "Multica a changé de version", text: health.warning, note: true };
   return null;
 }
-/** Une ligne pour les réglages : la version de Multica, et comment le bureau suit ce qui s'y passe. */
-export function status({ health = null, link = null, pollSeconds = 30 }) {
+/** Une ligne pour les réglages : la version de Multica, comment le bureau suit ce qui s'y passe, et sa propre version. */
+export function status({ health = null, link = null, pollSeconds = 30, release = null }) {
   const who = health?.version ? `Multica ${health.version}` : "Multica";
   const how = link?.state === "on" ? "suivi en direct" : `relu toutes les ${pollSeconds} secondes`;
   const why = ["refused", "off"].includes(link?.state) && link.note ? ` En direct : non. ${link.note}` : link?.state === "waiting" ? " Le direct est coupé, nouvel essai bientôt." : "";
-  return `${who}, ${how}.${why}${health?.warning ? ` ${health.warning}` : ""}`;
+  return `${who}, ${how}.${why}${health?.warning ? ` ${health.warning}` : ""}${release ? ` Bureau en version ${release}.` : ""}`;
 }
 const pad = (s) => (s ? ` ${s}` : "");
 

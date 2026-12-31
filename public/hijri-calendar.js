@@ -9,7 +9,6 @@ const civilOf = (t) => {
 };
 const stamp = ({ y, m, d }) => Date.UTC(y, m - 1, d);
 export const addDays = (day, n) => civilOf(stamp(day) + n * DAY);
-export const daysBetween = (a, b) => Math.round((stamp(b) - stamp(a)) / DAY);
 
 /** kind : "fete" (on ne jeûne pas), "jeune" (jeûne recommandé), "ramadan", "repere". */
 const EVENTS = [

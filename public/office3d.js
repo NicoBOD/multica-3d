@@ -95,11 +95,6 @@ function label(html, className, x, y, z) {
   o.userData.isLabel = true;
   return o;
 }
-function taskLabel(agent) {
-  const w = agent.work?.[0];
-  if (w?.issue) return `${w.issue.identifier} · ${w.issue.title}`;
-  return w?.label ?? "";
-}
 
 // ---------------- Mobília ----------------
 
@@ -2070,7 +2065,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function places() {
     const p = sites[0]?.p, muslim = isMuslim();
     if (!p) return [];
-    const all = { x0: bounds.x0, x1: bounds.x1, z0: bounds.z0, z1: bounds.z1 };
     const room = (r) => () => showRoom(sites[0], r);
     /** Dehors : cadre d'en haut (cible, caméra) ou point de vue à pied (yeux, regard). */
     const outside = (target, cam, eye, look) => () => {

@@ -9,15 +9,19 @@ import { fileURLToPath } from "node:url";
 export const FILES = ["LOOK_FILE", "MEETING_FILE", "ACK_FILE", "NOTIFY_FILE", "REMINDER_FILE", "USAGE_FILE", "GARDEN_FILE", "FEATS_FILE", "CAT_FILE", "TRANSLATION_FILE", "SESSION_FILE", "TALK_FILE", "TODO_FILE", "SEEN_FILE", "PUSH_FILE"];
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
+/** Ce qui passe de la machine au serveur d'essai : ses propres réglages (ADMIN_PASSWORD_HASH, ALLOWED_HOSTS…) n'y ont pas leur place. */
+const KEEP = ["PATH", "Path", "PATHEXT", "SystemRoot", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "TZ", "NODE_V8_COVERAGE"];
+const base = Object.fromEntries(KEEP.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
+
 /** port 0 : un port libre, donné par le système, pour que deux suites lancées en même temps ne se gênent pas. */
 export async function launch(port, env = {}, { root = here("../") } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "bureau-essai-"));
-  const { MULTICA_TOKEN, MULTICA_URL, DEMO, ADMIN_PASSWORD_HASH, ...base } = process.env;
   const child = spawn(process.execPath, ["server.mjs"], {
     cwd: root, stdio: ["ignore", "pipe", "pipe"],
     env: { ...base, PROFIL: "poste", HOST: "127.0.0.1", PORT: String(port), MULTICA_BIN: here("faux-multica.mjs"), FAUX_DIR: dir, ...Object.fromEntries(FILES.map((f) => [f, join(dir, `${f}.json`)])), ...env },
   });
   let log = "";
+  const ended = new Promise((ok) => child.once("exit", ok));
   child.stderr.on("data", (d) => (log += d));
   await new Promise((ok, ko) => {
     child.stdout.on("data", (d) => {
@@ -31,7 +35,7 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
     req.end(body);
   });
   return {
-    child, dir, ask, port, log: () => log,
+    child, ended, dir, ask, port, log: () => log,
     async text(path, options) {
       const res = await ask(path, options), parts = [];
       for await (const d of res) parts.push(d);
@@ -64,7 +68,7 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
       }
     },
     async stop() {
-      if (child.exitCode === null) await new Promise((ok) => (child.once("exit", ok), child.kill("SIGKILL")));
+      child.kill("SIGKILL"), await ended;
       await clear(dir);
     },
   };
@@ -80,7 +84,7 @@ export async function clear(dir, tries = 40) {
     }
   }
 }
-/** Attend qu'une condition soit vraie, sans boucle serrée. */
+/** Attend qu'une condition soit vraie, sans boucle serrée. Le délai est large : une machine occupée n'est pas une erreur. */
 export async function until(fn, ms = 30_000, step = 50) {
   for (const end = Date.now() + ms; Date.now() < end; ) {
     const v = await fn();

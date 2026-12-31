@@ -36,7 +36,6 @@ import { block, weld } from "./shapes.js";
 
 const K = THREE.MathUtils, WHITE = new THREE.Color(0xffffff), NIGHT = new THREE.Color(0x36446e);
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
-const place = (mesh, x, y, z) => (mesh.position.set(x, y, z), mesh);
 
 /** Les deux gares du téléphérique, d'une seule pièce : un quai couvert et le pylône qui tient le câble. */
 function cableStations(points) {

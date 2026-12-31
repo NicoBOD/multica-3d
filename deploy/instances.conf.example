@@ -1,4 +1,4 @@
-# /etc/multica-3d/instances.conf : une installation par ligne
+# /etc/multica-3d/instances.conf : une installation par ligne (pas à pas : docs/serveur.md)
 # nom         dossier                    service systemd
 principal     /opt/multica-3d            multica-3d
 demo          /opt/multica-3d-demo       multica-3d-demo

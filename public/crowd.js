@@ -73,7 +73,7 @@ export function createCrowd(root, { traffic, islam, carts = [] }) {
 
   carts.forEach((cart) => add({ mode: "cocher", cart, woman: false, hat: islam ? "fez" : null, casual: !islam }));
 
-  const people = createPeople(root, folk), pose = newPose(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color(), out = new THREE.Matrix4(), local = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const people = createPeople(root, folk), pose = newPose(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color(), out = new THREE.Matrix4(), local = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 }), bikes = instances(bikeShape(), metal, riders.length), rims = instances(rim(), metal, riders.length * 2);
   riders.forEach((_, j) => bikes.setColorAt(j, c.setHex([0xc9543f, 0x3f8f84, 0xf1ece0, 0x3d5a80, 0xe2a33c][j % 5])));
   // Ballon et cages.

@@ -7,13 +7,15 @@ import test from "node:test";
 import { createAside } from "../aside.mjs";
 import { createBoard } from "../board.mjs";
 import { createNotifier } from "../notify.mjs";
-import { readJson } from "../store.mjs";
+import { readJson, written } from "../store.mjs";
 import { createTodo } from "../todo.mjs";
+import { clear } from "./serveur.mjs";
 
 const T = Date.parse("2026-12-24T10:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, iso = (t) => new Date(t).toISOString();
 const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const issue = (n, status, over = {}) => ({ id: uid(n), identifier: `A-${n}`, title: `Ticket ${n}`, status, assignee_type: "agent", assignee_id: "ag1", updated_at: iso(T), ...over });
-const settled = () => new Promise((r) => setTimeout(r, 20));
+/** Ce qui suit une lecture sans la retenir, fichiers compris : sur une machine occupée, l'écriture dure plus que l'attente. */
+const settled = async () => (await new Promise((r) => setTimeout(r, 20)), await written());
 
 function office({ issues = [], file = null, asideFile = null, ...opts } = {}) {
   const w = { t: T, issues, calls: [], live: 0, most: 0, lists: 0, wait: null };
@@ -52,7 +54,7 @@ const quiet = (t) => {
 };
 const folder = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "m3d-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => clear(dir));
   return dir;
 };
 

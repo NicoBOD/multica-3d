@@ -5,6 +5,7 @@
 
 import { createDemoTickets } from "./demo-board.mjs";
 import { createDemoCatalog } from "./demo-catalog.mjs";
+import { DAY, createSlide, cronOf, departures } from "./demo-dates.mjs";
 import { createDemoSheet } from "./demo-ticket.mjs";
 
 const NOW = () => Date.now();
@@ -79,6 +80,12 @@ const TALK = {
     [12, 6, "Parfait. Garde le titre du guide complet : c’est lui qui reçoit déjà le plus de visites."],
   ],
 };
+const WORKDAYS = [1, 2, 3, 4, 5];
+/** Les tâches planifiées, chacune à une heure qui va avec son nom. */
+const PLANS = [
+  ["Résumé des mails du matin", { h: 7, m: 30 }], ["Revue de presse du jour", { h: 8, m: 15 }], ["Lettre hebdomadaire", { h: 14, days: [4] }], ["Contrôle du budget publicité", { h: 9, days: WORKDAYS }], ["Bulletin météo", { h: 6, m: 45 }],
+  ["Recherche de prospects", { h: 10, days: [2] }], ["Sauvegarde des anciens fichiers", { h: 23, m: 30 }], ["Audit SEO hebdomadaire", { h: 11, days: [1] }], ["Rapport adhérents", { h: 17, m: 30 }], ["Synchronisation du calendrier", { h: 12 }],
+];
 const MODELS = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "modele-rapide"];
 
 export function createDemoCli({ start = NOW(), writable = false } = {}) {
@@ -100,7 +107,6 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
     }
     return set;
   };
-  const blockedIds = new Set([agents[3].id, agents[17].id]);
   const issues = TASKS.map((title, i) => ({
     id: uid(200 + i, "c"),
     identifier: `DEMO-${101 + i}`,
@@ -114,17 +120,15 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
     updated_at: iso(start - i * 1_200_000),
     last_activity_at: iso(start - i * 1_200_000),
   }));
-  const autopilots = Array.from({ length: 10 }, (_, i) => ({
+  const autopilots = PLANS.map(([title], i) => ({
     id: uid(300 + i, "e"),
-    title: ["Résumé des mails du matin", "Revue de presse du jour", "Lettre hebdomadaire", "Contrôle du budget publicité", "Bulletin météo", "Recherche de prospects", "Sauvegarde des anciens fichiers", "Audit SEO hebdomadaire", "Rapport adhérents", "Synchronisation du calendrier"][i],
+    title,
     assignee_type: "agent",
     assignee_id: agents[(i * 4 + 6) % agents.length].id,
     status: i === 9 ? "paused" : "active",
     execution_mode: "create_issue",
   }));
-  // "18:30" à Paris → "30 18 * * *"
-  const dailyCron = (at) => new Date(at).toLocaleTimeString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).split(":").reverse().map(Number).join(" ") + " * * *";
-  const nextRun = (i) => iso(start + (i + 1) * 47 * 60_000);
+  const nextRun = (i) => iso(departures(PLANS[i][1], NOW())[0]);
   const runId = (agentId, four) => `e${agentId.slice(1, 24)}${four}${agentId.slice(-8)}`;
   /** Minuit à Paris, le jour où l'on est. */
   const midnight = () => {
@@ -167,10 +171,15 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
   Object.assign(autopilots[8], { assignee_type: "squad", assignee_id: catalog(["squad", "list"])[0].id }); // Multica le permet
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
-  const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, runId, start, writable }); // leur fiche : discussions, images, étapes
+  const clock = createSlide(start, () => [issues, tickets.all, sheet.threads, catalog.data]);
+  // Un agent au travail l'est sur un ticket en cours, jamais sur un ticket terminé. « Refaire la page d'accueil » a déjà le sien (demo-ticket.mjs).
+  const underway = tickets.all.filter((i) => i.status === "in_progress" && !tickets.all.some((x) => x.parent_issue_id === i.id)), workOf = (agentId, more = 0) => underway[(parseInt(agentId.slice(-3), 10) + more) % underway.length];
+  const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, workOf, runId, clock, writable }); // leur fiche : discussions, images, étapes
+  const meetings = demoMeetings().map(({ agents: _, coordinator, createdAt, ...m }) => ({ ...m, description: "Réunion de démonstration.", priority: "none", assignee_type: "agent", assignee_id: coordinator, created_at: createdAt, updated_at: createdAt }));
 
   return Object.assign(async function multica(args) {
     const [a, b, c] = args;
+    clock.roll();
     if (a === "version") return { version: "0.17.4" };
     if (a === "issue" && b === "comment" && c === "list" && TALK[args[3]]) {
       return TALK[args[3]].map(([who, min, content], k) => ({ id: `t${k}`, type: "comment", author_type: "agent", author_id: agents[who].id, content, created_at: iso(NOW() - min * 60_000) }));
@@ -190,14 +199,14 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
     if (a === "agent" && b === "tasks") {
       const list = runsOf(c);
       if (working.has(c)) {
-        const issue = issues[parseInt(c.slice(-3), 10) % issues.length];
+        const issue = workOf(c);
         list.unshift({ id: runId(c, "aaaa"), agent_id: c, kind: "direct", status: "running", created_at: iso(NOW() - 90_000), dispatched_at: iso(NOW() - 88_000), issue_id: issue.id });
         // Alguns agentes atendem vários chats e tarefas ao mesmo tempo (e um fica na fila).
         if (parseInt(c.slice(-3), 10) % 3 === 0) {
           list.unshift(
             { id: runId(c, "bbbb"), agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 60_000), attribution: { initiator: { name: "Alice" } } },
             { id: runId(c, "cccc"), agent_id: c, kind: "chat", status: "running", created_at: iso(NOW() - 30_000), attribution: { initiator: { name: "Hugo" } } },
-            { id: runId(c, "dddd"), agent_id: c, kind: "direct", status: "queued", created_at: iso(NOW() - 10_000), issue_id: issues[(parseInt(c.slice(-3), 10) + 3) % issues.length].id },
+            { id: runId(c, "dddd"), agent_id: c, kind: "direct", status: "queued", created_at: iso(NOW() - 10_000), issue_id: workOf(c, 3).id },
           );
         }
       }
@@ -205,13 +214,16 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
     }
     if (a === "issue" && b === "list") {
       const wanted = args.includes("--status") ? args[args.indexOf("--status") + 1].split(",") : null;
-      const stuck = !wanted?.includes("blocked") ? [] : [...blockedIds].map((id, k) => ({ id: uid(400 + k, "c"), identifier: `DEMO-9${k}`, title: k ? "En attente d’un accès" : "Clé API manquante", status: "blocked", assignee_type: "agent", assignee_id: id, updated_at: iso(start - (k + 1) * 1_500_000) }));
-      return { issues: wanted ? [...stuck, ...issues.filter((i) => i.status !== "blocked" && wanted.includes(i.status))] : issues, has_more: false };
+      return { issues: wanted ? tickets.all.filter((i) => wanted.includes(i.status)) : issues, has_more: false };
     }
-    if (a === "issue" && b === "get") return tickets.find(c) ?? { ...issues[1], id: c, identifier: "DEMO-200", status: "in_progress" };
-    if (a === "issue" && b === "comment" && c === "list") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(start - 600_000) }];
+    if (a === "issue" && b === "get") {
+      const met = meetings.find((m) => m.id === c || m.identifier === c);
+      if (met) return met;
+      throw Object.assign(new Error("Introuvable dans la démonstration."), { status: 404, stderr: "" });
+    }
+    if (a === "issue" && b === "comment" && c === "list") return [{ id: "c1", type: "comment", author_type: "member", content: "Commentaire de démonstration : commence par le résumé.", created_at: iso(clock.start - 600_000) }];
     if (a === "issue" && b === "runs") return usageRuns(c);
-    if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Camille", created_at: iso(start - 3_600_000) }];
+    if (a === "issue" && b === "timeline") return [{ type: "activity", action: "created", actor_name: "Camille", created_at: iso(clock.start - 3_600_000) }];
     if (a === "issue" && b === "usage") return { task_count: 2, total_input_tokens: 12000, total_output_tokens: 900, total_cache_read_tokens: 40000 };
     if (a === "issue" && b === "search") return { issues: issues.filter((i) => i.title.toLowerCase().includes(String(c).toLowerCase())) };
     if (a === "issue" && b === "run-messages") {
@@ -223,7 +235,7 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
       ];
     }
     if (a === "autopilot" && b === "list") {
-      return { autopilots: autopilots.map((p, i) => ({ ...p, next_run_at: p.status === "active" ? nextRun(i) : null, last_run_at: iso(start - (i + 1) * 3_000_000) })) };
+      return { autopilots: autopilots.map((p, i) => ({ ...p, next_run_at: p.status === "active" ? nextRun(i) : null, last_run_at: iso(departures(PLANS[i][1], NOW(), 1, -1)[0]) })) };
     }
     if (a === "autopilot" && b === "get") {
       const p = autopilots.find((x) => x.id === c);
@@ -231,18 +243,18 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
     }
     if (a === "autopilot" && b === "trigger-list") {
       const i = autopilots.findIndex((p) => p.id === c);
-      return { triggers: [{ id: "00000000-0000-4000-8000-00000000d001", kind: "schedule", enabled: true, cron_expression: dailyCron(nextRun(i)), timezone: "Europe/Paris", next_run_at: nextRun(i) }] };
+      return { triggers: [{ id: "00000000-0000-4000-8000-00000000d001", kind: "schedule", enabled: true, cron_expression: cronOf(PLANS[i][1]), timezone: "Europe/Paris", next_run_at: nextRun(i) }] };
     }
     if (a === "autopilot" && b === "runs") {
       const i = autopilots.findIndex((p) => p.id === c);
       return {
-        runs: Array.from({ length: 4 }, (_, k) => ({
-          id: `${c.slice(0, 26)}${k}${c.slice(-9)}`,
+        runs: departures(PLANS[i][1], NOW(), 4, -1).map((at, k) => ({
+          id: `${c.slice(0, 24)}${String(Math.floor(at / DAY)).padStart(6, "0")}${c.slice(-6)}`,
           status: k === 0 && i === 2 ? "failed" : "completed",
           failure_reason: k === 0 && i === 2 ? "Démo : boîte mail pleine." : null,
           source: k === 3 ? "manual" : "schedule",
-          triggered_at: iso(start - (k + 1) * 86_400_000 + i * 600_000),
-          completed_at: iso(start - (k + 1) * 86_400_000 + i * 600_000 + 300_000),
+          triggered_at: iso(at),
+          completed_at: iso(Math.min(NOW(), at + 300_000)),
           issue_id: issues[(i + k) % issues.length].id,
         })),
       };
