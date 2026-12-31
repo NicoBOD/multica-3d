@@ -4,6 +4,7 @@
 import { api } from "./agent-panel.js";
 import { setPlace } from "./extras.js";
 import { face } from "./faces.js";
+import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -174,8 +175,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   /** Les rubriques sans recherche côté serveur filtrent ce qui est déjà affiché. */
   const localRows = () => {
-    const q = section.search ? "" : (filters[section.id]?.q ?? "").trim().toLowerCase();
-    return (list?.rows ?? []).filter((r) => !q || `${r.key ?? ""} ${typeof r.title === "string" ? r.title : r.title?.text} ${(r.sub ?? []).map((v) => (typeof v === "string" ? v : v?.text ?? "")).join(" ")}`.toLowerCase().includes(q));
+    const fits = finder(section.search ? "" : filters[section.id]?.q);
+    return (list?.rows ?? []).filter((r) => fits(`${r.key ?? ""} ${typeof r.title === "string" ? r.title : r.title?.text} ${(r.sub ?? []).map((v) => (typeof v === "string" ? v : v?.text ?? "")).join(" ")}`));
   };
   /** Une tâche planifiée dont le dernier départ a échoué, sans que l'échec soit archivé : le bureau le sait déjà. */
   const failing = (r) => section.sheet === "schedule" && getData()?.schedules?.some((s) => s.id === r.id && s.lastRun?.status === "failed" && !s.lastRun.acked);
@@ -773,8 +774,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
     const s = b.dataset;
+    // Un ticket s'ouvre partout dans la même fiche ; sa page à onglets est derrière « Plus », « Toutes les actions ».
+    if (s.item && section.sheet === "issue") return onIssue(s.item);
     if (s.item) return go(`${section.id}/${encodeURIComponent(s.item)}`, { focus: true });
     if (s.page) return go(`${section.id}/${s.page}`);
+    const ticket = /^tickets\/([^/]+)$/.exec(s.go ?? "")?.[1]; // un onglet précis, lui, reste une page
+    if (ticket) return onIssue(ticket);
     if (s.go) return go(s.go, { focus: true });
     if (s.do !== undefined) return openAction(shown[Number(s.do)]);
     if (s.run !== undefined) return onRun(shown[Number(s.run)]);
@@ -883,10 +888,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     },
     /** Listes de choix des formulaires : statuts, projets, responsables… */
     choices,
-    /** Ce que la personne connectée peut faire. */
+    /** Ce que la personne connectée peut faire. Une lecture ratée est une erreur, pas un refus. */
     async catalogInfo() {
-      if (pending || !catalog) await (pending ?? load());
-      return catalog ? { canRead: catalog.canRead, canAct: catalog.canAct, reason: catalog.reason } : { canRead: false, canAct: false, reason: error };
+      if (pending || !catalog || error) await (pending ?? load());
+      if (!catalog || error) throw new Error(error ?? "Multica ne répond pas.");
+      return { canRead: catalog.canRead, canAct: catalog.canAct, reason: catalog.reason };
     },
     async authChanged() {
       options.clear();

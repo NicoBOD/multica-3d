@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allows, blankFilters, blankState, columnsOf, contextOf, dayIn, definitionOf, effectOf, filterOf, ganttOf, lanesOf, placeIn, progressOf, lostIn, restoreState, sameSetup, sorter, stateOfView, toCsv } from "../public/board-data.js";
+import { allows, blankFilters, blankState, columnsOf, contextOf, createPending, dayIn, definitionOf, effectOf, filterOf, ganttOf, hiddenIn, lanesOf, nearLanes, orderOf, ownState, placeIn, progressOf, lostIn, restoreState, sameSetup, screenOf, sorter, stateOfView, toCsv } from "../public/board-data.js";
+import { cardHtml, ganttHtml, propText } from "../public/board-view.js";
 
 const st = (key, category = key, more = {}) => ({ key, name: key.toUpperCase(), category, parked: key === "backlog", ...more });
 const meta = {
@@ -173,4 +174,104 @@ test("un choix retiré d'une propriété garde ses tickets à l'écran", () => {
   const cols = columnsOf(ctx, { ...blankState(), group: "property:canal" }, [t("t1", { props: { canal: "parti" } }), t("t2", { props: { canal: "a" } })]);
   assert.deepEqual(cols.map((c) => [c.name, c.tickets.length]), [["Sans valeur", 0], ["Site", 1], ["Lettre", 0], ["Choix supprimé", 1]]);
   assert.equal(cols.at(-1).archived, true);
+});
+
+test("une lecture ratée ou en attente n'est pas un manque de droit (#149)", () => {
+  const yes = { canRead: true }, no = { canRead: false };
+  assert.equal(screenOf({ access: null, meta: null, error: null }), "wait", "rien de lu : on attend");
+  assert.equal(screenOf({ access: null, meta: null, error: "Réseau coupé" }), "error");
+  assert.equal(screenOf({ access: yes, meta: null, error: "Réseau coupé" }), "error");
+  assert.equal(screenOf({ access: no, meta: null, error: null }), "door");
+  assert.equal(screenOf({ access: yes, meta: null, error: null }), "wait");
+  assert.equal(screenOf({ access: yes, meta, error: "Réseau coupé" }), "board", "les tickets déjà lus restent");
+});
+
+test("les statuts de base sont en français, les autres gardent leur nom (#181)", () => {
+  const c = contextOf({ ...meta, statuses: [st("in_progress", "in_progress", { name: "In Progress" }), st("relecture", "in_progress", { name: "Double check" })] });
+  const cols = columnsOf(c, blankState(), []).map((x) => x.name);
+  assert.equal(c.statuses.get("in_progress").name, "En cours");
+  assert.ok(cols.includes("En cours") && !cols.includes("In Progress"), cols.join());
+  assert.equal(c.statuses.get("relecture").name, "Double check");
+});
+
+test("une propriété « personne » donne le nom de la personne (#188)", () => {
+  const c = contextOf({ ...meta, properties: [{ id: "r", name: "Relecteur", type: "actor", options: [] }, { id: "rs", name: "Relecteurs", type: "multi_actor", options: [] }] }, { agents: [{ id: "ag", name: "Rédacteur" }] });
+  assert.equal(propText(c, "r", "member:m1"), "Camille");
+  assert.equal(propText(c, "r", "m1"), "Camille", "l'identifiant seul aussi");
+  assert.equal(propText(c, "rs", ["member:m1", "agent:ag"]), "Camille, Rédacteur");
+  assert.equal(propText(c, "r", "member:parti"), "Ancien membre");
+});
+
+test("les statuts masqués ne comptent que là où ils cachent vraiment des tickets (#177)", () => {
+  const on = (more) => [...hiddenIn({ ...blankState(), ...more })];
+  assert.deepEqual(on({}), ["cancelled"]);
+  assert.deepEqual(on({ layout: "list" }), ["cancelled"]);
+  assert.deepEqual(on({ layout: "swimlane", group: "assignee" }), ["cancelled"], "les couloirs ont toujours des colonnes de statut");
+  assert.deepEqual(on({ group: "assignee" }), []);
+  assert.deepEqual(on({ layout: "table" }), []);
+  assert.deepEqual(on({ layout: "gantt" }), []);
+  assert.deepEqual(on(f({ status: ["cancelled"] })), [], "filtrer par statut le montre");
+});
+
+test("les couloirs d'un gros espace se dessinent par morceaux (#180)", () => {
+  const many = Array.from({ length: 2000 }, (_, n) => t(`t${n}`, { parent: `p${n % 400}`, status: n % 2 ? "todo" : "done" })), state = { ...blankState(), layout: "swimlane", lanes: "parent" };
+  const lanes = lanesOf(ctx, state, many, new Map()), columns = columnsOf(ctx, state, many, "status");
+  const near = (limit, closed = () => false) => nearLanes(lanes, columns, { limit, closed, size: () => 6 });
+  assert.equal(lanes.length, 400);
+  assert.equal(near(120).length, 15, "cinq cartes et trois de frais par couloir");
+  assert.equal(near(1e9).length, 400, "la suite vient en entier");
+  assert.deepEqual([near(9, () => true).length, near(9, () => true)[0].cells], [3, []], "replié, un couloir ne dessine rien");
+});
+
+test("une carte n'a qu'un arrêt de la touche Tab, et seulement si c'est la sienne (#179)", () => {
+  const v = { ctx, state: blankState(), progress: new Map(), today: "2026-12-25", picked: new Set(), pending: new Map(), canAct: true };
+  const stops = (html) => [...html.matchAll(/<(?:button|article)\b[^>]*>/g)].filter(([x]) => !x.includes('tabindex="-1"')).length;
+  assert.equal(stops(cardHtml(v, list[0])), 0);
+  assert.equal(stops(cardHtml(v, list[0], { tab: true })), 1);
+});
+
+test("la recherche ignore les accents, comme ailleurs (#298)", () => {
+  const found = (q, title) => filterOf(ctx, { ...blankState(), q }, opts)(t("t1", { title }));
+  assert.equal(found("reseau", "Un réseau de plus"), true);
+  assert.equal(found("RÉSEAU plus", "Un reseau de plus"), true);
+  assert.equal(found("reseau moins", "Un réseau de plus"), false);
+});
+
+test("la réponse à un changement n'efface pas le suivant (#252)", () => {
+  const pend = createPending(), x = t("t1", { project: "p1", priority: "low" });
+  const first = pend.add("t1", { priority: "high" }), second = pend.add("t1", { project: undefined });
+  assert.deepEqual([pend.over(x).priority, pend.over(x).project], ["high", undefined]);
+  first();
+  assert.deepEqual([pend.over(x).priority, pend.over(x).project, pend.has("t1")], ["low", undefined, true], "le second attend toujours");
+  second();
+  assert.equal(pend.has("t1"), false);
+  assert.equal(pend.over(x), x);
+});
+
+test("une vue par responsable garde l'ordre qu'on voyait (#295)", () => {
+  const state = { ...blankState(), group: "assignee" }, set = [t("t1", { created: "2026-12-01T10:00:00Z", position: 1 }), t("t2", { created: "2026-12-20T10:00:00Z", position: 2 })];
+  const shown = (s) => { const o = orderOf(s); return [...set].sort(sorter(ctx, o.sort, o.dir)).map((x) => x.id); };
+  const again = stateOfView({ id: "v", scope: "workspace", ...definitionOf(state) }).state;
+  assert.deepEqual(shown(state), ["t2", "t1"]);
+  assert.deepEqual(shown(again), ["t2", "t1"]);
+  assert.deepEqual(orderOf(blankState()), { sort: "position", dir: "asc" });
+  assert.deepEqual(orderOf({ ...state, layout: "swimlane" }), { sort: "position", dir: "asc" }, "les couloirs ont des colonnes de statut");
+});
+
+test("quitter une vue rend l'affichage personnel, sans ses filtres (#299)", () => {
+  const own = { ...blankState(), layout: "table", cols: ["title", "creator"], sort: "title", ...f({ status: ["todo"] }), q: "photo" };
+  const inView = { ...stateOfView({ id: "v1", scope: "workspace", query: {}, display: { viewMode: "list" } }).state, mine: ownState(own), hidden: ["done"] };
+  const kept = restoreState(JSON.parse(JSON.stringify(inView)));
+  const back = ownState(ownState(kept)); // deux fois : une vue ouverte depuis une autre ne perd rien
+  assert.deepEqual([back.layout, back.cols, back.sort, back.view, back.q, back.f, back.hidden], ["table", ["title", "creator"], "title", null, "", blankFilters(), ["done"]]);
+  assert.equal(sameSetup(inView, { ...inView, mine: null }), true, "l'affichage gardé ne rend pas la vue « modifiée »");
+});
+
+test("une date hors du calendrier reste au bord de sa ligne (#301)", () => {
+  const v = { ctx, state: { ...blankState(), layout: "gantt" }, today: "2026-12-25", canAct: true };
+  const g = ganttOf(ctx, v.state, [t("t1", { start: "2030-01-01" }), t("t2", { due: "2001-01-01" }), t("t3", { start: "2026-12-26", due: "2026-12-28" })], v.today), html = ganttHtml(v, g, 10);
+  const wide = g.days * 13, bars = [...html.matchAll(/class="g-bar([^"]*)"[^>]*left:(-?[\d.]+)px;width:([\d.]+)px/g)].map((m) => [/ off/.test(m[1]), Number(m[2]), Number(m[3])]);
+  assert.equal(bars.length, 3);
+  for (const [, left, width] of bars) assert.ok(left >= 0 && left + width <= wide, `${left} + ${width} sur ${wide}`);
+  assert.deepEqual(bars.map((b) => b[0]), [true, false, true]);
 });

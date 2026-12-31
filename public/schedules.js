@@ -1,5 +1,6 @@
 // Tarefas agendadas (autopilots do Multica): lista lateral, agenda das
 // próximas 24 h e painel de cada tarefa com histórico e ações.
+import { finder } from "./find.js";
 import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron, splitTz } from "./cron.js";
@@ -55,7 +56,7 @@ const failMark = (s) => (s.lastRun?.status === "failed" && !s.lastRun.acked ? `<
 
 // ---------- lista lateral ----------
 
-const matches = (s, { agents, query, filter }) => (filter === "all" || s.status === filter) && (!query || [s.title, ownerOf(s, agents), cadence(s)].join(" ").toLowerCase().includes(query));
+const matches = (s, { agents, query, filter }) => (filter === "all" || s.status === filter) && (!query || finder(query)([s.title, ownerOf(s, agents), cadence(s)].join(" ")));
 
 export function renderScheduleList(el, { data, query, filter, selectedId }) {
   const agents = new Map(data.agents.map((a) => [a.id, a]));
