@@ -77,7 +77,8 @@ test("mettre en pause, changer un statut, archiver des échecs : l'état demand�
     await d.post(`/api/agents/${office.agents[0].id}/look`, { outfit: "terno" });
     assert.equal((await d.get("/api/office")).agents[0].look.outfit, "terno");
     await wait(1500);
-    assert.deepEqual(d.since(from), [], "rien n'est relu dans Multica");
+    const usage = /^issue (list --include-closed --updated-since|runs) /; // la consommation se lit toute seule, vingt secondes après le départ
+    assert.deepEqual(d.since(from).filter((c) => !usage.test(c)), [], "rien n'est relu dans Multica");
     assert.equal((await d.s.text("/api/acks", { method: "POST" })).status, 401);
   } finally {
     await d.s.stop();
