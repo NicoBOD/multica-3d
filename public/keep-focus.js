@@ -19,10 +19,16 @@ export function keepFocus(root, draw, ...instead) {
   if (caret && next?.matches("input, textarea")) next.setSelectionRange(...caret);
 }
 
-/** Retient ce qui a la main, avant d'ouvrir une fiche. Rend de quoi la lui redonner, à lui ou à son remplaçant si la liste s'est redessinée. */
-export function holdFocus(doc = document) {
-  const at = doc.activeElement;
+/**
+ * Retient ce qui a la main, avant d'ouvrir une fiche ou un panneau. Rend de quoi la lui redonner, à lui, à son remplaçant
+ * si la liste s'est redessinée, ou à la page affichée, dans la barre du haut, si l'on a changé d'écran entre-temps.
+ */
+export function holdFocus(doc = document, at = doc.activeElement) {
   if (!at || at === doc.body) return () => {};
   const key = at.id ? `#${CSS.escape(at.id)}` : Object.keys(at.dataset ?? {}).length ? keyOf(at) : null;
-  return () => (at.isConnected ? at : key && doc.querySelector(key))?.focus({ preventScroll: true });
+  return () => {
+    const to = at.isConnected ? at : key && doc.querySelector(key);
+    to?.focus({ preventScroll: true });
+    if (doc.activeElement !== to) doc.querySelector('#views [aria-current="page"]')?.focus({ preventScroll: true });
+  };
 }

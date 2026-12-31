@@ -1100,11 +1100,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         go(at);
       }
     },
-    /** Entrées de la recherche rapide (Ctrl+K). */
+    /** Ce que l'on peut créer dans chaque rubrique, pour la recherche rapide (Ctrl+K). Les rubriques elles-mêmes viennent d'entries.js. */
     commands(open) {
       if (!catalog) return [];
       return [
-        ...catalog.sections.map((s) => ({ type: "Multica", icon: s.icon, label: s.label, sub: s.what, run: () => open(s.id) })),
         ...catalog.sections.flatMap((s) => (s.create ?? []).filter(actionOf).map((a) => ({ type: "Multica", icon: actionOf(a).icon, label: actionOf(a).label, sub: catalog.canAct ? s.label : catalog.reason, run: async () => { await open(s.id); openAction({ action: a }); } }))),
       ];
     },

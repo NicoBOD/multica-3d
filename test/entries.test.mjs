@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { ACTIONS } from "../catalog-actions.mjs";
 import { SECTIONS } from "../catalog-reads.mjs";
-import { ENTRIES, MAKE, TOOLS, entryOf, pageOf, target } from "../public/entries.js";
+import { ENTRIES, MAKE, TOOLS, commands, entryOf, pageOf, target } from "../public/entries.js";
 
 const read = (f) => readFile(new URL(`../public/${f}`, import.meta.url), "utf8");
 const pages = ENTRIES.flatMap((e) => e.pages.map(([p]) => p));
@@ -42,4 +42,15 @@ test("entrées : les gestes et le menu « Créer » existent vraiment", async ()
 
 test("barre : aucun nom ne disparaît quand la fenêtre rétrécit", async () => {
   for (const f of ["styles.css", "home.css", "entries.css"]) assert.doesNotMatch(await read(f), /(\.lbl|\.views span|\.subnav span)[^{},]*\{[^}]*display: none/, f);
+});
+
+test("recherche rapide : chaque mot des menus trouve ce qu'il nomme, et le lance (#110)", async () => {
+  const { arrange } = await import("../public/find.js"), ran = [];
+  const office = commands({ make: (m) => ran.push(m.id), open: (p) => ran.push(p), tool: (t) => ran.push(t) });
+  const find = (q) => arrange({ q, office }).map((x) => x.label);
+  for (const [, label] of ENTRIES.flatMap((e) => e.pages)) assert.ok(find(label).includes(label), label);
+  for (const x of [...MAKE, ...Object.values(TOOLS)]) assert.ok(find(x.label).includes(x.label), x.label);
+  for (const [q, label] of [["confier", "Confier un travail"], ["programmer", "Programmer une tâche"], ["réunir", "Réunir des agents"], ["réunion", "Réunion"], ["historique", "Historique"], ["kanban", "Tableau"], ["accueil", "Accueil"]]) assert.ok(find(q).includes(label), q);
+  for (const o of office) o.run();
+  assert.deepEqual(ran, [...MAKE.map((m) => m.id), "home", "3d", "board", "agenda", ...pages, ...Object.keys(TOOLS)]);
 });

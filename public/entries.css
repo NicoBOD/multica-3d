@@ -51,6 +51,17 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .asking, .asking :is(button, summary, label, input, select, textarea, a, canvas) { cursor: help !important; }
 .asking [data-tip]:hover, .tip-lit { outline: 2px solid #c8921f; outline-offset: 1px; }
 
+/* Raccourcis du clavier */
+.keys-cols { columns: 2 260px; column-gap: 32px; margin: 14px 0; }
+.keys-cols section { break-inside: avoid; margin-bottom: 14px; }
+.keys-cols h3 { margin: 0 0 6px; font-size: var(--sm); }
+.keys-cols dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 12px; align-items: baseline; margin: 0; }
+.keys-cols dd { margin: 0; }
+.keys-cols kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); text-align: center; }
+.keys-dlg.off .one, .keys-dlg.off .one + dd { opacity: 0.45; text-decoration: line-through; }
+.toast kbd { margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--xs); }
+@media not all and (hover: hover) { .toast kbd { display: none; } }
+
 /* ---------- place qui manque ---------- */
 /* Le titre quitte l'écran, pas la page : un lecteur d'écran l'annonce toujours. */
 @media (max-width: 1480px) { .brand { position: relative; margin-right: 8px; } .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

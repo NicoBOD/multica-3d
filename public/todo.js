@@ -229,7 +229,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
         if (r?.items) loading++, take(r);
         mine.done = r?.done ?? {};
         hush(); // un seul « Annuler » à la fois : le dernier
-        hush = toast(says(mine.done), true, undoable ? { action: { label: "Annuler", run: () => revert(mine) }, ms: UNDO_MS } : {});
+        hush = toast(says(mine.done), true, undoable ? { action: { label: "Annuler", key: "Z", run: () => revert(mine) }, ms: UNDO_MS } : {});
         mine.until = Date.now() + UNDO_MS;
         return true;
       },
@@ -244,7 +244,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     busy.delete(i.key);
     count(), render(), onChanged();
   }
-  async function revert(mine = undo?.until < Date.now() ? null : undo) {
+  async function revert(mine = undo?.until < Date.now() && !hush.shown?.() ? null : undo) {
     if (!mine) return void toast("Rien à annuler.");
     if (undo === mine) undo = null;
     hush();

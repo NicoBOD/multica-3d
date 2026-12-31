@@ -1,7 +1,7 @@
 // Mode photo : on cadre librement, on choisit l'heure et le format, puis on garde une image ou une vidéo de dix
 // secondes. Tout se passe dans le navigateur : rien n'est envoyé nulle part.
 import { icon } from "./icons.js";
-import { keepFocus } from "./keep-focus.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
 import { isMuslim } from "./muslim.js";
 import { drawFrame, paintLabels } from "./photo-draw.js";
 
@@ -35,7 +35,7 @@ export const videoTypes = (Recorder = globalThis.MediaRecorder) => (Recorder?.is
 const hourText = (h) => `${Math.floor(h) % 24} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
 
 export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, onClose }) {
-  let on = false, look = { format: "vertical", hide: true, frame: true, turn: true }, hour = null, take = null;
+  let on = false, look = { format: "vertical", hide: true, frame: true, turn: true }, hour = null, take = null, back = () => {}; // back : rend la main à ce qui l'avait
   try {
     Object.assign(look, JSON.parse(localStorage.getItem(KEY)));
   } catch {}
@@ -167,6 +167,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
 
   function open() {
     if (on) return;
+    back = holdFocus();
     onOpen();
     on = true, hour = null;
     document.body.classList.add("photographing");
@@ -179,12 +180,14 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
     if (!on) return;
     stop(false);
     on = false;
+    const inside = el.contains(document.activeElement);
     document.body.classList.remove("photographing");
     el.hidden = frame.hidden = true;
     for (const node of [scene, frame]) node.removeAttribute("style");
     scene.classList.remove("bare"), office.setDiscreet(false);
     if (hour !== null) clock.dispatchEvent(new Event("change")); // retour à l'heure choisie dans les réglages
     onClose();
+    if (inside) back();
   }
   const update = () => {
     keep(), office.setDiscreet(look.hide), scene.classList.toggle("bare", look.hide), layout();

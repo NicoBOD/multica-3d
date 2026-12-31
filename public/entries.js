@@ -44,6 +44,19 @@ export const MAKE = [
   { id: "agent", label: "Nouvel agent", icon: "user-plus", action: "agent-create", tip: "nouvelagent" },
 ];
 
+// Les autres mots que l'on tape pour la même chose.
+const WORDS = {
+  ticket: "nouvelle tâche demande", schedule: "planifier automatisation", agent: "créer collègue", feed: "fil", usage: "jetons coût", replay: "accéléré", list: "colonne", history: "exécutions échecs", board: "kanban", "multica/projets": "objectifs", "2d": "liste de tous les agents",
+};
+/** Tout ce que montrent les menus et les barres, pour la recherche rapide : mêmes mots, même geste. */
+export const commands = ({ make, open, tool }) => [
+  ...MAKE.map((m) => ({ type: "Créer", icon: m.icon, label: m.label, sub: m.note, words: WORDS[m.id], run: () => make(m) })),
+  // Une entrée dont le nom n'est pas déjà celui d'une page (« Accueil », « Travail »…) : sa première page.
+  ...ENTRIES.filter((e) => !e.aside && !e.pages.some(([, label]) => label === e.label)).map((e) => ({ type: "Page", icon: e.icon, label: e.label, sub: e.pages[0][1], run: () => open(e.pages[0][0]) })),
+  ...ENTRIES.flatMap((e) => e.pages.map(([page, label, icon]) => ({ type: "Page", icon, label, sub: e.label, words: WORDS[page], run: () => open(page) }))),
+  ...Object.entries(TOOLS).map(([id, t]) => ({ type: "Action", icon: t.icon, label: t.label, words: WORDS[id], run: () => tool(id) })),
+];
+
 /** « multica/projets/abc » ou « board » → la page qui le montre. */
 export const pageOf = (view, place) => (view === "multica" ? `multica/${String(place ?? "").split("/")[0]}` : view);
 export const entryOf = (page) => ENTRIES.find((e) => e.pages.some(([p]) => p === page)) ?? null;

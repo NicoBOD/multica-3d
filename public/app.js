@@ -32,7 +32,8 @@ import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
 import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
-import { ENTRIES, MAKE, entryOf, pageOf } from "./entries.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
+import { ENTRIES, MAKE, TOOLS, commands, entryOf, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
 import { LAYOUTS, layout, setLayout } from "./layouts.js";
 import { createMenu } from "./menu.js";
@@ -40,7 +41,7 @@ import { ask, pick, pickOpen } from "./pick.js";
 import { createUndo } from "./undo.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
-import { digitOf } from "./keys.js";
+import { digitOf, muteLetters } from "./keys.js";
 import { later, lazy, only, preload } from "./lazy.js";
 import { keep } from "./kept.js";
 
@@ -56,6 +57,7 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+muteLetters();
 let data = null;
 let selectedId = null, schedId = null; // la fiche ouverte : un agent, ou une tâche planifiée
 let stopped = false; // le serveur s'est éteint (mode à la demande) : la page ne le rallume pas toute seule
@@ -84,14 +86,29 @@ function elapsed(iso) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** Message bref. action = { label, run } ajoute un bouton (« Annuler »…) ; ms = durée d'affichage. Rend une fonction qui le retire. */
-function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}) {
-  const t = document.createElement("div"), close = () => (clearTimeout(timer), t.remove());
+/**
+ * Message bref. action = { label, run, key } ajoute un bouton (« Annuler »…) et sa touche ; ms = durée d'affichage, au moins le temps de lire.
+ * Le compte s'arrête tant que la souris ou le clavier est dessus. Rend une fonction qui le retire.
+ */
+function toast(msg, ok = true, { action = null, ms = Math.max(action ? 8000 : 4000, String(msg).length * 60) } = {}) {
+  const t = document.createElement("div");
+  let timer = null, from = null, since = 0;
+  const run = () => (clearTimeout(timer), (since = Date.now()), (timer = setTimeout(close, ms))), hold = () => (clearTimeout(timer), since && (ms = Math.max(2500, ms - (Date.now() - since))), (since = 0));
+  const close = () => {
+    clearTimeout(timer);
+    const inside = t.contains(document.activeElement);
+    t.remove();
+    if (inside) from?.();
+  };
+  close.shown = () => t.isConnected;
+  for (const [on, out] of [["pointerenter", "pointerleave"], ["focusin", "focusout"]]) t.addEventListener(on, hold), t.addEventListener(out, () => setTimeout(() => t.isConnected && !since && !t.matches(":hover, :focus-within") && run()));
+  t.addEventListener("focusin", (e) => (from ??= holdFocus(document, e.relatedTarget)));
   t.className = `toast ${ok ? "" : "bad"}`;
   t.setAttribute("role", ok ? "status" : "alert");
   t.textContent = msg;
   if (action) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
+    if (action.key) b.setAttribute("aria-keyshortcuts", action.key), b.append(Object.assign(document.createElement("kbd"), { textContent: action.key }));
     b.addEventListener("click", () => (close(), action.run()));
     t.append(b);
   }
@@ -101,11 +118,12 @@ function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}
   document.body.appendChild(t);
   // Les messages encore affichés montent d'un cran, au lieu de se recouvrir.
   for (const o of document.querySelectorAll(".toast")) if (o !== t) o.style.translate = `0 ${(parseFloat(o.style.translate.split(" ")[1]) || 0) - t.offsetHeight - 8}px`;
-  const timer = setTimeout(close, ms);
+  run();
   return close;
 }
 
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
+const shortcuts = lazy(() => import("./shortcuts.js"), (m) => m.createShortcuts(), {}, { onError: () => onError() });
 const nop = () => {}, off = { close: nop, active: false };
 const onError = () => toast(update.old ? "Le bureau a été mis à jour : recharge la page pour ouvrir cet écran." : "Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
@@ -1048,7 +1066,7 @@ home = createHome($("#home"), {
     create({ action: "issue-create" }, { title: first.length <= 200 ? first : first.slice(0, 200).replace(/\s+\S*$/, ""), ...(short ? {} : { description: text }) }, done);
   },
   onLayout: (b) => chooseLayout(b),
-  onPrepare: () => prepare.open(layout()),
+  onPrepare: () => prepareIt(),
   muslim: isMuslim,
   install: () => phone.installCard(),
 });
@@ -1056,6 +1074,8 @@ const prepare = lazy(() => import("./prepare.js"), (m) => m.createPrepare({
   getData: () => data, getAuth: () => panel.auth, login: () => panel.login(), toast,
   onDone: () => (refreshNow(), board.reload()),
 }), {}, { onError });
+/** « Tout afficher » ne vise aucun usage : on propose alors ce qui sert à tout le monde. */
+const prepareIt = () => prepare.open(layout().front ? layout() : LAYOUTS[0]);
 // ---------- disposition ----------
 $("#layout").innerHTML = LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join("");
 $("#layout").value = layout().id;
@@ -1274,6 +1294,7 @@ $("#set-multica").addEventListener("click", (e) => {
 });
 const tips = createTips({ button: $("#ask-btn"), here: () => `page:${bar.page}` });
 $("#tip-mode").innerHTML = Object.entries(TIP_MODES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+$("#keys-open").addEventListener("click", () => (($(".settings").open = false), shortcuts.open()));
 $("#tip-mode").value = tipMode();
 $("#tip-mode").addEventListener("change", (e) => setTipMode(e.target.value));
 
@@ -1297,6 +1318,16 @@ addEventListener("keydown", (e) => {
 }, true);
 
 // ---------- busca rápida ----------
+/** Chaque ligne des réglages, avec les mots de l'écran : la choisir l'ouvre et lui donne la main. */
+const settingsFound = () => [
+  ...[...document.querySelectorAll(".settings-pop .set-row:not([hidden])")].map((row) => ({ type: "Réglage", icon: "settings", fun: true, label: row.querySelector("span").firstChild.textContent, sub: row.querySelector("small:not([id])")?.textContent, words: `réglages ${row.closest(".set-more")?.querySelector("summary").textContent ?? ""}`, run: () => {
+    $(".settings").open = true;
+    if (row.closest(".set-more")) row.closest(".set-more").open = true;
+    row.scrollIntoView({ block: "center" }), row.querySelector("input, select").focus({ preventScroll: true });
+  } })),
+  { icon: "settings", label: "Réglages", words: "préférences options", run: () => (($(".settings").open = true), $(".settings > summary").focus()) },
+  ...($("#auth").hidden ? [] : [{ icon: panel.auth.auth ? "lock-open" : "lock", label: panel.auth.auth ? "Déconnexion" : "Connexion", words: "mot de passe quitter", run: () => $("#auth").click() }]),
+];
 const palette = createPalette({
   getData: () => data,
   getBuildings: () => {
@@ -1324,46 +1355,45 @@ const palette = createPalette({
   names: (list) => api(`/api/find/names?${["issue", "doc", "project"].map((k) => `${k}s=${list.filter((x) => x.kind === k).map((x) => x.id).join(",")}`).join("&")}`),
   canSearch: () => canSee(panel.auth),
   login: () => panel.login(),
-  getMore: () => explore.commands((place) => (setView("multica"), explore.show(place))),
+  getMore: () => {
+    const all = explore.commands((place) => setView("multica", place)), seen = new Set(MAKE.map((m) => m.label));
+    return Array.isArray(all) ? all.filter((x) => !seen.has(x.label)) : all; // déjà dans « Créer »
+  },
   getLast: () => (data?.agents ?? []).map((a) => ({ type: "Discuter", icon: "message-circle", label: `Discuter avec ${a.name}`, run: () => chat.show(a.id) })),
-  actions: [
-    { icon: "message-circle", label: "Discuter avec un agent, sans ticket", run: () => chat.show() },
+  actions: () => [
+    ...commands({ make: create, open: openPage, tool: (id) => (id === "list" ? (TOOLS.list.on.includes(view) || setView("2d"), setSidebar(true)) : bar.use(id)) }),
     { icon: "hand", label: "À toi de jouer : ce qui attend ta réponse", run: () => todo.open() },
     { icon: "clipboard-list", label: "Tableau du bureau : objectifs, blocages, tickets en cours", run: () => mural.open() },
-    { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
-    { icon: "history", label: "Revoir la journée en accéléré", run: () => openReplay() },
+    { icon: "clipboard-list", label: "Préparer mon Multica : actions rapides, tâches et étapes prêtes", run: () => prepareIt() },
     { icon: "layout-grid", label: "Changer de disposition : essentiel, développement, marketing, réseaux sociaux, serveurs", run: () => (setView("home"), chooseLayout($("[data-hm=layout]"))) },
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
     { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show("interieur") },
-    { icon: "building-2", label: "Changer la façade : styles de bâtiment", run: () => furnish.show("facade") },
-    { icon: "type", label: "Personnaliser l’enseigne : texte, logo, couleurs", run: () => furnish.show("facade") },
+    { fun: true, icon: "building-2", label: "Changer la façade : styles de bâtiment", run: () => furnish.show("facade") },
+    { fun: true, icon: "type", label: "Personnaliser l’enseigne : texte, logo, couleurs", run: () => furnish.show("facade") },
     { icon: "camera", label: "Prendre une photo ou une vidéo du bureau", run: () => photo.open() },
-    { icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
+    { fun: true, icon: "landmark", label: "Voir la façade", run: () => goPlace("facade") },
     { icon: "footprints", label: "Visiter à pied", run: () => (setView("3d"), office.walk(true)) },
     { icon: "user", label: "Mon personnage : prénom, silhouette, cheveux, tenue", run: () => mePanel.open() },
     { icon: "moon-star", label: "Activer ou désactiver le mode muslim", run: () => switchMuslim(!isMuslim()) },
     { icon: "mosque", label: "Voir la salle de prière (mode muslim)", run: showPrayerRoom },
     { icon: "clock", label: "Heures de prière et date hégirienne", run: () => showRite() },
-    { icon: "party-popper", label: "Voir la fête des grandes étapes", run: () => showScene(() => office.delights.celebrate(), "Pas maintenant : c’est l’heure de la prière, ou une fête est déjà en cours.") },
+    { fun: true, icon: "party-popper", label: "Voir la fête des grandes étapes", run: () => showScene(() => office.delights.celebrate(), "Pas maintenant : c’est l’heure de la prière, ou une fête est déjà en cours.") },
     { icon: "calendar-days", label: "Calendrier hégirien : fêtes et jours de jeûne", run: () => calendar.open() },
     { icon: "book-open", label: "Verset du jour", run: () => verse.open() },
-    { icon: "mosque", label: "Voir une prière tout de suite", run: () => showRite("priere") },
-    { icon: "users", label: "Voir la prière du vendredi", run: () => showRite("vendredi") },
-    { icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },
-    { icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
-    { icon: "gift", label: "Voir la surprise du jour", run: in3d(() => (setView("3d"), office.delights.surprise() || toast("Pas maintenant : une surprise est déjà en route, ou c’est l’heure de la prière.", false))) },
-    { icon: "package", label: "Voir une livraison : un colis part de l’accueil", run: () => showScene(() => office.delights.deliver(), "Personne n’a de colis pour l’instant : il en arrive un à chaque nouveau travail.") },
-    { icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
+    { fun: true, icon: "mosque", label: "Voir une prière tout de suite", run: () => showRite("priere") },
+    { fun: true, icon: "users", label: "Voir la prière du vendredi", run: () => showRite("vendredi") },
+    { fun: true, icon: "sunset", label: "Voir la rupture du jeûne", run: () => showRite("iftar") },
+    { fun: true, icon: "star", label: "Voir le matin de l’Aïd", run: () => showRite("aid") },
+    { fun: true, icon: "gift", label: "Voir la surprise du jour", run: in3d(() => (setView("3d"), office.delights.surprise() || toast("Pas maintenant : une surprise est déjà en route, ou c’est l’heure de la prière.", false))) },
+    { fun: true, icon: "package", label: "Voir une livraison : un colis part de l’accueil", run: () => showScene(() => office.delights.deliver(), "Personne n’a de colis pour l’instant : il en arrive un à chaque nouveau travail.") },
+    { fun: true, icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
     { icon: "volume-2", label: "Activer ou couper les sons du bureau", run: () => (sounds.set(!soundsOn()), syncSounds(), toast(soundsOn() ? "Sons du bureau activés." : "Sons du bureau coupés.")) },
-    { icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
-    { icon: "house", label: "Accueil : ce qui t’attend, qui travaille", run: () => setView("home") },
-    { icon: "square-kanban", label: "Ouvrir le tableau Kanban des tickets", run: () => setView("board") },
-    { icon: "calendar-days", label: "Ouvrir l’agenda", run: () => setView("agenda") },
-    { icon: "list", label: "Qui fait quoi : tous les agents en une page", run: () => setView("2d") },
-    { icon: "plus", label: "Nouvelle tâche planifiée", run: () => createSchedule() },
-    { icon: "activity", label: "Ouvrir le fil en direct", run: () => feed.open() },
-    { icon: "moon-star", label: "Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
-    { icon: "sun", label: "Heure réelle", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { fun: true, icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
+    { fun: true, icon: "moon-star", label: "Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { fun: true, icon: "sun", label: "Heure réelle", run: () => (($("#clock-mode").value = "live"), $("#clock-mode").dispatchEvent(new Event("change"))) },
+    { icon: "circle-question-mark", label: "Explique-moi : touche un élément pour lire son rôle", words: "aide", run: () => tips.ask(true) },
+    { icon: "type", label: "Raccourcis du clavier", words: "aide touches", run: () => shortcuts.open() },
+    ...settingsFound(),
   ],
 });
 /** Les menus de Multica s'ajoutent à la recherche dès que leur liste est arrivée. */
@@ -1431,7 +1461,8 @@ document.addEventListener("keydown", (e) => {
   if (k === "t") return todo.toggle();
   if (k === "r") return replay.active ? replay.close() : openReplay();
   if (k === " " && replay.active && at?.tagName !== "BUTTON" && !["checkbox", "radio"].includes(at?.type)) return e.preventDefault(), replay.toggle();
-  if (k === "?") return toast("Raccourcis : Ctrl+K recherche, / chercher un agent, 1 Accueil, 2 Bureau, 3 Travail, 4 Agents, 5 Automatismes, N créer, F1 explique-moi, K tableau des tickets, M façade, B bureau, V visite à pied (Y : de dos ou par tes yeux), P aménager, C photo, T à toi de jouer, R revoir la journée, F fil");
+  if (k === "z") return [...document.querySelectorAll(".toast [aria-keyshortcuts]")].at(-1)?.click(); // « Annuler », tant que son message est là
+  if (k === "?") return shortcuts.open();
 });
 
 /** Depuis une notification : #t=1 ouvre la liste, #t=<point> ouvre ce point, prêt à répondre. */

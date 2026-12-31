@@ -71,6 +71,7 @@ export function createEntries(nav, sub, { open, tools }) {
     layout: () => (all.clear(), drawn && !sub.hidden && sort(drawn)),
     badge: (tool, n) => (badges.set(tool, n), drawBadge(tool)),
     go: (id) => open(target(id, page, last)),
+    use: (tool) => tools[tool](),
     get page() {
       return page;
     },

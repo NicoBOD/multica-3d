@@ -120,8 +120,8 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     if (!d) return [];
     const more = getMore?.(); // une promesse tant que le code des rubriques arrive : refresh() les ajoutera
     return [
-      ...actions.map((a) => ({ type: "Action", icon: a.icon, label: a.label, run: a.run })),
-      ...getBuildings().map((b) => ({ type: "Bâtiment", icon: "building-2", label: b.name, run: () => onBuilding(b.key) })),
+      ...actions().filter((a) => q || !a.fun).map((a) => ({ type: "Action", ...a })), // le décor ne se montre que si on le cherche
+      ...(q ? getBuildings().map((b) => ({ type: "Bâtiment", icon: "building-2", label: b.name, run: () => onBuilding(b.key) })) : []),
       ...(Array.isArray(more) ? more : []),
       ...d.agents.map((a) => ({ type: "Agent", face: face(a), label: a.name, sub: `${a.machine} · ${a.provider}${a.work?.[0]?.issue ? ` · ${a.work[0].issue.identifier}` : ""}`, run: () => onAgent(a.id) })),
       ...d.schedules.map((s) => ({ type: "Planifiée", icon: "alarm-clock", label: s.title, sub: s.status === "active" ? "active" : "en pause", run: () => onSchedule(s.id) })),
