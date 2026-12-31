@@ -13,7 +13,7 @@ const MAX_BULK = 50;
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 /** Menções `[@Nome](mention://agent/id)` viram "@Nome" para leitura. */
-const plain = (s) => String(s ?? "").replace(/\[@([^\]]+)\]\(mention:\/\/[^)]+\)/g, "@$1");
+const plain = (s) => String(s ?? "").replace(/\[@([^[\]]+)\]\(mention:\/\/[^)[]+\)/g, "@$1");
 
 export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
   const text = (s, n) => redact(plain(s)).slice(0, n);

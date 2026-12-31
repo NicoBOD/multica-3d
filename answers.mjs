@@ -22,7 +22,7 @@ export function questionOf(c, clean = (t) => String(t ?? "")) {
   return { items, state: c.question_dismissed ? "closed" : c.question_answered_at ? "answered" : "open" };
 }
 /** La copie en texte d'une question, que Multica écrit avec quelques mots d'anglais. */
-export const inFrench = (t) => String(t ?? "").replace(/\s*- Other \(write your own answer\)/g, "").replace(/ \(recommended\)/g, " (conseillé)").replace(/ \(choose one or more\)/g, " (plusieurs choix possibles)");
+export const inFrench = (t) => String(t ?? "").replace(/(?<!\s)\s*- Other \(write your own answer\)/g, "").replace(/ \(recommended\)/g, " (conseillé)").replace(/ \(choose one or more\)/g, " (plusieurs choix possibles)");
 /** Ce qu'une personne a répondu, avec les mots de la question : Multica l'écrit en anglais, avec des codes. */
 export function answerOf(c, question, clean = (t) => String(t ?? "")) {
   const given = c?.question_answer;

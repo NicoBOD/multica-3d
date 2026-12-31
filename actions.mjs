@@ -52,7 +52,11 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
   function sessionOk(req) {
     const m = /(?:^|;\s*)painel=([^;]+)/.exec(req.headers.cookie ?? "");
     if (!m) return false;
-    const [exp, mac] = decodeURIComponent(m[1]).split(".");
+    let value = "";
+    try {
+      value = decodeURIComponent(m[1]);
+    } catch {} // un cookie illisible vaut une absence de cookie
+    const [exp, mac] = value.split(".");
     if (!exp || !mac || Number(exp) < Date.now()) return false;
     const want = Buffer.from(sign(exp));
     const got = Buffer.from(mac);

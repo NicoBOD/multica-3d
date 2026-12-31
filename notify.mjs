@@ -30,7 +30,7 @@ export function createNotifier({ enabled = false, file, url = "http://localhost:
     } catch {}
   }
   function open(hash = "") {
-    run("xdg-open", [`${url}/${hash}`], { stdio: "ignore", detached: true }).on("error", () => {}).unref?.();
+    run("xdg-open", [`${url.replace(/\/+$/, "")}/${hash}`], { stdio: "ignore", detached: true }).on("error", () => {}).unref?.();
   }
   function send({ title, body }, hash = "") {
     // Les textes passent en arguments séparés, après « -- » : jamais interprétés comme des options.

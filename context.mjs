@@ -5,13 +5,25 @@
 const ABOUT_MAX = 160;
 const NOW_MAX = 120;
 
+// Ces expressions lisent tout ce qu'écrivent les agents. Aucune ne doit relire le texte depuis chacun de ses
+// signes : un vidage de 80 000 signes sans espace figerait le serveur. D'où un mot lu d'une traite dans redact,
+// et des liens qui s'arrêtent au « [ » suivant. test/regex.test.mjs mesure la durée.
+
+// O painel pode ficar público: e-mails e telefones citados em títulos de
+// issues ou descrições viram "f***@dominio" e "(telefone)".
+export function redact(text) {
+  let s = String(text ?? "");
+  if (s.includes("@")) s = s.replace(/([\w.%+-])[\w.%+-]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?/g, (word, first, domain) => (domain ? `${first}***${domain}` : word));
+  return s.replace(/(?<![\w.-])(?:(?:\+|00)\d{2}[\s.-]?|0)[1-9](?:[\s.-]?\d{2}){4}(?![\w-])/g, "(téléphone)");
+}
+
 /** Markdown/menções → texto corrido de uma linha. */
 export function plain(text) {
   return String(text ?? "")
     .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // imagens
-    .replace(/\[@([^\]]+)\]\(mention:\/\/[^)]+\)/g, "@$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // links
+    .replace(/!\[[^[\]]*\]\([^)[]*\)/g, " ") // imagens
+    .replace(/\[@([^[\]]+)\]\(mention:\/\/[^)[]+\)/g, "@$1")
+    .replace(/\[([^[\]]+)\]\([^)[]+\)/g, "$1") // links
     .replace(/[*_`>#|]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();

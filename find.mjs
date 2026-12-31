@@ -6,7 +6,7 @@ const LIMIT = { issues: 12, docs: 6, projects: 5 };
 const list = (res, ...keys) => (Array.isArray(res) ? res : (keys.map((k) => res?.[k]).find(Array.isArray) ?? []));
 /** Un extrait sur une ligne : sans la mise en forme, et avec le nom au lieu du lien d'une mention. */
 export const flat = (s) => String(s ?? "")
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[#>\s]*[-*]?\s+|[*`~]{1,3}(?=\S)|(?<=\S)[*`~]{1,3}|(?<!\w)_{1,2}(?=\S)|(?<=\S)_{1,2}(?!\w)/gm, " ").replace(/\s+/g, " ").replace(/ ([,.])/g, "$1").trim();
+  .replace(/!?\[([^[\]]*)\]\([^)[]*\)/g, "$1").replace(/^[#>\s]*[-*]?\s+|[*`~]{1,3}(?=\S)|(?<=\S)[*`~]{1,3}|(?<!\w)_{1,2}(?=\S)|(?<=\S)_{1,2}(?!\w)/gm, " ").replace(/\s+/g, " ").replace(/ ([,.])/g, "$1").trim();
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function createFind({ multica, clean = (t) => String(t ?? ""), now = () => Date.now(), keepMs = 30_000 }) {
