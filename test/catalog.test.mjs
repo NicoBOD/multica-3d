@@ -221,7 +221,7 @@ test("démonstration : chaque menu, chaque onglet et chaque choix a des données
     assert.ok(rows.length, s.id);
     for (const r of rows) assert.ok(r.title && (r.inline || s.tabs), `${s.id} : ${r.title}`);
     for (const t of (s.tabs ?? []).filter((x) => x.read)) {
-      const view = await c.read(t.read, { id: rows[0].id });
+      const view = await c.read(t.read, { id: rows.find((r) => !r.inline).id }); // un dossier porte sa fiche dans la liste
       assert.ok(view.blocks.length, t.read);
       const items = view.blocks.flatMap((b) => b.items ?? []);
       if (!empty.has(t.read)) assert.ok(items.length || view.blocks.some((b) => b.text), `${t.read} vide`);

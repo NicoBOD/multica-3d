@@ -325,7 +325,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
 
   function terminalPage() {
-    return `<header class="x-dhead"><h2>À faire dans le terminal</h2><p class="muted">Tout le reste de Multica se trouve dans ce bureau. Voici ce qui n’y est pas, et pourquoi.</p></header>
+    return `<header class="x-dhead"><h2>À faire dans le terminal</h2><p class="muted">Ces commandes de Multica ne passent pas par ce bureau. Voici lesquelles, et pourquoi.</p></header>
       <ul class="x-term">${catalog.terminal.map((t) => `<li><h3>${esc(t.label)}</h3><p>${esc(t.why)}</p><p class="x-cmds">${t.commands.map((c) => `<code>${esc(c)}</code>`).join("")}</p></li>`).join("")}</ul>
       <p class="muted">Pour la liste complète des options d’une commande, ajoute <code>--help</code> à la fin.</p>`;
   }

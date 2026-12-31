@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ACTIONS } from "./catalog-actions.mjs";
 import { ID, bad, buildArgs, checkParams } from "./catalog-fields.mjs";
-import { READS, SECTIONS, TERMINAL, WEB } from "./catalog-reads.mjs";
+import { READS, SECTIONS, TERMINAL, WEB, folderPaths } from "./catalog-reads.mjs";
 import { sameName } from "./public/typed.js";
 import { createWakeups } from "./wakeups.mjs";
 
@@ -189,7 +189,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     workflows: async () => [{ value: "default", label: "Flux par défaut" }, ...choice(await LISTS.workflows(), (w) => w.name)],
     skills: async () => choice(await LISTS.skills(), (s) => s.name).sort(byLabel),
     runtimes: async () => choice(await LISTS.runtimes(), (r) => r.custom_name || r.name).sort(byLabel),
-    folders: async () => [{ value: "root", label: "Racine" }, ...choice(await LISTS.folders(), (f) => f.title)],
+    folders: async () => [{ value: "root", label: "Racine" }, ...[...folderPaths(await LISTS.folders(), clean)].map(([value, label]) => ({ value, label }))],
     // Le type et les choix d'une propriété : la case de sa valeur s'y adapte.
     properties: async () => alive(await LISTS.properties()).map((p) => ({ value: p.id, label: clean(p.name), type: p.type, options: (p.config?.options ?? []).map((o) => ({ id: o.id ?? null, name: clean(o.name) })) })).sort(byLabel),
     mcp: async () => choice(await LISTS.mcp(), (s) => s.name).sort(byLabel),

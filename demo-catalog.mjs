@@ -56,7 +56,7 @@ export function createDemoCatalog({ agents, issues }) {
     id: uid(910 + i, "9"), title, folder_id, visibility: "workspace", revision: 4, version_count: 3, content: `# ${title}\n\nTexte de démonstration.\n\n## À retenir\n\n- Des phrases courtes\n- **Une idée** par paragraphe\n- Pas de jargon`, created_by_type: "member", created_by_id: me.user_id, updated_by_type: "agent", updated_by_id: agents[1].id, created_at: ago(700), updated_at: ago(12 + i * 40),
   }));
   docs.push({ ...docs[0], id: uid(913, "9"), title: "Mes brouillons", visibility: "private", content: "# Mes brouillons\n\nVisible par une seule personne." });
-  const folders = [{ id: uid(900, "9"), title: "Vie de l’équipe", parent_id: null, visibility: "workspace" }];
+  const folders = [{ id: uid(900, "9"), title: "Vie de l’équipe", parent_id: null, visibility: "workspace" }, { id: uid(901, "9"), title: "Archives", parent_id: uid(900, "9"), visibility: "workspace" }];
 
   const quick = [["Relire", 9, "Relis ce ticket et liste ce qui manque avant de le terminer."], ["Résumer", 0, "Résume ce ticket en cinq lignes, sans jargon."], ["Traduire", 5, "Traduis le dernier commentaire en anglais."]].map(([name, a, prompt], i) => ({ id: uid(750 + i, "7"), name, prompt, description: i ? "" : "Un deuxième regard avant de clore.", assignee_type: "agent", assignee_id: agents[a].id, visibility: i ? "private" : "public", status: i === 2 ? "archived" : "active", use_count: 12 - i * 4, last_used_at: ago(20 + i), created_at: ago(600) }));
 

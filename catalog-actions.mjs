@@ -38,7 +38,7 @@ const VIEW_GROUP = [["status", "Le statut"], ["assignee", "Le responsable"], ["p
 const VIEW_SORT = [["position", "Ordre à la main"], ["priority", "Priorité"], ["due_date", "Échéance"], ["start_date", "Début"], ["created_at", "Création"], ["updated_at", "Dernier changement"], ["status", "Statut"], ["title", "Titre"]];
 const DUE = [["overdue", "En retard"], ["today", "Aujourd’hui"], ["this_week", "Cette semaine"], ["next_7_days", "Dans les 7 jours"], ["none", "Sans échéance"]];
 const RELATION = [["assigned", "Qui me sont attribués"], ["created", "Que j’ai créés"], ["my_agents", "Confiés à mes agents"], ["subscribed", "Auxquels je suis abonné"]];
-const EVENTS = [
+export const EVENTS = [
   ["task.completed", "Une exécution se termine"], ["task.failed", "Une exécution échoue"], ["task.cancelled", "Une exécution est annulée"], ["task.started", "Une exécution démarre"], ["task.queued", "Une exécution entre en file"],
   ["task.dispatched", "Une exécution est envoyée à la machine"], ["task.deferred", "Une exécution est reportée"], ["task.waiting_local_directory", "Une exécution attend un dossier occupé"],
   ["comment.created", "Un commentaire arrive"], ["comment.updated", "Un commentaire est modifié"], ["comment.deleted", "Un commentaire est supprimé"], ["comment.resolved", "Une discussion est résolue"], ["comment.unresolved", "Une discussion est rouverte"],

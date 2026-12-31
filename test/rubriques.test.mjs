@@ -172,3 +172,32 @@ test("propriétés : le type et les choix arrivent dans le formulaire, et « Mod
   assert.equal((await o.read("issue-properties", { id: "ABC-1" }, {})).blocks[0].items[0].do[0].with.value, undefined, "le texte exact reste réservé à qui peut agir");
   for (const [name, field] of [["issue-property-set", "value"], ["wakeup-new", "untilValue"]]) assert.ok(ACTIONS[name].fields.find((f) => f.name === field).by, name);
 });
+
+test("mots de Multica : messages, événements, horaires et livraisons en français (#227)", async () => {
+  const types = ["issue_assigned", "issue_subscribed", "issue_snoozed", "issue_created", "unassigned", "assignee_changed", "status_changed", "priority_changed", "start_date_changed", "due_date_changed", "new_comment", "mentioned", "doc_comment", "doc_mentioned", "task_failed", "reaction_added", "review_requested", "task_completed", "agent_blocked", "agent_completed", "quick_create_done", "quick_create_failed", "quick_create_unconfirmed", "autopilot_paused", "autopilot_quota_exceeded", "app_tool_calls_quota_exceeded", "children_done", "blockers_done", "project_owner_joined", "app_action_requested", "agent_question", "question_follow_up", "app_action_reminder", "app_connect_requested", "app_action_result"]; // packages/core/types/inbox.ts, 0.17.4
+  const { rows } = await office({ "inbox list": types.map((type, k) => ({ id: uid(k + 1), type, title: "T", read: true })) }).read("inbox", {});
+  rows.forEach((r, k) => assert.notEqual(r.sub[0], types[k].replaceAll("_", " "), types[k]));
+  assert.equal(new Set(rows.map((r) => r.sub[0])).size, types.length);
+  const { blocks: [wakes] } = await office({ "issue wakeup": [{ id: ID, agent_id: ID, kind: "event", enabled: true, event_types: ["attachment.attached", "task.completed"] }] }).read("issue-wakeups", { id: "ABC-1" });
+  assert.equal(wakes.items[0].sub[0], "sur un événement : un fichier est joint, une exécution se termine");
+  const plan = { "autopilot trigger-list": { triggers: [{ id: ID, kind: "schedule", enabled: true, cron_expression: "0 9 * * 1-5", timezone: "Europe/Paris" }, { id: uid(2), kind: "schedule", label: "Matin", enabled: true, cron_expression: "0 9 * * 1-5" }] }, "autopilot deliveries": { deliveries: [{ id: ID, event: "push", status: "ignored" }] } };
+  const { blocks: [triggers] } = await office(plan).read("schedule-triggers", { id: ID });
+  assert.deepEqual(triggers.items.map((t) => [t.title, t.sub[0]]), [["Du lundi au vendredi à 09:00", "fuseau Europe/Paris"], ["Matin", "du lundi au vendredi à 09:00, fuseau UTC"]]);
+  assert.equal((await office(plan).read("schedule-deliveries", { id: ID })).blocks[0].items[0].badge.tag, "Ignorée");
+});
+
+test("documents : chaque dossier dit où il est et ce qu’il contient (#228)", async () => {
+  const dir = (n, title, parent_id = null) => ({ id: uid(n), title, parent_id });
+  const folders = [dir(1, "2026"), dir(2, "Factures", uid(1)), dir(3, "2025"), dir(4, "Factures", uid(3))];
+  const o = office({ "doc list": { docs: [{ id: uid(9), title: "Janvier", folder_id: uid(2) }], folders }, "doc folder": { folders } });
+  const { rows } = await o.read("docs", {});
+  assert.deepEqual(rows.map((r) => r.title), ["2025", "2025 / Factures", "2026", "2026 / Factures", "Janvier"]);
+  assert.deepEqual([rows[0].sub, rows[1].sub, rows[4].sub[0]], [["Dossier", "1 sous-dossier"], ["Dossier", "vide"], "2026 / Factures"]);
+  assert.deepEqual(rows[0].inline.blocks.map((b) => [b.label, b.items.length, b.empty]), [["Sous-dossiers", 1, undefined], ["Documents du dossier", 0, "Aucun document directement dans ce dossier."]]);
+  assert.equal(rows[1].inline.blocks[0].items[0].value.text, "2025");
+  let got;
+  await o.c.handle({ method: "GET" }, {}, "/api/catalog/options/folders", new URL("http://x"), { send: (_, _s, body) => (got = body), access: {} });
+  assert.deepEqual(got.options.map((x) => x.label), ["Racine", "2025", "2025 / Factures", "2026", "2026 / Factures"]);
+  // Deux dossiers rangés l'un dans l'autre par erreur ne bouclent pas.
+  assert.equal((await office({ "doc list": { docs: [], folders: [dir(1, "A", uid(2)), dir(2, "B", uid(1))] } }).read("docs", {})).rows.length, 2);
+});
