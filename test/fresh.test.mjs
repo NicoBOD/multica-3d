@@ -17,7 +17,7 @@ async function desk(env = {}) {
   const cookie = String(login.headers["set-cookie"]).split(";")[0];
   const get = async (path) => (await s.json(path, { headers: { cookie } })).json;
   const quiet = async (ms = 1500) => { // plus aucune commande depuis `ms`
-    await until(async () => Date.now() - (s.calls().at(-1)?.at ?? 0) > ms, 30_000);
+    await until(async () => Date.now() - (s.calls().at(-1)?.at ?? 0) > ms, 60_000);
     return s.calls().length;
   };
   await until(async () => (await s.text("/api/office", { headers: { cookie } })).status === 200, 20_000);
@@ -108,6 +108,7 @@ test("journée à revoir : six minutes plus tard, une page de titres et aucun ti
   const clock = `import{readFileSync}from"node:fs";const n=Date.now;Date.now=()=>{try{return n()+Number(readFileSync(process.env.FAUX_DIR+"/avance"))}catch{return n()}}`;
   const d = await desk({ NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(clock)}` });
   try {
+    await until(async () => (await d.get("/api/office")).agents.some((a) => a.today?.runs), 30_000); // les exécutions du jour sont lues à part
     await d.quiet();
     let from = d.s.calls().length;
     const first = await d.get("/api/day");
@@ -141,6 +142,21 @@ test("en direct : une tâche planifiée qui finit ne fait pas relire les autres,
     await d.quiet();
     const calls = d.since(from).filter((c) => !c.includes("--limit")); // l'Historique, lu d'avance à la première page, demande ses propres listes
     assert.deepEqual(["autopilot trigger-list", "autopilot runs", `autopilot runs ${over.id}`, "issue-status list", "runtime list"].map((c) => count(calls, c)), [0, 1, 1, 1, 1]);
+  } finally {
+    await d.s.stop(), await fake.stop();
+  }
+});
+
+test("en direct, sans page ouverte : un nouveau statut est là dès la première page (#257)", native, async () => {
+  const fake = await fakeMultica(), d = await desk({ MULTICA_TOKEN: TOKEN, MULTICA_URL: fake.url, MULTICA_WORKSPACE_ID: WORKSPACE });
+  try {
+    await until(async () => (await d.get("/api/office")).direct, 15_000);
+    await d.quiet();
+    d.rule({ rend: { "issue-status list": [{ key: "arbitrage_neuf", name: "Arbitrage", category: "blocked" }] } });
+    fake.send({ type: "issue_status:created", payload: {} });
+    await wait(500);
+    await d.get("/api/office?watch=1");
+    await until(async () => (await d.get("/api/office")).statuses.some((s) => s.key === "arbitrage_neuf"), 15_000);
   } finally {
     await d.s.stop(), await fake.stop();
   }

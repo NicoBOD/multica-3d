@@ -97,8 +97,8 @@ async function worker(pushManager = {}) {
   };
   return w;
 }
-const page = (text, type = "text/html", status = 200) => {
-  const r = new Response(text, { status, headers: { "content-type": type } });
+const page = (text, type = "text/html", status = 200, headers = {}) => {
+  const r = new Response(text, { status, headers: { "content-type": type, ...headers } });
   Object.defineProperty(r, "type", { value: "basic" });
   const clone = r.clone.bind(r);
   r.clone = () => Object.defineProperty(clone(), "type", { value: "basic" });
@@ -148,11 +148,14 @@ test("service worker : un fichier à empreinte vient de la copie, et une nouvell
   const w = await worker(), nav = { mode: "navigate" }, html = (v) => `<script src="/v-${v}/vendor/x"></script><script type="module" src="/v-${v}/app.js"></script>`, A = "aaaaaaaaaa", B = "bbbbbbbbbb";
   w.net = async () => page(html(A));
   await w.get("/", nav);
-  w.net = async () => page("code A", "text/javascript");
+  w.net = async () => page("code A", "text/javascript", 200, { "cache-control": "private, max-age=31536000, immutable" });
   await w.get(`/v-${A}/app.js`), await w.get("/pas-de-version.js");
   let asked = 0;
   w.net = async () => (asked++, page("autre", "text/javascript"));
   assert.deepEqual([await w.get(`/v-${A}/app.js`), asked], ["code A", 0], "rien n'est redemandé");
+  w.net = async () => page("code B", "text/javascript", 200, { "cache-control": "private, no-cache" });
+  assert.equal(await w.get(`/v-${A}/tard.js`), "code B");
+  assert.ok(!w.store.has(`/v-${A}/tard.js`), "le code d'une autre version ne se garde pas sous cette adresse");
   w.net = async () => page(html(B));
   assert.equal(await w.get("/", nav), html(B));
   assert.deepEqual([...w.store.keys()], ["/", "/pas-de-version.js"]);

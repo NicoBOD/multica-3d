@@ -608,7 +608,10 @@ function heard(ev) {
     if (watched) soon("pulse", 300, pulseNow);
   } else if (ev.type === "inbox") {
     if (heardBy()) soon("todo", 800, () => askTodo(true)); // même sans page ouverte : la notification de l'ordinateur part tout de suite
-  } else if (ev.inner && watched) {
+  } else if (ev.inner && !watched) {
+    // Rien à relire maintenant, mais la prochaine page ne doit pas s'ouvrir sur l'ancienne liste. Les tâches planifiées, elles, bougent trop souvent.
+    if (ev.type !== "autopilot") forget(ev.type.replace("_", "-"));
+  } else if (ev.inner) {
     // Une exécution ne change pas les horaires. Une plus récente se voit déjà à son heure (last_run_at) : reste à relire celle qui était en route.
     if (ev.type === "autopilot" && /^run/.test(ev.action ?? "")) {
       forget("run", ev.scheduleId);

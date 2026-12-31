@@ -22,6 +22,8 @@ async function keep(req, res) {
   if (!res.ok || res.type !== "basic" || res.redirected) return;
   const html = (res.headers.get("content-type") ?? "").includes("text/html");
   if (req.mode === "navigate" ? !html : html) return;
+  // Ancienne page, bureau déjà mis à jour : l'adresse est celle de l'ancienne version, pas le contenu. Gardé, il reviendrait au prochain retour en arrière.
+  if (PINNED.test(keyOf(req)) && !/immutable/.test(res.headers.get("cache-control") ?? "")) return;
   // La page de connexion se sert à la même adresse que le bureau : on ne garde que le bureau.
   const text = html ? await res.clone().text() : "";
   if (html && !/src="[^"]*\/app\.js"/.test(text)) return;
