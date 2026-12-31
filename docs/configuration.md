@@ -84,9 +84,9 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `SESSION_HOURS` | `168` | Durée d’une session, en heures (un nombre seul) |
 | `TRUSTED_PROXY` | cet ordinateur | Adresse du relais HTTPS s’il tourne sur une autre machine (plusieurs : séparées par des virgules). Sert à compter les erreurs de mot de passe par visiteur |
 | `COOKIE_SECURE` | automatique | `1` impose des cookies réservés à HTTPS |
-| `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture |
-| `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville, si elle n’est pas dans la liste |
-| `PRAYER_METHOD` | `lmi` | Méthode de calcul : `maroc`, `france`, `lmi` (Ligue islamique mondiale), `mecque` ou `egypte` |
+| `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture. Si elle n’est pas dans la liste, il lui faut ses coordonnées : sinon le journal le dit, et une autre ville est prise |
+| `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville. Pour une ville de la liste, ils remplacent les siens |
+| `PRAYER_METHOD` | celle de la ville, ou `lmi` hors de la liste | Méthode de calcul, avec `PRAYER_CITY` seulement : `maroc`, `france`, `lmi` (Ligue islamique mondiale), `mecque`, `egypte`, `turquie` ou `tunisie` |
 | `DESKTOP_NOTIFY` | aucun | `1` = notifications du PC avec `notify-send` (Linux). Si ce programme manque ou échoue, le journal le dit et le navigateur prend le relais |
 | `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
 | `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |

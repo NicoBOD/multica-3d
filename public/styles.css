@@ -219,7 +219,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .sched .when { flex: none; width: 88px; font-size: var(--xs); font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; }
 .sched .name { font-size: var(--sm); }
 .sched.paused .when, .sched.paused .name { color: var(--muted); }
-.fail-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--blocked); }
+.fail-mark { color: var(--bad); font-weight: 600; }
 .side-foot { display: flex; flex-direction: column; border-top: 1px solid var(--line); padding: 8px 12px; font-size: var(--xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- scène et déplacements ---------- */

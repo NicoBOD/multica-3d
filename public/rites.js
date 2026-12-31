@@ -2,7 +2,7 @@
 // Aucune 3D ici : seulement « que se passe-t-il maintenant, où, et depuis combien de secondes ? ».
 import { PRAYER, TZ } from "./locale.js";
 import { BETWEEN, salat } from "./poses.js";
-import { PRAYERS, addPlace, defaultPlace, defaultShift, moment, placeNamed, sceneHour } from "./prayer.js";
+import { PLACES, PRAYERS, addPlace, defaultPlace, defaultShift, moment, placeNamed, sceneHour } from "./prayer.js";
 
 const store = globalThis.localStorage ?? { getItem: () => null, setItem() {}, removeItem() {} };
 const read = (k) => store.getItem(`painel-priere-${k}`);
@@ -17,6 +17,10 @@ export const settings = {
   },
   set place(name) {
     write("ville", name);
+  },
+  /** Vrai si rien ne désigne la ville : ni choix, ni réglage du serveur, ni fuseau connu. On montre alors La Mecque. */
+  get guessed() {
+    return !placeNamed(read("ville")) && !placeNamed(PRAYER?.name) && !PLACES.some((p) => p.tz === TZ);
   },
   /** Décalage de la date hégirienne, en jours. */
   get shift() {
@@ -89,7 +93,9 @@ export function createRites({ clock = Date.now } = {}) {
     if (!cache || now - cachedAt > 1000 || now < cachedAt) {
       const { decor, place, shift } = settings;
       cache = { ...moment(now, place, { shift }), place, between: settings.between };
-      cache.decor = decor === "auto" ? cache.season : decor === "aucune" ? null : decor === "aid" ? "fitr" : "ramadan";
+      // Le dernier soir du Ramadan, ses tables restent dressées jusqu'à la fin du repas ; celles de l'Aïd viennent après.
+      const iftar = cache.fasted && cache.prayer?.id === "maghrib";
+      cache.decor = decor === "auto" ? (iftar ? "ramadan" : cache.season) : decor === "aucune" ? null : decor === "aid" ? "fitr" : "ramadan";
       cachedAt = now;
     }
     const s = { ...cache, elapsed: cache.phase ? (now - cache.since) / 1000 : 0, len: cache.phase ? (cache.until - cache.since) / 1000 : 0, preview: null };

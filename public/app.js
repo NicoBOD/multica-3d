@@ -121,7 +121,6 @@ const office = openOffice($("#scene"), {
   onConf: () => meetings.open({ list: (data?.meetings ?? []).length > 0 }),
   onSpot: (info) => openSpotMenu(info),
   onPlace: () => syncPlaces(),
-  onRite: (s) => prayer?.onRite(s),
   onVisit: (v) => openVisit(v),
   onFollow: (s) => renderFollow(s),
   onCat: ({ id, x, y, size }) => catCard.show(id, x, y, size),
@@ -1192,7 +1191,7 @@ prayer = lazy(() => import("./prayer-panel.js"), (m) => m.createPrayerPanel($("#
   onCalendar: () => calendar.open(),
   onReminder: (conf) => syncReminder(conf),
   getAuth: () => panel.auth,
-}), { reminder: undefined, onRite: nop, reload: nop, setVisible: only((on) => on) }, { onError });
+}), { reminder: undefined, reload: nop, setVisible: only((on) => on) }, { onError });
 /** Ouvre le mode muslim si besoin, puis joue une scène ou montre les heures. */
 function showRite(id) {
   if (!isMuslim()) switchMuslim(true);
