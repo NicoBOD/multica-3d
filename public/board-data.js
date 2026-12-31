@@ -1,5 +1,7 @@
 // Tableau des tickets : les règles seules, sans affichage. Mêmes règles que Multica pour les
 // colonnes, les déplacements permis et les vues enregistrées.
+import { finder } from "./find.js";
+import { baseLabel } from "./statuses.js";
 
 export const LAYOUTS = [["board", "Tableau", "columns-3"], ["swimlane", "Couloirs", "rows-3"], ["list", "Liste", "list"], ["table", "Grille", "table-2"], ["gantt", "Planning", "chart-gantt"]];
 export const PRIORITIES = [["urgent", "Urgente"], ["high", "Haute"], ["medium", "Moyenne"], ["low", "Basse"], ["none", "Sans priorité"]];
@@ -32,7 +34,7 @@ export const blankState = () => ({
 /** Range ce que le serveur envoie pour répondre vite : statuts, flux, projets, noms. */
 export function contextOf(meta, { agents = [], running = new Map() } = {}) {
   const by = (list) => new Map((list ?? []).map((x) => [x.id, x]));
-  const statuses = new Map((meta?.statuses ?? []).map((s, i) => [s.key, { ...s, rank: i }]));
+  const statuses = new Map((meta?.statuses ?? []).map((s, i) => [s.key, { ...s, name: baseLabel(s.key) ?? s.name, rank: i }]));
   return {
     meta, running, me: meta?.me ? `member:${meta.me}` : null, statuses,
     projects: by(meta?.projects), labels: by(meta?.labels), props: by(meta?.properties), workflows: by(meta?.workflows),
@@ -86,6 +88,17 @@ export function effectOf(ctx, t, set) {
   return !moved && flow && !step && !flow.isDefault && flow.steps.some((x) => x.to) ? { to: null, run: true } : null;
 }
 
+// ---------- ce que l'on peut montrer ----------
+
+/** L'écran du tableau : "wait" (rien de lu), "error" (pas pu lire), "door" (pas le droit) ou "board". */
+export function screenOf({ access, meta, error }) {
+  if (error && !(meta && access?.canRead)) return "error";
+  return !access ? "wait" : !access.canRead ? "door" : meta ? "board" : "wait";
+}
+
+/** Les statuts masqués qui comptent ici : aucun quand on filtre par statut, ni quand les colonnes sont autre chose. */
+export const hiddenIn = (state) => new Set((state.layout === "swimlane" || (["board", "list"].includes(state.layout) && state.group === "status")) && !state.f.status.length ? state.hidden : []);
+
 // ---------- filtres ----------
 
 export const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -109,8 +122,7 @@ export function dayIn(tz) {
 }
 
 export function filterOf(ctx, state, { today, dayOf, only = null }) {
-  const { f } = state, q = state.q.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
+  const { f } = state, fits = finder(state.q);
   const range = !f.date ? null : f.date.preset ? [addDays(today, 1 - (PRESETS.find(([k]) => k === f.date.preset)?.[2] ?? 1)), today] : [f.date.from, f.date.to];
   const tests = {
     status: (t) => f.status.includes(t.status), priority: (t) => has(f.priority, t.priority), owner: (t) => has(f.owner, t.owner), creator: (t) => has(f.creator, t.by),
@@ -131,15 +143,15 @@ export function filterOf(ctx, state, { today, dayOf, only = null }) {
       const at = f.date.field === "created_at" ? t.created : t.updated;
       if (!at || dayOf(at) < range[0] || dayOf(at) > range[1]) return false;
     }
-    if (!words.length) return true;
-    const text = `${t.key} ${t.title}`.toLowerCase();
-    return words.every((w) => text.includes(w));
+    return fits(`${t.key} ${t.title}`);
   };
 }
 export const countFilters = (f) => DIMS.filter(([k]) => f[k].length).length + Object.values(f.props).filter((v) => v.length).length + [f.running, f.idle, f.blocked, f.date].filter(Boolean).length;
 
 // ---------- ordre ----------
 
+/** L'ordre vraiment montré : rangés à la main n'a pas de sens dans des colonnes autres que les statuts, les plus récents passent devant. */
+export const orderOf = ({ sort, dir, group, layout }) => (sort !== "position" ? { sort, dir } : group !== "status" && ["board", "list"].includes(layout) ? { sort: "created_at", dir: "desc" } : { sort, dir: "asc" });
 export const defaultDir = (sort) => (["created_at", "updated_at"].includes(sort) ? "desc" : "asc");
 export function sorter(ctx, sort, dir) {
   const prop = /^property:(.+)$/.exec(sort)?.[1], options = prop && new Map((ctx.props.get(prop)?.options ?? []).map((o, i) => [o.id, i]));
@@ -212,6 +224,17 @@ export function lanesOf(ctx, state, tickets, all) {
     .sort((a, b) => (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.name.localeCompare(b.name, "fr"));
 }
 
+/** Les premiers couloirs, jusqu'à limit cartes dessinées : la suite vient quand on approche du bas. */
+export function nearLanes(lanes, columns, { limit, closed, size }) {
+  const near = [];
+  for (let left = limit, i = 0; i < lanes.length && left > 0; i++) {
+    const l = lanes[i], cells = closed(l) ? null : columns.map((c) => ({ c, list: l.tickets.filter((t) => t.status === c.key), size: size(l, c) }));
+    near.push({ key: l.key, l, closed: !cells, cells: cells ?? [] });
+    left -= (cells ?? []).reduce((n, x) => n + Math.min(x.size, x.list.length), 3); // un couloir presque vide coûte aussi
+  }
+  return near;
+}
+
 /** Avancée des sous-tickets : parent → { done, total }. */
 export function progressOf(ctx, all) {
   const out = new Map();
@@ -223,6 +246,23 @@ export function progressOf(ctx, all) {
     out.set(t.parent, p);
   }
   return out;
+}
+
+/** Les changements partis vers Multica : chacun s'affiche jusqu'à sa propre réponse, sans emporter les autres. */
+export function createPending() {
+  const on = new Map(); // ticket → changements en route, dans l'ordre
+  return {
+    has: (id) => on.has(id),
+    over: (t) => (t && on.has(t.id) ? Object.assign({ ...t }, ...on.get(t.id)) : t),
+    /** Ajoute un changement et rend de quoi le retirer. */
+    add(id, change) {
+      on.set(id, [...(on.get(id) ?? []), change]);
+      return () => {
+        const rest = (on.get(id) ?? []).filter((x) => x !== change);
+        rest.length ? on.set(id, rest) : on.delete(id);
+      };
+    },
+  };
 }
 
 /** Où poser la carte : ses voisines dans la colonne d'arrivée, sans elle-même. */
@@ -297,7 +337,7 @@ function propFilters(props, before = {}) {
  */
 export function definitionOf(state, view = null, exact = true) {
   const { f } = state, out = view?.revision ? { revision: view.revision } : {};
-  const sort = SORTS.some(([k]) => k === state.sort) || /^property:/.test(state.sort) ? state.sort : "created_at";
+  const { sort, dir } = orderOf(SORTS.some(([k]) => k === state.sort) || /^property:/.test(state.sort) ? state : { ...state, sort: "created_at" });
   if (exact) {
     out.query = {
       ...(view?.query ?? {}),
@@ -310,8 +350,8 @@ export function definitionOf(state, view = null, exact = true) {
   const widths = new Map((view?.display?.tableColumns ?? []).map((c) => [c.key, c.width]));
   out.display = {
     ...(view?.display ?? {}),
-    viewMode: state.layout, grouping: state.group, swimlaneGrouping: state.lanes, tableGrouping: state.tableGroup, sortBy: sort === "position" && state.group !== "status" ? "created_at" : sort,
-    sortDirection: state.dir, showSubIssues: state.subs, cardProperties: { ...(view?.display?.cardProperties ?? {}), ...state.card }, cardPropertyIds: state.cardProps,
+    viewMode: state.layout, grouping: state.group, swimlaneGrouping: state.lanes, tableGrouping: state.tableGroup, sortBy: sort,
+    sortDirection: dir, showSubIssues: state.subs, cardProperties: { ...(view?.display?.cardProperties ?? {}), ...state.card }, cardPropertyIds: state.cardProps,
     tableColumns: state.cols.map((key) => ({ key, width: widths.get(key) ?? (key === "title" ? 360 : 150) })), ganttZoom: state.zoom, ganttShowCompleted: state.ganttDone,
   };
   return out;
@@ -319,9 +359,13 @@ export function definitionOf(state, view = null, exact = true) {
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 /** L'affichage a-t-il changé depuis l'ouverture de la vue ? */
 export const sameSetup = (a, b) => {
-  const pick = ({ q, hidden, view, ...s }) => JSON.stringify(sorted(s));
+  const pick = ({ q, hidden, view, mine, ...s }) => JSON.stringify(sorted(s));
   return pick(a) === pick(b);
 };
+/** L'affichage personnel : celui d'avant la vue ouverte, sans ses filtres. Les colonnes masquées valent partout. */
+export function ownState({ mine, ...state }) {
+  return { ...(state.view ? mine ?? blankState() : state), hidden: state.hidden, view: null, q: "", f: blankFilters() };
+}
 /** Relit un état enregistré dans le navigateur : ce qui manque ou a changé de forme reprend sa valeur de départ. */
 export function restoreState(raw) {
   const base = blankState();
@@ -330,6 +374,7 @@ export function restoreState(raw) {
   for (const k of Object.keys(base)) if (raw[k] !== undefined && k !== "f" && (base[k] === null || (typeof raw[k] === typeof base[k] && Array.isArray(raw[k]) === Array.isArray(base[k])))) out[k] = raw[k];
   out.card = { ...base.card, ...out.card };
   if (!LAYOUTS.some(([k]) => k === out.layout)) out.layout = base.layout;
+  if (raw.mine) out.mine = restoreState({ ...raw.mine, mine: null });
   for (const [k, v] of Object.entries(raw.f ?? {})) if (k in base.f && (base.f[k] === null || (typeof v === typeof base.f[k] && Array.isArray(v) === Array.isArray(base.f[k])))) out.f[k] = v;
   return out;
 }

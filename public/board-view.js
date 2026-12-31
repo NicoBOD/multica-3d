@@ -34,14 +34,14 @@ const dateText = (at) => (at ? STAMP.format(new Date(at)) : "");
 export function propText(ctx, id, v) {
   const p = ctx.props.get(id);
   if (v === undefined || v === null || !p) return "";
-  const one = (x) => p.options.find((o) => o.id === x)?.name ?? (p.type.includes("actor") ? nameOf(ctx, `member:${x}`) : x === true ? "Oui" : x === false ? "Non" : String(x));
+  const one = (x) => p.options.find((o) => o.id === x)?.name ?? (p.type.includes("actor") ? nameOf(ctx, String(x).includes(":") ? x : `member:${x}`) : x === true ? "Oui" : x === false ? "Non" : String(x));
   return Array.isArray(v) ? v.map(one).join(", ") : one(v);
 }
 const tag = (ctx, l) => { const x = ctx.labels.get(l); return x ? `<span class="b-tag">${dot(x.color)}${esc(x.name)}</span>` : ""; };
 
 // ---------- carte ----------
 
-/** v : { ctx, state, progress, today, picked, pending, canAct }. */
+/** v : { ctx, state, progress, today, picked, pending, canAct }. Les deux boutons sont hors de la touche Tab : X et M font pareil. */
 export function cardHtml(v, t, { group = v.state.group, tab = false } = {}) {
   const { ctx, state, today } = v, show = state.card, on = v.picked.has(t.id), runner = ctx.running.get(t.id), done = isDone(ctx, t.status);
   const p = show.childProgress ? v.progress.get(t.id) : null, late = t.due && t.due < today && !done;
@@ -59,7 +59,7 @@ export function cardHtml(v, t, { group = v.state.group, tab = false } = {}) {
   const owner = show.assignee && group !== "assignee" ? `<span class="b-owner">${t.owner ? `${who(t.owner)}<span>${esc(nameOf(ctx, t.owner))}</span>` : `<span class="muted">Personne</span>`}</span>` : "";
   return `<article class="b-card${on ? " picked" : ""}${v.pending.has(t.id) ? " pending" : ""}${done ? " done" : ""}" data-id="${t.id}" tabindex="${tab ? 0 : -1}" aria-label="${esc(`${t.key} ${t.title}`)}">
     <header>${show.priority ? bars(t.priority) : ""}<span class="b-key">${esc(t.key)}</span>${runner ? `<span class="b-run" title="${esc(nameOf(ctx, `agent:${runner}`))} y travaille en ce moment"><i></i>Au travail</span>` : ""}
-      <span class="b-tools"><button type="button" class="b-check" data-pick aria-pressed="${on}" aria-label="Choisir ${esc(t.key)}">${on ? icon("check") : ""}</button><button type="button" class="icon-btn" data-more aria-label="Actions sur ${esc(t.key)}" aria-haspopup="menu">${icon("ellipsis")}</button></span></header>
+      <span class="b-tools"><button type="button" class="b-check" tabindex="-1" data-pick aria-pressed="${on}" aria-label="Choisir ${esc(t.key)}">${on ? icon("check") : ""}</button><button type="button" class="icon-btn" tabindex="-1" data-more aria-label="Actions sur ${esc(t.key)}" aria-haspopup="menu">${icon("ellipsis")}</button></span></header>
     <p>${esc(t.title)}</p>${tags ? `<div class="b-tags">${tags}</div>` : ""}${owner || facts ? `<footer>${owner}${facts ? `<span class="b-facts">${facts}</span>` : ""}</footer>` : ""}
   </article>`;
 }
@@ -133,10 +133,11 @@ export function ganttHtml(v, g, limit) {
   // Un mois à peine entamé au bord gauche n'a pas la place d'écrire son nom.
   const names = heads.filter(([, l], i) => (heads[i + 1]?.[1] ?? wide) - l > 74).map(([d, l]) => `<b style="left:${l}px">${esc(month(d, d.slice(5, 7) === "01" || l === 0))}</b>`);
   const rows = g.rows.slice(0, limit).map((r) => {
-    const { t } = r, a = Math.max(0, x(r.from)), b = Math.min(wide, x(r.to) + w), s = v.ctx.statuses.get(t.status), both = t.start && t.due;
+    // Une date hors du calendrier : une flèche au bord, au lieu d'une barre dessinée très loin.
+    const { t } = r, off = x(r.from) >= wide ? "right" : x(r.to) + w <= 0 ? "left" : "", a = off === "right" ? wide - 20 : Math.max(0, x(r.from)), b = Math.min(wide, x(r.to) + w), s = v.ctx.statuses.get(t.status), both = t.start && t.due;
     const text = `${t.key} ${t.title}, ${both ? `du ${dayText(r.from, v.today)} au ${dayText(r.to, v.today)}` : t.due ? `échéance ${dayText(t.due, v.today)}` : `début ${dayText(t.start, v.today)}`}`;
     return `<li data-id="${t.id}"><button type="button" class="b-open" data-open>${who(t.owner)}<span class="b-key">${esc(t.key)}</span><span class="b-t">${esc(t.title)}</span></button>
-      <span class="g-lane" style="width:${wide}px"><button type="button" class="g-bar${r.late ? " late" : ""}${both ? "" : " point"}${isDone(v.ctx, t.status) ? " done" : ""}" ${v.canAct ? 'data-edit="dates"' : "data-open"} style="left:${a}px;width:${Math.max(10, b - a)}px;--c:${color(s?.color)}" title="${esc(text)}" aria-label="${esc(text)}"></button></span></li>`;
+      <span class="g-lane" style="width:${wide}px"><button type="button" class="g-bar${r.late ? " late" : ""}${off ? " off" : both ? "" : " point"}${isDone(v.ctx, t.status) ? " done" : ""}" ${v.canAct ? 'data-edit="dates"' : "data-open"} style="left:${a}px;width:${Math.max(10, b - a)}px;--c:${color(s?.color)}" title="${esc(text)}" aria-label="${esc(text)}">${off ? icon(`arrow-${off}`) : ""}</button></span></li>`;
   }).join("");
   return `<div class="g-wrap" data-pan style="--day:${w}px"><div class="g-head"><span class="g-corner">${g.rows.length} ticket${g.rows.length > 1 ? "s" : ""} avec une date</span><span class="g-scale" style="width:${wide}px">${names.join("")}${ticks.join("")}</span></div>
     <div class="g-rows"><i class="g-today" style="left:calc(var(--names) + ${x(v.today) + w / 2}px)" title="Aujourd’hui"></i><ul>${rows}</ul></div>${g.rows.length > limit ? `<button type="button" class="b-more" data-end="*">Afficher la suite (${limit} sur ${g.rows.length})</button>` : ""}</div>`;

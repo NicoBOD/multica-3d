@@ -133,3 +133,29 @@ test("démonstration : fils, image, sous-tickets, étapes qui avancent ; avec DE
   assert.equal((await cli(["issue", "get", home.id])).status, "done");
   await assert.rejects(createDemoCli()(["issue", "status", home.id, "done"]), /Mode démonstration/);
 });
+
+test("démonstration avec écriture : ordre, propriété, lot, et une lecture qui ne change rien (#190)", async () => {
+  const cli = createDemoCli({ writable: true }), all = async () => (await cli(["issue", "list", "--include-closed", "--offset", "0", "--limit", "200"])).issues;
+  const get = (id) => cli(["issue", "get", id]), column = async (s) => (await all()).filter((i) => i.status === s).sort((a, b) => a.position - b.position).map((i) => i.id);
+  const [a, b, c, d] = await column("backlog");
+  await cli(["issue", "reorder", a, "--after", c]);
+  assert.deepEqual((await column("backlog")).slice(0, 4), [b, c, a, d]);
+  await cli(["issue", "reorder", d, "--before", b]);
+  await cli(["issue", "reorder", c, "--top"]);
+  assert.deepEqual((await column("backlog")).slice(0, 4), [c, d, b, a]);
+  const canal = (await cli(["property", "list"])).find((p) => p.type === "select"), before = (await get(a)).updated_at;
+  assert.ok(Array.isArray(await cli(["issue", "label", "list", a])) && Array.isArray(await cli(["issue", "property", "list", a])));
+  assert.equal((await get(a)).updated_at, before, "lire ne change pas la date");
+  await cli(["issue", "property", "set", a, `--name=${canal.id}`, "--value=b"]);
+  assert.deepEqual((await cli(["issue", "property", "list", a])).map((p) => p.display), ["Lettre"], "l'identifiant du choix convient");
+  await cli(["issue", "property", "set", a, `--name=${canal.id}`, "--value=Site"]);
+  assert.equal((await get(a)).properties[canal.id], "a", "son nom aussi");
+  const [label] = await cli(["label", "list"]), agent = (await cli(["agent", "list"]))[0].id;
+  const r = await cli(["issue", "batch", "update", a, b, "--status", "todo", "--assignee-id", agent, "--priority", "urgent", "--add-label", label.id, "--no-start"]);
+  assert.deepEqual(r.results.map((x) => x.outcome), ["updated", "updated"]);
+  for (const id of [a, b]) {
+    const i = await get(id);
+    assert.deepEqual([i.status, i.assignee_id, i.priority, i.labels.filter((l) => l.id === label.id).length], ["todo", agent, "urgent", 1]);
+  }
+  assert.deepEqual((await column("todo")).slice(0, 2), [b, a], "arrivé en haut de sa colonne");
+});

@@ -5,7 +5,7 @@ const HOLD = 320, SLACK = 5, EDGE = 56;
 
 /**
  * scroller : la zone qui défile. zones : [data-zone] ; cards : .b-card dans la zone.
- * canDrag(id), begin(id) → { ordered, blocked(zone) }, drop({ id, zone, index }), end().
+ * canDrag(id), begin(id) → { ordered, blocked(zone), label : ce que la carte emporte avec elle }, drop({ id, zone, index }), end().
  */
 export function createDrag(root, { canDrag, begin, drop, end }) {
   let g = null, muteClick = 0;
@@ -54,6 +54,7 @@ export function createDrag(root, { canDrag, begin, drop, end }) {
     g.ghost.removeAttribute("tabindex");
     g.ghost.setAttribute("aria-hidden", "true");
     g.ghost.style.width = `${r.width}px`;
+    if (g.info.label) g.ghost.append(Object.assign(document.createElement("b"), { className: "b-load", textContent: g.info.label }));
     document.body.appendChild(g.ghost);
     g.card.classList.add("lifted");
     document.body.classList.add("b-dragging");

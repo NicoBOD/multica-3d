@@ -203,3 +203,58 @@ test("un ticket débloqué ailleurs se voit dès que son bloqueur finit", async 
   await board.refresh();
   assert.equal(board.answer(0).issues.find((t) => t.id === id(2)).blocked, undefined);
 });
+
+test("un projet, une étiquette ou une équipe tout neufs font relire les listes, un projet archivé une seule fois (#176)", async () => {
+  const old = "60000000-0000-4000-8000-000000000009", LB = "50000000-0000-4000-8000-000000000007", projects = [], labels = [];
+  const { board, tick, tickets, calls } = setup(2, { "project list": () => [...projects], "label list": () => [...labels] });
+  tickets.set(id(1), ticket(1, { project_id: old }));
+  const reads = () => calls.filter((c) => c === "project list").length, change = (n, more) => tickets.set(id(n), ticket(n, { updated_at: "2026-12-25T12:01:00Z", ...more }));
+  await board.refresh();
+  assert.equal(reads(), 1, "un projet archivé dès la première lecture ne la double pas");
+  projects.push({ id: PR, title: "Tout neuf" });
+  change(2, { project_id: PR });
+  tick(60_000);
+  await board.refresh();
+  assert.equal(board.answer(0).meta.projects[0]?.name, "Tout neuf");
+  labels.push({ id: LB, name: "Neuve" });
+  change(2, { project_id: PR, labels: [{ id: LB }] });
+  tick(20_000);
+  await board.refresh();
+  assert.equal(board.answer(0).meta.labels[0]?.name, "Neuve");
+  const before = reads();
+  change(1, { project_id: old, title: "Encore" });
+  tick(20_000);
+  await board.refresh();
+  tick(20_000);
+  await board.refresh();
+  assert.equal(reads(), before, "un projet qu'on sait archivé ne fait plus rien relire");
+});
+
+test("une action du bureau sur une liste la fait relire aussitôt (#176)", async () => {
+  const views = [], { board, calls } = setup(1, { "view list": () => [...views] });
+  await board.refresh();
+  views.push({ id: PR, name: "Ma vue" });
+  board.heard(["issue", "comment"]);
+  calls.length = 0;
+  await board.refresh();
+  assert.deepEqual(calls, [], "un commentaire ne relit rien");
+  board.heard(["view", "create"]);
+  await board.refresh();
+  assert.equal(board.answer(0).meta.views[0]?.name, "Ma vue");
+});
+
+test("une action faite pendant que les listes se lisent les fait relire ensuite (#176)", async () => {
+  const views = [], hold = {}, { board } = setup(1, { "view list": async () => { const seen = [...views]; await hold.wait; return seen; } });
+  await board.refresh();
+  let go;
+  hold.wait = new Promise((r) => (go = r));
+  const slow = board.refresh(true); // partie avant l'action : elle ne verra pas la vue
+  await new Promise((r) => setImmediate(r));
+  views.push({ id: PR, name: "Ma vue" });
+  board.heard(["view", "create"]);
+  go();
+  await slow;
+  assert.deepEqual(board.answer(0).meta.views, []);
+  await board.refresh();
+  assert.equal(board.answer(0).meta.views[0]?.name, "Ma vue");
+});

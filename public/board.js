@@ -3,8 +3,8 @@
 // le dessin dans board-view.js ; ici, ce qui se passe quand on clique, qu'on tire ou qu'on tape.
 import { api } from "./agent-panel.js";
 import {
-  CARD, DIMS, DUES, LAYOUTS, PRESETS, PRIORITIES, PROJECT_STATES, SORTS, TABLE, ZOOMS, allows, blankFilters, blankState, columnsOf, contextOf, countFilters, dayIn, defaultDir,
-  definitionOf, effectOf, filterOf, flowName, ganttOf, isDone, lanesOf, lostIn, nameOf, placeIn, progressOf, projectName, restoreState, sameSetup, soleProject, sorter, stateOfView, toCsv,
+  CARD, DIMS, DUES, LAYOUTS, PRESETS, PRIORITIES, PROJECT_STATES, SORTS, TABLE, ZOOMS, allows, blankFilters, blankState, columnsOf, contextOf, countFilters, createPending, dayIn, defaultDir,
+  definitionOf, effectOf, filterOf, flowName, ganttOf, hiddenIn, isDone, lanesOf, lostIn, nameOf, nearLanes, orderOf, ownState, placeIn, progressOf, projectName, restoreState, sameSetup, screenOf, soleProject, sorter, stateOfView, toCsv,
 } from "./board-data.js";
 import { createDrag } from "./board-drag.js";
 import { createPicker } from "./board-pick.js";
@@ -25,13 +25,14 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     state = restoreState(JSON.parse(localStorage.getItem(SAVE)));
   } catch {}
   let meta = null, ctx = contextOf(null), all = new Map(), epoch = null, seq = 0, over = false;
-  let access = { canRead: false, canAct: false, reason: "" };
+  const UNREAD = { canRead: false, canAct: false, reason: "" }; // les droits, tant qu'on ne les a pas lus
+  let access = UNREAD;
   let error = null, visible = false, timer = null, loading = null, readAt = 0;
-  let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri
-  const pend = new Map(); // ticket → ce qu'on vient de changer, en attendant la réponse
+  let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri ; only.wait : pas encore lus, only.failed : pas pu être lus
+  const pend = createPending(); // ticket → ce qu'on vient de changer, en attendant la réponse
   const picked = new Set(), shown = new Map(), folds = new Map(), shut = new Set();
   let limit = ROWS, focusId = null, stale = false, dirty = 0;
-  let last = { tickets: [], columns: [], lanes: [] };
+  let last = { tickets: [], masked: [], columns: [], lanes: [] }; // masked : trouvés, mais dans un statut masqué
 
   el.innerHTML = `<header class="b-bar">
       <div class="b-row">
@@ -39,11 +40,11 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
         <label class="b-search">${icon("search")}<input type="search" placeholder="Chercher un ticket…" aria-label="Chercher un ticket" autocomplete="off" /></label>
         <div class="segmented b-layouts" role="group" aria-label="Disposition">${LAYOUTS.map(([k, l, i]) => `<button type="button" data-layout="${k}" title="${l}">${icon(i)}<span>${l}</span></button>`).join("")}</div>
         <span class="b-gap"></span>
-        <button type="button" data-b="filter" aria-haspopup="menu">${icon("list-filter")}<span>Filtrer</span></button>
+        <button type="button" data-b="filter" aria-haspopup="menu" title="Filtrer" aria-label="Filtrer">${icon("list-filter")}<span>Filtrer</span></button>
         <button type="button" data-b="group" aria-haspopup="menu"></button>
         <div class="segmented b-zoom" role="group" aria-label="Échelle du planning">${ZOOMS.map(([k, l]) => `<button type="button" data-zoom="${k}">${l}</button>`).join("")}</div>
         <button type="button" data-b="sort" aria-haspopup="menu"></button>
-        <button type="button" data-b="show" aria-haspopup="menu">${icon("sliders-horizontal")}<span>Affichage</span></button>
+        <button type="button" data-b="show" aria-haspopup="menu" title="Affichage" aria-label="Affichage">${icon("sliders-horizontal")}<span>Affichage</span></button>
         <button type="button" class="icon-btn" data-b="reload" title="Relire tous les tickets dans Multica" aria-label="Actualiser">${icon("refresh-cw")}</button>
         <button type="button" class="primary" data-b="new">${icon("plus")}<span>Nouveau ticket</span></button>
       </div>
@@ -66,7 +67,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
 
   const today = () => dayOf(Date.now());
   const say = (s) => ($("[data-say]").textContent = s);
-  const get = (id) => { const t = all.get(id); return t && pend.has(id) ? { ...t, ...pend.get(id) } : t; };
+  const get = (id) => pend.over(all.get(id));
   const view = () => meta?.views.find((v) => v.id === state.view) ?? null;
   const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ ...state, q: "" })); } catch {} };
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -99,7 +100,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     try {
       const info = await explore.catalogInfo();
       access = info;
-      if (!info.canRead) return render();
+      if (!info.canRead) return (error = null), render();
       const got = await api(`/api/board?epoch=${epoch ?? ""}&since=${seq}${force ? "&force=1" : ""}${soon ? "&soon=1" : ""}`);
       const back = Boolean(error);
       error = null;
@@ -115,8 +116,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
         if (first) await restoreView();
       }
       // Les tickets d'une vue triée par Multica changent aussi : relus à la demande, sinon une fois par minute.
-      if (only && view() && (force || (got.issues.length && Date.now() - onlyAt > 60_000))) await onlyOf(view());
-      if (back || got.full || got.meta || got.issues.length || got.gone.length || force) render();
+      const sift = only && view() && (force || ((got.issues.length || only.failed) && Date.now() - onlyAt > 60_000));
+      if (sift) await onlyOf(view());
+      const newDay = last.v && last.v.today !== today(); // « demain » est devenu « aujourd’hui »
+      if (back || got.full || got.meta || got.issues.length || got.gone.length || sift || newDay || force) render();
     } catch (e) {
       const news = error !== e.message;
       error = e.message;
@@ -130,7 +133,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   /** Une petite lecture de temps en temps, seulement quand le tableau est sous les yeux. */
   function plan() {
     clearTimeout(timer);
-    if (visible && !document.hidden && access.canRead) timer = setTimeout(() => load(), error ? EVERY * 3 : EVERY);
+    if (visible && !document.hidden && (access.canRead || error)) timer = setTimeout(() => load(), error && meta ? EVERY * 3 : EVERY);
   }
   document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : visible && load()));
 
@@ -148,10 +151,14 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const n = ++asked;
     onlyAt = Date.now();
     let got = null;
+    only ??= Object.assign(new Set(), { wait: true });
     try {
       got = await api(`/api/board/view/${v.id}`);
     } catch (e) {
-      if (n === asked && state.view === v.id) toast(`Cette vue n’a pas pu être lue : ${e.message}`, false);
+      if (n !== asked || state.view !== v.id) return false;
+      // Sans ses tickets, la vue reste vide : tout montrer sous son nom tromperait.
+      if (!only || only.wait || only.failed) only = Object.assign(new Set(), { failed: e.message });
+      else toast(`Cette vue n’a pas pu être relue : ${e.message}`, false);
     }
     if (n !== asked || state.view !== v.id) return false;
     if (got) (only = new Set(got.ids)), (only.over = got.over);
@@ -163,15 +170,14 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     picked.clear();
     input.value = "";
     if (!id) {
-      const { hidden } = state;
-      state = { ...blankState(), hidden };
+      state = ownState(state);
       opened = null;
       return changed();
     }
     const v = meta?.views.find((x) => x.id === id);
     if (!v) return toast("Cette vue n’existe plus dans Multica.", false);
     const got = stateOfView(v, state);
-    state = got.state;
+    state = { ...got.state, mine: ownState(state) };
     opened = structuredClone(got.state);
     if (!got.exact && !(await onlyOf(v))) return;
     changed();
@@ -228,25 +234,34 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     dirty++;
     const keep = holdFocus();
     drawBar();
-    if (!access.canRead || (!meta && error) || !meta) {
+    const screen = screenOf({ access: access === UNREAD ? null : access, meta, error });
+    if (screen !== "board") {
       body.dataset.layout = "none";
-      wipe(!access.canRead && !error ? door() : error ? `<div class="x-empty"><p class="error">${esc(error)}</p><button type="button" data-retry>Réessayer</button></div>` : waiting());
+      wipe({ door, wait: waiting, error: () => failed(error) }[screen]());
       bar.hidden = true;
       return;
     }
-    const list = [...all.keys()].map(get), keepIt = filterOf(ctx, state, { today: today(), dayOf, only });
-    const tickets = list.filter(keepIt).sort(sorter(ctx, state.group !== "status" && state.sort === "position" && ["board", "list"].includes(state.layout) ? "created_at" : state.sort, state.sort === "position" ? "desc" : state.dir));
+    const order = orderOf(state), list = [...all.keys()].map(get), keepIt = filterOf(ctx, state, { today: today(), dayOf, only });
+    const found = list.filter(keepIt).sort(sorter(ctx, order.sort, order.dir));
+    const hide = hiddenIn(state), masked = found.filter((t) => hide.has(t.status)), tickets = masked.length ? found.filter((t) => !hide.has(t.status)) : found;
     const v = { ctx, state, progress: progressOf(ctx, list), today: today(), picked, pending: pend, canAct: access.canAct };
-    last = { v, tickets, columns: [], lanes: [] };
+    last = { v, tickets, masked, columns: [], lanes: [] };
+    if (only?.failed || only?.wait) {
+      body.dataset.layout = "none";
+      wipe(only.wait ? waiting() : failed(`La vue « ${view()?.name ?? ""} » n’a pas pu être lue. ${only.failed}`));
+      drawChips(0, list.length);
+      return drawSelection();
+    }
     if (body.dataset.layout !== state.layout) wipe(), body.scrollTo(0, 0);
     body.dataset.layout = state.layout;
     ({ board: drawBoard, swimlane: drawLanes, list: drawList, table: drawTable, gantt: drawGantt })[state.layout](v, tickets);
-    drawChips(tickets.length, list.length);
+    drawChips(found.length, list.length);
     drawSelection();
     faces(body);
     watchEnds();
     keep();
   }
+  const failed = (text) => `<div class="x-empty"><p class="error">${esc(text)}</p><button type="button" data-retry>Réessayer</button></div>`;
   const waiting = () => `<div class="b-wait" role="status"><span class="sr">Lecture des tickets…</span>${`<i>${"<b></b>".repeat(4)}</i>`.repeat(5)}</div>`;
   function door() {
     return getAuth().enabled
@@ -254,7 +269,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       : `<div class="x-empty"><p>Ce bureau ne montre pas encore les tickets.</p><p>Définis un mot de passe administrateur pour les lire et agir. Pour seulement les lire sur cet ordinateur, ajoute <code>OPEN_READ=1</code> dans les réglages. Le README explique les deux.</p></div>`;
   }
   /** Redessiner ne doit pas faire perdre sa place à qui navigue au clavier. */
-  const MARKS = ["more", "pick", "open", "edit", "shut", "sortby", "chip", "unchip", "clear", "save", "saveas", "csv", "add", "colmenu", "unfold", "openid", "grow"];
+  const MARKS = ["more", "pick", "open", "edit", "shut", "sortby", "chip", "unchip", "clear", "save", "saveas", "csv", "add", "colmenu", "unfold", "openid", "grow", "unhide"];
   const twin = (node) => {
     const id = node.closest("[data-id]")?.dataset.id, zone = node.closest("[data-zone]")?.dataset.zone;
     const mark = node.matches("[data-id]") ? "" : MARKS.filter((k) => k in node.dataset).map((k) => `[data-${k}${node.dataset[k] ? `="${CSS.escape(node.dataset[k])}"` : ""}]`)[0];
@@ -271,16 +286,22 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
 
   const groupName = (g) => ({ status: "Statut", assignee: "Responsable", project: "Projet", parent: "Ticket parent", none: "Aucun" })[g] ?? ctx.props.get(g.slice(9))?.name ?? "Propriété";
   const sortName = (s) => SORTS.find(([k]) => k === s)?.[1] ?? (s.startsWith("property:") ? ctx.props.get(s.slice(9))?.name : TABLE.find(([k]) => k === s)?.[1]) ?? "Ordre";
+  /** Le nom d'un bouton dont le texte se cache quand la place manque. */
+  const named = (b, text) => ((b.title = text), b.setAttribute("aria-label", text));
   function drawBar() {
     const v = view(), l = state.layout;
     $("[data-b=view]").innerHTML = `${icon("layers")}<span>${esc(v?.name ?? "Tous les tickets")}</span>${icon("chevron-down")}`;
     for (const b of el.querySelectorAll("[data-layout]")) if (b.tagName === "BUTTON") b.setAttribute("aria-pressed", String(b.dataset.layout === l));
     const g = $("[data-b=group]"), by = l === "swimlane" ? state.lanes : l === "table" ? state.tableGroup : state.group;
     g.hidden = l === "gantt";
-    g.innerHTML = `<span class="muted">${l === "swimlane" ? "Couloirs" : l === "board" ? "Colonnes" : "Groupes"}</span><span>${esc(groupName(by))}</span>`;
-    const s = $("[data-b=sort]"), manual = state.sort === "position";
+    const kind = l === "swimlane" ? "Couloirs" : l === "board" ? "Colonnes" : "Groupes";
+    g.innerHTML = `<span class="muted">${kind}</span><span>${esc(groupName(by))}</span>`;
+    named(g, `${kind} : ${groupName(by)}`);
+    const s = $("[data-b=sort]");
     s.hidden = l === "gantt";
-    s.innerHTML = `${icon("arrow-up-down")}<span>${esc(manual && l !== "swimlane" && state.group !== "status" && l !== "table" ? "Création" : sortName(state.sort))}</span>`;
+    const order = sortName(orderOf(state).sort);
+    s.innerHTML = `${icon("arrow-up-down")}<span>${esc(order)}</span>`;
+    named(s, `Trier par : ${order}`);
     $(".b-zoom").hidden = l !== "gantt";
     for (const b of el.querySelectorAll("[data-zoom]")) b.setAttribute("aria-pressed", String(b.dataset.zoom === state.zoom));
     const make = $("[data-b=new]");
@@ -299,7 +320,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const limits = { open: " (il y en a trop : une partie n’est pas affichée)", done: " (sans les plus anciens terminés)" }[over] ?? "";
     const late = error ? `<span class="b-late" role="status">${icon("triangle-alert")}Multica ne répond pas. Tickets lus à ${new Date(readAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}.</span>` : "";
     const some = countFilters(f) || state.q;
-    put(chips, `${late}<span class="b-count">${some || only || !state.subs ? `${n.toLocaleString(LOCALE)} sur ${plural(total, "ticket")}` : plural(total, "ticket")}${limits}</span>${list}
+    put(chips, `${late}<span class="b-count">${some || only || !state.subs ? `${n.toLocaleString(LOCALE)} sur ${plural(total, "ticket")}` : plural(total, "ticket")}${limits}${last.masked.length ? `, dont ${maskedText()}` : ""}</span>${last.masked.length ? SHOW : ""}${list}
       ${some ? `<button type="button" class="b-link" data-clear>Effacer les filtres</button>` : ""}
       ${access.canAct && modified() ? `<button type="button" class="b-link" data-save>Enregistrer dans « ${esc(view().name)} »</button>` : ""}
       ${access.canAct && meta && (some || modified()) ? `<button type="button" class="b-link" data-saveas>Enregistrer comme vue</button>` : ""}
@@ -343,7 +364,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const manualOrder = () => state.sort === "position" && state.group === "status";
   const isFolded = (c, some) => folds.get(`${state.group}:${c.key}`) ?? (state.group === "status" && !c.tickets.length && some);
   function boardColumns(tickets, group = state.group) {
-    const hide = group === "status" && !state.f.status.length ? new Set(state.hidden) : new Set();
+    const hide = hiddenIn(state);
     return columnsOf(ctx, state, tickets, group).filter((c) => !hide.has(c.key));
   }
   function drawBoard(v, tickets) {
@@ -351,7 +372,8 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     last.columns = columns;
     let track = body.querySelector(".b-cols");
     if (!track) wipe(`<div class="b-cols" data-pan></div>`), (track = body.firstChild);
-    if (!columns.some((c) => c.tickets.some((t) => t.id === focusId))) focusId = columns.find((c) => c.tickets.length && !isFolded(c, some))?.tickets[0].id ?? null;
+    // La carte où Tab s'arrête doit être dessinée : ni repliée, ni dans la suite d'une longue colonne.
+    if (!columns.some((c) => !isFolded(c, some) && c.tickets.slice(0, shown.get(c.key) ?? STEP).some((t) => t.id === focusId))) focusId = columns.find((c) => c.tickets.length && !isFolded(c, some))?.tickets[0].id ?? null;
     keyed(track, columns, () => Object.assign(document.createElement("section"), { className: "b-col", innerHTML: `<header></header><div class="b-cards"></div>` }));
     columns.forEach((c, i) => {
       const n = track.children[i], [head, cards] = n.children, folded = isFolded(c, some), size = shown.get(c.key) ?? STEP;
@@ -368,26 +390,36 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   }
 
   function drawLanes(v, tickets) {
-    const columns = boardColumns(tickets, "status").filter((c) => c.tickets.length || soleProject(state)), lanes = lanesOf(ctx, state, tickets, all);
+    const columns = boardColumns(tickets, "status"), lanes = lanesOf(ctx, state, tickets, all);
     last.columns = columns;
     last.lanes = lanes;
     let grid = body.querySelector(".b-lanes");
-    if (!grid) wipe(`<div class="b-lanes" data-pan><div class="b-lhead"></div><div class="b-lrows"></div></div>`), (grid = body.firstChild);
-    grid.style.setProperty("--n", columns.length);
+    if (!grid) wipe(`<div class="b-lanes" data-pan><div class="b-lhead"></div><div class="b-lrows"></div><div></div></div>`), (grid = body.firstChild);
+    // Une colonne vide reste là pour y poser une carte, mais étroite.
+    grid.style.setProperty("--cols", columns.map((c) => (c.tickets.length ? "var(--col)" : "132px")).join(" "));
     put(grid.children[0], columns.map((c) => `<h3>${dot(c.color)}<span>${esc(c.name)}</span><b>${c.tickets.length}</b></h3>`).join(""));
-    keyed(grid.children[1], lanes, () => Object.assign(document.createElement("section"), { className: "b-lane" }));
-    lanes.forEach((l, i) => {
-      const n = grid.children[1].children[i], closed = shut.has(`lane:${l.key}`);
+    const near = nearLanes(lanes, columns, { limit, closed: (l) => shut.has(`lane:${l.key}`), size: (l, c) => shown.get(`${l.key}|${c.key}`) ?? 6 });
+    const cards = near.flatMap((x) => x.cells.flatMap(({ list, size }) => list.slice(0, size)));
+    if (!cards.some((t) => t.id === focusId)) focusId = cards[0]?.id ?? null;
+    keyed(grid.children[1], near, () => Object.assign(document.createElement("section"), { className: "b-lane" }));
+    near.forEach(({ l, closed, cells }, i) => {
+      const n = grid.children[1].children[i];
       put(n, `<header><button type="button" data-shut="lane:${esc(l.key)}" aria-expanded="${!closed}">${icon(closed ? "chevron-right" : "chevron-down")}${l.owner !== undefined ? who(l.owner) : ""}${l.ref ? `<span class="b-key">${esc(l.ref)}</span>` : ""}<b>${esc(l.name)}</b><span class="muted">${l.tickets.length}</span></button>${l.open ? `<button type="button" class="b-link" data-openid="${l.open}">Ouvrir</button>` : ""}</header>
-        ${closed ? "" : `<div class="b-cells">${columns.map((c) => {
-          const list = l.tickets.filter((t) => t.status === c.key), size = shown.get(`${l.key}|${c.key}`) ?? 6;
-          return `<div class="b-cellbox" data-zone="${esc(c.key)}" data-lane="${esc(l.key)}" aria-label="${esc(`${l.name}, ${c.name}`)}"><div class="b-cards">${list.slice(0, size).map((t) => cardHtml(v, t, { group: state.lanes, tab: true })).join("")}</div>${list.length > size ? `<button type="button" class="b-more" data-grow="${esc(`${l.key}|${c.key}`)}">${list.length - size} de plus</button>` : ""}</div>`;
+        ${closed ? "" : `<div class="b-cells">${cells.map(({ c, list, size }) => {
+          return `<div class="b-cellbox" data-zone="${esc(c.key)}" data-lane="${esc(l.key)}" aria-label="${esc(`${l.name}, ${c.name}`)}"><div class="b-cards">${list.slice(0, size).map((t) => cardHtml(v, t, { group: state.lanes, tab: t.id === focusId })).join("")}</div>${list.length > size ? `<button type="button" class="b-more" data-grow="${esc(`${l.key}|${c.key}`)}">${list.length - size} de plus</button>` : ""}</div>`;
         }).join("")}</div>`}`);
     });
+    put(grid.children[2], near.length < lanes.length ? `<button type="button" class="b-more" data-end="*">Afficher la suite (${near.length} couloirs sur ${lanes.length})</button>` : "");
     if (!lanes.length) wipe(nothing());
   }
 
-  const nothing = () => `<div class="x-empty"><p>Aucun ticket ne correspond.</p>${countFilters(state.f) || state.q ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
+  const SHOW = `<button type="button" class="b-link" data-unhide title="Montrer aussi les tickets de ces statuts">Montrer</button>`;
+  /** « 2 dans un statut masqué (Annulé) » */
+  function maskedText() {
+    const names = [...new Set(last.masked.map((t) => statusName(t.status)))];
+    return `${last.masked.length.toLocaleString(LOCALE)} dans ${names.length > 1 ? "des statuts masqués" : "un statut masqué"} (${esc(names.join(", "))})`;
+  }
+  const nothing = () => `<div class="x-empty"><p>${last.masked.length ? `Aucun ticket à montrer ici, mais ${maskedText()}.</p><button type="button" data-unhide>Montrer</button>` : "Aucun ticket ne correspond.</p>"}${countFilters(state.f) || state.q ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
   function drawList(v, tickets) {
     const groups = boardColumns(tickets).filter((c) => c.tickets.length);
     last.columns = groups;
@@ -456,7 +488,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     el.classList.toggle("choosing", picked.size > 0);
     if (!picked.size) return;
     const off = access.canAct ? "" : ` disabled title="${esc(access.reason)}"`, seen = new Set(last.tickets.map((t) => t.id)), out = [...picked].filter((id) => !seen.has(id)).length;
-    const b = (k, i, l, cls = "") => `<button type="button" data-many="${k}" class="${cls}" aria-haspopup="menu"${off}>${icon(i)}<span>${l}</span></button>`;
+    const b = (k, i, l, cls = "") => `<button type="button" data-many="${k}" class="${cls}" aria-haspopup="menu" aria-label="${l}"${off || ` title="${l}"`}>${icon(i)}<span>${l}</span></button>`;
     put(bar, `<b>${plural(picked.size, "ticket choisi", "tickets choisis")}${out ? `, dont ${out} masqué${out > 1 ? "s" : ""} par les filtres` : ""}</b>${out && out < picked.size ? `<button type="button" class="b-link" data-seen>Garder les visibles</button>` : ""}${b("status", "circle-dot", "Statut")}${b("owner", "user", "Responsable")}${b("priority", "trending-up", "Priorité")}${b("project", "folder", "Projet")}${b("labels", "tag", "Étiquettes")}${b("dates", "calendar-days", "Échéance")}${b("delete", "trash-2", "Supprimer", "danger")}<button type="button" class="icon-btn" data-unpick aria-label="Ne plus rien choisir" title="Ne plus rien choisir">${icon("x")}</button>`);
   }
 
@@ -513,7 +545,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (effect?.to && !("owner" in set)) next.owner = effect.to;
     if (position !== undefined) next.position = position;
     for (const k of ["owner", "project", "start", "due"]) if (next[k] === null) next[k] = undefined;
-    pend.set(id, { ...pend.get(id), ...next });
+    const settle = pend.add(id, next);
     focusId = id;
     render();
     try {
@@ -525,7 +557,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     } catch (e) {
       toast(`${t.key} n’a pas changé : ${plainly(e)}`, false);
     } finally {
-      pend.delete(id);
+      settle();
       render();
       load({ soon: true });
     }
@@ -534,7 +566,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   /** Le même changement pour tous les tickets choisis, en une commande par lot de 200. */
   async function changeMany(ids, params, text) {
     if (!mayAct()) return;
-    const set = { ...(params.status ? { status: params.status } : {}), ...(params.assignee ? { owner: params.assignee } : {}), ...("project" in params ? { project: params.project || null } : {}) };
+    const set = { ...(params.status ? { status: params.status } : {}), ...(params.assignee ? { owner: params.assignee } : params.unassign ? { owner: null } : {}), ...("project" in params ? { project: params.project || null } : {}) };
     const go = ids.map(get).filter((t) => t && effectOf(ctx, t, set)?.run);
     if (go.length) {
       const got = await confirmRun(`Changer ${plural(ids.length, "ticket")} ?`, `${plural(go.length, "ticket va", "tickets vont")} mettre un agent au travail.`, "Changer");
@@ -826,6 +858,21 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
 
   // ---------- tirer une carte ----------
 
+  /** Ce que veut dire poser une carte ici : c, la colonne ; lane, le couloir visé s'il change. */
+  const setOf = (c, lane) => ({ ...(state.layout === "swimlane" ? { status: c.key } : c.set), ...lane?.set });
+  const moves = (t, set) => (set.status !== undefined && set.status !== t.status) || ["owner", "project"].some((k) => k in set && (set[k] ?? null) !== (t[k] ?? null)) || (set.property && (t.props?.[set.property.id] ?? null) !== set.property.value);
+  /** Toutes les cartes choisies d'un coup, comme depuis la barre du bas. */
+  function dropMany(ids, c, to) {
+    // Toutes déjà dans ce couloir : seul le statut change, le flux garde la main sur le responsable.
+    const lane = to && ids.every((x) => to.tickets.some((t) => t.id === x)) ? null : to;
+    const set = setOf(c, lane), go = ids.filter((x) => get(x) && moves(get(x), set)), p = set.property;
+    if (!go.length) return toast("Les tickets choisis sont déjà là.");
+    changeMany(go, {
+      ...(set.status ? { status: set.status } : {}), ...("owner" in set ? (set.owner ? { assignee: set.owner } : { unassign: true }) : {}), ...("project" in set ? { project: set.project ?? "" } : {}),
+      ...(p ? (p.value ? { properties: [{ property: p.id, value: c.name }] } : { unsetProperties: [p.id] }) : {}),
+    }, lane?.set ? `${lane.name}, ${c.name}` : c.name);
+  }
+  let held = []; // les tickets qu'emporte la carte tenue
   const drag = createDrag(body, {
     canDrag: (id) => access.canAct ? !pend.has(id) : (mutter(), false),
     begin(id) {
@@ -833,18 +880,19 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       if (!t) return null;
       pick.close(false);
       const lane = state.layout === "swimlane" ? last.lanes.find((l) => l.tickets.some((x) => x.id === id)) : null;
-      const no = new Set();
+      held = picked.has(id) ? [...picked].filter((x) => all.has(x)) : [id];
+      const no = new Set(), group = held.map(get);
       for (const z of body.querySelectorAll("[data-zone]")) {
-        const c = last.columns.find((x) => x.key === z.dataset.zone), other = lane && z.dataset.lane !== lane.key;
-        const status = lane ? c.key : c.set.status, there = other ? last.lanes.find((l) => l.key === z.dataset.lane)?.set : {};
-        const set = { ...(lane ? { status } : c.set), ...there };
-        const why = c.archived ? (status ? "Statut archivé" : "Choix supprimé") : !there ? "Change le parent depuis la fiche" : status && !allows(ctx, t, status, "project" in set ? set.project : t.project) ? "Absent du flux" : "";
-        const e = why ? null : effectOf(ctx, t, set);
+        const c = last.columns.find((x) => x.key === z.dataset.zone), to = lane && last.lanes.find((l) => l.key === z.dataset.lane), other = lane && to !== lane;
+        const there = other ? to?.set : {}, set = setOf(c, other || held.length > 1 ? to : null), { status } = set;
+        const stuck = status && group.find((x) => !allows(ctx, x, status, "project" in set ? set.project : x.project));
+        const why = c.archived ? (status ? "Statut archivé" : "Choix supprimé") : !there ? "Change le parent depuis la fiche" : stuck ? `Absent du flux${held.length > 1 ? ` de ${stuck.key}` : ""}` : "";
+        const e = why || held.length > 1 ? null : effectOf(ctx, t, set);
         z.classList.toggle("no", Boolean(why));
         z.dataset.hint = why || (e?.to ? `${e.run ? "Lance" : "Confie à"} ${nameOf(ctx, e.to)}` : "");
         if (why) no.add(z);
       }
-      return { ordered: manualOrder() || (lane && state.sort === "position"), blocked: (z) => no.has(z) };
+      return { ordered: held.length < 2 && (manualOrder() || (lane && state.sort === "position")), blocked: (z) => no.has(z), label: held.length > 1 ? plural(held.length, "ticket") : "" };
     },
     end() {
       for (const z of body.querySelectorAll("[data-zone]")) z.classList.remove("no"), delete z.dataset.hint;
@@ -853,6 +901,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     drop({ id, zone, index }) {
       const c = last.columns.find((x) => x.key === zone.dataset.zone), t = get(id);
       if (!c || !t) return;
+      if (held.length > 1) return dropMany(held, c, last.lanes.find((l) => l.key === zone.dataset.lane));
       if (state.layout === "swimlane") {
         const lane = last.lanes.find((l) => l.key === zone.dataset.lane), mine = lane.tickets.some((x) => x.id === id);
         const set = { ...(t.status !== c.key ? { status: c.key } : {}), ...(mine ? {} : lane.set ?? {}) };
@@ -900,6 +949,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (s.chip) return s.chip === "date" || !toggles.some(([k]) => k === s.chip) ? editFilter(b, s.chip) : unchip(s.chip);
     if (s.unchip) return unchip(s.unchip);
     if ("clear" in s) return clearFilters();
+    if ("unhide" in s) {
+      const found = new Set(last.masked.map((t) => t.status));
+      return (state.hidden = state.hidden.filter((k) => !found.has(k))), changed();
+    }
     if ("save" in s) return saveView(false);
     if ("saveas" in s) return saveView(true);
     if ("login" in s) return login();
@@ -940,15 +993,20 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (!k.startsWith("Arrow")) return;
     e.preventDefault();
     const zone = card.closest("[data-zone]"), list = [...zone.querySelectorAll(".b-card")], i = list.indexOf(card);
-    if (k === "ArrowDown") return go(list[i + 1]);
-    if (k === "ArrowUp") return go(list[i - 1]);
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      const way = k === "ArrowDown" ? 1 : -1;
+      if (list[i + way] || zone.dataset.lane === undefined) return go(list[i + way]);
+      // Au bout d'une case, la même colonne du couloir voisin.
+      const column = [...body.querySelectorAll(`[data-zone="${CSS.escape(zone.dataset.zone)}"]`)].filter((z) => z === zone || z.querySelector(".b-card"));
+      return go([...(column[column.indexOf(zone) + way]?.querySelectorAll(".b-card") ?? [])].at(way > 0 ? 0 : -1));
+    }
     const zones = [...body.querySelectorAll(zone.dataset.lane !== undefined ? `[data-lane="${CSS.escape(zone.dataset.lane)}"]` : "[data-zone]")].filter((z) => z.querySelector(".b-card"));
     const z = zones[zones.indexOf(zone) + (k === "ArrowRight" ? 1 : -1)], cards = z?.querySelectorAll(".b-card");
     go(cards?.[Math.min(i, cards.length - 1)]);
   });
   body.addEventListener("focusin", (e) => {
     const card = e.target.closest?.(".b-card");
-    if (!card || state.layout !== "board") return;
+    if (!card) return;
     for (const c of body.querySelectorAll('.b-card[tabindex="0"]')) if (c !== card) c.tabIndex = -1;
     card.tabIndex = 0;
     focusId = card.dataset.id;
@@ -980,7 +1038,8 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       if (before !== [...ctx.running.entries()].join() || names !== ctx.people.size) render();
     },
     authChanged() {
-      access = { canRead: false, canAct: false, reason: "" };
+      access = UNREAD;
+      error = null;
       all = new Map();
       meta = null;
       epoch = null;
@@ -999,8 +1058,9 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     /** Depuis une autre rubrique : le tableau d'un seul projet. */
     openProject: async (id) => {
       if (!meta) await load();
-      const { hidden } = state;
-      state = { ...blankState(), hidden, f: { ...blankFilters(), project: [id] } };
+      state = { ...ownState(state), f: { ...blankFilters(), project: [id] } };
+      input.value = "";
+      picked.clear();
       opened = only = null;
       asked++;
       changed();

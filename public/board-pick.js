@@ -1,9 +1,9 @@
 // Petite liste de choix posée près d'un bouton : filtres, menus d'une carte, réglages du tableau.
 // Une seule à la fois ; elle rend la main au bouton en se fermant.
+import { finder } from "./find.js";
 import { icon } from "./icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const flat = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const MAX = 200; // lignes dessinées : au-delà, la recherche prend le relais
 
 export function createPicker({ fill = () => {} } = {}) {
@@ -39,8 +39,8 @@ export function createPicker({ fill = () => {} } = {}) {
     (pop.querySelector("input") ?? pop.querySelector(".b-opts button:not(:disabled)"))?.focus({ preventScroll: true });
   }
   function draw() {
-    const q = flat(pop.querySelector(".b-find input")?.value.trim());
-    const list = now.options.filter((x) => !q || flat(`${x.label} ${x.hint ?? ""}`).includes(q)), shown = list.slice(0, MAX);
+    const fits = finder(pop.querySelector(".b-find input")?.value);
+    const list = now.options.filter((x) => fits(`${x.label} ${x.hint ?? ""}`)), shown = list.slice(0, MAX);
     let group = null;
     pop.querySelector(".b-opts").innerHTML = shown.map((x) => {
       const head = (x.group ?? "") !== (group ?? "") && x.group ? `<h3>${esc(x.group)}</h3>` : "";
