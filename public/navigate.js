@@ -18,9 +18,9 @@ const up = new THREE.Vector3(0, 1, 0);
 
 /**
  * Les touches bougent la scène quand le focus est sur la page, la barre du haut, la scène ou ses boutons. Dans un
- * panneau, une liste ou un menu, elles restent au navigateur : une fiche défile avec les flèches.
+ * panneau (son en-tête compris), une liste ou un menu, elles restent au navigateur : une fiche défile avec les flèches.
  */
-export const steers = (el) => !el || el.tagName === "BODY" || (Boolean(el.closest("header, #subnav, #scene, #places, #nav-pad, #nav-help, #follow-bar")) && !el.closest(".settings-pop, .menu"));
+export const steers = (el) => !el || el.tagName === "BODY" || (Boolean(el.closest(".topbar, #subnav, #scene, #places, #nav-pad, #nav-help, #follow-bar")) && !el.closest(".settings-pop, .menu"));
 
 /**
  * floorAt(x, z) = hauteur du sol visé (étage ou rue) ; stand(x, z, y) = { x, y, z } où l'on peut

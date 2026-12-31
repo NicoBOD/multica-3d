@@ -117,6 +117,19 @@ test("huit réunions, six salles : chacune peut être regardée", () => {
 /** Donne une forme à l'écran, comme le ferait un téléphone que l'on tourne. */
 const shape = (w, h) => ((host.clientWidth = w), (host.clientHeight = h), sized.forEach((f) => f()), run(90));
 
+test("lieu « Postes » : le compteur du mur tient en entier dans l'image", async () => {
+  const { Object3D, Vector3 } = await import("three");
+  const quiet = Object3D.prototype.onBeforeRender;
+  let mural = null, eye = null;
+  Object3D.prototype.onBeforeRender = (renderer, world, camera) => {
+    if (camera.isPerspectiveCamera && world.children.length > 9) (eye = camera), world.traverse((o) => o.userData.isMural && (mural = o));
+  };
+  scene.setCampus({ mode: "sede", key: null }), show(only("working", 3)), shape(1640, 1000), scene.goTo("travail"), run(120);
+  Object3D.prototype.onBeforeRender = quiet;
+  const corners = [-1, 1].flatMap((x) => [-1, 1].map((y) => mural.localToWorld(new Vector3(x * 5.25, y * 2.25, 0)).project(eye)));
+  assert.ok(corners.every((c) => Math.abs(c.x) < 1 && Math.abs(c.y) < 1), JSON.stringify(corners));
+});
+
 test("écran tourné : le lieu choisi est recadré, sauf si l'on a bougé", () => {
   shape(1000, 600), scene.goTo("tout"), run(90);
   const wide = camera();
@@ -150,4 +163,5 @@ test("carte graphique perdue : la page est prévenue, et plus rien n'est dessin�
   assert.deepEqual(lost, [false]);
   clear(), run(5), scene.setPaused(true), scene.setPaused(false), run(5);
   assert.equal(drawn.calls, 0);
+  assert.equal(rebuilt(() => show(only("working", 26))), false, "ni rebâti");
 });

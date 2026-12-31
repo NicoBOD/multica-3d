@@ -514,7 +514,10 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const used = r.seats.filter((st) => st.owner), list = used.length ? used : r.seats;
       const xs = list.map((st) => st.pos.x), zs = list.map((st) => st.pos.z);
       const mid = (Math.min(...xs) + Math.max(...xs)) / 2, half = Math.max(5.5, (Math.max(...xs) - Math.min(...xs)) / 2 + 1.8); // jamais trop près
-      const v = frame(mid - half, mid + half, Math.min(...zs) - 2.4, Math.max(...zs) + 3.4, new THREE.Vector3(0, 0.74, 0.7), 0.92);
+      const x0 = mid - half, x1 = mid + half, z0 = Math.min(...zs) - 2.4, z1 = Math.max(...zs) + 3.4;
+      const c = s === sites[0] && camera.aspect > 1.2 && mural?.mesh.getWorldPosition(new THREE.Vector3());
+      // Le compteur du mur tient en entier dans l'image, sauf sur un écran étroit, où les agents deviendraient trop petits.
+      const v = c ? frame(Math.min(x0, c.x - mural.w / 2), Math.max(x1, c.x + mural.w / 2), c.z, z1, new THREE.Vector3(0, 0.8, 0.62), 0.92, c.y + mural.h / 2) : frame(x0, x1, z0, z1, new THREE.Vector3(0, 0.74, 0.7), 0.92);
       return fly(v.target, v.cam);
     }
     const v = r.prayer ? frame(x, x + r.w, z - 1, z + r.d, new THREE.Vector3(0.42, 0.6, 0.78), 0.9) : frame(x - 1, x + r.w + 1, z - 2, z + r.d + 1, new THREE.Vector3(0, 0.74, 0.7), 0.86);
@@ -1116,7 +1119,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       drawBoard();
     }
     rg.add(at(plant(1.4), 1, 0.1, 1), at(plant(1.4), R.w - 1, 0.1, 1));
-    if (isMuslim()) rg.add(at(olive(1), R.w - 1.2, 0.16, 1.2), at(salonRug(7.5, 4.4), R.w / 2, 0.1575, R.d / 2 + 1.8), at(banquette(3, SOFA.top), 2.2, 0.1, R.d - 2.2), at(hangingLantern(rio.cityMats, 3.1), R.w / 2, 0.1, R.d / 2 + 1.4));
+    if (isMuslim()) rg.add(at(olive(1), R.w - 1.2, 0.16, 1.2), at(salonRug(7.5, 4.4), R.w / 2, 0.1575, R.d / 2 + 1.8), at(banquette(3, SOFA.top), 2.2, 0.1, R.d - 2.2), at(hangingLantern(rio.cityMats, 3.1), 2.2, 0.1, R.d - 2.2) /* au-dessus de la banquette : jamais devant le compteur */);
     else rg.add(at(sofa(tones().sofas[1], 2.6), 2.3, 0.16, R.d - 2.4));
     p.lamps.push({ x: R.x + R.w / 2, z: R.z + R.d / 2 - 0.6, r: 4.6, a: 0.55 });
     rg.add(roomLabel("concierge-bell", "Accueil", R));
@@ -1298,8 +1301,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     return frame(s0.ox - W / 2, s0.ox + W / 2, s0.oz - D / 2, s0.oz + D / 2, new THREE.Vector3(0, 0.84, 0.62));
   }
 
-  /** Recule la caméra dans la direction dir jusqu'à voir tout le rectangle, bien centré. */
-  function frame(x0, x1, z0, z1, dir, fill = 0.94) {
+  /** Recule la caméra dans la direction dir jusqu'à voir tout le rectangle, bien centré. top0 = hauteur de ce qui se dresse au fond, en z0. */
+  function frame(x0, x1, z0, z1, dir, fill = 0.94, top0 = ELEV + 1) {
     const probe = camera.clone(), v = new THREE.Vector3(), d = dir.clone().normalize();
     const target = new THREE.Vector3((x0 + x1) / 2, ELEV, (z0 + z1) / 2);
     let dist = Math.max(x1 - x0, z1 - z0);
@@ -1309,7 +1312,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       probe.updateMatrixWorld();
       let ex = 0, top = -9, bottom = 9;
       for (const x of [x0, x1]) for (const z of [z0, z1]) {
-        v.set(x, ELEV + 1, z).project(probe);
+        v.set(x, z === z0 ? top0 : ELEV + 1, z).project(probe);
         ex = Math.max(ex, Math.abs(v.x));
         top = Math.max(top, v.y);
         bottom = Math.min(bottom, v.y);
@@ -1514,6 +1517,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     data = next;
     if (still()) loop.wake(); // une image, puis la scène se repose
     // Un autre écran est affiché : on retient la dernière lecture, la scène se met à jour en y revenant.
+    if (lost) return; // plus de carte graphique : inutile de rebâtir un étage que personne ne verra
     if (hidden && layout) return void (missed = true);
     // Journée revue : le plan est calculé une fois pour toute la journée (shape), puis ne bouge plus.
     const shape = data.shape ? { ...data, agents: data.shape } : data;
@@ -1680,6 +1684,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   /** Va voir un agent. Renvoie false s'il n'a pas de place dans la scène. */
   function focus(id) {
+    if (!data) return true; // la première lecture n'est pas encore arrivée : ce n'est pas un filtre
     gather();
     const av = avatars.get(id);
     if (!av?.spot) return false; // caché par un filtre : personne à montrer
@@ -2645,6 +2650,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         fly(head, head.clone().addScaledVector(back, 3.7).setY(head.y + 0.75));
       } else fly(mid, W(C.w / 2 + (shot % 2 ? 4.5 : -4.5), 5.6, C.d + 3.4));
       film = { meeting, speaker: there ? speaker : null };
+      if (still()) loop.wake(); // la caméra change de place sans qu'on touche à rien
       onPlace();
       return there || !speaker;
     },

@@ -9,8 +9,8 @@ const { createNavigation, steers } = await import("../public/navigate.js");
 const el = (...inside) => ({ tagName: "BUTTON", closest: (s) => (s.split(", ").some((x) => inside.includes(x)) ? {} : null) });
 
 test("les touches bougent la scène depuis la page et ses boutons, jamais depuis un panneau", () => {
-  for (const x of [null, { tagName: "BODY" }, el("header"), el("#places"), el("#nav-pad"), el("#scene"), el("#subnav")]) assert.equal(steers(x), true);
-  for (const x of [el(".drawer"), el(".issue-detail"), el("#side"), el("header", ".settings-pop"), el("header", ".menu"), el("#chat")]) assert.equal(steers(x), false);
+  for (const x of [null, { tagName: "BODY" }, el(".topbar", "header"), el("#places"), el("#nav-pad"), el("#scene"), el("#subnav")]) assert.equal(steers(x), true);
+  for (const x of [el(".drawer"), el(".issue-detail"), el("#side"), el(".topbar", ".settings-pop"), el(".topbar", ".menu"), el("#chat"), el("header", "#issue")]) assert.equal(steers(x), false);
 });
 
 test("à pied, un deuxième doigt ne fait pas sauter la vue, et celui qui reste continue", () => {

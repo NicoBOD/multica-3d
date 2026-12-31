@@ -31,6 +31,14 @@ for (const mode of ["normal", "muslim"]) test(`animations réduites, mode ${mode
   assert.deepEqual([...now].filter(([o, v]) => places().get(o) !== v && o.isInstancedMesh !== true).length, 0);
   assert.deepEqual(dozes.filter(Boolean), [], "pas de message de veille");
 });
+test("animations réduites : une réunion filmée change de plan toute seule", () => {
+  const eye = () => { const e = scene.ears(); return [e.x, e.y, e.z].map(Math.round).join(); }, id = data.meetings[0].id;
+  scene.update(data), scene.goTo("tout"), run(5);
+  for (let i = 0; i < 200; i++) step();
+  const before = eye();
+  scene.film(id), step(), step(), step();
+  assert.notEqual(eye(), before, "sans toucher à rien"), scene.film(null);
+});
 /** Place de chaque objet, et de chaque exemplaire des lots. */
 function places() {
   const out = new Map();
