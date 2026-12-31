@@ -25,7 +25,7 @@ const SMALL = 1024; // en dessous, compresser ne change rien
 /** Le nom et le logo de l'installation (BRAND_NAME, BRAND_LOGO), protégés selon l'endroit : texte d'une page, ou chaîne entre guillemets droits d'un script. */
 export function rebrand(text, file, { name = "", logo = "" }) {
   const safe = /\.html$/.test(file) ? (v) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) : (v) => JSON.stringify(v).slice(1, -1);
-  if (name) text = text.replaceAll("Multica 3D", () => safe(name));
+  if (name) text = text.replaceAll("Multica 3D", () => safe(name)).replace("<h1>Bureau des agents</h1>", () => `<h1>${safe(name)}</h1>`);
   if (logo) text = text.replaceAll("/brand/logo.svg", () => safe(logo));
   return text;
 }

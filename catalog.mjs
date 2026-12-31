@@ -10,7 +10,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ACTIONS } from "./catalog-actions.mjs";
 import { ID, bad, buildArgs, checkParams } from "./catalog-fields.mjs";
+import { sendKey, withExtras } from "./cli.mjs";
 import { READS, SECTIONS, TERMINAL, WEB, folderPaths } from "./catalog-reads.mjs";
+import { baseLabel } from "./public/statuses.js";
 import { sameName } from "./public/typed.js";
 import { createWakeups } from "./wakeups.mjs";
 
@@ -74,10 +76,11 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     }
   };
 
+  const post = withExtras(multica);
   /** Lance une commande de la liste. `json: false` = la commande n'a pas de sortie JSON. */
-  async function run(template, params, files, { json = true } = {}) {
+  async function run(template, params, files, { json = true, extras = [] } = {}) {
     const { args, last } = buildArgs(template, params, files);
-    if (last === null) return multica(args, { json });
+    if (last === null) return extras.length ? post(args, extras) : multica(args, { json });
     const out = await multica([...args, ...(json ? ["--output=json"] : []), "--", String(last)], { json: false });
     return json && typeof out === "string" ? JSON.parse(out) : out;
   }
@@ -171,7 +174,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     assignees,
     people: async () => (await assignees()).filter((x) => x.group !== "Équipes"),
     handlers: async () => [...NOBODY, ...(await assignees())],
-    statuses: async () => choice(alive(await LISTS.statuses()), (s) => s.name, (s) => s.key),
+    statuses: async () => choice(alive(await LISTS.statuses()), (s) => baseLabel(s.key) ?? s.name, (s) => s.key),
     labels: async () => choice(await LISTS.labels(), (l) => l.name).sort(byLabel),
     skillLabels: async () => choice(await LISTS.skillLabels(), (l) => l.name).sort(byLabel),
     // « type:identifiant », quand la commande veut savoir de qui il s'agit.
@@ -221,8 +224,9 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     })));
     const all = async () => {
       if (r.gather) return r.gather({ wakeups: wakes, canAct, params });
-      const first = await ask(typeof r.calls === "function" ? r.calls(params) : r.calls);
-      return r.more ? { ...first, ...(await ask(r.more(first))) } : first;
+      let res = await ask(typeof r.calls === "function" ? r.calls(params) : r.calls);
+      for (const next of [r.more, r.last]) if (next) res = { ...res, ...(await ask(next(res))) }; // des lectures qui dépendent des précédentes
+      return res;
     };
     const lists = new Map(), fetchNames = (kinds) => Promise.all([...kinds].filter((k) => !lists.has(k)).map(async (k) => lists.set(k, await LISTS[k]().catch(() => []))));
     const [res] = await Promise.all([all(), fetchNames(wanted.get(name) ?? [])]);
@@ -296,13 +300,13 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
   async function inClear(e) {
     if (e.status !== 400 || !/‹[\w-]+›/.test(e.message)) return e;
     const list = await LISTS.statuses().catch(() => []);
-    return bad(e.message.replace(/‹([\w-]+)›/g, (_, k) => `« ${clean(list.find((s) => s.key === k)?.name ?? k)} »`));
+    return bad(e.message.replace(/‹([\w-]+)›/g, (_, k) => `« ${clean(baseLabel(k) ?? list.find((s) => s.key === k)?.name ?? k)} »`));
   }
 
   async function act(name, body, withTempFile) {
     const a = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
     if (!a) throw Object.assign(new Error("action inconnue"), { status: 404 });
-    const { confirmed, typedName, params: input } = body ?? {};
+    const { confirmed, typedName, params: input, again } = body ?? {};
     let params;
     try {
       params = checkParams(a.fields, input ?? {});
@@ -347,7 +351,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     }
     let out;
     try {
-      const go = (p) => withFiles(a.args, p, withTempFile, (files) => run(a.args, p, files, a));
+      const go = (p) => withFiles(a.args, p, withTempFile, (files) => run(a.args, p, files, a.keyed ? { extras: sendKey(again) } : a));
       // Fichiers joints : la page n'en connaît que le jeton, la commande reçoit le chemin.
       out = params.files?.length ? await joined.use(params.files, (paths) => go({ ...params, files: paths })) : await go(params);
     } catch (e) {
@@ -377,7 +381,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
   function describe({ canRead, canAct, reason }, app = null) {
     const actions = Object.fromEntries(
       Object.entries(ACTIONS).map(([k, a]) => [k, {
-        label: a.label, verb: a.verb, icon: a.icon, tone: a.tone, hint: a.hint, diff: a.diff, done: a.done, hidden: a.hidden, batch: Boolean(a.batch) || undefined,
+        label: a.label, verb: a.verb, icon: a.icon, tone: a.tone, hint: a.hint, diff: a.diff, done: a.done, hidden: a.hidden, keyed: a.keyed, batch: Boolean(a.batch) || undefined,
         confirm: a.confirm, typed: a.typed?.what, phrase: a.typed?.phrase, phraseOf: a.typed?.of,
         fields: a.fields,
       }]),

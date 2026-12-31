@@ -137,6 +137,7 @@ test("sans réglage, un bureau local sans mot de passe refuse un nom de domaine 
 test("une demande relayée se reconnaît à plusieurs en-têtes", () => {
   assert.equal(relayed({ headers: { host: "localhost" } }), false);
   for (const h of ["x-forwarded-for", "x-real-ip", "x-forwarded-proto", "via", "cf-connecting-ip"]) assert.equal(relayed({ headers: { [h]: "x" } }), true, h);
+  assert.deepEqual(["1.0", "1.1"].map((httpVersion) => relayed({ headers: { host: "127.0.0.1:3050" }, httpVersion })), [true, false]); // « proxy_pass » seul, dans nginx (#336)
 });
 
 const run = (args, env = {}) => new Promise((ok) => execFile(process.execPath, ["server.mjs", ...args], { cwd: new URL("..", import.meta.url), env: { ...process.env, ...env } }, (e, out, err) => ok({ code: e?.code ?? 0, out: out.trim(), err })));

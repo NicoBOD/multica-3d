@@ -53,7 +53,7 @@ export function minutes({ meeting, messages, missing = [], nameOf, tz = "Europe/
   ].join("\n");
 }
 
-export function createMeetings({ multica, file, onStart = () => {}, onChange = () => {}, initial = [], nameOf = () => null, tz = "Europe/Paris", categoryOf = (status) => status }) {
+export function createMeetings({ multica, file, onStart = () => {}, onChange = () => {}, initial = [], nameOf = () => null, tz = "Europe/Paris", categoryOf = (status) => status, busy = () => [] }) {
   let list = []; // { id, identifier, title, agents: [ids], coordinator, createdAt, status, absent?: [ids] }
   /** Un statut ajouté dans Multica (« Décision à prendre ») compte d'après sa catégorie ; inconnu, la réunion reste ouverte. */
   const isOpen = (m) => m.status !== "expired" && !isFinished(categoryOf(m.status));
@@ -74,16 +74,20 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
   /** Les réunions finies, la plus récente d'abord : leur compte rendu reste là. */
   const past = () => list.filter((m) => !isOpen(m)).map(view).reverse();
 
-  /** Atualiza o status das reuniões abertas; fecha as concluídas e as paradas há mais de 2 dias. */
+  /**
+   * Atualiza o status das reuniões abertas; fecha as concluídas e as paradas há mais de 2 dias.
+   * busy : les tickets où un agent travaille. Une réunion rangée n'est relue que là, et revient si son ticket est ouvert.
+   */
   async function refresh() {
     let dirty = false;
-    for (const m of list.filter(isOpen)) {
+    const live = new Set(busy());
+    for (const m of list.filter((x) => isOpen(x) || live.has(x.id))) {
       const was = m.status;
       const issue = await multica(["issue", "get", m.id]).catch((e) => (isGone(e) ? {} : null)); // supprimé : rangé au bout de deux jours, sans être relu sans fin
       if (!issue || m.status !== was) continue; // « Clore » ou un message sont passés pendant la lecture : elle est périmée
       m.status = issue.status ?? was;
       const moved = Math.max(...[m.createdAt, issue.updated_at, issue.last_activity_at].map((d) => Date.parse(d) || 0));
-      if (isOpen(m) && Date.now() - moved > QUIET) m.status = "expired";
+      if (isOpen(m) && !live.has(m.id) && Date.now() - moved > QUIET) m.status = "expired";
       if (m.status !== was) dirty = true;
     }
     // Guarda só as 50 mais recentes.

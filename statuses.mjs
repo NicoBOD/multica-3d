@@ -1,5 +1,6 @@
 // Catalogue des statuts de l'espace de travail (ceux de Multica et les personnalisés).
 // Une CLI trop ancienne pour `issue-status list` garde simplement les statuts de base.
+import { baseLabel } from "./public/statuses.js";
 
 export const BASE_STATUSES = new Set(["backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled"]);
 const KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/i; // la clé part en argument de la CLI : jamais d'option « --x »
@@ -20,7 +21,7 @@ export function createStatuses({ multica, ttlMs = 10 * 60_000, now = () => Date.
         readAt = now();
         list = raw
           .filter((s) => KEY.test(s?.key ?? "") && !s.archived_at)
-          .map((s) => ({ key: s.key, name: String(s.name ?? s.key).slice(0, 60), category: s.category ?? null }));
+          .map((s) => ({ key: s.key, name: baseLabel(s.key) ?? String(s.name ?? s.key).slice(0, 60), category: s.category ?? null }));
         return list;
       } catch (e) {
         if (/unknown (?:sub)?command/i.test(String(e.stderr || e.message))) readAt = now(); // cette version ne la connaît pas : inutile d'insister

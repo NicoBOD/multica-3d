@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HUSHED, RATE, SOUNDS, fade, mix } from "../public/soundscape.js";
-import { loudness, soundsOn, soundsVolume } from "../public/sounds.js";
+import { createSounds, loudness, soundsOn, soundsVolume } from "../public/sounds.js";
 
 const waves = Object.fromEntries(Object.entries(SOUNDS).map(([k, s]) => [k, s.make()]));
 const EAR = { x: 0, y: 45, z: 40, rx: 1, rz: 0, night: 0, indoor: false, desks: { x: 0, y: 26, z: 0, n: 6 }, waters: [[0, 26, 5, 1], [0, 0, 67, 1]], sea: 85.4, souk: { x: 60, y: 0, z: -40 }, trees: true, phase: null };
@@ -58,4 +58,17 @@ test("coupés par défaut, volume borné", () => {
   assert.equal(soundsVolume(), 60);
   assert.equal(loudness(0), 0);
   assert.ok(loudness(100) < 2 && loudness(50) < loudness(100) / 2);
+});
+
+test("allumer les sons et régler leur volume garde le choix", (t) => {
+  const kept = new Map(), was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  t.after(() => (was ? Object.defineProperty(globalThis, "localStorage", was) : delete globalThis.localStorage, delete globalThis.document, delete globalThis.addEventListener));
+  set("localStorage", { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) });
+  set("document", { addEventListener() {}, hidden: false }), set("addEventListener", () => {});
+  const sounds = createSounds({ ears: () => EAR, visible: () => true });
+  sounds.set(true), sounds.setVolume(35);
+  assert.deepEqual([soundsOn(), soundsVolume()], [true, 35]);
+  sounds.set(false);
+  assert.equal(soundsOn(), false);
 });

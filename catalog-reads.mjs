@@ -8,6 +8,7 @@
 // { issue, text } { section, id, text } { tag, tone } { color, text } { url }.
 
 import { cronText } from "./public/cron.js";
+import { baseLabel } from "./public/statuses.js";
 import { EVENTS } from "./catalog-actions.mjs";
 import { ID, mark, markOfOptions, markOfSteps, on, oneLine, opt, tail } from "./catalog-fields.mjs";
 
@@ -126,6 +127,8 @@ const SINCE = [["", "Toutes les dates"], ["1d", "Depuis un jour"], ["1w", "Depui
 const id = { name: "id", type: "id", required: true };
 const issueId = { name: "id", type: "issue", required: true };
 const FOUND = 50;
+const ALONE = 8; // tickets lus un par un, au plus, pour nommer les exécutions d'un agent
+const runsOf = (got) => [got, got?.tasks, got?.runs].find(Array.isArray) ?? [];
 const ISSUE_FIELDS = "id,identifier,title,status,priority,assignee_type,assignee_id,project_id,updated_at,last_activity_at,due_date";
 
 const issueRow = (i, c) => ({
@@ -560,9 +563,18 @@ export const READS = {
     params: [id],
     calls: { got: ["agent", "tasks", "{id}", "--limit=50"] },
     // Une exécution ne donne que l'identifiant de son ticket. Deux lectures les nomment presque tous : les tickets
-    // confiés à l'agent, et les derniers créés, où d'autres l'ont mentionné.
-    more: ({ got }) => ([got, got?.tasks, got?.runs].find(Array.isArray)?.some((r) => r.issue_id) ? Object.fromEntries([["mine?", [opt("--assignee-id", "id")]], ["last?", []]].map(([k, more]) => [k, ["issue", "list", "--limit=100", "--include-closed", "--fields=id,identifier,title", ...more, "--sort=created_at", "--direction=desc"]])) : {}),
-    view: ({ got, mine, last }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c, [...c.rows(mine, "issues"), ...c.rows(last, "issues")].find((i) => i.id === r.issue_id)), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
+    // confiés à l'agent, et les derniers créés, où d'autres l'ont mentionné. Les autres se lisent un par un.
+    more: ({ got }) => (runsOf(got).some((r) => r.issue_id) ? Object.fromEntries([["mine?", [opt("--assignee-id", "id")]], ["last?", []]].map(([k, more]) => [k, ["issue", "list", "--limit=100", "--include-closed", "--fields=id,identifier,title", ...more, "--sort=created_at", "--direction=desc"]])) : {}),
+    last: ({ got, mine, last }) => {
+      if (!mine && !last) return {}; // Multica n'a pas répondu : on n'insiste pas
+      const known = new Set([mine, last].flatMap((x) => x?.issues ?? x ?? []).map((i) => i.id));
+      const left = [...new Set(runsOf(got).map((r) => r.issue_id))].filter((id) => ID.test(id ?? "") && !known.has(id));
+      return Object.fromEntries(left.slice(0, ALONE).map((id) => [`${id}?`, ["issue", "get", id]]));
+    },
+    view: ({ got, mine, last, ...alone }, c) => {
+      const named = new Map([...c.rows(mine, "issues"), ...c.rows(last, "issues"), ...Object.values(alone)].map((i) => [i?.id, i]));
+      return { blocks: [rowsBlock("Exécutions", runsOf(got).map((r) => ({ ...runRow(r, c, named.get(r.issue_id)), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] };
+    },
   },
   "agent-mcp": {
     params: [id],
@@ -848,10 +860,10 @@ export const READS = {
     calls: { list: ["issue-status", "list", on("--include-archived", "archived")] },
     view: ({ list }, c) => ({
       rows: c.rows(list, "statuses").filter((s) => !c.params.archived || s.archived_at).map((s) => {
-        const badge = s.archived_at ? { tag: "Archivé", tone: "muted" } : null;
+        const badge = s.archived_at ? { tag: "Archivé", tone: "muted" } : null, title = c.text(baseLabel(s.key) ?? s.name, 80);
         return {
-          id: s.id, title: c.text(s.name, 80), color: s.color, badge, sub: [CATEGORY[s.category] ?? s.category, s.is_system ? "de base" : "ajouté"],
-          inline: { id: s.id, title: c.text(s.name, 80), color: s.color, badge, blocks: [facts(["Famille", CATEGORY[s.category] ?? s.category], ["Clé", s.key], ["Icône", ICONS[s.icon]], ["Rang", s.is_system ? null : s.position], ["Origine", s.is_system ? "Statut de base de Multica, impossible à modifier" : "Ajouté dans cet espace de travail"]), { type: "text", label: "Description", text: c.text(s.description, 600), empty: "Aucune description." }], values: { name: c.raw(s.name), color: s.color, description: c.raw(s.description), icon: s.icon ?? "", position: s.position ?? "" }, do: s.archived_at || s.is_system ? [] : [{ action: "status-edit", with: { key: s.key } }, { action: "status-archive", with: { key: s.key } }] },
+          id: s.id, title, color: s.color, badge, sub: [CATEGORY[s.category] ?? s.category, s.is_system ? "de base" : "ajouté"],
+          inline: { id: s.id, title, color: s.color, badge, blocks: [facts(["Famille", CATEGORY[s.category] ?? s.category], ["Clé", s.key], ["Icône", ICONS[s.icon]], ["Rang", s.is_system ? null : s.position], ["Origine", s.is_system ? "Statut de base de Multica, impossible à modifier" : "Ajouté dans cet espace de travail"]), { type: "text", label: "Description", text: c.text(s.description, 600), empty: "Aucune description." }], values: { name: c.raw(s.name), color: s.color, description: c.raw(s.description), icon: s.icon ?? "", position: s.position ?? "" }, do: s.archived_at || s.is_system ? [] : [{ action: "status-edit", with: { key: s.key } }, { action: "status-archive", with: { key: s.key } }] },
         };
       }),
     }),

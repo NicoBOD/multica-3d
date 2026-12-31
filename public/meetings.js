@@ -71,6 +71,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   let turn = 0; // la dernière demande de compte rendu gagne
   let minutes = null; // compte rendu affiché : { id, file, text }
   let past = null; // réunions finies, lues à l'ouverture de la liste
+  let revived = null; // réunion finie dont le champ de message est ouvert
   let creating = false; // une réunion est en route : choisir un agent rallume le bouton, pas l'envoi
   const sending = new Set(); // réunions dont un message ou un rappel est en route
 
@@ -84,6 +85,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   function open(opts = {}) {
     if (!canSee(getAuth())) return login();
     mode = opts.list ? "list" : "new";
+    revived = null;
     picked = [...new Set(opts.agents ?? [])];
     filterText = "";
     dlg.innerHTML = "";
@@ -186,7 +188,11 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       .join("");
   }
 
-  const see = (m) => `<div class="meet-see"><button type="button" data-watch="${m.id}">${icon("video")} Regarder la réunion</button><button type="button" data-minutes="${m.id}">${icon("file-text")} Compte rendu</button></div>`;
+  const form = (m, more = "") => `<form class="meet-msg" data-form="${m.id}"><textarea rows="1" aria-label="Message aux participants de ${esc(m.title)}" placeholder="Message à tous les participants…" data-msg="${m.id}">${esc(draftOf(`reunion:${m.id}`))}</textarea>
+              <button type="submit" class="primary" data-send="${m.id}">${icon("send")} Envoyer</button>
+              ${more}
+              <small class="muted">Entrée envoie : les ${m.agents.length + (m.absent?.length ?? 0)} participants se remettront au travail.</small></form>`;
+  const see = (m, more = "") => `<div class="meet-see"><button type="button" data-watch="${m.id}">${icon("video")} Regarder la réunion</button><button type="button" data-minutes="${m.id}">${icon("file-text")} Compte rendu</button>${more}</div>`;
   const people = (m) => `<div class="meet-people">${m.agents.map((id) => {
     const a = byId(id);
     return `<button type="button" class="chip-ag ${id === m.coordinator ? "lead" : ""} ${a?.state ?? ""}" data-agent="${id}">${id === m.coordinator ? `${icon("star")} ` : ""}${esc(a?.name ?? "?")}</button>`;
@@ -204,15 +210,13 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
             ${people(m)}
             ${m.absent ? `<p class="meet-absent">${icon("circle-alert")}<span>Multica n’a pas appelé ${esc(said(m.absent))}.</span><button type="button" data-recall="${m.id}" title="Les appelle de nouveau dans le ticket de la réunion : ils se mettent au travail">Rappeler</button></p>` : ""}
             ${see(m)}
-            <form class="meet-msg" data-form="${m.id}"><textarea rows="1" aria-label="Message aux participants de ${esc(m.title)}" placeholder="Message à tous les participants…" data-msg="${m.id}">${esc(draftOf(`reunion:${m.id}`))}</textarea>
-              <button type="submit" class="primary" data-send="${m.id}">${icon("send")} Envoyer</button>
-              <button type="button" data-end="${m.id}">${icon("circle-check")} Clore</button>
-              <small class="muted">Entrée envoie : les ${m.agents.length + (m.absent?.length ?? 0)} participants se remettront au travail.</small></form>
+            ${form(m, `<button type="button" data-end="${m.id}">${icon("circle-check")} Clore</button>`)}
           </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « Nouvelle réunion ».</p>`}
         ${done.length ? `<h3>Réunions passées</h3>${done.map((m) => `
           <div class="meet-card">
             <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(dateAt(m.createdAt, { day: "numeric", month: "long", year: "numeric" }))} · ${m.status === "expired" ? "sans nouvelles depuis deux jours" : esc(statusLabel(m.status))}</small></div>
-            ${see(m)}
+            ${see(m, revived === m.id ? "" : `<button type="button" data-revive="${m.id}" title="Écris un message : la réunion rouvre et les participants reprennent">${icon("repeat-2")} Relancer</button>`)}
+            ${revived === m.id ? form(m) : ""}
           </div>`).join("")}` : ""}
       </div>`), ".close");
     for (const t of dlg.querySelectorAll("[data-msg]")) if (t.value) fit(t);
@@ -238,7 +242,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     sending.delete(id);
   }
   async function send(form) {
-    const id = form.dataset.form, input = form.querySelector("textarea"), text = input.value, m = openOnes().find((x) => x.id === id);
+    const id = form.dataset.form, input = form.querySelector("textarea"), text = input.value, m = [...openOnes(), ...(past ?? [])].find((x) => x.id === id);
     if (!text.trim()) return input.focus();
     if (sending.has(id)) return;
     sending.add(id);
@@ -250,7 +254,9 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       if (field?.value === text) (field.value = ""), fit(field);
       const but = [missed.length ? notCalled(missed) : "", warning].filter(Boolean).join(", et ");
       toast(but ? `Message envoyé, mais ${but}.` : "Message envoyé à tous les participants.", !but);
+      if (revived === id) (revived = null), field?.blur(); // elle remonte parmi les ouvertes, avec son propre champ
       onChanged();
+      if (past?.some((x) => x.id === id)) loadPast();
     } catch (err) {
       toast(`Message non envoyé. ${failed(err)}`, false);
     }
@@ -357,6 +363,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     if (d.lead) return (picked = [d.lead, ...picked.filter((x) => x !== d.lead)]), drawPicked(`[data-rm="${d.lead}"]`);
     if (d.agent) return dlg.close(), onAgent(d.agent);
     if (d.recall) return recall(d.recall);
+    if (d.revive) return (revived = d.revive), renderList(), dlg.querySelector(`[data-msg="${d.revive}"]`)?.focus();
     if (d.end) {
       ask(t, { text: "Clore la réunion ?", hint: "Le ticket passe à terminé et les agents regagnent leur place.", choices: [{ label: "Clore la réunion", tone: "primary", run: () => end(d.end) }] });
     }

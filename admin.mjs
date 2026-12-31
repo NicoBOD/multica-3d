@@ -153,15 +153,20 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
   }
 
   const post = withExtras(multica);
+  const opening = new Map(); // agent → clé de l'envoi qui a voulu ouvrir sa conversation, tant que Multica n'a pas répondu
   async function sendMessage(agentId, agentName, text, again) {
     const issue = await conversationIssue(agentId);
+    // « issue create » n'a pas de clé d'envoi : renvoyé après une coupure, le premier message est peut-être déjà le ticket.
+    if (issue && again && opening.get(agentId) === again && String(issue.description ?? "").startsWith(text.trim())) return opening.delete(agentId), issueSummary(issue);
     if (!issue) {
+      if (again) opening.set(agentId, again);
       // A primeira mensagem vira a descrição; atribuir ao agente já inicia a run.
       const created = await withTempFile(text + FOOTER, (file) =>
         multica(["issue", "create", "--title", `${CHAT_TITLE} — ${agentName}`.slice(0, 200), "--description-file", file,
           "--allow-external-file", "--assignee-id", agentId, "--status", "todo"]),
       );
       if (created?.id) await talks.set(agentId, created.id), searched.delete(agentId); // il y a maintenant de quoi chercher
+      opening.delete(agentId);
       return issueSummary(created);
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});
