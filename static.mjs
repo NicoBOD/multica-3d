@@ -2,8 +2,8 @@
 // La compression se fait hors du fil principal, une seule fois par fichier, et reste en mémoire.
 
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { extname, join, normalize, sep } from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 
@@ -67,9 +67,22 @@ export function fresh(header, tag) {
   return Boolean(header) && String(header).split(",").some((t) => t.trim() === "*" || bare(t) === bare(tag));
 }
 
+/** Le code et la bibliothèque 3D ont chacun leur empreinte : une mise à jour du bureau ne fait pas retélécharger three.js. */
+const groupOf = (name) => (name.startsWith("vendor/") ? "vendor" : /^[\w.-]+\.(js|css|html)$/.test(name) && name !== "sw.js" ? "code" : null);
+/** Tous les modules dont `name` a besoin pour démarrer, dans l'ordre où le navigateur les découvrirait. */
+export function modulesOf(name, textOf) {
+  const all = [name];
+  for (const at of all) for (const [, next] of (textOf(at) ?? "").matchAll(/^\s*(?:import|export)\s(?:[^;"']*?\sfrom\s*)?"\.\/([\w-]+\.js)"/gm)) if (!all.includes(next)) all.push(next);
+  return all;
+}
+
 /**
  * Sert les fichiers de `dir`. shape(contenu, nom) peut les transformer (marque, fuseau) : l'empreinte et la
  * compression portent sur le résultat. Un fichier modifié sur le disque est relu tout seul.
+ *
+ * index.html demande le code sous une adresse qui porte son empreinte (/v-1a2b3c4d5e/app.js) : le navigateur le garde
+ * un an sans rien redemander, et une nouvelle version a une nouvelle adresse. longCache(nom) : vrai pour une semaine,
+ * ou l'en-tête à mettre.
  */
 export function createStatic({ dir, shape = (body) => body, longCache = () => false, page = pageHeaders }) {
   const kept = new Map(); // nom → { mark, tag, body, more, packed: Map }
@@ -84,25 +97,59 @@ export function createStatic({ dir, shape = (body) => body, longCache = () => fa
     kept.set(name, it);
     return it;
   }
+  const versions = {}; // code et vendor → { tag, marks: nom → marque du fichier quand l'empreinte a été prise }
+  let looking = null, front = { key: "" };
+  /** Prend l'empreinte des deux groupes. Rapide ensuite : seuls les fichiers modifiés sont relus. */
+  function survey() {
+    return (looking ??= (async () => {
+      const names = (await readdir(dir, { recursive: true })).map((n) => n.split(sep).join("/")).filter((n) => groupOf(n) && extname(n)).sort();
+      const files = await Promise.all(names.map((n) => load(normalize(n))));
+      for (const group of ["code", "vendor"]) {
+        const mine = names.map((n, i) => [n, files[i]]).filter(([n]) => groupOf(n) === group), sum = createHash("sha256");
+        for (const [n, it] of mine) sum.update(`${n} ${it.tag}\n`);
+        versions[group] = { tag: sum.digest("hex").slice(0, 10), marks: new Map(mine.map(([n, it]) => [n, it.mark])) };
+      }
+    })().finally(() => (looking = null)));
+  }
+  /** La page d'entrée, avec les adresses à empreinte et la liste des modules du départ : sans elle, ils se découvrent étage par étage. */
+  async function entry() {
+    await survey();
+    const raw = await load("index.html"), key = `${raw.tag} ${versions.code.tag} ${versions.vendor.tag}`;
+    if (front.key === key) return front;
+    const at = (name) => `/v-${versions[groupOf(name)].tag}/${name}`;
+    const html = raw.body.toString("utf8").replace(/"\/([\w./-]+\.(?:js|css)|vendor\/[\w./-]+)"/g, (all, name) => (groupOf(name) ? `"${at(name)}"` : all));
+    const start = /src="[^"]*\/app\.js"/.test(html) ? modulesOf("app.js", (n) => kept.get(n)?.body.toString("utf8")) : [];
+    const body = Buffer.from(html.replace("</head>", () => `${start.map((n) => `<link rel="modulepreload" href="${at(n)}" />`).join("")}</head>`));
+    return (front = { key, mark: key, body, more: page(body.toString("utf8")), tag: `W/"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`, packed: new Map() });
+  }
   /** Compressé une fois ; les demandes simultanées attendent la même compression. null : l'original est aussi petit. */
   function packed(it, name, encoding) {
     if (!it.packed.has(encoding)) it.packed.set(encoding, pack[encoding](it.body, 9).then((b) => (b.length < it.body.length * 0.9 ? b : null), () => null));
     return it.packed.get(encoding);
   }
 
+  function cacheOf(asked, rel, it) {
+    if (pinned(asked, rel.split(sep).join("/"), it)) return "private, max-age=31536000, immutable";
+    const long = longCache(rel);
+    return long === true ? "private, max-age=604800" : long || "private, no-cache";
+  }
+  /** L'adresse porte-t-elle l'empreinte de ce fichier-ci ? Changé depuis, il ne doit pas être gardé sous l'ancienne. */
+  const pinned = (asked, name, it) => Boolean(asked) && versions[groupOf(name)]?.tag === asked && versions[groupOf(name)].marks.get(name) === it.mark;
+
   /** Répond à la demande ; faux si le fichier n'existe pas. */
-  return async function serve(req, res, name) {
-    const rel = normalize(name), ext = extname(rel).toLowerCase();
+  async function serve(req, res, name) {
+    const [, asked, bare] = /^v-([0-9a-f]{10})\/(.+)$/.exec(name) ?? [null, null, name];
+    const rel = normalize(bare), ext = extname(rel).toLowerCase();
     if (rel.startsWith("..") || rel.includes("\0")) return false;
     let it;
     try {
-      it = await load(rel);
+      it = await (rel === "index.html" ? entry() : load(rel));
     } catch (e) {
       if (["ENOENT", "ENOTDIR", "EISDIR", "ENAMETOOLONG"].includes(e.code)) return false;
       throw e;
     }
     const shrinks = SHRINKS.has(ext) && it.body.length >= SMALL;
-    const headers = { ...it.more, "content-type": TYPES[ext] ?? "application/octet-stream", etag: it.tag, "cache-control": longCache(rel) ? "private, max-age=604800" : "private, no-cache", ...(shrinks ? { vary: "accept-encoding" } : {}) };
+    const headers = { ...it.more, "content-type": TYPES[ext] ?? "application/octet-stream", etag: it.tag, "cache-control": cacheOf(asked, rel, it), ...(shrinks ? { vary: "accept-encoding" } : {}) };
     if (fresh(req.headers["if-none-match"], it.tag)) {
       res.writeHead(304, headers).end();
       return true;
@@ -113,7 +160,9 @@ export function createStatic({ dir, shape = (body) => body, longCache = () => fa
     res.writeHead(200, { ...headers, ...(small ? { "content-encoding": encoding } : {}), "content-length": body.length });
     res.end(req.method === "HEAD" ? undefined : body);
     return true;
-  };
+  }
+  /** build : l'empreinte du code servi en ce moment, pour dire à une page ouverte qu'elle a vieilli. */
+  return Object.assign(serve, { survey, build: () => versions.code?.tag ?? null });
 }
 
 /**

@@ -28,6 +28,7 @@ import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
 import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
+import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
 import { ENTRIES, MAKE, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
@@ -103,7 +104,7 @@ function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}
 
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
 const nop = () => {}, shut = { close: nop, active: false };
-const onError = () => toast("Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
+const onError = () => toast(update.old ? "Le bureau a été mis à jour : recharge la page pour ouvrir cet écran." : "Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
 setBase(view);
@@ -915,6 +916,7 @@ async function refresh(now = false) {
 }
 // Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
 const health = createHealth($("#health"), { retry: () => refresh(true) });
+const update = createUpdate({ mine: buildOf(import.meta.url), idle: () => presence.state === "idle" && !replay?.active, onNews: () => health.news() });
 addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
 let live = false, stream = null, resting = false; // resting : trop d'onglets ouverts, celui-ci a laissé son flux
@@ -979,6 +981,7 @@ function apply(json) {
   setStatuses(data.statuses);
   $("#error").hidden = true;
   health.update(data.health);
+  update.seen(json.build);
   $("#multica-link").textContent = linkStatus(data);
   office.update(data);
   furnish?.sync();

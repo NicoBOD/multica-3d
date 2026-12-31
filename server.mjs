@@ -693,7 +693,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
+    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */
@@ -905,7 +905,7 @@ const handleActions = createActions({ multica, login, onChange: refreshNow, onLo
 await looks.load();
 await acks.load();
 
-const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, page, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
+const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, page, longCache: (name) => /^models[\\/]/.test(name) && "private, max-age=3600, stale-while-revalidate=604800" }); // un modèle changé arrive à l'ouverture d'après
 
 const HOSTS = guardedHosts({ allowed: ALLOWED_HOSTS, host: HOST, open: !DEMO && !login.enabled, publicUrl: process.env.PUBLIC_URL });
 /** Répond à une demande. Ce qu'elle lève est rattrapé par createServer : personne ne doit pouvoir éteindre le bureau. */
@@ -1020,6 +1020,7 @@ createServer((req, res) => {
   console.log(`Bureau des agents sur http://${HOST}:${this.address().port} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   if (!DEMO && !login.enabled && !isLoopback(HOST)) console.error("Attention : le bureau est ouvert au réseau sans mot de passe. Toute personne qui atteint cette adresse voit les agents et les titres des tickets. Ajoute ADMIN_PASSWORD_HASH, ou écoute sur HOST=127.0.0.1.");
   poll().then(() => fastPoll());
+  serve.survey().then(broadcast, (e) => console.error(`fichiers de l’interface : ${e.message}`));
   const look = () => readVersion(multica).then((v) => health.knows(v));
   look();
   setInterval(look, 6 * 60 * 60_000).unref();

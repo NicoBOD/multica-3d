@@ -10,9 +10,9 @@ Pour comprendre le code ou contribuer.
 - `mask.mjs` masque les e-mails, les téléphones, les clés et les jetons dans tout ce qui part vers la page. Une seule façon de faire, avec deux listes d’exemples dans `test/mask.test.mjs` : « à masquer » et « à laisser ».
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `login.mjs` vérifie le mot de passe et tient les sessions.
-- `cli.mjs` appelle la commande `multica`, sans passer par un shell.
+- `cli.mjs` appelle la commande `multica`, sans passer par un shell : dix programmes au plus à la fois, dont six pour les lectures du bureau lui-même.
 - `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `templates.js` (les modèles), `composer.js` et `find.js`.
-- `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers et pose les en-têtes de protection. Un script écrit dans une page HTML y est reconnu à son empreinte ; un gestionnaire en ligne (`onclick="…"`) serait refusé par le navigateur.
+- `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers, pose les en-têtes de protection et sert le code sous une adresse qui porte son empreinte (`/v-1a2b3c4d5e/app.js`) : le navigateur le garde sans rien redemander, et une page ouverte sait qu’une nouvelle version est servie (`public/update.js`). Un script écrit dans une page HTML y est reconnu à son empreinte ; un gestionnaire en ligne (`onclick="…"`) serait refusé par le navigateur.
 - `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions. `answers.mjs` met en forme les questions à choix et les réglages proposés par les agents ; seules les réponses aux questions demandent le jeton.
 - `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
 - `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.

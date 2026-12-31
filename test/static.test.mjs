@@ -1,12 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import zlib from "node:zlib";
-import { createStatic, encodingOf, fresh, pageHeaders, rebrand, sendJson } from "../static.mjs";
+import { createStatic, encodingOf, fresh, modulesOf, pageHeaders, rebrand, sendJson } from "../static.mjs";
 
 let dir, server, base, shaped = 0;
 before(async () => {
@@ -115,4 +115,44 @@ test("chaque page annonce sa politique : ses scripts par leur empreinte, aucun c
   }
   assert.match(pageHeaders("", { logo: "https://exemple.test/a/logo.png" })["content-security-policy"], /img-src 'self' data: blob: https:\/\/exemple\.test;/);
   assert.match(pageHeaders("", { logo: "//exemple.test/logo.png" })["content-security-policy"], /img-src 'self' data: blob: exemple\.test;/);
+});
+
+test("le code a une adresse à empreinte, gardée un an ; une nouvelle version a une nouvelle adresse (#106, #285)", async (t) => {
+  const box = await mkdtemp(join(tmpdir(), "versions-")), put = (n, text) => writeFile(join(box, n), text);
+  t.after(() => rm(box, { recursive: true, force: true }));
+  await mkdir(join(box, "vendor/three/addons"), { recursive: true });
+  await Promise.all([
+    put("index.html", '<html><head><link rel="stylesheet" href="/styles.css" /><script type="importmap">{"imports":{"three":"/vendor/three/t.js","three/addons/":"/vendor/three/addons/"}}</script></head><body><img src="/brand/logo.svg"><script type="module" src="/app.js"></script></body></html>'),
+    put("app.js", 'import { a } from "./un.js";\nimport {\n  b,\n} from "./deux.js";\nimport("./plus-tard.js");'), put("un.js", 'export * from "./deux.js";'), put("deux.js", "export const b = 1;"), put("plus-tard.js", ""), put("sw.js", ""), put("styles.css", "a{}"), put("vendor/three/t.js", "export {}"),
+  ]);
+  const serve = createStatic({ dir: box }), ask = async (path, headers = {}) => {
+    const got = {};
+    await serve({ headers, method: "GET" }, { writeHead(status, h) { return Object.assign(got, { status, h }), this; }, end: (b) => (got.body = String(b ?? "")) }, path);
+    return got;
+  };
+  const page = await ask("index.html"), at = (n, p = page) => new RegExp(`"/(v-[0-9a-f]{10}/${n})"`).exec(p.body)?.[1];
+  assert.equal(page.h["cache-control"], "private, no-cache");
+  for (const n of ["app.js", "styles.css", "vendor/three/t.js", "vendor/three/addons/"]) assert.ok(at(n), n);
+  assert.match(page.body, /src="\/brand\/logo\.svg"/);
+  assert.deepEqual([...page.body.matchAll(/modulepreload" href="\/v-[0-9a-f]{10}\/([\w-]+\.js)"/g)].map((m) => m[1]), ["app.js", "un.js", "deux.js"], "ce qu'il faut pour démarrer, pas ce qui attend");
+  assert.match((await ask(at("app.js"))).h["cache-control"], /max-age=31536000, immutable/);
+  assert.match((await ask(at("vendor/three/t.js"))).h["cache-control"], /immutable/);
+  assert.equal((await ask("app.js")).h["cache-control"], "private, no-cache");
+  assert.equal(await serve({ headers: {}, method: "GET" }, {}, "v-0123456789/../../static.mjs"), false);
+  const build = serve.build();
+  // Le fichier change avant que la page soit redemandée : l'ancienne adresse ne doit pas garder le nouveau contenu.
+  await put("deux.js", "export const b = 2; // neuf");
+  const mixed = await ask(at("deux.js"));
+  assert.deepEqual([mixed.body.includes("neuf"), mixed.h["cache-control"]], [true, "private, no-cache"]);
+  const next = await ask("index.html");
+  assert.notEqual(at("app.js", next), at("app.js")), assert.notEqual(serve.build(), build), assert.notEqual(next.h.etag, page.h.etag);
+  assert.equal(at("vendor/three/t.js", next), at("vendor/three/t.js"), "three.js n'est pas retéléchargé");
+  assert.equal((await ask("index.html", { "if-none-match": next.h.etag })).status, 304);
+});
+
+test("les modules annoncés d'avance existent tous, et app.js est le premier", async () => {
+  const names = new Set(await readdir(here("public/"))), texts = new Map();
+  for (const n of names) if (n.endsWith(".js")) texts.set(n, await readFile(here(`public/${n}`), "utf8"));
+  const all = modulesOf("app.js", (n) => texts.get(n));
+  assert.ok(all[0] === "app.js" && all.length > 50 && all.every((n) => names.has(n)));
 });
