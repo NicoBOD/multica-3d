@@ -1,4 +1,5 @@
 // Réglages communs au serveur.
+import { METHODS, placeNamed } from "./public/prayer.js";
 
 /** Fuseau horaire de l'interface et des tâches planifiées (TIMEZONE, Europe/Paris par défaut). */
 export function readTimezone(value) {
@@ -15,14 +16,22 @@ export const TIMEZONE = readTimezone(process.env.TIMEZONE);
 
 /**
  * Ville des heures de prière (mode muslim) : PRAYER_CITY seul pour une ville de la liste, ou avec
- * PRAYER_LAT, PRAYER_LON, PRAYER_TZ et PRAYER_METHOD pour n'importe quelle autre.
+ * PRAYER_LAT, PRAYER_LON, PRAYER_TZ et PRAYER_METHOD pour n'importe quelle autre. Pour une ville de la liste,
+ * chacun de ces réglages remplace sa valeur ; ce qui n'est pas compris est signalé, jamais ignoré en silence.
  */
 export function readPrayer(env) {
   const name = String(env.PRAYER_CITY ?? "").trim().slice(0, 40);
-  if (!name) return null;
-  const lat = Number.parseFloat(env.PRAYER_LAT), lon = Number.parseFloat(env.PRAYER_LON);
-  if (!(Math.abs(lat) <= 66 && Math.abs(lon) <= 180)) return { name };
-  return { name, lat, lon, tz: readTimezone(env.PRAYER_TZ || env.TIMEZONE), ...(/^[a-z]{2,12}$/.test(env.PRAYER_METHOD ?? "") ? { method: env.PRAYER_METHOD } : {}) };
+  if (!name) {
+    if (["LAT", "LON", "TZ", "METHOD"].some((k) => env[`PRAYER_${k}`])) console.error("Les réglages PRAYER_LAT, PRAYER_LON, PRAYER_TZ et PRAYER_METHOD sont ignorés : il manque PRAYER_CITY.");
+    return null;
+  }
+  const lat = Number.parseFloat(env.PRAYER_LAT), lon = Number.parseFloat(env.PRAYER_LON), placed = Math.abs(lat) <= 66 && Math.abs(lon) <= 180;
+  const known = placeNamed(name), asked = String(env.PRAYER_METHOD ?? "").trim().toLowerCase(), method = Object.hasOwn(METHODS, asked) ? asked : null;
+  if (!placed && (!known || env.PRAYER_LAT || env.PRAYER_LON)) console.error(`PRAYER_CITY « ${name} » : ${known ? "" : "cette ville n’est pas dans la liste ; "}il faut PRAYER_LAT (de -66 à 66) et PRAYER_LON (de -180 à 180). ${known ? "Celles de la liste sont utilisées" : "Une autre ville est utilisée, à changer dans le panneau des heures de prière"}.`);
+  if (asked && !method) console.error(`PRAYER_METHOD « ${asked} » inconnue : le réglage est ignoré. Méthodes : ${Object.keys(METHODS).join(", ")}.`);
+  if (!known && !placed) return { name };
+  const tz = env.PRAYER_TZ || !known ? { tz: readTimezone(env.PRAYER_TZ || env.TIMEZONE) } : {}; // une ville de la liste garde son fuseau
+  return { name: known?.name ?? name, ...(placed ? { lat, lon } : {}), ...tz, ...(method ? { method } : {}) };
 }
 export const PRAYER = readPrayer(process.env);
 

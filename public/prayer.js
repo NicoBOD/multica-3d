@@ -43,9 +43,11 @@ const LIST = [
 ];
 export const PLACES = LIST.map(([name, lat, lon, tz, method]) => ({ name, lat, lon, tz, method }));
 const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-/** Ajoute (en tête) une ville hors de la liste, venue des réglages du serveur. */
+/** La ville des réglages du serveur : ajoutée en tête, ou, si elle est dans la liste, ses réglages y remplacent les nôtres. */
 export function addPlace(p) {
-  if (p?.name && Number.isFinite(p.lat) && Number.isFinite(p.lon) && !placeNamed(p.name)) PLACES.unshift({ method: "lmi", ...p });
+  const known = p?.name && placeNamed(p.name);
+  if (known) Object.assign(known, p, { name: known.name });
+  else if (p?.name && Number.isFinite(p.lat) && Number.isFinite(p.lon)) PLACES.unshift({ method: "lmi", ...p });
 }
 /** Ville par son nom (sans tenir compte des accents), ou null. */
 export const placeNamed = (name) => PLACES.find((p) => plain(p.name) === plain(name)) ?? null;

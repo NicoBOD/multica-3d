@@ -195,6 +195,25 @@ test("ville : celle du serveur, sinon la capitale du fuseau ; une ville hors lis
   for (const p of PLACES) assert.ok(METHODS[p.method], p.name);
 });
 
+test("ville de la liste : les réglages du serveur remplacent les siens, et rien n'est ignoré en silence", (t) => {
+  const said = t.mock.method(console, "error", () => {});
+  const day = { y: 2026, m: 12, d: 29 }, paris = { ...placeNamed("Paris") }, before = prayerTimes(day, paris);
+  const mine = readPrayer({ PRAYER_CITY: "paris", PRAYER_METHOD: "lmi", TIMEZONE: "Africa/Casablanca" });
+  assert.deepEqual(mine, { name: "Paris", method: "lmi" }, "sans coordonnées ni fuseau, elle garde les siens");
+  addPlace(mine);
+  assert.ok(prayerTimes(day, placeNamed("Paris")).fajr < before.fajr - 20 * 60_000, "Fajr à 18° au lieu de 12°");
+  assert.equal(PLACES.filter((p) => p.name === "Paris").length, 1);
+  addPlace(paris);
+  assert.deepEqual(placeNamed("Paris"), paris);
+  assert.equal(said.mock.callCount(), 0);
+  const warned = (env) => (said.mock.resetCalls(), [readPrayer(env), said.mock.calls.map((c) => c.arguments[0]).join(" ")]);
+  assert.deepEqual(warned({ PRAYER_CITY: "Brest" })[0], { name: "Brest" });
+  assert.match(warned({ PRAYER_CITY: "Brest" })[1], /pas dans la liste.*PRAYER_LAT/);
+  assert.match(warned({ PRAYER_CITY: "Rabat", PRAYER_LAT: "95", PRAYER_LON: "0" })[1], /Celles de la liste/);
+  assert.match(warned({ PRAYER_METHOD: "lmi" })[1], /il manque PRAYER_CITY/);
+  assert.match(warned({ PRAYER_CITY: "Rabat", PRAYER_METHOD: "constructor" })[1], /inconnue.*maroc, france/);
+});
+
 test("aperçu : il se déroule puis rend la main à l'heure réelle", () => {
   let now = Date.UTC(2026, 11, 22, 10);
   const r = createRites({ clock: () => now });
