@@ -769,7 +769,7 @@ $("#weather").addEventListener("change", (e) => {
 forecast.sync();
 function followAgent(id, eyes) {
   setView("3d");
-  if (!office.follow(id, eyes)) toast("Cet agent n’est pas visible dans le bureau (filtre en cours ?).", false);
+  if (!office.follow(id, eyes)) notSeen();
   else if (eyes || innerWidth < 1200) select(null); // la fiche cacherait la vue
 }
 function renderFollow(s) {
@@ -809,10 +809,10 @@ function select(id, fly = false) {
   panel.show(id);
   renderSide();
   if (view === "2d") renderMain();
-  if (id && fly && view === "3d") {
-    office.focus(id);
-  }
+  if (id && fly && view === "3d" && office.focus(id) === false) notSeen();
 }
+/** Un filtre ou une recherche cache cet agent dans la scène. */
+const notSeen = () => toast("Cet agent n’est pas visible dans le bureau (filtre en cours ?).", false, { action: query || filter !== "all" ? { label: "Tout afficher", run: () => (setSide("agents"), unsearch()) } : null });
 
 function selectSchedule(id) {
   writeHash({ sched: id, view });
@@ -1379,7 +1379,7 @@ document.addEventListener("keydown", (e) => {
     return office.setMode({ m: "facade", b: "interior" }[k]);
   }
   if (k === "c") return photo.toggle();
-  if (k === " " && photo.active && !["BUTTON", "INPUT", "SELECT"].includes(at?.tagName)) return e.preventDefault(), photo.photo();
+  if (k === " " && photo.active && (at?.type === "range" || !["BUTTON", "INPUT", "SELECT"].includes(at?.tagName))) return e.preventDefault(), photo.photo();
   if (k === "p") return furnish.toggle();
   if (k === "f") return feed.toggle();
   if (k === "t") return todo.toggle();

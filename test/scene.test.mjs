@@ -5,12 +5,12 @@ import test from "node:test";
 import { open } from "../scripts/banc.mjs";
 import { clear, drawn } from "../scripts/faux-navigateur.mjs";
 
-const lost = [], sized = [], media = [];
+const lost = [], sized = [], media = [], picked = [];
 const page = () => {
   globalThis.ResizeObserver = class { constructor(f) { sized.push(f); } observe() {} };
   globalThis.matchMedia = (q) => { const m = Object.assign(new EventTarget(), { matches: false }); if (/dppx/.test(q)) media.push(m); return m; };
 };
-const { scene, host, data, run, settle } = await open({ quality: "eco", handlers: { onLost: (again) => lost.push(again) }, prepare: page }), team = data.agents;
+const { scene, host, data, run, settle } = await open({ quality: "eco", handlers: { onLost: (again) => lost.push(again), onSelect: (id) => picked.push(id), onMural: () => picked.push("tableau") }, prepare: page }), team = data.agents;
 const make = document.createElement;
 let canvases = 0;
 document.createElement = (tag) => ((canvases += tag === "canvas" ? 1 : 0), make(tag));
@@ -60,6 +60,33 @@ test("scène en pause : les lectures attendent le retour", () => {
   assert.equal(rebuilt(() => scene.setPaused(false)), true, "une seule fois, avec la dernière lecture");
   assert.deepEqual(homeless(many), []), scene.unfollow();
   assert.equal(rebuilt(() => (scene.setPaused(true), scene.setPaused(false))), false);
+});
+
+test("un agent caché par un filtre : la caméra ne part pas vers une place vide", () => {
+  scene.setCampus({ mode: "sede", key: null }), show(team), scene.goTo("tout"), run(90);
+  scene.setFilter(new Set([team[0].id]), false), run(90);
+  const here = camera();
+  assert.equal(scene.focus(team[1].id), false), run(30), assert.deepEqual(camera(), here);
+  assert.equal(scene.focus(team[0].id), true), run(90), assert.notDeepEqual(camera(), here);
+  scene.setFilter(null, false);
+});
+
+test("un clic sur le tableau mural ouvre le tableau, pas un agent caché derrière", () => {
+  // Salles de repos, d'attente et de réunion pleines, derrière le tableau.
+  const crowd = team.map((a, i) => ({ ...a, work: [], state: i % 3 ? "idle" : "blocked", today: { runs: 1, ok: 1, failed: 0 } }));
+  scene.update({ ...data, agents: crowd }), run(400), scene.goTo("tableau"), run(90);
+  picked.length = 0;
+  const canvas = host.children[0];
+  for (let x = 300; x <= 1340; x += 13) for (let y = 330; y <= 560; y += 23) canvas.dispatchEvent(Object.assign(new Event("click"), { clientX: x, clientY: y }));
+  assert.ok(picked.filter((p) => p === "tableau").length > 100, `${picked.length} clics`);
+  assert.deepEqual(picked.filter((p) => p !== "tableau"), []);
+});
+
+test("huit réunions, six salles : chacune peut être regardée", () => {
+  const meetings = Array.from({ length: 8 }, (_, i) => ({ ...data.meetings[0], id: `r${i}`, agents: [team[i * 2].id, team[i * 2 + 1].id] }));
+  scene.update({ ...data, agents: team.map((a) => ({ ...a, state: "idle", work: [] })), meetings }), run(400);
+  for (const m of meetings) assert.notEqual(scene.film(m.id), null, m.id);
+  assert.equal(scene.film("inconnue"), null), scene.film(null);
 });
 
 const camera = () => { const e = scene.ears(); return [e.x, e.y, e.z].map((v) => Math.round(v)); };

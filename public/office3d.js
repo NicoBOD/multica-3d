@@ -1625,7 +1625,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   function assignSpots() {
     const out = new Map();
     for (const s of sites) for (const C of s.p.confs ?? []) {
-      C.meeting = null;
+      C.meetings = []; // à partir de la septième, plusieurs réunions partagent la dernière salle
       for (const sp of C.spots ?? []) sp.taken = false;
     }
     const groups = groupsOf(data), toMosque = [];
@@ -1640,7 +1640,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const inMeeting = new Set();
       meetingsOf(g.vis).forEach((m, mi) => {
         const C = s.p.confs[Math.min(mi, s.p.confs.length - 1)];
-        C.meeting = m;
+        C.meetings.push(m);
         let ci = C.spots.findIndex((sp) => !sp.taken);
         const people = m.agents.map((id) => g.vis.agents.find((a) => a.id === id)).filter((a) => a && a.state !== "offline" && !inMeeting.has(a.id));
         people.forEach((a, k) => {
@@ -1912,10 +1912,12 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     applyMode();
   }
 
+  /** Va voir un agent. Renvoie false s'il n'a pas de place dans la scène. */
   function focus(id) {
     gather();
     const av = avatars.get(id);
-    if (!av || follow.state?.id === id) return; // déjà suivi : on ne bouge pas la caméra
+    if (!av?.spot) return false; // caché par un filtre : personne à montrer
+    if (follow.state?.id === id) return true; // déjà suivi : on ne bouge pas la caméra
     place = null; // on n'est plus dans un lieu de la barre
     onPlace();
     if (mode !== "interior") {
@@ -1925,11 +1927,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const p = av.pos.clone();
     if (nav.walking) {
       // À pied : on vient se placer devant l'agent, du côté dégagé.
-      const face = av.spot?.kind === "pray" || !av.spot ? new THREE.Vector3(0.5, 0, 0.86) : new THREE.Vector3(-Math.sin(av.spot.rot) * 0.9, 0, Math.abs(Math.cos(av.spot.rot)) * 0.7);
+      const face = av.spot.kind === "pray" ? new THREE.Vector3(0.5, 0, 0.86) : new THREE.Vector3(-Math.sin(av.spot.rot) * 0.9, 0, Math.abs(Math.cos(av.spot.rot)) * 0.7);
       const s = siteAt(p.x, p.z, 3), eye = p.clone().addScaledVector(face.normalize(), 4.2).setY(p.y + nav.eye);
       if (s) eye.set(THREE.MathUtils.clamp(eye.x, s.ox - s.p.W / 2 + 1.5, s.ox + s.p.W / 2 - 1.5), eye.y, THREE.MathUtils.clamp(eye.z, s.oz - s.p.D / 2 + 1.5, s.oz + s.p.D / 2 - 1.5));
       fly(p.setY(p.y + 1.3), eye);
-      return;
+      return true;
     }
     const off = new THREE.Vector3(5, 8.5, 10), W = host.clientWidth;
     // La fiche s'ouvre à droite : on décale la vue pour garder l'agent au milieu de la place restante.
@@ -1938,6 +1940,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       p.add(new THREE.Vector3(off.z, 0, -off.x).normalize().multiplyScalar((229 / W) * wide));
     }
     fly(p, p.clone().add(off));
+    return true;
   }
 
   /** L'agent sous la souris, d'après sa place à l'écran (sans lancer de rayon à chaque mouvement). */
@@ -1954,7 +1957,17 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const w = Math.max(7, (y0 - y1) * 0.3);
       if (Math.abs(x - sx) < w && y < y0 + 4 && y > y1 - 4 && feet.z < near) (best = id), (near = feet.z);
     }
-    return best;
+    return best && behindBoard(x, y, r, avatars.get(best).g.position) ? null : best;
+  }
+  /** Un tableau (mural, accueil ou réunion) se trouve devant ce point, sous la souris. Tous regardent vers la façade. */
+  function behindBoard(x, y, r, point) {
+    raycaster.setFromCamera(head.set(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0), camera);
+    const { origin: o, direction: d } = raycaster.ray, far = o.distanceTo(point) - 0.5;
+    return [mural, ...boards, ...confBoards].some((b) => {
+      if (!b) return false;
+      const c = feet.setFromMatrixPosition(b.mesh.matrixWorld), k = (c.z - o.z) / d.z;
+      return k > 0 && k < far && Math.abs(o.x + d.x * k - c.x) < b.w / 2 && Math.abs(o.y + d.y * k - c.y) < b.h / 2;
+    });
   }
   let hoverAt = 0;
   renderer.domElement.addEventListener("pointermove", (e) => {
@@ -2028,26 +2041,33 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     screen.position.z = 0.11;
     g.add(screen);
     g.userData.isBoard = true;
-    return { mesh: g, canvas, tex };
+    return { mesh: g, canvas, tex, w, h };
   }
 
   /** Telões das salas de reunião: cada um mostra a reunião da sua sala (ou "sala livre"). */
   function drawConf() {
-    for (const s of sites) for (const C of s.p.confs ?? []) if (C.board) drawConfBoard(C.board, C.meeting, s.p.confs);
+    for (const s of sites) for (const C of s.p.confs ?? []) if (C.board) drawConfBoard(C.board, C.meetings ?? []);
   }
 
-  function drawConfBoard(board, m, confs) {
+  function drawConfBoard(board, meetings) {
+    const m = meetings[0], many = meetings.length > 1 ? meetings.length : 0;
     const names = new Map((data?.agents ?? []).map((a) => [a.id, a]));
     const [n, unit] = lasting(Date.now() - new Date(m?.createdAt ?? Date.now()));
-    const sig = JSON.stringify([Boolean(board.far), m ? [m.id, m.title, m.agents, m.status, board.far ? n + unit : m.agents.map((id) => names.get(id)?.name)] : null]);
+    const sig = JSON.stringify([Boolean(board.far), many && meetings.map((x) => [x.identifier, x.title]), m ? [m.id, m.title, m.agents, m.status, board.far ? n + unit : m.agents.map((id) => names.get(id)?.name)] : null]);
     if (sig === board.sig) return;
     board.sig = sig;
     if (discreet) return drawVeil(board, inks(), "Réunion");
-    if (board.far) return drawGlance(board, m ? { title: m.identifier ?? "Réunion", items: [{ n: m.agents.length, label: m.agents.length > 1 ? "agents" : "agent", tone: "time" }, { n, label: unit, tone: "head" }] } : { items: [{ n: "Libre", label: "salle de réunion", tone: "head" }] }, inks());
+    if (board.far) return drawGlance(board, many ? { items: [{ n: many, label: "réunions ici", tone: "time" }] } : m ? { title: m.identifier ?? "Réunion", items: [{ n: m.agents.length, label: m.agents.length > 1 ? "agents" : "agent", tone: "time" }, { n, label: unit, tone: "head" }] } : { items: [{ n: "Libre", label: "salle de réunion", tone: "head" }] }, inks());
     const x = board.canvas.getContext("2d");
     const { width: w, height: h } = board.canvas;
     const u = h / 504;
     const ink = inks();
+    /** Le texte, coupé s'il dépasse. */
+    const cut = (full, max) => {
+      let t = full;
+      while (t.length > 3 && x.measureText(t).width > max) t = t.slice(0, -2);
+      return t === full ? t : t + "…";
+    };
     x.fillStyle = ink.bg;
     x.fillRect(0, 0, w, h);
     x.textBaseline = "middle";
@@ -2057,18 +2077,24 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       x.fillText("Salle libre", 40 * u, 110 * u);
       x.fillStyle = ink.dim;
       x.font = `${34 * u}px system-ui, sans-serif`;
-      x.fillText("Clique sur « Réunion » en haut pour", 40 * u, 220 * u);
-      x.fillText("réunir plusieurs agents sur une tâche.", 40 * u, 270 * u);
+      x.fillText("Clique sur cet écran pour réunir", 40 * u, 220 * u);
+      x.fillText("plusieurs agents sur une tâche.", 40 * u, 270 * u);
+    } else if (many) {
+      x.fillStyle = ink.head;
+      x.font = `bold ${50 * u}px system-ui, sans-serif`;
+      x.fillText(`${many} réunions ici`, 40 * u, 70 * u);
+      x.fillStyle = ink.text;
+      x.font = `${36 * u}px system-ui, sans-serif`;
+      const shown = many > 6 ? 5 : many;
+      meetings.slice(0, shown).forEach((it, i) => x.fillText(cut(`${it.identifier ? it.identifier + " · " : ""}${it.title}`, w - 80 * u), 40 * u, (150 + i * 60) * u));
+      if (many > shown) x.fillText(`et ${many - shown} autres`, 40 * u, (150 + shown * 60) * u);
     } else {
       x.fillStyle = ink.head;
       x.font = `bold ${36 * u}px system-ui, sans-serif`;
       x.fillText("Réunion en cours", 40 * u, 60 * u);
       x.fillStyle = ink.text;
       x.font = `bold ${50 * u}px system-ui, sans-serif`;
-      const full = `${m.identifier ? m.identifier + " · " : ""}${m.title}`;
-      let t = full;
-      while (t.length > 3 && x.measureText(t).width > w - 80 * u) t = t.slice(0, -2);
-      x.fillText(t === full ? t : t + "…", 40 * u, 140 * u);
+      x.fillText(cut(`${m.identifier ? m.identifier + " · " : ""}${m.title}`, w - 80 * u), 40 * u, 140 * u);
       x.font = `${32 * u}px system-ui, sans-serif`;
       m.agents.slice(0, 8).forEach((id, i) => {
         const a = names.get(id);
@@ -2822,7 +2848,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         visitsOff = replaying;
         return true;
       }
-      const s = sites.find((s) => (s.p.confs ?? []).some((C) => C.meeting?.id === meeting)), C = s?.p.confs.find((C) => C.meeting?.id === meeting);
+      const held = (C) => C.meetings?.some((m) => m.id === meeting), s = sites.find((s) => (s.p.confs ?? []).some(held)), C = s?.p.confs.find(held);
       if (!C) return null;
       if (!film) visits.clear();
       visitsOff = true;

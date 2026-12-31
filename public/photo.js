@@ -1,6 +1,7 @@
 // Mode photo : on cadre librement, on choisit l'heure et le format, puis on garde une image ou une vidéo de dix
 // secondes. Tout se passe dans le navigateur : rien n'est envoyé nulle part.
 import { icon } from "./icons.js";
+import { keepFocus } from "./keep-focus.js";
 import { isMuslim } from "./muslim.js";
 import { drawFrame, paintLabels } from "./photo-draw.js";
 
@@ -53,7 +54,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
   function render() {
     const type = types.length && HTMLCanvasElement.prototype.captureStream, busy = Boolean(take);
     const box = (key, label, small, on) => `<label class="set-row switch-row"><span>${label}${small ? `<small>${small}</small>` : ""}</span><input type="checkbox" class="switch" role="switch" data-ph-look="${key}" ${on ? "checked" : ""} /></label>`;
-    el.innerHTML = `
+    keepFocus(el, () => (el.innerHTML = `
       <header><h2>Photo et vidéo</h2><button type="button" class="icon-btn" data-ph="close" aria-label="Quitter le mode photo" title="Quitter (C)">${icon("x")}</button></header>
       <div class="segmented" role="group" aria-label="Format">${Object.entries(FORMATS).map(([k, f]) => `<button type="button" data-ph-format="${k}" aria-pressed="${look.format === k}" title="${f.hint}">${icon(f.icon)} ${f.label}</button>`).join("")}</div>
       <label class="set-row"><span>Lieu</span><select data-ph-place><option value="">Cadrage libre</option>${office.places().map((p) => `<option value="${p.id}" ${p.id === office.place ? "selected" : ""}>${p.label}</option>`).join("")}</select></label>
@@ -63,7 +64,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
       ${type ? box("turn", "Tour lent pendant la vidéo", "La caméra tourne autour du bureau", look.turn) : ""}
       <div class="ph-go"><button type="button" class="primary" data-ph="photo" ${busy ? "disabled" : ""}>${icon("camera")} Photo</button>
       <button type="button" data-ph="video" ${type ? "" : "disabled"}>${icon(busy ? "x" : "video")} ${busy ? "Annuler" : `Filmer ${SECONDS} s`}</button></div>
-      <p class="set-help ${busy || !type ? "busy" : ""}" role="status">${busy ? "Ça tourne…" : type ? "Glisse et zoome pour cadrer. Espace prend la photo." : "Ce navigateur ne sait pas enregistrer de vidéo. Les photos marchent ; pour filmer, ouvre le bureau dans Chrome, Edge ou Safari à jour."}</p>`;
+      <p class="set-help ${busy || !type ? "busy" : ""}" role="status">${busy ? "Ça tourne…" : type ? "Glisse et zoome pour cadrer. Espace prend la photo, sauf sur une case ou un bouton." : "Ce navigateur ne sait pas enregistrer de vidéo. Les photos marchent ; pour filmer, ouvre le bureau dans Chrome, Edge ou Safari à jour."}</p>`), '[data-ph="video"]');
   }
   /** Place la scène au format choisi, au milieu de la place libre. */
   function layout() {
