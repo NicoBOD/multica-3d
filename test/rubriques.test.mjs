@@ -201,3 +201,15 @@ test("documents : chaque dossier dit où il est et ce qu’il contient (#228)", 
   // Deux dossiers rangés l'un dans l'autre par erreur ne bouclent pas.
   assert.equal((await office({ "doc list": { docs: [], folders: [dir(1, "A", uid(2)), dir(2, "B", uid(1))] } }).read("docs", {})).rows.length, 2);
 });
+
+test("durées : comme on les écrit en français (#316)", async () => {
+  const delay = (x) => checkField({ name: "x", label: "Dans combien de temps", type: "delay" }, x);
+  for (const [said, sent] of [["2h", "2h"], ["2 h", "2h"], ["2H", "2h"], ["1h30", "1h30m"], ["1 h 30 min", "1h30m"], ["30 min", "30m"], ["30min", "30m"], ["30m", "30m"], ["90 s", "90s"], ["7 jours", "168h"], ["7j", "168h"], ["1 jour 2 h", "26h"], ["2 semaines", "336h"], ["1h30m", "1h30m"], ["72h", "72h"]]) assert.equal(delay(said), sent, said);
+  for (const bad of ["30", "h", "2 h trente", "-2h", "1,5 h", "2 jours et demi", "--yes"]) assert.throws(() => delay(bad), /durée invalide/, bad);
+  // Un réveil relu puis enregistré sans rien changer garde sa durée exacte.
+  const wake = (interval_seconds) => ({ id: ID, agent_id: ID, kind: "every", enabled: true, interval_seconds, expiry_seconds: 259_200 });
+  for (const [seconds, shown, sent] of [[5400, "1 h 30 min", "1h30m"], [86_400, "1 jour", "24h"], [90, "1 min 30 s", "1m30s"]]) {
+    const { values } = (await office({ "issue wakeup": [wake(seconds)] }).read("issue-wakeups", { id: "ABC-1" })).blocks[0].items[0];
+    assert.deepEqual([values.every, values.expires, delay(values.every), delay(values.expires)], [shown, "3 jours", sent, "72h"]);
+  }
+});

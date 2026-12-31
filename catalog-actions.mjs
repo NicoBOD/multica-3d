@@ -146,7 +146,7 @@ const WAKE_FIELDS = [
   pick("kind", "Type de réveil", [["at", "Une date"], ["every", "Un intervalle"], ["cron", "Un horaire"], ["event", "Un événement"], ["until", "Une condition"]], { ...must, fixed: true }),
   ref("agent", "Agent à réveiller", "agents", must),
   field("at", "Le", "moment", { ...must, ...when("kind", "at") }),
-  field("every", "Tous les", "delay", { placeholder: "1h, 24h", ...must, ...when("kind", "every") }),
+  field("every", "Tous les", "delay", { placeholder: "1 h, 1 jour", ...must, ...when("kind", "every") }),
   field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", { placeholder: "0 9 * * 1-5", ...must, ...when("kind", "cron") }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE, ...when("kind", "cron") }),
   field("events", "Quand", "event", { options: EVENTS, list: true, ...must, ...when("kind", "event") }), // Multica peut en connaître d'autres
   pick("condition", "Quand", [["status", "Le ticket prend un statut"], ["assignee", "Le ticket change de responsable"], ["label", "Le ticket reçoit une étiquette"], ["property", "Une propriété prend une valeur"], ["children", "Ses sous-tickets sont terminés"], ["pr", "Sa pull request avance"], ["issue", "Un autre ticket avance"]], { ...must, ...when("kind", "until") }),
@@ -161,7 +161,7 @@ const WAKE_FIELDS = [
   field("by", "Seulement si c’est fait par", "actor", { ref: "doers", ...when("kind", "event"), ...plus }), ref("runner", "Seulement les exécutions de", "agents", { ...when("kind", "event"), ...plus }),
   pick("mode", "Combien de fois", [["once", "Une seule fois"], ["continuous", "À chaque fois"]], { ...when("kind", "event", "until"), ...plus }),
   field("maxFires", "S’arrêter après tant de réveils", "int", { min: 1, max: 1000, ...when("kind", "every", "cron", "event", "until"), ...plus }),
-  field("expires", "S’arrêter après ce délai", "delay", { placeholder: "72h", ...when("kind", "every", "cron", "event", "until"), ...plus }), field("expiresAt", "Ou s’arrêter le", "moment", { ...when("kind", "every", "cron", "event", "until"), ...plus }),
+  field("expires", "S’arrêter après ce délai", "delay", { placeholder: "3 jours", ...when("kind", "every", "cron", "event", "until"), ...plus }), field("expiresAt", "Ou s’arrêter le", "moment", { ...when("kind", "every", "cron", "event", "until"), ...plus }),
   pick("onTimeout", "À la fin du délai", [["end", "S’arrêter sans rien faire"], ["wake", "Réveiller l’agent une fois"]], { ...when("kind", "event", "until"), ...plus }),
   { name: "parent", type: "id", fixed: true }, { name: "task", type: "id", fixed: true },
 ];
@@ -322,12 +322,12 @@ export const ACTIONS = {
   "issue-pr-unlink": { label: "Détacher", icon: "x", done: "Pull request détachée.", confirm: "Détacher cette pull request du ticket ?", fields: [fixed("id", "issue"), fixed("url", "url")], args: ["issue", "pull-requests", "unlink", "{id}", "{url}"] },
   "wakeup-once": {
     label: "Réveiller un agent plus tard", icon: "alarm-clock", done: "Réveil programmé.",
-    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "after", label: "Dans combien de temps", type: "delay", placeholder: "30m, 2h, 24h", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
+    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "after", label: "Dans combien de temps", type: "delay", placeholder: "30 min, 2 h, 3 jours", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
     args: ["issue", "wakeup", "create", "{id}", "--kind=at", opt("--agent-id", "agent"), opt("--after", "after"), opt("--instruction", "instruction")],
   },
   "wakeup-every": {
     label: "Réveiller un agent régulièrement", icon: "repeat-2", done: "Réveil régulier programmé.",
-    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "every", label: "Tous les", type: "delay", placeholder: "1h, 24h", ...must }, { name: "expires", label: "Pendant", type: "delay", placeholder: "72h", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
+    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "every", label: "Tous les", type: "delay", placeholder: "1 h, 1 jour", ...must }, { name: "expires", label: "Pendant", type: "delay", placeholder: "3 jours", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
     args: ["issue", "wakeup", "create", "{id}", "--kind=every", opt("--agent-id", "agent"), opt("--every", "every"), opt("--expires-in", "expires"), opt("--instruction", "instruction")],
   },
   "wakeup-new": {

@@ -59,6 +59,8 @@ const facts = (...pairs) => ({ type: "facts", items: pairs.filter(([, v]) => v !
 const delay = (seconds) => [[Math.floor((seconds || 0) / 3600), "h"], [Math.floor(((seconds || 0) % 3600) / 60), "m"], [Math.round((seconds || 0) % 60), "s"]].filter(([n]) => n).map(([n, u]) => n + u).join("");
 /** 5400 s → « 1 h 30 min », pour une phrase. */
 const spoken = (seconds) => delay(seconds).replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${{ h: "h", m: "min", s: "s" }[u]} `).trim();
+/** 259200 s → « 3 jours », 5400 s → « 1 h 30 min » : ce qu'un champ de durée montre, et relit. */
+const lasting = (seconds) => (seconds && seconds % 86_400 === 0 ? plural(seconds / 86_400, "jour") : spoken(seconds));
 // Pourquoi un champ ne se change pas ici (« locked » : champ → raison).
 const MASKED = "il contient un texte masqué par ce bureau. Change-le dans Multica.";
 const EXCLUDED = "cette vue montre tout sauf ces choix. Ce filtre se change avec « Voir en tableau ».";
@@ -341,8 +343,8 @@ export const READS = {
           id: w.id, title: { agent: w.agent_id, text: c.text(w.agent_name ?? "Agent", 80) }, badge: w.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: w.next_fire_at,
           sub: [what, c.text(w.instruction, 300) || null, w.fire_count ? `déjà réveillé ${w.fire_count} fois` : null, w.last_error ? c.text(w.last_error, 200) : null].filter(Boolean),
           values: {
-            agent: w.agent_id, instruction: c.raw(w.instruction), at: w.next_fire_at ?? "", every: delay(w.interval_seconds), cron: w.cron_expression ?? "", tz: w.timezone ?? "", events: w.event_types ?? [], by: actor(w.filter_actor_type, w.filter_actor_id), runner: w.filter_agent_id ?? "",
-            mode: w.mode, maxFires: w.max_fires ?? "", expires: delay(w.expiry_seconds), expiresAt: w.expiry_seconds ? "" : (w.expires_at ?? ""), onTimeout: w.on_timeout ?? "",
+            agent: w.agent_id, instruction: c.raw(w.instruction), at: w.next_fire_at ?? "", every: lasting(w.interval_seconds), cron: w.cron_expression ?? "", tz: w.timezone ?? "", events: w.event_types ?? [], by: actor(w.filter_actor_type, w.filter_actor_id), runner: w.filter_agent_id ?? "",
+            mode: w.mode, maxFires: w.max_fires ?? "", expires: lasting(w.expiry_seconds), expiresAt: w.expiry_seconds ? "" : (w.expires_at ?? ""), onTimeout: w.on_timeout ?? "",
             condition: condition ?? "", untilStatus: k.field === "status" ? k.value : "", untilAssignee: actor(k.assignee_type, k.assignee_id), untilLabel: k.label_id ?? "", untilProperty: k.property_id ?? "", untilValue: k.field === "property" ? (typeof k.value === "string" ? k.value : JSON.stringify(k.value)) : "",
             untilStage: k.stage ?? "", untilPr: { checks_finished: "checks" }[k.event] ?? k.event ?? "", untilIssue: k.identifier ?? k.issue_id ?? "", untilIssueState: k.state ?? "",
           },
