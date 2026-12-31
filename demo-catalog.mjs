@@ -65,7 +65,8 @@ export function createDemoCatalog({ agents, issues }) {
 
   const workflows = [{ id: uid(800, "8"), name: "Rédaction", description: "Du brouillon à la publication, avec une relecture.", is_default: true, project_ids: [projects[0].id, projects[1].id], steps, created_at: ago(1500) }, { id: uid(801, "8"), name: "Direct", description: "Sans relecture, pour les petites tâches.", is_default: false, project_ids: [projects[2].id], steps: [steps[0], steps[3]], created_at: ago(900) }];
 
-  const system = [["backlog", "Backlog", "#8b948f"], ["todo", "À faire", "#8b948f"], ["in_progress", "En cours", "#2f7d50"], ["in_review", "En revue", "#8a6d1f"], ["blocked", "Bloqué", "#b2432d"], ["done", "Terminé", "#1f5a42"], ["cancelled", "Annulé", "#bcc2be"]];
+  const system = [["backlog", "Backlog", "#8b948f"], ["todo", "Todo", "#8b948f"], ["in_progress", "In Progress", "#2f7d50"], ["in_review", "In Review", "#8a6d1f"], ["blocked", "Blocked", "#b2432d"], ["done", "Done", "#1f5a42"], ["cancelled", "Cancelled", "#bcc2be"]];
+  // Des noms anglais, comme Multica les garde : le bureau les traduit d’après la clé.
   // Même ordre que Multica : les statuts ajoutés viennent avant « Terminé » et « Annulé ».
   const base = system.map(([key, name, color], i) => ({ id: uid(540 + i, "5"), key, name, category: key, color, is_system: true, description: "", archived_at: null }));
   const custom = [["relecture", "Relecture", "#8a6d1f", "Un autre agent relit avant de terminer.", "three_quarters"], ["decision", "Décision à prendre", "#9a5b1c", "Un agent attend ta réponse.", "half"]]

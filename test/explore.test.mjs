@@ -260,3 +260,18 @@ test("menu illisible : la lecture le dit, et la suivante réussit (#251)", async
   assert.ok(await explore.load());
   assert.ok(explore.commands(() => {}).length > 5);
 });
+
+test("commenter : renvoyé après un échec, le même texte garde sa clé d’envoi (#269)", async (t) => {
+  const bodies = [], p = await page(t, "tickets", { "/read/issues": pager(), "/do/comment-add": (_, o) => (bodies.push(JSON.parse(o.body)), bodies.length === 1 ? { error: "Multica n’a pas répondu à temps." } : { ok: true }) });
+  const form = p.dlg.querySelector("form");
+  form.elements = new Proxy({}, { get: (o, k) => (o[k] ??= { value: "", dataset: {} }) });
+  form.querySelector("[type=submit]").lastChild = {};
+  await p.explore.act({ action: "comment-add", with: { id: "t1" } });
+  form.elements.content.value = "Bonjour";
+  form.fire("submit"), await tick();
+  form.fire("submit"), await tick();
+  assert.match(bodies[0].again, /^[0-9a-f]{32}$/);
+  assert.deepEqual(bodies.map((b) => [b.params.content, b.again]), [["Bonjour", bodies[0].again], ["Bonjour", bodies[0].again]]);
+  form.fire("submit"), await tick(); // arrivé : le même texte redit est un nouveau message
+  assert.notEqual(bodies[2].again, bodies[0].again);
+});

@@ -284,7 +284,7 @@ export const ACTIONS = {
     fields: [fixed("id", "issue")], args: ["issue", "delete", "{id}", "--yes"],
   },
   "comment-add": {
-    label: "Commenter", icon: "message-circle", done: "Commentaire envoyé.", hint: "Pour réveiller un agent précis, passe plutôt par la fiche du ticket : elle propose les noms après « @ ».",
+    keyed: true, label: "Commenter", icon: "message-circle", done: "Commentaire envoyé.", hint: "Pour réveiller un agent précis, passe plutôt par la fiche du ticket : elle propose les noms après « @ ».",
     fields: [fixed("id", "issue"), { name: "parent", type: "id", fixed: true }, long("content", "Commentaire", { ...must, max: 60_000 }), JOINED, field("steer", "Le transmettre tout de suite aux agents déjà au travail sur ce ticket", "bool")],
     args: ["issue", "comment", "add", "{id}", file("--content-file", "content", { external: true, footer: true }), opt("--parent", "parent"), on("--steer-active", "steer"), many("--attachment", "files")],
   },

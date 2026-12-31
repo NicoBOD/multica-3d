@@ -184,7 +184,7 @@ Un test compare la liste des commandes de la CLI à celle du bureau : une comman
 
 - **Suivre un agent** : depuis sa fiche, la caméra l’accompagne partout, ou montre ce qu’il voit.
 - **Revoir une journée** (touche R) : le bureau rejoue les exécutions du jour choisi en accéléré, heures creuses sautées. Une frise montre les moments les plus chargés.
-- **Regarder une réunion** : la caméra va sur la personne qui parle, avec son message en sous-titre. Le compte rendu se lit, se copie ou se télécharge.
+- **Regarder une réunion** : la caméra va sur la personne qui parle, avec son message en sous-titre. Le compte rendu se lit, se copie ou se télécharge. Une réunion passée garde les deux, et se relance avec un message.
 - **La consommation** : jetons du jour et du mois, par agent et par modèle, avec une estimation au tarif public. Ce n’est pas une facture : avec un abonnement, vous ne payez pas ce montant.
 
 | Une journée en accéléré | Une réunion filmée | Le tableau mural |

@@ -8,6 +8,7 @@ import { SECTIONS } from "../catalog-reads.mjs";
 import { createDemoCli } from "../demo.mjs";
 import { REF } from "../public/ref.js";
 import { sameName, toCopy } from "../public/typed.js";
+import { createStatuses } from "../statuses.mjs";
 
 const uid = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ID = uid(1);
@@ -108,11 +109,15 @@ test("commentaires : discussions dépliées, et les plus anciennes à un clic (#
 
 test("exécutions d’un agent : chaque ligne dit sur quoi il a travaillé (#83)", async () => {
   const run = (n, more) => ({ id: uid(n), agent_id: ID, status: "completed", created_at: "2026-01-01", ...more });
-  const o = office({ "agent tasks": [run(1, { kind: "direct", issue_id: uid(11), trigger_summary: "Corrige le titre" }), run(2, { kind: "direct", issue_id: uid(12) }), run(3, { kind: "doc_comment" }), run(4, { kind: "quick_create" })], "issue list": (a) => ({ issues: a.includes(`--assignee-id=${ID}`) ? [] : [{ id: uid(11), identifier: "ABC-11", title: "Page d’accueil" }] }) });
+  const o = office({ "agent tasks": [run(1, { kind: "direct", issue_id: uid(11), trigger_summary: "Corrige le titre" }), run(2, { kind: "direct", issue_id: uid(12) }), run(3, { kind: "doc_comment" }), run(4, { kind: "quick_create" }), run(5, { kind: "direct", issue_id: uid(12) }), run(6, { kind: "direct", issue_id: uid(13) })], "issue get": (a) => (a[2] === uid(12) ? { id: uid(12), identifier: "ABC-3", title: "Vieux ticket" } : new Error("not found")), "issue list": (a) => ({ issues: a.includes(`--assignee-id=${ID}`) ? [] : [{ id: uid(11), identifier: "ABC-11", title: "Page d’accueil" }] }) });
   const { blocks: [{ items }] } = await o.read("agent-runs", { id: ID });
-  assert.deepEqual(items.map((r) => [r.key, r.title]), [["ABC-11", "Page d’accueil"], [null, "Travail sur un ticket"], [null, "Réponse dans un document"], [null, "Création d’un ticket"]]);
-  assert.deepEqual([items[0].sub[0], items[1].sub[0]], ["demande : Corrige le titre", { section: "tickets", id: uid(12), text: "voir le ticket" }]);
-  assert.equal(o.calls.filter((a) => a[0] === "issue").length, 2); // et non une lecture par ligne
+  assert.deepEqual(items.map((r) => [r.key, r.title]), [["ABC-11", "Page d’accueil"], ["ABC-3", "Vieux ticket"], [null, "Réponse dans un document"], [null, "Création d’un ticket"], ["ABC-3", "Vieux ticket"], [null, "Travail sur un ticket"]]);
+  assert.deepEqual([items[0].sub[0], items[5].sub[0]], ["demande : Corrige le titre", { section: "tickets", id: uid(13), text: "voir le ticket" }]);
+  // Deux listes, puis une lecture par ticket resté sans nom : jamais une par ligne, et huit au plus.
+  assert.deepEqual(o.calls.filter((a) => a[0] === "issue").map((a) => a[1]), ["list", "list", "get", "get"]);
+  const many = office({ "agent tasks": Array.from({ length: 50 }, (_, k) => run(100 + k, { kind: "direct", issue_id: uid(200 + k) })), "issue list": { issues: [] } });
+  await many.read("agent-runs", { id: ID });
+  assert.equal(many.calls.filter((a) => a[1] === "get").length, 8);
 });
 
 test("numéro de ticket : tous les préfixes que Multica accepte (#85)", async () => {
@@ -215,4 +220,28 @@ test("durées : comme on les écrit en français (#316)", async () => {
     const { values } = (await office({ "issue wakeup": [wake(seconds)] }).read("issue-wakeups", { id: "ABC-1" })).blocks[0].items[0];
     assert.deepEqual([values.every, values.expires, delay(values.every), delay(values.expires)], [shown, "3 jours", sent, "72h"]);
   }
+});
+
+test("statuts de base : leur nom français partout, jamais celui que Multica garde en anglais (#181)", async () => {
+  const list = [{ id: uid(1), key: "in_progress", name: "In Progress", category: "started", is_system: true }, { id: uid(2), key: "relecture", name: "Relecture", category: "started" }];
+  const { read, c } = office({ "issue-status list": list });
+  const { rows } = await read("statuses", {});
+  assert.deepEqual(rows.map((r) => [r.title, r.inline.title]), [["En cours", "En cours"], ["Relecture", "Relecture"]]);
+  const got = await new Promise((ok) => c.handle({ method: "GET" }, null, "/api/catalog/options/statuses", new URL("http://x/"), { send: (_, __, body) => ok(body), access: { canRead: true, canAct: true } }));
+  assert.deepEqual(got.options, [{ value: "in_progress", label: "En cours" }, { value: "relecture", label: "Relecture" }]);
+  const known = createStatuses({ multica: async () => list });
+  assert.deepEqual((await known.refresh()).map((s) => s.name), ["En cours", "Relecture"]);
+});
+
+test("commenter depuis une rubrique : la clé d’envoi part avec le message, sauf si la commande ne la connaît pas (#269)", async () => {
+  const again = "0123456789abcdef0123456789abcdef", flag = `--idempotency-key=${again}`, sent = (o) => o.calls.filter((a) => a[2] === "add");
+  const o = office();
+  await o.act("comment-add", { id: ID, content: "Bonjour" }, { again });
+  await o.act("comment-add", { id: ID, content: "Bonjour" }, { again: "x --help" });
+  await o.act("issue-top", { id: ID }, { again });
+  assert.deepEqual(sent(o).map((a) => a.at(-1) === flag), [true, false]);
+  assert.ok(!o.calls.at(-1).includes(flag));
+  const old = office({ "issue comment": (a) => (a.includes(flag) ? Object.assign(new Error("x"), { cmd: "multica", stderr: "unknown flag: --idempotency-key" }) : {}) });
+  assert.equal((await old.act("comment-add", { id: ID, content: "Bonjour" }, { again })).ok, true);
+  assert.equal(sent(old).length, 2);
 });
