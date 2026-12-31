@@ -1,5 +1,6 @@
 /* Pastille et panneau des heures de prière (mode muslim). Couleurs : voir styles.css. */
-#prayer { position: absolute; top: 14px; left: 50%; z-index: 12; transform: translateX(-50%); display: flex; gap: 6px; max-width: calc(100% - 28px); }
+/* Centrée sans « transform » : un parent transformé deviendrait le repère du panneau, posé en bas de l'écran sur téléphone. */
+#prayer { position: absolute; top: 14px; left: 0; right: 0; z-index: 12; display: flex; width: max-content; margin-inline: auto; gap: 6px; max-width: calc(100% - 28px); }
 #prayer[hidden], #prayer.off { display: none; }
 .pr-pill, .pr-see { min-height: 38px; border-color: transparent; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--sm); white-space: nowrap; }
 .pr-pill { padding: 0 14px; gap: 9px; }
@@ -23,6 +24,7 @@
 .pr-times li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; min-height: 38px; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: var(--md); }
 .pr-times .i { color: var(--muted); }
 .pr-times time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pr-times small { margin-left: 8px; font-size: var(--xs); font-weight: 600; }
 .pr-times .past { color: var(--muted); }
 .pr-times .past time { font-weight: 400; }
 .pr-times .next { background: var(--soft); }
@@ -62,9 +64,10 @@
 .cal-nav { display: flex; justify-content: flex-end; gap: 6px; margin: 10px 0; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .cal-grid > i { color: var(--muted); font-size: var(--xs); font-style: normal; text-align: center; }
-.cal-grid button { flex-direction: column; justify-content: center; gap: 0; min-width: 0; min-height: 50px; padding: 3px 0; border-color: var(--line); background: transparent; }
+.cal-grid button { position: relative; flex-direction: column; justify-content: center; gap: 0; min-width: 0; min-height: 50px; padding: 3px 0; border-color: var(--line); background: transparent; }
 .cal-grid b { font-size: var(--lg); font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .cal-grid small { color: var(--muted); font-size: 0.6875rem; line-height: 1.3; }
+.cal-grid .cal-sign { position: absolute; top: 3px; right: 3px; width: 11px; height: 11px; }
 .cal-grid button:hover { border-color: var(--line-2); background: var(--panel-2); }
 :is(.cal-grid button, .cal-legend span, .cal-next span).blanc { background: var(--soft); }
 :is(.cal-grid button, .cal-legend span, .cal-next span).jeune { background: var(--warn-soft); }
@@ -76,25 +79,27 @@
 .cal-grid button[aria-pressed="true"] small { color: inherit; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--xs); }
 .cal-legend li { display: flex; align-items: center; gap: 6px; }
-:is(.cal-legend, .cal-next) span { flex: none; width: 12px; height: 12px; border: 1px solid var(--line-2); border-radius: 3px; }
-.cal-next span.repere { background: var(--panel); }
+:is(.cal-legend, .cal-next) span { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); }
+:is(.cal-legend, .cal-next) .cal-sign { width: 12px; height: 12px; }
 .cal-day { min-height: 2.9em; margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: var(--sm); line-height: 1.5; }
 .cal-dlg h3 { margin: 16px 0 6px; font-size: var(--sm); font-weight: 600; }
 .cal-next { margin: 0; padding: 0; list-style: none; }
-.cal-next button { display: grid; grid-template-columns: 12px 1fr auto 92px; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: var(--sm); text-align: left; }
+.cal-next button { display: grid; grid-template-columns: 18px 1fr auto 92px; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: var(--sm); text-align: left; }
 .cal-next button:hover { background: var(--panel-2); }
 .cal-next b { font-weight: 600; }
 .cal-next :is(small, em) { color: var(--muted); font-size: var(--xs); font-style: normal; font-weight: 400; font-variant-numeric: tabular-nums; }
 .cal-next em { text-align: right; }
 
 /* une fiche ouverte à droite laisse la place à la pastille */
-#stage:has(.drawer:not([hidden])) #prayer { left: calc((100% - 458px) / 2); }
+#stage:has(.drawer:not([hidden])) #prayer { right: 458px; }
 @media (max-width: 1180px) {
   #stage:has(.drawer:not([hidden])) #prayer { display: none; }
 }
 @media (max-width: 720px) {
   .pr-pill .pr-hijri { display: none; }
-  .pr-panel { position: fixed; top: auto; bottom: 10px; max-height: 70vh; }
+  .cal-grid .cal-sign { top: 2px; right: 2px; width: 9px; height: 9px; }
+  #prayer:has(.pr-panel:not([hidden])) { z-index: 40; } /* devant la barre des lieux et l'aide */
+  .pr-panel { position: fixed; top: auto; bottom: calc(var(--tabs, 0px) + 10px); max-height: 70dvh; }
 }
 
 /* Fiche du jardin : bilan du mois, valeur de chaque plante, détail d'un jour. */
