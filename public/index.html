@@ -44,6 +44,7 @@
     </script>
   </head>
   <body>
+    <button type="button" id="skip" title="Saute les barres du haut et la liste">Aller au contenu</button>
     <header class="topbar">
       <div class="brand">
         <img src="/brand/logo.svg" alt="" width="30" height="30" />
@@ -68,6 +69,7 @@
             <button type="button" id="muslim-room" class="wide" data-tip="repos" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
             <label class="set-row" data-tip="disposition"><span>Disposition</span><select id="layout"></select></label>
             <label class="set-row" data-tip="bulles"><span>Explications</span><select id="tip-mode"></select></label>
+            <button type="button" id="keys-open" class="wide" title="Toutes les touches de la page, et de quoi couper celles d’une seule lettre">Raccourcis du clavier</button>
             <label class="set-row" data-tip="ouverture"><span>À l’ouverture</span><select id="start"></select></label>
             <label class="set-row" data-tip="qualite"><span>Qualité</span><select id="quality" aria-describedby="quality-help"><option value="eco">Très légère</option><option value="legere">Légère</option><option value="belle">Belle</option><option value="maximale">Maximale</option></select></label>
             <p class="set-help" id="quality-help"></p>
@@ -88,8 +90,10 @@
               <label class="set-row" data-tip="meteo"><span>Météo<small id="weather-note" aria-live="polite"></small></span><select id="weather"></select></label>
               <p class="set-help" id="weather-help" hidden></p>
               <label class="set-row" data-tip="batiment"><span>Bâtiment</span><select id="campus"><option value="sede">Siège · tous</option></select></label>
+              <button type="button" id="campus-go" class="wide" title="Montre ce bâtiment, dans la vue en 3D" hidden>Appliquer</button>
               <label class="set-row" data-tip="decor"><span>Décor</span><select id="theme"><option value="premium">Toit-terrasse</option><option value="classico">Front de mer</option><option value="minimal">Sans décor (léger)</option></select></label>
               <label class="set-row" data-tip="avatars"><span>Personnages</span><select id="avatar-style"><option value="pessoa">Humains</option><option value="robo">Robots</option></select></label>
+              <button type="button" id="avatar-go" class="wide" title="La page se recharge ; ce choix est déjà gardé" hidden>Recharger la page pour les voir</button>
               <label class="set-row switch-row" data-tip="maquettef"><span>Effet maquette<small>Flou léger devant et derrière, en Belle et Maximale</small></span><input type="checkbox" id="miniature" class="switch" role="switch" /></label>
             </details>
             <details class="set-more">
@@ -135,8 +139,8 @@
         <div id="history" hidden></div>
         <div id="prayer" hidden></div>
         <section id="garden" aria-label="Jardin des tâches réussies" hidden></section>
-        <section id="replay" class="deck" aria-label="Journée revue en accéléré" hidden></section>
-        <section id="film" class="deck" aria-label="Réunion filmée" hidden></section>
+        <section id="replay" class="deck" aria-label="Journée revue en accéléré" tabindex="-1" hidden></section>
+        <section id="film" class="deck" aria-label="Réunion filmée" tabindex="-1" hidden></section>
         <section id="photo" aria-label="Photo et vidéo" hidden></section>
         <div id="follow-bar" role="status" hidden></div>
         <nav id="places" aria-label="Dans le bureau">
@@ -197,7 +201,7 @@
         <div id="detail" class="drawer" role="region" aria-labelledby="detail-nom" tabindex="-1" hidden></div>
         <div id="sched-detail" class="drawer" role="region" aria-labelledby="sched-titre" tabindex="-1" hidden></div>
         <aside id="issue-detail" class="issue-detail" hidden></aside>
-        <section id="chat" aria-label="Discuter avec un agent" hidden></section>
+        <section id="chat" aria-label="Discuter avec un agent" tabindex="-1" hidden></section>
         <div id="error" role="status" hidden></div>
         <noscript><p id="no-js">Le bureau a besoin de JavaScript. Autorise-le pour cette page dans ton navigateur, puis recharge-la.</p></noscript>
         <div id="health" role="status" hidden></div>

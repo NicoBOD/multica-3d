@@ -10,7 +10,7 @@ import { bindDraft, failed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 import { WAITS, busyOn, cutNote, isOff } from "./work.js";
-import { SILENT, reach, refusal } from "./reach.js";
+import { SILENT, noteCut, reach, refusal } from "./reach.js";
 import { ask } from "./pick.js";
 import { createUndo } from "./undo.js";
 import { every, put, syncRows } from "./reread.js";
@@ -63,6 +63,9 @@ export async function api(path, body, { keepalive = false } = {}) {
     body: body ? JSON.stringify(body) : undefined, keepalive, // vrai : la demande survit à la fermeture de la page
   });
   const json = await res.json().catch(() => ({}));
+  // La session est finie : dit une fois pour toute la page (voir expired, plus bas), quel que soit l'écran qui demandait.
+  if (res.status === 401 && path !== "/api/login") globalThis.dispatchEvent?.(new CustomEvent("bureau:401", { detail: { act: Boolean(body) } }));
+  if ([502, 503, 504].includes(res.status)) noteCut();
   if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : refusal(res.status)), { status: res.status, gone: json.gone === true });
   return json;
 }
@@ -71,7 +74,7 @@ const TABS = [["activity", "history", "Activité"], ["chat", "messages-square", 
 /** Ce que fait l'agent, en une ligne : quand elle change, ses exécutions et ses tickets ont changé aussi. */
 const workOf = (a) => (a ? [a.state, a.today?.runs, ...(a.work ?? []).map((w) => `${w.id}${w.queued ? " en file" : ""}`), ...(a.blocked ?? []).map((b) => b.identifier)].join("|") : "");
 
-export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
+export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], onClose, onAuthChange, onExpired = () => {}, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
   let cleanup = () => {};
   let agentId = null;
   let tab = "activity";
@@ -152,7 +155,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       ${canSee(auth) ? `<div class="head-actions">
         <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">${icon("messages-square")} Le faire discuter avec un autre</button>
         <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">${icon("users-round")} Appeler en réunion</button></div>` : ""}
-      ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
+      ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} <button type="button" class="bare" data-at="${esc(w.id ?? w.issue?.id ?? "")}">${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}` : esc(w.about || w.label || w.kind)}</button>${w.issue ? `${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : ""} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
         .map((b) => `<div class="item pend"><div>${ticketHtml(b)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
             <button type="button" class="primary" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
@@ -372,10 +375,6 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       got = await api(`/api/agents/${id}/activity`);
     } catch (e) {
       got = { error: e.message, status: e.status };
-      if (e.status === 401) {
-        auth.auth = false;
-        onAuthChange(auth);
-      }
     }
     if (mine !== asked) return; // un autre agent, ou une lecture plus récente
     reading = false;
@@ -534,6 +533,19 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     dlg.addEventListener("close", () => dlg.remove());
   }
 
+  /**
+   * La session est finie, page ouverte. L'écran garde ce qu'il montre et ce qu'on y écrivait ; act : un geste vient
+   * d'échouer, la fenêtre de connexion s'ouvre par-dessus, et il suffira de le refaire.
+   */
+  function expired(act = false) {
+    if (!auth.enabled) return;
+    if (auth.auth) (auth = { ...auth, auth: false }), onExpired(auth);
+    if (act && navigator.userActivation?.isActive !== false) login();
+  }
+  globalThis.addEventListener?.("bureau:401", (e) => expired(e.detail.act));
+  // Le bureau répond de nouveau : ce qui n'avait pas pu se lire se relit.
+  globalThis.addEventListener?.("bureau:retour", () => agentId && activity?.error && loadActivity());
+
   /** Demande au serveur si l'on est connecté. Sans réponse, on ne sait pas : on redemandera. */
   async function check() {
     if (checking) return auth;
@@ -552,6 +564,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     /** Le bureau répond de nouveau : la question restée sans réponse repart. */
     recheck,
     login,
+    expired,
     get auth() {
       return auth;
     },

@@ -2,16 +2,19 @@
 // Les rubriques, les champs et les droits viennent du serveur (/api/catalog, voir catalog.mjs) :
 // cette page ne fait que les dessiner.
 import { api } from "./agent-panel.js";
-import { setPlace } from "./extras.js";
+import { setPlace, setPlaceName } from "./address.js";
 import { face } from "./faces.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
+import { canSee } from "./readonly.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
 import { nextOf } from "./later.js";
 import { isCut, sameName, toCopy } from "./typed.js";
+import { ASK } from "./tips.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 
@@ -125,6 +128,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // ---------- liste ----------
 
+  const shutOut = () => getAuth()?.enabled && !canSee(getAuth()); // la session a expiré pendant qu'on regardait
   const lockLine = () => (catalog.canAct ? "" : `<p class="x-lock">${icon("lock")}<span>${esc(catalog.reason)}.</span></p>`);
   function closedDoor() {
     const auth = getAuth();
@@ -207,6 +211,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const box = listEl.querySelector(".x-rows");
     if (!box) return;
     if (!catalog.canRead) return void (box.innerHTML = closedDoor());
+    if (list?.error && shutOut()) return void (box.innerHTML = closedDoor());
     if (list?.error) return void (box.innerHTML = `<div class="x-empty"><p class="error">${esc(list.error)}</p><button type="button" data-reload>Réessayer</button></div>`);
     if (!list) return void (box.innerHTML = `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(6)}</div>`);
     const all = localRows();
@@ -222,6 +227,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
          ${all.length > rows.length ? `<button type="button" class="wide" data-show>Afficher la suite (${rows.length} sur ${all.length})</button>` : list.next ? `<button type="button" class="wide" data-more>Afficher la suite${list.total ? ` (${list.rows.length} sur ${list.total})` : ""}</button>` : ""}
          ${list.trouble ? `<p class="error small" role="alert">La suite n’a pas pu être lue : ${esc(list.trouble)}</p>` : ""}
          ${list.note ? `<p class="muted small">${esc(list.note)}</p>` : ""}`
+      : !filtered && NEEDS.includes(section.id) && noAgent(getData()) ? `<div class="x-empty">${firstAgent(getData())}</div>`
       : `<div class="x-empty"><p>${list.note ? esc(list.note) : filtered ? "Rien ne correspond à cette recherche." : "Rien ici pour l’instant."}</p>${filtered ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
   }
 
@@ -289,10 +295,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   /** Une phrase pour les lecteurs d'écran, à la place de toute la fiche. */
   function announce() {
-    const key = `${section.id}/${itemId}`;
-    if (!itemId || detail?.error || announce.of === key) return;
+    const key = `${section.id}/${itemId}`, name = itemId && detail && !detail.error ? [detail.key, detail.title].filter(Boolean).join(" ") : "";
+    setPlaceName(name);
+    if (!name || announce.of === key) return;
     announce.of = key;
-    sayEl.textContent = `Fiche ouverte : ${[detail.key, detail.title].filter(Boolean).join(" ")}`;
+    sayEl.textContent = `Fiche ouverte : ${name}`;
   }
 
   // ---------- fiche ----------
@@ -347,6 +354,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (!catalog.canRead) return void (detailEl.innerHTML = section.pages ? closedDoor() : previewActions());
     if (!itemId && !section.pages) return void (detailEl.innerHTML = `<div class="x-empty x-pick">${icon(section.icon)}<p>Choisis un élément dans la liste pour l’ouvrir.</p></div>`);
     if (!detail) return void (detailEl.innerHTML = `${back}<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(5)}</div>`);
+    if (detail.error && shutOut()) return void (detailEl.innerHTML = `${back}${closedDoor()}`);
     if (detail.error) return void (detailEl.innerHTML = `${back}<div class="x-empty"><p class="error">${esc(detail.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`);
     const d = detail, t = currentTab();
     const first = section.pages ? t : section.tabs?.[0];
@@ -729,8 +737,9 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const showExtra = !a.diff && extra.some((f) => !isBlank(start[f.name]) && start[f.name] !== f.value);
     dlg.classList.toggle("large", open.some((f) => f.cols?.some((c) => c.long) || f.rows > 10));
     dlg.innerHTML = `<form method="dialog">
-      <header><h2>${esc(title)}</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
+      <header><h2>${esc(title)}</h2>${ASK}<button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
       ${a.hint ? `<p class="muted">${esc(a.hint)}</p>` : ""}
+      ${d.action === "issue-create" && noAgent(getData()) ? firstAgent(getData()) : ""}
       ${open.filter((f) => !f.more).map(draw).join("")}
       ${extra.length ? `<details class="x-extra"${showExtra ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>${extra.map(draw).join("")}</div></details>` : ""}
       ${a.confirm ? `<p class="x-confirm${a.tone === "danger" ? " bad" : ""}">${icon(a.tone === "danger" ? "triangle-alert" : "circle-alert")}<span>${esc(a.confirm)}</span></p>` : ""}
@@ -1042,7 +1051,19 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     e.preventDefault();
   });
 
-  let pending = null;
+  let pending = null, wanted; // wanted : l'endroit demandé, tant que les menus n'ont pas pu se lire
+  // Le bureau répond de nouveau : ce qui n'avait pas pu se lire se relit, sans rien toucher d'autre.
+  addEventListener("bureau:retour", async () => {
+    if (!armed || el.hidden) return;
+    if (!catalog || error) {
+      await load();
+      if (!catalog || error) return;
+      section = null;
+      return go(wanted ?? here());
+    }
+    if (list?.error) loadList();
+    if (detail?.error || tabView?.error) loadItem();
+  });
   const load = () => (pending ??= fetchCatalog().finally(() => (pending = null)));
   async function fetchCatalog() {
     try {
@@ -1060,7 +1081,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     /** Affiche la vue, à la rubrique demandée (« tickets/<id>/<onglet> ») ou là où on l'avait laissée. */
     async show(place) {
       if (!armed || !catalog) {
-        armed = true;
+        armed = true, wanted = place;
         if (!catalog) await load();
         if (!catalog) return;
         section = null;
@@ -1103,17 +1124,17 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         go(at);
       }
     },
-    /** Entrées de la recherche rapide (Ctrl+K). */
+    /** Ce que l'on peut créer dans chaque rubrique, pour la recherche rapide (Ctrl+K). Les rubriques elles-mêmes viennent d'entries.js. */
     commands(open) {
       if (!catalog) return [];
       return [
-        ...catalog.sections.map((s) => ({ type: "Multica", icon: s.icon, label: s.label, sub: s.what, run: () => open(s.id) })),
         ...catalog.sections.flatMap((s) => (s.create ?? []).filter(actionOf).map((a) => ({ type: "Multica", icon: actionOf(a).icon, label: actionOf(a).label, sub: catalog.canAct ? s.label : catalog.reason, run: async () => { await open(s.id); openAction({ action: a }); } }))),
       ];
     },
   };
 }
 
+const NEEDS = ["tickets", "agents", "planifiees", "equipes"]; // vides tant qu'il n'y a pas d'agent
 // Début du nom des actions de chaque rubrique, pour les montrer même sans droit de lecture.
 const FAMILIES = { tickets: ["issue", "comment", "wakeup"], projets: ["project"], vues: ["view"], reception: ["inbox"], agents: ["agent"], equipes: ["squad"], competences: ["skill"], machines: ["runtime"], planifiees: ["schedule"], rapides: ["quick"], flux: ["workflow"], documents: ["doc", "folder"], depots: ["repo"], statuts: ["status"], etiquettes: ["label"], proprietes: ["property"] };
 

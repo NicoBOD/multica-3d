@@ -111,6 +111,12 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     sig = "";
     sync();
   }
+  /** Fermer avec Échap rend la main à la pastille, comme la croix. */
+  function shut() {
+    const inside = box.contains(document.activeElement);
+    toggle(false);
+    if (inside) pill.focus({ preventScroll: true });
+  }
   function show(id) {
     rites.show(id || null);
     office.refreshRites();
@@ -189,7 +195,7 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
     if (set === "place" || set === "shift") remind.moved();
     if (set === "place") onPlace(); // la météo réelle suit la ville choisie
   });
-  addEventListener("keydown", (e) => e.key === "Escape" && open && !document.querySelector("dialog[open]") && toggle(false));
+  addEventListener("keydown", (e) => e.key === "Escape" && open && !document.querySelector("dialog[open]") && shut());
   sound.has().then((yes) => ((own = yes), sync()));
   setInterval(() => el.hidden || (sync(), announce(rites.state())), 1000);
   setInterval(() => el.hidden || remind.check(), 15_000);

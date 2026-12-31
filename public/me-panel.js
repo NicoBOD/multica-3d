@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { animate } from "./avatar.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
+import { ASK } from "./tips.js";
 import { HAIRS, OUTFITS, SKINS, hex } from "./looks.js";
 import { BEARDS, CLOTHS, HAIR, SHAPES, TOPS, buildMe, readMe, saveMe } from "./me.js";
 import { isMuslim } from "./muslim.js";
@@ -68,7 +69,7 @@ export function createMePanel({ onChange = () => {}, onWalk = () => {} } = {}) {
       ${muslim && woman ? "" : dots("hair", HAIRS, muslim ? "Cheveux et barbe" : "Couleur des cheveux", me.hair)}`;
   }
   function render() {
-    dlg.innerHTML = `<form method="dialog"><header><h2 id="me-title">Mon personnage</h2><button type="button" class="close" data-me-act="close" aria-label="Fermer">${icon("x")}</button></header>
+    dlg.innerHTML = `<form method="dialog"><header><h2 id="me-title">Mon personnage</h2>${ASK}<button type="button" class="close" data-me-act="close" aria-label="Fermer">${icon("x")}</button></header>
       <div class="me-body"><canvas width="${W}" height="${H}" aria-label="Aperçu de ton personnage"></canvas><div class="me-fields">${fields()}</div></div>
       <p class="muted small">Gardé dans ce navigateur, jamais envoyé au serveur.</p>
       <footer><button type="button" data-me-act="close">Fermer</button><button type="button" class="primary" data-me-act="walk">${icon("footprints")} Se promener</button></footer></form>`;

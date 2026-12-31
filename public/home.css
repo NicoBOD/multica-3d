@@ -1,7 +1,7 @@
 /* Accueil sans 3D (home.js), et tout ce qui rend le bureau confortable au doigt. */
 #home { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; container: home / inline-size; }
 .hm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "hello search" "ask ask" "todo work" "todo done" "more done"; grid-template-rows: auto auto auto auto 1fr; gap: 14px; align-items: start; max-width: 1080px; margin: 0 auto; padding: 22px 20px 28px; }
-.hm-ask { grid-area: ask; } .hm-hello { grid-area: hello; } .hm-search { grid-area: search; } .hm-todo { grid-area: todo; } .hm-work { grid-area: work; } .hm-done { grid-area: done; } .hm-more { grid-area: more; }
+.hm-ask, .hm-start { grid-area: ask; } .hm-hello { grid-area: hello; } .hm-search { grid-area: search; } .hm-todo { grid-area: todo; } .hm-work { grid-area: work; } .hm-done { grid-area: done; } .hm-more { grid-area: more; }
 .hm-hello h2 { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; }
 .hm-hello p { color: var(--muted); font-size: var(--sm); }
 .hm-layout { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -15,7 +15,7 @@
 @container home (max-width: 560px) { .hm-ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; } .hm-ideas button { flex: none; white-space: nowrap; } }
 .hm-search { justify-content: flex-start; align-self: center; min-height: 46px; padding: 0 14px; border-color: var(--line-2); border-radius: 23px; background: var(--panel); color: var(--muted); font-size: var(--md); font-weight: 400; }
 .hm-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.hm-ask { padding: 14px; border-radius: 14px; background: var(--panel); }
+.hm-ask, .hm-start { padding: 14px; border-radius: 14px; background: var(--panel); }
 .hm-ask label { display: block; margin-bottom: 8px; font-size: var(--md); font-weight: 600; }
 .hm-ask > div:not(.hm-ideas) { display: flex; align-items: flex-end; gap: 8px; }
 .hm-ask textarea { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; border-radius: 10px; font-size: var(--md); resize: none; }

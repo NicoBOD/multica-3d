@@ -3,7 +3,7 @@
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
-import { keepFocus } from "./keep-focus.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { put, syncRows } from "./reread.js";
@@ -282,22 +282,26 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
 
   let back = null; // ce qui avait la main avant l'ouverture
   function show(id = null, session = null) {
-    if (el.hidden) back = document.activeElement;
+    if (el.hidden) back = holdFocus();
     turn++, clearTimeout(timer);
     if (id !== agentId) sessions = null;
     agentId = id, current = session, talk = null, off = null, error = "", listing = older = stopping = false, sent = null, key = null;
     el.hidden = false;
     input.value = id ? draftOf(drafts()) : "";
-    if (!getAuth().auth) return lock();
+    if (!getAuth().auth) return lock(), enter();
     draw();
     if (session) loadTalk();
     loadList();
     if (id && !touch) input.focus({ preventScroll: true });
+    else enter();
   }
+  /** Rien à écrire encore : la main va au moins à la bulle, qui s'annonce, et Tab mène à son premier choix. */
+  const enter = () => el.contains(document.activeElement) || el.focus({ preventScroll: true });
   function close() {
     turn++, clearTimeout(timer);
+    const inside = el.contains(document.activeElement) || document.activeElement === document.body;
     el.hidden = true;
-    if (back?.isConnected) back.focus?.({ preventScroll: true });
+    if (inside) back?.();
     back = null;
   }
   return {

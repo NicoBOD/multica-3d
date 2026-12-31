@@ -10,12 +10,12 @@ export function createUndo({ toast, now = () => Date.now() }) {
     offer(text, back) {
       stack.at(-1)?.close?.(); // un seul bouton à la fois ; Z remonte aussi aux précédentes
       const one = { back, until: now() + UNDO_MS };
-      one.close = toast(text, true, { action: { label: "Annuler", run: () => ((stack = stack.filter((x) => x !== one)), back()) }, ms: UNDO_MS });
+      one.close = toast(text, true, { action: { label: "Annuler", key: "Z", run: () => ((stack = stack.filter((x) => x !== one)), back()) }, ms: UNDO_MS });
       stack.push(one);
     },
     /** Touche Z : la plus récente d'abord. Rend false s'il n'y a plus rien à défaire. */
     last() {
-      stack = stack.filter((x) => x.until > now());
+      stack = stack.filter((x) => x.until > now() || x.close?.shown?.()); // tant que son message est là, elle se défait
       const one = stack.pop();
       if (!one) return false;
       one.close?.();

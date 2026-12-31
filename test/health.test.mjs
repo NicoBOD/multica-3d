@@ -105,3 +105,10 @@ test("coupure dès le départ : une réponse 503 qui dit pourquoi", async () => 
     await s.stop();
   }
 });
+
+test("bandeau : une session finie le dit et reste, avec de quoi se reconnecter (#44)", () => {
+  const m = message({ expired: true, health: { ok: false } });
+  assert.match(m.title, /connexion a expiré/);
+  assert.equal(m.login, true);
+  assert.match(message({ expired: true, lostAt: Date.now() - 60_000 }).title, /Le bureau ne répond plus/, "injoignable d'abord : se connecter ne servirait à rien");
+});

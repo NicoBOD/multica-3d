@@ -32,5 +32,7 @@ export function createMenu(button, box, { draw, onPick }) {
     const all = rows(), i = all.indexOf(document.activeElement);
     all[i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length]?.focus();
   });
+  // La touche Tab sort du menu : il ne reste pas ouvert par-dessus la page.
+  box.addEventListener("focusout", (e) => e.relatedTarget && e.relatedTarget !== button && !box.contains(e.relatedTarget) && toggle(false));
   return { open: () => toggle(true), close: () => toggle(false), toggle, get isOpen() { return !box.hidden; } };
 }

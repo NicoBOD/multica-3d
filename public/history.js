@@ -113,6 +113,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       loaded[key] = { items: [], next: 0, ...old, error: e.message };
     }
     reading.delete(key);
+    if (!canSee(getAuth())) return load(); // la session a expiré : l'écran propose de se reconnecter
     render(older ? ".h-list > :last-child .h-row:last-child :is(input, button)" : undefined);
   }
 
@@ -180,7 +181,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       return `<div class="h-row clickable" role="row" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : `data-open-run="${esc(r.id)}"`}>
             <span class="h-time" role="cell">${hm(r.createdAt)}</span>
             <span role="cell"><span class="h-st ${cls}">${ic} ${esc(label)}</span></span>
-            <span class="h-what" role="cell">${what}<small>${esc(KIND[r.kind] ?? r.kind ?? "")}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
+            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(r.id)}">${what}</button><small>${esc(KIND[r.kind] ?? r.kind ?? "")}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
               ${r.error ? `<small class="h-err">${esc(r.error)}</small>` : ""}</span>
             <span class="h-who" role="cell">${who(r.agentId)}</span>
           </div>`;
@@ -199,7 +200,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
             <span class="h-time" role="cell">${hm(r.at)}</span>
             <span role="cell"><span class="h-st ${cls}">${ic} ${esc(label)}</span></span>
             <span class="h-what" role="cell"><button type="button" class="h-link" data-sched="${esc(r.scheduleId)}">${icon("alarm-clock")} ${esc(r.title)}</button>
-              <small>${r.source === "manual" ? "lancement manuel" : r.source === "schedule" ? "par l’horaire" : esc(r.source ?? "")}${r.completedAt ? ` · ${dur(r.at, r.completedAt)}` : ""}</small>
+              <small>${r.source === "manual" ? "lancement manuel" : r.source === "schedule" ? "par l’horaire" : esc(r.source ?? "")}${r.completedAt ? ` · ${dur(r.at, r.completedAt)}` : ""}${r.issueId ? ` · <button type="button" class="bare" data-at="${esc(r.id)}">voir le ticket</button>` : ""}</small>
               ${r.failure ? `<small class="h-err">${esc(r.failure)}</small>` : ""}</span>
             <span class="h-who" role="cell">${who(r.agentId)}</span>
           </div>`;
@@ -212,7 +213,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       html: (i) => `<div class="h-row clickable" role="row" data-open-issue="${esc(i.id)}">
             <span class="h-time" role="cell"><input type="checkbox" class="h-sel" data-sel="${esc(i.id)}" aria-label="Sélectionner ${esc(i.identifier)}" /> ${hm(i.activityAt)}</span>
             <span role="cell"><span class="h-st ${statusClass(i.status)}">${esc(statusLabel(i.status))}</span></span>
-            <span class="h-what" role="cell"><b>${esc(i.identifier)}</b> ${esc(i.title)}<small>${i.createdAt ? `créé ${esc(dayKey(i.createdAt))} ${hm(i.createdAt)}` : ""}${i.match ? ` · trouvé dans ${i.match === "comment" ? "commentaire" : i.match === "description" ? "description" : "titre"}` : ""}</small></span>
+            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(i.id)}"><b>${esc(i.identifier)}</b> ${esc(i.title)}</button><small>${i.createdAt ? `créé ${esc(dayKey(i.createdAt))} ${hm(i.createdAt)}` : ""}${i.match ? ` · trouvé dans ${i.match === "comment" ? "commentaire" : i.match === "description" ? "description" : "titre"}` : ""}</small></span>
             <span class="h-who" role="cell">${i.assignee ? who(i.assignee) : `<span class="muted">${i.assigneeType === "member" ? `${icon("user")} membre` : "—"}</span>`}</span>
           </div>`,
     },
@@ -309,7 +310,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       return render();
     }
     const b = e.target.closest("button");
-    if (!b) {
+    if (!b || b.dataset.at) {
       const row = e.target.closest("[data-open-issue], [data-open-run]");
       if (row?.dataset.openIssue) return onIssue(row.dataset.openIssue);
       if (row?.dataset.openRun) {
@@ -369,5 +370,6 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     if (mine === asked) render();
   });
 
+  addEventListener("bureau:retour", () => !el.hidden && loaded[tab]?.error && load(true));
   return { load, render };
 }

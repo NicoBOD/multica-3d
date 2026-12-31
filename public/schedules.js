@@ -1,12 +1,14 @@
 // Tarefas agendadas (autopilots do Multica): lista lateral, agenda das
 // próximas 24 h e painel de cada tarefa com histórico e ações.
 import { finder } from "./find.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron, splitTz } from "./cron.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { LOCALE, TZ } from "./locale.js";
 import { SILENT } from "./reach.js";
+import { put } from "./reread.js";
 import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
 import { WAITS, busyOn, isOff, offNote } from "./work.js";
@@ -61,16 +63,16 @@ const matches = (s, { agents, query, filter }) => (filter === "all" || s.status 
 export function renderScheduleList(el, { data, query, filter, selectedId }) {
   const agents = new Map(data.agents.map((a) => [a.id, a]));
   const list = data.schedules.filter((s) => matches(s, { agents, query, filter }));
-  el.innerHTML = list.length
+  put(el, list.length
     ? list
         .map((s) => {
           const who = ownerOf(s, agents);
           return `<li class="sched ${s.id === selectedId ? "selected" : ""} ${s.status}" data-sched="${s.id}">
             <span class="when">${s.status === "paused" ? `${icon("pause")} en pause` : esc(when(s.nextRunAt))}</span>
-            <span class="name">${esc(s.title)}<small>${failMark(s)}${who ? `${esc(who)} · ` : ""}${esc(cadence(s))}</small></span></li>`;
+            <span class="name"><button type="button" class="bare" data-at="${s.id}">${esc(s.title)}</button><small>${failMark(s)}${who ? `${esc(who)} · ` : ""}${esc(cadence(s))}</small></span></li>`;
         })
         .join("")
-    : `<li class="empty">Aucune tâche trouvée.</li>`;
+    : `<li class="empty">Aucune tâche trouvée.</li>`);
 }
 
 // ---------- agenda (visão principal) ----------
@@ -117,14 +119,14 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
       .map((x) => (x.width ? `<i class="band" style="left:${x.left}%;width:${x.width}%" title="Du ${at(x.from)} au ${at(x.to)}"></i>` : `<i style="left:${x.left}%" title="${at(x.from)}"></i>`))
       .join("");
     return `<div class="arow ${s.status} ${s.id === selectedId ? "selected" : ""}" role="row" data-sched="${s.id}">
-      <div class="atitle" role="cell"><b>${esc(s.title)}</b><small>${failMark(s)}${esc(ownerOf(s, agents) ?? "—")} · ${esc(cadence(s))}</small></div>
+      <div class="atitle" role="cell"><button type="button" class="bare" data-at="${s.id}"><b>${esc(s.title)}</b></button><small>${failMark(s)}${esc(ownerOf(s, agents) ?? "—")} · ${esc(cadence(s))}</small></div>
       <div class="anext" role="cell">${s.status === "paused" ? `<span class="badge paused">en pause</span>` : esc(when(s.nextRunAt))}</div>
       <div class="atrack" role="cell">${ticks}<span class="sr-only">${hoursOf(occ)}</span></div>
     </div>`;
   };
   // Les chiffres du haut restent ceux de tout l'espace ; le tableau suit la recherche, comme la liste.
   const sorted = rows.filter(({ s }) => matches(s, { agents, query, filter })).sort((a, b) => (a.s.status === b.s.status ? (a.occ[0] ?? 9e15) - (b.occ[0] ?? 9e15) : a.s.status === "active" ? -1 : 1));
-  el.innerHTML = `
+  put(el, `
     <div class="agenda-top"><h2>Agenda des prochaines 24 heures</h2><div class="row">${fails ? `<button type="button" data-ack-all>${icon("archive")} Archiver tous les échecs (${fails})</button>` : ""}<button type="button" class="primary" data-new-sched>${icon("plus")} Nouvelle tâche planifiée</button></div></div>
     <div class="agenda-head">
       <div class="kpi"><b>${active.length}</b><span>tâches actives</span></div>
@@ -140,7 +142,7 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
     ${sorted.length ? "" : data.schedules.length
       ? `<div class="a-none"><p>Aucune tâche planifiée ne correspond.</p><button type="button" data-unsearch>${icon("x")} Tout afficher</button></div>`
       : `<div class="a-none"><p>Aucune tâche planifiée pour l’instant.</p><button type="button" data-new-sched>${icon("plus")} En créer une</button></div>`}
-    <p class="muted small">Heures du fuseau ${esc(TZ)}. Chaque trait est une exécution prévue dans les prochaines 24 h ; une bande, des exécutions très rapprochées.</p>`;
+    <p class="muted small">Heures du fuseau ${esc(TZ)}. Chaque trait est une exécution prévue dans les prochaines 24 h ; une bande, des exécutions très rapprochées.</p>`);
 }
 
 // ---------- choisir un horaire ----------
@@ -219,6 +221,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     el.hidden = false;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
       <h2 id="sched-titre">Nouvelle tâche planifiée</h2>
+      ${noAgent(getData()) ? firstAgent(getData()) : ""}
       <form class="sched-form"><div class="tpl-at"></div>
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
         <label>Agent responsable<select name="agentId" required><option value="">Choisir…</option>${agentOptions()}</select></label>
@@ -539,6 +542,8 @@ ${esc(detail.raw.description)}</textarea></label>
     }
   });
 
+  globalThis.addEventListener?.("bureau:retour", () => id && detail?.error && load());
+
   return {
     show(next) {
       if (next && next === id && editing && !el.hidden) return; // déjà ouverte : ce qui est écrit reste
@@ -567,6 +572,7 @@ ${esc(detail.raw.description)}</textarea></label>
       if (id && id !== "new" && (!editing || el.hidden)) keepFocus(el, render);
     },
     authChanged() {
+      if (this.dirty) return; // la session a pu expirer pendant qu'on écrivait : le formulaire reste
       detail = null;
       editing = false;
       if (id && id !== "new") {
@@ -576,6 +582,11 @@ ${esc(detail.raw.description)}</textarea></label>
     },
     get id() {
       return id;
+    },
+    /** « Modifier » est ouvert, avec des changements pas encore enregistrés. */
+    get dirty() {
+      const f = editing && el.querySelector(".sched-edit");
+      return Boolean(f) && (Object.entries(valuesOf(f)).some(([k, v]) => v !== start[k]) || [...el.querySelectorAll("form.trig")].some((x) => JSON.stringify(trigOf(x)) !== x.dataset.was));
     },
   };
 }
