@@ -120,7 +120,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   function frame() {
     if (el.querySelector(".h-wrap")) return;
     drawn = {};
-    el.innerHTML = `<div class="h-wrap"><div class="h-top"><div class="h-tabs" data-part="tabs"></div><input class="h-search" /><button type="button" data-h="reload" title="Relire depuis Multica">${icon("refresh-cw")} Actualiser</button></div>
+    el.innerHTML = `<div class="h-wrap"><div class="h-top"><div class="h-tabs" data-part="tabs"></div><input class="h-search" aria-label="Filtrer l’historique" /><button type="button" data-h="reload" title="Relire depuis Multica">${icon("refresh-cw")} Actualiser</button></div>
       ${["sum", "chips", "bulk", "found"].map((p) => `<div class="h-part" data-part="${p}"></div>`).join("")}<p class="muted" data-part="note" role="status"></p><div class="h-list" data-part="list"></div><div class="h-part" data-part="more"></div></div>`;
     el.querySelector(".h-search").value = q;
   }

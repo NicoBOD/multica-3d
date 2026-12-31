@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { workSummary, workTitle, workIcon } from "../public/work.js";
+import { busyOn, workSummary, workTitle, workIcon } from "../public/work.js";
 
 test("uma execução só: sem resumo", () => {
   assert.deepEqual(workSummary({ work: [{ kind: "direct", issue: { identifier: "T-1", title: "a" } }] }), { n: 1, queued: 0, text: "" });
@@ -17,4 +17,10 @@ test("títulos e ícones", () => {
   assert.match(workIcon({ kind: "chat" }), /^<svg /);
   assert.notEqual(workIcon({ kind: "direct", queued: true }), workIcon({ kind: "direct" }));
   assert.deepEqual(workSummary({}), { n: 0, queued: 0, text: "" });
+});
+
+test("changer le statut d'un ticket : on sait si un agent est en plein dedans, quel qu'il soit", () => {
+  const agents = [{ id: "a", work: [{ issue: { id: "t1" }, queued: true }, { issue: null }] }, { id: "b", work: [{ issue: { id: "t2" } }] }, { id: "c" }];
+  assert.equal(busyOn(agents, "t1"), undefined);
+  assert.equal(busyOn(agents, "t2").id, "b");
 });

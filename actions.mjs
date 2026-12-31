@@ -20,7 +20,7 @@ const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 
 export { hashPassword } from "./login.mjs";
 
-export function createActions({ multica, redact: clean = mask, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [], login = createLogin() }) {
+export function createActions({ multica, redact: clean = mask, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, talks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [], login = createLogin() }) {
   const passwordHash = login.enabled;
   const sessionOk = (req) => Boolean(login.sessionOf(req));
   const send = sendJson;
@@ -129,7 +129,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
     openRead && !passwordHash && !relayed(req)
     && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
     && hostAllowed(req.headers.host, allowedHosts ?? readHosts("localhost"));
-  const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart, acks, looks });
+  const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart, acks, looks, talks });
 
   /** Retorna true se tratou a requisição. */
   // O servidor usa isto para trancar o site inteiro atrás do login.
@@ -216,6 +216,12 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
       if ((m = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
         await multica(["issue", "cancel-task", m[1]]);
+        return send(res, 200, { ok: true }), true;
+      }
+      // Cette exécution-là, par l'agent qui l'a faite ; « rerun » d'un ticket relance son responsable du moment.
+      if ((m = /^\/api\/runs\/([^/]+)\/rerun$/.exec(path)) && req.method === "POST") {
+        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        await multica(["issue", "rerun-task", m[1]]);
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/rerun$/.exec(path)) && req.method === "POST") {

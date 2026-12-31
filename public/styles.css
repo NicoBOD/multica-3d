@@ -248,6 +248,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .me-body canvas { width: 220px; height: 340px; border-radius: 10px; background: radial-gradient(circle at 50% 92%, var(--line) 0 22%, transparent 23%) no-repeat, var(--panel-2); }
 .me-fields { display: grid; gap: 14px; min-width: 0; }
 .me-fields .dots { gap: 7px; }
+.me-body:not(:has(canvas)) { grid-template-columns: 1fr; }
 .me-dlg { width: min(640px, 94vw) !important; }
 @media (max-width: 560px) { .me-body { grid-template-columns: 1fr; } .me-body canvas { width: 143px; height: 221px; justify-self: center; } }
 #nav-pad .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
@@ -416,6 +417,8 @@ form.trig .row label { margin-right: auto; }
 .msg.agent { align-self: flex-start; border-bottom-left-radius: 4px; }
 .chat-send { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .chat-turn { margin: 4px 0; }
+.talks { margin-top: 18px; }
+.talks summary { cursor: pointer; font-size: var(--sm); font-weight: 600; }
 .turn-body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 
 .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -519,6 +522,8 @@ dialog { color: var(--text); background: var(--panel); border: 0; border-radius:
 dialog::backdrop { background: rgb(20 28 24 / 0.45); }
 dialog.login { width: 340px; padding: 20px; }
 dialog.login form { display: flex; flex-direction: column; gap: 12px; }
+dialog.login label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: var(--sm); }
+dialog.login label input { color: var(--text); }
 dialog.login .row { justify-content: flex-end; }
 dialog.palette { width: min(660px, 92vw); margin-top: 12vh; padding: 0; overflow: hidden; }
 dialog.palette .p-top { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }

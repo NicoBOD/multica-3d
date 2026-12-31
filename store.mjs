@@ -40,3 +40,21 @@ export async function readJson(file) {
     return null;
   }
 }
+
+/** Un petit dictionnaire « identifiant → valeur » gardé dans un fichier ; sans fichier, en mémoire seulement. */
+export function createNotes(file = null) {
+  let notes = null, saving = Promise.resolve();
+  const read = async () => (notes ??= new Map(Object.entries((file && (await readJson(file))) || {})));
+  return {
+    get: async (id) => (await read()).get(id) ?? null,
+    /** L'identifiant qui porte cette valeur, ou null. */
+    whose: async (value) => [...(await read())].find(([, v]) => v === value)?.[0] ?? null,
+    async set(id, value) {
+      const map = await read();
+      if (map.get(id) === value) return;
+      map.set(id, value);
+      if (file) saving = saving.then(() => writeJson(file, Object.fromEntries(map))).catch((e) => console.error(`${file} : ${e.message}`));
+      await saving;
+    },
+  };
+}
