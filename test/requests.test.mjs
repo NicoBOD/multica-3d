@@ -45,7 +45,7 @@ test("un cookie illisible vaut une absence de cookie, et le bureau reste ouvert"
 });
 
 test("démonstration en ligne : un visiteur ne remplit ni les fichiers ni le disque", async () => {
-  const s = await launch(3129, { DEMO: "1" });
+  const s = await launch(31812, { DEMO: "1" });
   try {
     const post = (path, body) => s.text(path, { method: "POST", headers: { "x-painel": "1", "content-type": "application/json" }, body: JSON.stringify(body) });
     const id = (n) => `abcd0000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -64,7 +64,7 @@ test("démonstration en ligne : un visiteur ne remplit ni les fichiers ni le dis
 });
 
 test("toute réponse interdit de deviner le type, et la page refuse les cadres", async () => {
-  const s = await launch(3130, { DEMO: "1", BRAND_NAME: 'Chez "Nico"' });
+  const s = await launch(31813, { DEMO: "1", BRAND_NAME: 'Chez "Nico"' });
   try {
     for (const path of ["/", "/app.js", "/api/me", "/absent"]) {
       const { headers } = await s.text(path);
