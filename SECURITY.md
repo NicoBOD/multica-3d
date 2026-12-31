@@ -8,7 +8,7 @@ N’ouvrez pas d’issue publique. Utilisez [le signalement privé de GitHub](ht
 
 - ce qu’une personne malveillante pourrait faire ;
 - les étapes pour le reproduire, si possible en mode démonstration (`DEMO=1`) ;
-- la version ou le commit, et les réglages utilisés (`HOST`, `OPEN_READ`…).
+- la version ou le commit (en bas des réglages ⚙️, ou sur la première ligne du journal), et les réglages utilisés (`HOST`, `OPEN_READ`…).
 
 N’envoyez jamais de jeton, de mot de passe ni de vraies données.
 

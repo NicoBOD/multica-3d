@@ -29,6 +29,12 @@ body:
     validations:
       required: true
   - type: input
+    id: version
+    attributes:
+      label: Version du bureau
+      description: En bas des réglages ⚙️, ou sur la première ligne du journal.
+      placeholder: 1.0.0 (a1b2c3d)
+  - type: input
     id: machine
     attributes:
       label: Système, navigateur et version de Node.js

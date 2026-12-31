@@ -63,6 +63,7 @@ test("bandeau : qui ne répond plus, depuis quand, et la version une seule fois"
 test("réglages : la version, et comment Multica est suivi", () => {
   assert.equal(status({ health: { version: "0.17.1" }, link: { state: "on" } }), "Multica 0.17.1, suivi en direct.");
   assert.equal(status({ health: { version: "0.17.1" }, link: { state: "off", note: "" }, pollSeconds: 20 }), "Multica 0.17.1, relu toutes les 20 secondes.");
+  assert.match(status({ link: { state: "on" }, release: "1.0.0 (a1b2c3d)" }), /suivi en direct\. Bureau en version 1\.0\.0 \(a1b2c3d\)\.$/);
   assert.match(status({ link: { state: "refused", note: "Multica refuse le jeton." } }), /En direct : non\. Multica refuse le jeton\./);
 });
 
@@ -70,6 +71,7 @@ test("vraie coupure : les pages l'apprennent, avec la raison, puis le retour", a
   const s = await launch(0, { FAST_SECONDS: "1" });
   try {
     writeFileSync(join(s.dir, "version"), "0.17.4");
+    assert.match(s.log(), /Bureau des agents sur http:\S+ \(version \d+\.\d+\.\d+( [0-9a-f]{7,})?, /);
     const page = await s.page();
     await until(() => page.got.some((m) => m.data.agents));
     const cut = Date.now();
@@ -79,7 +81,7 @@ test("vraie coupure : les pages l'apprennent, avec la raison, puis le retour", a
     assert.ok(Math.abs(Date.parse(bad.data.health.since) - cut) < 15_000, "l'heure de la dernière bonne lecture");
     assert.ok(bad.data.agents.length, "l'ancien état reste là");
     const office = await s.json("/api/office");
-    assert.equal(office.json.health.ok, false);
+    assert.equal(office.json.health.ok, false), assert.match(office.json.release, /^\d+\.\d+\.\d+/, "la version du bureau, pour les réglages et un signalement (#246)");
     assert.doesNotMatch(office.body.toString(), /10\.0\.0\.8|dial tcp/, "aucun détail technique dans la page");
     rmSync(join(s.dir, "panne"));
     const again = await s.json("/api/office?now=1");
