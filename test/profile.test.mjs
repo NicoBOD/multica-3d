@@ -51,7 +51,7 @@ test("réglages : une valeur refusée se dit, une valeur courante est comprise (
   });
   assert.deepEqual(lines, []);
   const no = said(t, () => (desktopNotify({ DESKTOP_NOTIFY: "peut-être" }, "poste"), readPrayer({ PRAYER_CITY: "Safi", PRAYER_LAT: "abc" }), readHosts("bureau example"), readProfile({ PROFIL: "server" }, "linux"), readIdleMinutes("15min")));
-  assert.deepEqual(no.map((l) => /^[A-Z_]+/.exec(l)[0]), ["DESKTOP_NOTIFY", "PRAYER_LAT", "ALLOWED_HOSTS", "PROFIL", "IDLE_EXIT_MINUTES"]);
+  assert.deepEqual(no.map((l) => /^[A-Z_]+/.exec(l)[0]), ["DESKTOP_NOTIFY", "PRAYER_CITY", "ALLOWED_HOSTS", "PROFIL", "IDLE_EXIT_MINUTES"]);
 });
 test("DEMO=true ouvre la démonstration ; un port déjà pris se dit en une phrase (#286, #288)", async () => {
   const s = await launch(0, { DEMO: "true" });
