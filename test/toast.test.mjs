@@ -95,8 +95,8 @@ test("fil : le compteur ne compte que ce qui arrive fil fermé (#213)", () => {
 });
 
 test("fil : il dit comment le travail s'est fini, une fois que Multica l'a dit (#214)", () => {
-  const work = [{ id: "w", issue: { id: "i", identifier: "T-1", title: "Un" } }], before = { runs: 1, ok: 1, failed: 0, lastAt: "a" }, ending = { ...before, runs: 2, lastAt: "b" };
-  for (const [after, says] of [[{ ...ending, ok: 2, lastAt: "c" }, /A a terminé T-1 et part/], [{ ...ending, failed: 1, lastAt: "c" }, /A n’a pas réussi T-1/], [{ ...ending, lastAt: "c" }, /A s’est arrêté avant la fin de T-1/]]) {
+  const work = [{ id: "w", issue: { id: "i", identifier: "T-1", title: "Un" } }], before = { runs: 1, ok: 1, failed: 0, last: "ok" }, ending = { ...before, runs: 2, last: null };
+  for (const [after, says] of [[{ ...ending, ok: 2 }, /A a terminé T-1 et part/], [{ ...ending, failed: 1 }, /A n’a pas réussi T-1/], [{ ...ending, last: "stopped" }, /A s’est arrêté/]]) {
     const { read, html } = feed();
     read([agent("a", "working", before, work)]), read([agent("a", "idle", ending)]);
     assert.doesNotMatch(html(), /terminé|réussi|arrêté/, "le résultat n'est pas encore connu");

@@ -83,7 +83,7 @@ export function createFeed(el, { onAgent, onSchedule, toast, onUnread = () => {}
           if (name) push({ a: e.agentId, ...{
             done: { kind: "info", icon: "circle-check", text: `${name} a terminé${on} et part en salle de repos` },
             missed: { kind: "bad", icon: "circle-x", text: `${name} n’a pas réussi${on || " cette fois"}` },
-            stopped: { kind: "info", icon: "circle-stop", text: `${name} s’est arrêté avant la fin${on && ` de${on}`}` },
+            stopped: { kind: "info", icon: "circle-stop", text: `${name} s’est arrêté et part en salle de repos` },
           }[e.kind] });
         }
         for (const id of prev.agents.keys()) if (!cur.agents.has(id)) push({ kind: "info", icon: "archive", text: `${prev.agents.get(id).name} a quitté le bureau` });

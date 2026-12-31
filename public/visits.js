@@ -16,6 +16,8 @@ const PATIENCE = { done: 90, urgent: 600 }; // au-delà, la nouvelle n'en est pl
 const taskOf = (a) => a?.work?.find((w) => !w.queued) ?? a?.work?.[0] ?? null;
 
 const grew = (now, was, k) => (now?.[k] ?? 0) > (was?.[k] ?? 0);
+const LAST = { ok: "done", failed: "missed", stopped: "stopped" }; // « last » vient du serveur (today.mjs)
+const kindOf = (now, was) => (grew(now, was, "failed") ? "missed" : grew(now, was, "ok") ? "done" : LAST[now?.last] ?? null);
 
 /** Ce que deux lectures successives ont à annoncer : les agents qui viennent de finir. kind vaut null tant que le résultat n'est pas connu. */
 export function finished(before, after) {
@@ -25,7 +27,7 @@ export function finished(before, after) {
     const b = prev.get(a.id);
     if (!b || b.state !== "working" || a.state !== "idle") continue;
     const w = taskOf(b), issue = w?.issue ?? null;
-    out.push({ agentId: a.id, kind: grew(a.today, b.today, "failed") ? "missed" : grew(a.today, b.today, "ok") ? "done" : null, issue: issue && { id: issue.id, ref: issue.identifier }, chat: w?.kind === "chat" });
+    out.push({ agentId: a.id, kind: kindOf(a.today, b.today), issue: issue && { id: issue.id, ref: issue.identifier }, chat: w?.kind === "chat" });
   }
   return out;
 }
@@ -40,7 +42,7 @@ export function createEndings(now = () => Date.now()) {
   return (before, after) => {
     const out = [], agents = new Map((after ?? []).map((a) => [a.id, a]));
     for (const [id, { end, was, at }] of waiting) {
-      const today = agents.get(id)?.today, kind = grew(today, was, "failed") ? "missed" : grew(today, was, "ok") ? "done" : (today?.lastAt ?? null) !== (was?.lastAt ?? null) || now() - at > PENDING ? "stopped" : null;
+      const kind = kindOf(agents.get(id)?.today, was) ?? (now() - at > PENDING ? "stopped" : null);
       if (kind) waiting.delete(id), out.push({ ...end, kind });
     }
     for (const end of finished(before, after)) end.kind ? out.push(end) : waiting.set(end.agentId, { end, was: agents.get(end.agentId).today, at: now() });

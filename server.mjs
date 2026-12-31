@@ -693,7 +693,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
+    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: { ...today.of(ag.id), last: today.lastOf(ag.id) }, wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */

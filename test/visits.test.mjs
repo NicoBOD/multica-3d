@@ -72,7 +72,7 @@ test("tableau mural : objectifs, réponses attendues, travaux en cours", () => {
 });
 test("fin d'une tâche : sans résultat connu, elle attend, puis se dit arrêtée (#214)", () => {
   let t = 0;
-  const endings = createEndings(() => t), at = (state, today) => [{ id: "a", state, work: [], today }], one = { runs: 1, ok: 1, failed: 0, lastAt: "x" }, two = { ...one, runs: 2, lastAt: "y" };
+  const endings = createEndings(() => t), at = (state, today) => [{ id: "a", state, work: [], today }], one = { runs: 1, ok: 1, failed: 0, last: "ok" }, two = { ...one, runs: 2, last: null };
   assert.deepEqual(endings(at("working", one), at("idle", two)), []);
   assert.deepEqual(endings(at("idle", two), at("idle", two)), []);
   t = 21_000;
