@@ -22,7 +22,7 @@ npm run banc       # compte ce qui est dessiné dans chaque vue
 
 1. Créez une branche à partir de `main`.
 2. Un sujet par pull request, avec une capture en mode démonstration si l’écran change.
-3. Vérifiez que `npm test` passe : les mêmes essais tournent sur GitHub, sous Linux avec Node 20, 22 et 24. Ni Windows ni macOS n’y sont vérifiés ; sous Windows, `npm test` demande Node 22.
+3. Vérifiez que `npm test` passe : les mêmes essais tournent sur GitHub, sous Linux avec Node 20, 22 et 24, et sous Windows et macOS avec Node 24. Sous Windows, `npm test` demande Node 22.
 
 ## Repères
 

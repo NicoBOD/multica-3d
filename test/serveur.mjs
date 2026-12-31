@@ -1,6 +1,6 @@
 // Lance le vrai serveur avec la fausse commande « multica », ses fichiers rangés dans un dossier d'essai.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +78,13 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
       await clear(dir);
     },
   };
+}
+/** Une fausse commande « multica » d'un essai : quelques lignes de Node (args, token), que Windows lance aussi. Rend son chemin. */
+export function fakeCommand(t, code) {
+  const dir = mkdtempSync(join(tmpdir(), "multica-3d-")), bin = join(dir, "multica.mjs");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(bin, `const args = process.argv.slice(2).join(" "), token = process.env.MULTICA_TOKEN;\n${code}\n`);
+  return bin;
 }
 /** Une commande lancée juste avant l'arrêt lui survit un instant et peut encore écrire dans le dossier : on recommence. */
 export async function clear(dir, tries = 40) {

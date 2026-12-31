@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { backoff, createDirect, createRelay, translate } from "../direct.mjs";
 import { createApi, exposed, openLink, readConfig, readUrl } from "../multica-api.mjs";
 import { createCli } from "../cli.mjs";
-import { launch, until } from "./serveur.mjs";
+import { fakeCommand, launch, until } from "./serveur.mjs";
 import { TOKEN, WORKSPACE, fakeMultica } from "./faux-flux.mjs";
 
 const native = { skip: !globalThis.WebSocket && "Node 22 ou plus récent" };
@@ -180,15 +178,9 @@ test("vrai serveur : un événement fait relire aussitôt, les pages le reçoive
   }
 });
 
-test("commande non connectée : elle emprunte alors le jeton", { skip: process.platform === "win32" }, async () => {
-  const { mkdtempSync, rmSync, chmodSync } = await import("node:fs"), { tmpdir } = await import("node:os");
-  const dir = mkdtempSync(join(tmpdir(), "bureau-essai-")), bin = join(dir, "multica");
-  writeFileSync(bin, `#!/bin/sh\nif [ -z "$MULTICA_TOKEN" ]; then echo "not authenticated; run 'multica login'" >&2; exit 1; fi\necho '["ok"]'\n`);
-  chmodSync(bin, 0o755);
-  try {
-    assert.deepEqual(await createCli({ bin, token: TOKEN, env: { PATH: process.env.PATH, MULTICA_TOKEN: TOKEN } })(["agent", "list"]), ["ok"]);
-    await assert.rejects(createCli({ bin, env: { PATH: process.env.PATH, MULTICA_TOKEN: "x" } })(["agent", "list"]));
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
+test("commande non connectée : elle emprunte alors le jeton", async (t) => {
+  const bin = fakeCommand(t, `if (token) console.log('["ok"]');
+else console.error("not authenticated; run 'multica login'"), (process.exitCode = 1);`);
+  assert.deepEqual(await createCli({ bin, token: TOKEN, env: { PATH: process.env.PATH, MULTICA_TOKEN: TOKEN } })(["agent", "list"]), ["ok"]);
+  await assert.rejects(createCli({ bin, env: { PATH: process.env.PATH, MULTICA_TOKEN: "x" } })(["agent", "list"]));
 });
