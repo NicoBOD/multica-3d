@@ -59,8 +59,10 @@ export function pick(anchor, { title, options, value = null, multi = false, plac
   const on = (o) => (multi ? value.has(o.value) : o.value === value);
   box.classList.toggle("notes", options.some((o) => o.note));
   box.setAttribute("role", "dialog"), box.setAttribute("aria-label", title);
-  box.innerHTML = `<header>${esc(title)}</header>${search ? `<label class="tk-find">${icon("search")}<input type="text" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off" spellcheck="false" /></label>` : ""}<ul role="listbox" aria-label="${esc(title)}" tabindex="-1"></ul>`;
-  const input = box.querySelector("input"), ul = box.querySelector("ul");
+  box.innerHTML = `<header>${esc(title)}</header>${search ? `<label class="tk-find">${icon("search")}<input type="text" role="combobox" aria-expanded="true" aria-controls="tk-choices" aria-autocomplete="list" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off" spellcheck="false" /></label>` : ""}<ul id="tk-choices" role="listbox" aria-label="${esc(title)}"${multi ? ' aria-multiselectable="true"' : ""} tabindex="-1"></ul><p class="sr" role="status"></p>`;
+  const input = box.querySelector("input"), ul = box.querySelector("ul"), count = box.querySelector("[role=status]");
+  // Le curseur reste dans le champ : c'est lui qui dit au lecteur d'écran quelle ligne est visée.
+  const aim = () => (input ?? ul).setAttribute("aria-activedescendant", shown.length ? `tk-choice-${at}` : "");
   let shown = [], at = Math.max(0, options.findIndex(on)), typed = "";
   function draw() {
     const q = input?.value ?? typed, extra = free?.(q.trim());
@@ -69,8 +71,11 @@ export function pick(anchor, { title, options, value = null, multi = false, plac
     let group = null;
     ul.innerHTML = shown.length ? shown.map((o, k) => {
       const head = !q && o.group && o.group !== group ? `<li class="tk-group" role="presentation">${esc((group = o.group))}</li>` : "";
-      return `${head}<li role="option" data-n="${k}" class="${k === at ? "at" : ""}" aria-selected="${on(o)}">${o.html ?? ""}<span>${esc(o.label)}${o.hint ? `<small>${esc(o.hint)}</small>` : ""}${o.note ? `<em>${esc(o.note)}</em>` : ""}</span>${on(o) ? icon("check") : ""}</li>`;
-    }).join("") : `<li class="tk-none">Aucun choix ne correspond.</li>`;
+      return `${head}<li role="option" id="tk-choice-${k}" data-n="${k}" class="${k === at ? "at" : ""}" aria-selected="${on(o)}">${o.html ?? ""}<span>${esc(o.label)}${o.hint ? `<small>${esc(o.hint)}</small>` : ""}${o.note ? `<em>${esc(o.note)}</em>` : ""}</span>${on(o) ? icon("check") : ""}</li>`;
+    }).join("") : `<li class="tk-none" role="presentation">Aucun choix ne correspond.</li>`;
+    aim();
+    const says = !q ? "" : shown.length ? `${shown.length} choix` : "Aucun choix ne correspond.";
+    if (count.textContent !== says) count.textContent = says;
     ul.querySelector(".at")?.scrollIntoView({ block: "nearest" });
   }
   function choose(o) {
@@ -95,12 +100,39 @@ export function pick(anchor, { title, options, value = null, multi = false, plac
   input?.addEventListener("input", () => ((at = 0), draw()));
   ul.addEventListener("pointermove", (e) => {
     const li = e.target.closest("[data-n]");
-    if (li && Number(li.dataset.n) !== at) ul.querySelector(".at")?.classList.remove("at"), (at = Number(li.dataset.n)), li.classList.add("at");
+    if (li && Number(li.dataset.n) !== at) ul.querySelector(".at")?.classList.remove("at"), (at = Number(li.dataset.n)), li.classList.add("at"), aim();
   });
   ul.addEventListener("click", (e) => choose(shown[e.target.closest("[data-n]")?.dataset.n]));
   draw(), place();
   (input ?? ul).focus({ preventScroll: true });
   return close;
+}
+
+/**
+ * Une valeur à taper, déjà remplie avec celle d'avant : Entrée enregistre, « Vider » est à part.
+ * read(texte) → { value } ou { why } ; `lines` : une valeur par ligne (alors Ctrl + Entrée).
+ */
+export function typeIn(anchor, { title, value = "", placeholder = "", lines = false, hint = "", read, onSave, onClear = null }) {
+  const { box, close, place } = popup(anchor, "tk-ask tk-type");
+  box.setAttribute("role", "dialog"), box.setAttribute("aria-label", title);
+  box.innerHTML = `<form><label><b>${esc(title)}</b>${lines ? `<textarea rows="4" maxlength="1000"></textarea>` : `<input type="text" maxlength="1000" autocomplete="off" />`}</label>${hint ? `<small class="muted">${esc(hint)}</small>` : ""}<p class="error" role="alert" hidden></p>
+    <div><button type="submit" class="primary">Enregistrer</button>${onClear ? `<button type="button" data-clear>Vider</button>` : ""}<button type="button" data-quit>Ne rien changer</button></div></form>`;
+  const form = box.firstChild, field = form.querySelector("input, textarea"), error = form.querySelector(".error");
+  (field.value = value), (field.placeholder = placeholder);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const got = read(field.value.trim());
+    if (got.why) return (error.hidden = false), (error.textContent = got.why), place(), field.focus();
+    close(), onSave(got.value);
+  });
+  form.querySelector("[data-clear]")?.addEventListener("click", () => (close(), onClear()));
+  form.querySelector("[data-quit]").addEventListener("click", () => close());
+  box.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") e.preventDefault(), close();
+    else if (lines && e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.preventDefault(), form.requestSubmit();
+  });
+  place(), field.focus({ preventScroll: true }), field.select();
 }
 
 /** Une question avec ses réponses : [{ label, tone, run }], la plus sûre d'abord. Seule, une action qui ne se défait pas ne prend pas la main : c'est « Ne rien faire ». */

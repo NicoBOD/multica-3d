@@ -9,7 +9,7 @@ import { FILE_ID } from "./files.mjs";
 const KEY = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/;
 const LIVE = new Set(["queued", "dispatched", "running", "waiting_local_directory", "pending"]);
 export const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
-const MAX_TEXT = 60_000, MAX_RUNS = 60, MAX_STEPS = 400;
+const MAX_TEXT = 60_000, MAX_RUNS = 60, MAX_STEPS = 400, MAX_EVENTS = 200;
 const list = (res, ...keys) => (Array.isArray(res) ? res : (keys.map((k) => res?.[k]).find(Array.isArray) ?? []));
 const ref = (v) => {
   if (!ID.test(v ?? "") && !KEY.test(v ?? "")) throw bad("Ticket invalide.");
@@ -122,14 +122,14 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
   async function read(id, { recent, access }) {
     const n = threads(recent);
     const [issue, comments, runs, { me }] = await Promise.all([
-      cli(["issue", "get", id]), soft(multica(["issue", "comment", "list", id, `--recent=${n}`], ["--full"]), null), soft(cli(["issue", "runs", id]), []), people(),
+      cli(["issue", "get", id]), soft(multica(["issue", "comment", "list", id, `--recent=${n}`], ["--full"]), null), soft(cli(["issue", "runs", id]), null), people(),
     ]);
     if (issue.labels === undefined) issue.labels = list(await soft(cli(["issue", "label", "list", issue.id]), []), "labels");
     const all = list(comments, "comments").filter((c) => c.type !== "system"), asked = new Map(all.map((c) => [c.id, questionOf(c, clean)]).filter(([, q]) => q));
     return {
       issue: issueOf(issue, access), comments: all.map((c) => comment(c, { ...access, me, asked })), linked: linked(), commentsError: comments === null,
       // La limite compte les discussions, pas les messages : autant de discussions que demandé, il y en a sans doute d'autres.
-      more: all.filter((c) => !c.parent_id).length >= n && n < 500, runs: list(runs, "runs", "tasks").slice(0, MAX_RUNS).map(run),
+      more: all.filter((c) => !c.parent_id).length >= n && n < 500, runs: list(runs, "runs", "tasks").slice(0, MAX_RUNS).map(run), runsError: runs === null,
     };
   }
   /** Ce qui change peu et se lit après : parent, sous-tickets, pull requests, flux du projet, consommation. */
@@ -141,20 +141,24 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
       ID.test(issue.project_id ?? "") ? soft(lookup(`flow:${issue.project_id}`, ["project", "workflow", "get", issue.project_id]), null) : null,
       soft(cli(["issue", "usage", id]), null), soft(lookup("statuses", ["issue-status", "list"]), []),
     ]);
+    // Hors projet, c'est le flux par défaut qui dit les statuts possibles, comme dans le tableau.
+    const usual = issue.project_id ? null : list(await soft(lookup("workflows", ["workflow", "list"]), []), "workflows").find((w) => w.is_default);
+    const stepsOf = (w) => w?.workflow?.steps ?? w?.steps ?? [], allowed = stepsOf(flow ?? usual).map((s) => s.status_key).filter(Boolean);
     const step = (s) => ({ status: s.status_key, handler: s.handler?.id ? { type: s.handler.type, id: s.handler.id } : null });
     return {
       parent: parent ? small(parent) : null,
       children: children && [...list(children, "stages").flatMap((s) => list(s, "issues", "children").map((i) => ({ ...small(i), stage: s.stage ?? null }))), ...list(children, "unstaged", "issues").map(small)],
       prs: list(prs, "pull_requests").map((p) => ({ number: p.number, title: clean(p.title ?? "").slice(0, 200), state: String(p.state ?? "").slice(0, 20), url: /^https?:\/\//.test(p.html_url ?? p.url ?? "") ? String(p.html_url ?? p.url).replace(/^(\w+:\/\/)[^/@]*@/, "$1").slice(0, 500) : null })),
       properties: list(defs, "properties").filter((p) => !p.archived && !p.archived_at).map((p) => ({ id: p.id, name: name(p.name), type: p.type, options: (p.config?.options ?? []).map((o) => ({ id: o.id, name: name(o.name), color: o.color ?? null })) })),
-      flow: (flow?.workflow?.steps ?? flow?.steps ?? []).map(step),
+      flow: stepsOf(flow).map(step), allowed: allowed.length ? allowed : null,
       parked: list(statuses, "statuses").filter((s) => s.parks_agent ?? (s.category === "backlog")).map((s) => s.key),
       usage: usage ? { runs: usage.task_count ?? 0, input: usage.total_input_tokens ?? 0, output: usage.total_output_tokens ?? 0, cacheRead: usage.total_cache_read_tokens ?? 0 } : null,
     };
   }
   async function timeline(id) {
-    return list(await cli(["issue", "timeline", id]), "timeline", "entries").filter((e) => e.type === "activity").slice(-200)
-      .map((e) => ({ at: e.created_at, action: e.action, who: who(e.actor_type, e.actor_id), name: e.actor_name ? name(e.actor_name) : null, from: e.details?.from ? clean(String(e.details.from)).slice(0, 80) : null, to: e.details?.to ? clean(String(e.details.to)).slice(0, 80) : null }));
+    const all = list(await cli(["issue", "timeline", id]), "timeline", "entries").filter((e) => e.type === "activity");
+    return { cut: all.length > MAX_EVENTS, timeline: all.slice(-MAX_EVENTS)
+      .map((e) => ({ at: e.created_at, action: e.action, who: who(e.actor_type, e.actor_id), name: e.actor_name ? name(e.actor_name) : null, from: e.details?.from ? clean(String(e.details.from)).slice(0, 80) : null, to: e.details?.to ? clean(String(e.details.to)).slice(0, 80) : null })) };
   }
   /** Les étapes d'une exécution, après un numéro donné : la page n'ajoute que les nouvelles. */
   async function steps(id, since) {
@@ -170,6 +174,12 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
       return { ...base, type: ["text", "thinking", "error"].includes(m.type) ? m.type : "other", text: clean(m.content ?? "").slice(0, 12_000) };
     });
     return { steps: out, last: all.at(-1)?.seq ?? since, cut: all.length > out.length };
+  }
+
+  /** Où en est une exécution sans ticket : elle n'est dite que dans la liste de son agent. null : elle n'y est plus. */
+  async function stateOf(id, agent) {
+    const r = list(await cli(["agent", "tasks", agent, "--limit", "60"]), "tasks", "runs").find((x) => x.id === id);
+    return r ? run(r) : null;
   }
 
   // ---------- écrire ----------
@@ -212,13 +222,17 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
     if (path === "/api/ticket/people" && GET) return say(await people());
     if ((m = /^\/api\/ticket\/run\/([^/]+)$/.exec(path)) && GET) {
       if (!ID.test(m[1])) throw bad("Exécution invalide.");
-      return say(await steps(m[1], Math.max(0, Math.floor(Number(url.searchParams.get("since"))) || 0)));
+      const agent = url.searchParams.get("agent");
+      if (agent !== null && !ID.test(agent)) throw bad("Agent invalide.");
+      // L'état d'abord : une exécution dite finie a déjà toutes ses étapes quand on les lit.
+      const state = agent === null ? {} : { run: await soft(stateOf(m[1], agent), undefined) };
+      return say({ ...(await steps(m[1], Math.max(0, Math.floor(Number(url.searchParams.get("since"))) || 0))), ...state });
     }
     if ((m = /^\/api\/ticket\/([^/]+)(?:\/(around|timeline|comment|files))?$/.exec(path))) {
       const id = ref(m[1]);
       if (GET && !m[2]) return say(await read(id, { recent: url.searchParams.get("recent"), access }));
       if (GET && m[2] === "around") return say(await around(id));
-      if (GET && m[2] === "timeline") return say({ timeline: await timeline(id) });
+      if (GET && m[2] === "timeline") return say(await timeline(id));
       if (req.method === "POST" && ["comment", "files"].includes(m[2])) {
         if (!access.canAct) throw Object.assign(new Error("Connecte-toi pour agir."), { status: 403 });
         const body = await readJson(req);

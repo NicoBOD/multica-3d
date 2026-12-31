@@ -1,7 +1,7 @@
 // @mentions : on lit « @Nom » dans la zone de texte, Multica reçoit [@Nom](mention://type/id).
 // Et qui se met au travail, quand un message part ou qu'un statut change.
 // Logique pure, sans page : la liste de suggestions est dans composer.js.
-import { statusClass } from "./statuses.js";
+import { isEnded as ended } from "./statuses.js";
 
 export const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const LETTER = /[\p{L}\p{N}]/u;
@@ -73,8 +73,6 @@ export function wakes({ named = [], to = null, thread = null, owner = null }) {
   return owner && owner.type !== "member" ? [{ ...owner, why: "responsable" }] : [];
 }
 
-/** Terminé ou annulé, y compris pour un statut ajouté dans Multica. */
-export const ended = (key) => key === "cancelled" || statusClass(key) === "ok";
 /**
  * Qui se mettrait au travail si le ticket prenait ce statut : le responsable quand le ticket quitte un
  * statut en attente, ou la personne prévue par le flux du projet. null si personne.

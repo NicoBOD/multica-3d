@@ -8,16 +8,16 @@ import { tomorrowAt } from "./when.js";
 
 const KEEP = 5 * 60_000; // la liste change rarement : une lecture toutes les cinq minutes au plus
 let quick = null, readAt = 0;
-/** Les actions rapides, les plus utilisées d'abord. Une liste illisible laisse simplement la fiche sans boutons. */
+/** Les actions rapides, les plus utilisées d'abord. Une liste illisible laisse simplement la fiche sans boutons, et se relit au prochain besoin. */
 export async function quickActions({ fresh = false } = {}) {
   if (!fresh && quick && Date.now() - readAt < KEEP) return quick;
   readAt = Date.now();
-  return (quick = await choices("quick", { fresh }).catch(() => quick ?? []));
+  return (quick = await choices("quick", { fresh }).catch(() => quick));
 }
 export const quickKnown = () => quick;
 
 export function createMore({ get, nameOf, toast, onForm, onFull, onRan, once }) {
-  const here = () => get().issue;
+  const here = () => get()?.issue;
   /** Qui se mettra au travail : le destinataire de l'action, sinon la même règle que pour un message. */
   const starts = (q) => (q.target ? { ...q.target, name: q.who } : wakes({ owner: here().who }).map((w) => ({ ...w, name: nameOf(w) }))[0] ?? null);
 
@@ -29,12 +29,14 @@ export function createMore({ get, nameOf, toast, onForm, onFull, onRan, once }) 
       choices: [{ label: who ? "Lancer" : "Ajouter", tone: "primary", run: () => once(async () => {
         await act("quick-run", { id: q.value, issue: i.id });
         onRan(i);
-      }, `« ${q.label} » : c’est lancé.`) }],
+      }, who ? `« ${q.label} » : c’est lancé.` : `Action « ${q.label} » ajoutée à la discussion : aucun agent ne se met au travail.`) }],
     });
   }
   const create = () => onForm({ action: "quick-create" }, () => quickActions({ fresh: true }).then(() => onRan(here())));
-  function all(anchor) {
-    const list = quick ?? [];
+  async function all(anchor) {
+    const list = quick ?? (await quickActions());
+    if (!here()) return;
+    if (!list) return toast("Les actions rapides n’ont pas pu être lues. Réessaie dans un instant.", false);
     if (!list.length) return create();
     pick(anchor, { title: "Actions rapides", options: [
       ...list.map((q) => ({ value: q.value, label: q.label, hint: starts(q)?.name ?? "", html: icon("zap"), run: () => run(anchor, q) })),

@@ -138,6 +138,7 @@ button.x-small { min-height: 28px; padding: 2px 9px; font-size: var(--xs); }
 .md > :first-child { margin-top: 0; }
 .md :is(ul, ol) { padding-left: 22px; }
 .md li + li { margin-top: 3px; }
+.md :is(li, blockquote) > :is(p, pre, ul, ol, .md-table) { margin: 4px 0 0; }
 .md a { color: var(--accent); }
 .md pre, .x-file > pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-size: var(--xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .md blockquote { padding: 6px 12px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
