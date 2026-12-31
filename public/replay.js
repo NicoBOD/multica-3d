@@ -140,6 +140,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
     office.replay({ on: true, pace: playing ? { lent: 2, normal: 3.2, rapide: 5 }[pace] : 1.5 });
     const b = el.querySelector('[data-rp="play"]');
     if (b) (b.innerHTML = icon(playing ? "pause" : "play")), b.setAttribute("aria-label", playing ? "Pause" : "Lecture"), (b.title = playing ? "Pause (Espace)" : "Lecture (Espace)");
+    el.querySelector(".rp-cap")?.setAttribute("aria-live", playing ? "off" : "polite"); // en lecture, les événements se suivent trop vite pour être lus à voix haute
   }
   function step(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -189,7 +190,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
         <button type="button" class="primary rp-play" data-rp="play" ${wait || !total ? "disabled" : ""} aria-label="Lecture">${icon(playing ? "pause" : "play")}</button>
         <b class="rp-time">${wait ? "--:--" : hm(t)}</b>
         <span class="rp-day"><button type="button" class="icon-btn" data-rp="prev" aria-label="Jour précédent" title="Jour précédent">${icon("chevron-left")}</button><span>${esc(name)}</span><button type="button" class="icon-btn" data-rp="next" aria-label="Jour suivant" title="Jour suivant" ${date >= today() ? "disabled" : ""}>${icon("chevron-right")}</button></span>
-        <span class="rp-cap">${wait ? "Lecture de la journée…" : ""}</span>
+        <span class="rp-cap" aria-live="polite">${wait ? "Lecture de la journée…" : ""}</span>
         <span class="segmented" role="group" aria-label="Vitesse">${Object.entries(PACES).map(([k, [l]]) => `<button type="button" data-rp="pace" data-k="${k}" aria-pressed="${pace === k}">${l}</button>`).join("")}</span>
         <button type="button" class="icon-btn" data-rp="close" aria-label="Revenir au direct" title="Revenir au direct">${icon("x")}</button></div>
       <div class="rp-line"><div class="rp-bins" aria-hidden="true">${(day?.bins ?? Array(96).fill(0)).map((n) => `<i style="height:${n ? Math.max(8, (n / max) * 100) : 0}%"></i>`).join("")}</div>

@@ -1,5 +1,5 @@
 // Les cinq entrées du bureau, et ce que chacune range. Tout l'écran du haut se lit ici :
-// une page = une vue (« board »), ou une rubrique de Multica (« multica/projets », voir catalog-reads.mjs).
+// short = le nom au téléphone, où l'autre serait coupé ; une page = une vue (« board »), ou une rubrique de Multica (« multica/projets », voir catalog-reads.mjs).
 
 export const ENTRIES = [
   { id: "accueil", label: "Accueil", icon: "house", pages: [["home", "Aujourd’hui", "sun"], ["multica/reception", "Boîte de réception", "inbox"], ["history", "Historique", "history"]], tools: ["feed", "usage", "replay"] },
@@ -13,7 +13,7 @@ export const ENTRIES = [
     pages: [["2d", "Qui fait quoi", "list"], ["multica/agents", "Agents", "users"], ["multica/equipes", "Équipes", "users-round"], ["multica/competences", "Compétences", "book-open"], ["multica/machines", "Machines", "laptop"]], tools: ["list", "chat", "meet"],
   },
   {
-    id: "auto", label: "Automatismes", icon: "zap",
+    id: "auto", label: "Automatismes", short: "Auto", icon: "zap",
     pages: [["agenda", "Agenda", "calendar-days"], ["multica/planifiees", "Tâches planifiées", "alarm-clock"], ["multica/rapides", "Actions rapides", "zap"], ["multica/flux", "Flux de travail", "workflow"], ["multica/reveils", "Réveils", "hourglass"]], tools: ["list"],
   },
   // Pas dans la barre : on y vient par les réglages.

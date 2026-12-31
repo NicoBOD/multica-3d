@@ -14,7 +14,7 @@
 .sub-name { flex: none; font-size: var(--sm); font-weight: 600; }
 .sub-pages, .sub-tools { display: flex; flex: none; gap: 2px; }
 .sub-pages { flex: 1 0 auto; }
-.subnav button { min-height: 34px; padding: 4px 11px; border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap; }
+.subnav button { min-height: max(34px, var(--tap)); padding: 4px 11px; border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap; }
 .subnav button:hover { background: var(--panel-2); color: var(--text); }
 .subnav button[aria-current] { background: var(--soft); color: var(--text); font-weight: 600; }
 .subnav button[aria-current] .i { color: var(--accent); }
@@ -24,7 +24,7 @@
 
 /* Petits menus : Créer, Lieux */
 .menu { display: grid; gap: 2px; padding: 8px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
-.menu button { justify-content: flex-start; gap: 11px; min-height: 38px; padding: 6px 10px; border-color: transparent; background: transparent; text-align: left; }
+.menu button { justify-content: flex-start; gap: 11px; min-height: max(38px, var(--tap)); padding: 6px 10px; border-color: transparent; background: transparent; text-align: left; }
 .menu button:hover, .menu button:focus-visible { background: var(--soft); }
 .menu button[aria-current] { background: var(--soft); font-weight: 600; }
 .menu .i { width: 18px; height: 18px; color: var(--accent); }
@@ -37,7 +37,7 @@
 .tip { position: fixed; inset: auto; margin: 0; z-index: 90; display: none; max-width: min(300px, calc(100vw - 12px)); padding: 9px 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); line-height: 1.45; box-shadow: var(--shadow); overflow: visible; }
 .tip.on { display: block; animation: tip-in 120ms ease-out; }
 .tip b { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 2px; font-weight: 600; }
-.tip kbd { flex: none; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / 0.18); font-size: 0.6875rem; line-height: 18px; opacity: 1; }
+.tip kbd { flex: none; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / 0.18); font-size: var(--xs); line-height: 18px; opacity: 1; }
 .tip span { display: block; }
 .tip em { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgb(255 255 255 / 0.22); color: #f3d68b; font-style: normal; }
 @keyframes tip-in { from { opacity: 0; } }
@@ -50,35 +50,54 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .asking [data-tip]:hover, .tip-lit { outline: 2px solid var(--amber); outline-offset: 1px; }
 
 /* ---------- place qui manque ---------- */
-@media (max-width: 1480px) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
+@media (max-width: 1540px) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
 /* Le nom sous l'icône, partout dans la barre. */
-@media (max-width: 1290px) {
+@media (max-width: 1380px) {
   .topbar { gap: 2px; height: 58px; }
   [data-world="islam"] .topbar { height: 68px; }
-  .topbar > button, .drop > button, .settings > summary, .views button { flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 3px 8px; font-size: 0.6875rem; line-height: 1.25; }
+  .topbar > button, .drop > button, .settings > summary, .views button { flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 3px 8px; font-size: var(--xs); line-height: 1.25; }
   .topbar > button .i, .drop > button .i, .settings > summary .i, .views button .i { width: 20px; height: 20px; }
   .topbar .count-badge { position: absolute; top: 1px; left: calc(50% + 6px); min-width: 16px; padding: 0 4px; font-size: 0.6875rem; line-height: 16px; }
 }
 .topbar .short { display: none; }
 @media (max-width: 900px) { .topbar .long { display: none; } .topbar .short { display: inline; } }
-@media (max-width: 720px) { .brand { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
+@media (min-width: 721px) { .topbar .views .long { display: inline; } }
+@media (max-width: 800px) { .brand { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
+@media (max-width: 660px) { .topbar { gap: 1px; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 1px; } }
 @media (max-width: 560px) {
   /* Les outils en haut, les entrées en bas, sous le pouce. */
-  .topbar { justify-content: space-between; height: auto; padding: max(4px, env(safe-area-inset-top)) 6px 4px; }
+  .topbar { justify-content: space-between; height: auto; padding: max(4px, env(safe-area-inset-top)) 2px 4px; }
   [data-world="islam"] .topbar { height: auto; padding-bottom: 14px; }
   .topbar .spacer { display: none; }
   .topbar > button, .drop, .settings { flex: 1 1 0; min-width: 0; }
-  .topbar > button, .drop > button, .settings > summary { padding: 3px 1px; }
   .drop > button { width: 100%; }
-  .topbar .lbl { overflow: hidden; max-width: 100%; text-overflow: ellipsis; font-size: 0.625rem; }
+  .topbar .lbl { overflow: hidden; max-width: 100%; text-overflow: ellipsis; font-size: var(--xs); }
   .views button { flex: 1; gap: 2px; min-width: 0; min-height: 48px; padding: 2px 0; border-radius: 10px; }
-  .topbar .views span { max-width: 100%; overflow: hidden; font-size: 0.625rem; line-height: 1.2; }
+  .topbar .views span { max-width: 100%; overflow: hidden; line-height: 1.2; }
   .views button .i { width: 21px; height: 21px; }
   .views button[aria-current] { background: var(--bar-2); color: var(--bar-text); }
   .subnav { gap: 8px; min-height: 48px; padding: 0 8px; }
+  .topbar > button, .drop > button, .settings > summary { padding: 3px 0; letter-spacing: -0.02em; }
   .drop { position: static; }
   #new-menu { position: fixed; inset: auto 0 var(--tabs); width: auto; max-width: none; max-height: 76dvh; padding: 12px 10px 14px; border-radius: 16px 16px 0 0; }
 }
+/* Écran bas (téléphone couché, page très agrandie) : les barres se serrent, et ce qui restait collé défile avec le contenu. */
+@media (max-height: 520px) {
+  .topbar { height: auto; padding-block: 1px; }
+  [data-world="islam"] .topbar { height: auto; padding-bottom: 11px; }
+  .topbar > button, .drop > button, .settings > summary, .views button { gap: 0; min-height: 40px; padding-block: 1px; }
+  .topbar > button .i, .drop > button .i, .settings > summary .i, .views button .i { width: 18px; height: 18px; }
+  .subnav { min-height: 38px; }
+  .x-head { position: static; }
+  #board { overflow-y: auto; }
+  .b-body { flex: none; height: 100%; }
+  .tk { position: fixed; inset: 0; z-index: 60; width: 100%; padding-bottom: env(safe-area-inset-bottom); }
+  .tk-bar { padding-block: 2px; }
+  .tk-foot { padding-block: 6px; }
+  .tk-foot textarea { min-height: 38px; padding-block: 8px 6px; }
+  .tk-write:not(:focus-within):has(textarea:placeholder-shown):not(:has(.tk-tray > *)) .tk-tools { display: none; } /* rien d'écrit : une seule ligne */
+}
+@media (max-height: 520px) and (max-width: 560px) { body { --tabs: calc(46px + env(safe-area-inset-bottom)); } .topbar .views { padding-top: 2px; } }
 @media (prefers-reduced-motion: reduce) { .tip.on { animation: none; } }
 
 /* Thèmes de contraste de Windows : les fonds de couleur disparaissent. Les couleurs du système les remplacent,
@@ -103,4 +122,18 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
   .g-bar.late { outline: 3px double CanvasText; }
   :is(.x-track, .x-stack, .u-part, .atrack, .td-lead progress, .rp-line) { outline: 1px solid GrayText; }
   :is(.x-track, .u-part, .atrack, .u-bars, .rp-bins, .rp-line, .x-stack, .b-prio, .tk-prio) i, .b-ring, .g-today, .rp-head, .b-drop, .td-lead progress { forced-color-adjust: none; }
+}
+
+/* Imprimer un ticket, un document ou l'historique : le contenu en entier, noir sur blanc, sans menus ni zone d'écriture. */
+@media print {
+  :root { --bg: #fff !important; --panel: #fff !important; --panel-2: #f4f4f4 !important; --soft: #eee !important; --text: #000 !important; --muted: #444 !important; --line: #ccc !important; --line-2: #999 !important; --accent: #000 !important; }
+  body { display: block; height: auto; padding: 0; overflow: visible; }
+  body > :not(main, dialog[open]), #side, #furnish, #stage > :not(.tk, #multica, #history, #home, #agenda, #grid2d, #board),
+  #stage:has(.tk:not([hidden])) > :not(.tk), #multica.open .x-list, .tk :is(.tk-bar button, .tk-foot, .tk-tabs, .tk-tools, .tk-acts, .tk-quick, .tk-under, .tk-more, .tk-offers), #multica :is(.x-actions, .x-back, .x-tabs, .x-menu), #history :is(.h-top, .h-chips, .h-bulk, .h-found, [data-part="more"]) { display: none !important; }
+  main, #stage, #multica, #history, .tk, .tk-scroll, .tk-cols, .x-detail, .tk-stick, .tk-steps, .desc-box, .td-text { display: block; position: static; width: auto; margin: 0; max-width: none; height: auto; max-height: none !important; padding: 0; overflow: visible !important; container: none; box-shadow: none; }
+  .tk-bar { padding: 0; border: 0; }
+  .tk-side { margin: 12px 0; padding: 0; border: 0; }
+  .tk-desc.folded { max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .md, .tk .md { max-width: none; }
+  .md :is(pre, table, blockquote, h4, h5, h6), .md-img, .tk-msg header, .h-row { break-inside: avoid; }
 }

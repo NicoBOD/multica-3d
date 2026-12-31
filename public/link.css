@@ -48,15 +48,15 @@
 .ch-msg.theirs { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 .ch-msg.theirs .md pre, .ch-msg.theirs .md code { background: var(--panel); }
 .ch-msg.queued { opacity: 0.65; }
-.ch-msg time { display: block; margin-top: 3px; font-size: 0.6875rem; opacity: 0.72; font-variant-numeric: tabular-nums; }
+.ch-msg time { display: block; margin-top: 3px; font-size: var(--xs); opacity: 0.72; font-variant-numeric: tabular-nums; }
 .ch-msg.mine time { text-align: right; }
 .ch-file, .ch-bad { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: var(--xs); }
 .ch-bad { color: var(--bad); }
 .ch-note { margin: 4px auto; max-width: 90%; color: var(--muted); font-size: var(--xs); text-align: center; }
-.ch-older { align-self: center; min-height: 30px; padding: 3px 12px; font-size: var(--xs); }
+.ch-older { align-self: center; min-height: max(30px, var(--tap)); padding: 3px 12px; font-size: var(--xs); }
 .ch-wait { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: var(--sm); }
 .ch-wait span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ch-wait button { flex: none; min-height: 28px; padding: 2px 10px; font-size: var(--xs); }
+.ch-wait button { flex: none; min-height: max(28px, var(--tap)); padding: 2px 10px; font-size: var(--xs); }
 .ch-dots { flex: none; display: flex; gap: 3px; }
 .ch-dots b { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: ch-dot 1.2s infinite ease-in-out; }
 .ch-dots b:nth-child(2) { animation-delay: 0.15s; }
@@ -76,6 +76,6 @@
 .ch-pick { display: flex; flex-direction: column; gap: 5px; font-size: var(--sm); font-weight: 600; }
 .ch-send { display: flex; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 .ch-send[hidden] { display: none; }
-.ch-send textarea { flex: 1; min-height: 38px; max-height: 160px; padding: 8px 11px; resize: none; line-height: 1.4; }
+.ch-send textarea { flex: 1; min-height: max(38px, var(--tap)); max-height: 160px; padding: 8px 11px; resize: none; line-height: 1.4; }
 .ch-send button { flex: none; width: 40px; height: 38px; min-height: 0; padding: 0; display: grid; place-items: center; }
 @container stage (max-width: 560px) { #chat { inset: 0; width: auto; height: auto; border-radius: 0; } .ch-send textarea { font-size: 16px; } }

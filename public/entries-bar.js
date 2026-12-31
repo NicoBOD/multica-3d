@@ -9,7 +9,7 @@ export function createEntries(nav, sub, { open, tools }) {
   let page = null, drawn = null;
   const badges = new Map(); // geste → nombre à montrer
   const all = new Set(); // entrées dépliées par « Tout voir »
-  nav.innerHTML = ENTRIES.filter((e) => !e.aside).map((e) => `<button type="button" data-entry="${e.id}" data-tip="${e.id}">${icon(e.icon)}<span>${e.label}</span></button>`).join("");
+  nav.innerHTML = ENTRIES.filter((e) => !e.aside).map((e) => `<button type="button" data-entry="${e.id}" data-tip="${e.id}">${icon(e.icon)}<span>${e.short ? `${e.short}<span class="long">${e.label.slice(e.short.length)}</span>` : e.label}</span></button>`).join("");
 
   function drawSub(e) {
     // Une seule page et aucun geste (le bureau) : rien à choisir, tout l'écran lui revient.

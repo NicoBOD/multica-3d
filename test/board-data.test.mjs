@@ -275,3 +275,16 @@ test("une date hors du calendrier reste au bord de sa ligne (#301)", () => {
   for (const [, left, width] of bars) assert.ok(left >= 0 && left + width <= wide, `${left} + ${width} sur ${wide}`);
   assert.deepEqual(bars.map((b) => b[0]), [true, false, true]);
 });
+
+test("planning : le statut et le retard sont écrits, pas seulement montrés par une couleur (#37)", () => {
+  const v = { ctx, state: { ...blankState(), layout: "gantt" }, today: "2026-12-25", canAct: true };
+  const html = ganttHtml(v, ganttOf(ctx, v.state, [t("t1", { status: "in_progress", due: "2026-12-20" }), t("t2", { status: "in_progress", due: "2026-12-30" })], v.today), 10);
+  const bars = [...html.matchAll(/class="g-bar([^"]*)".*?aria-label="([^"]*)".*?class="g-word"[^>]*>(.*?)<\/span>/g)], name = ctx.statuses.get("in_progress").name;
+  assert.equal(bars.length, 2);
+  for (const [, cls, label, word] of bars) {
+    assert.ok(label.includes(name) && word.includes(name));
+    assert.equal(/en retard/.test(label), cls.includes("late"));
+    assert.equal(/en retard/.test(word), cls.includes("late"));
+  }
+  assert.equal(bars.filter(([, cls]) => cls.includes("late")).length, 1);
+});

@@ -61,3 +61,28 @@ test("couleurs forcées : l'interrupteur, les pastilles et ce qui est ouvert gar
   assert.match(block, /\.dot, .*forced-color-adjust: none/);
   assert.match(block, /aria-current.*outline: 3px solid Highlight|outline: 3px solid Highlight/);
 });
+
+test("au doigt, aucune règle précise ne garde un bouton sous 40 pixels", () => {
+  const low = [];
+  for (const [file, css] of Object.entries(sheets)) for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const h = body.match(/(?:^|[;\s])min-height: (\d+)px/);
+    if (h && Number(h[1]) >= 20 && Number(h[1]) < 40 && /(button|summary|icon-btn|\.btn)(\[[^\]]*\]|\.[\w-]+)?\s*($|,)/.test(sel.trim())) low.push(`${file} : ${sel.trim()} (${h[1]} px)`);
+  }
+  assert.deepEqual(low, []);
+  assert.match(sheets["home.css"], /@media \(pointer: coarse\) \{\s*:root \{ --tap: 40px; \}/);
+});
+
+test("aucun texte sous 12 pixels, 11 pour les compteurs", () => {
+  const small = Object.entries(sheets).flatMap(([file, css]) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, sel, body]) => Number(body.match(/font-size: (0\.\d+)rem/)?.[1] ?? 1) < 0.75 && !/count-badge|\.mult/.test(sel)).map(([, sel]) => `${file} : ${sel.trim()}`));
+  assert.deepEqual(small, []);
+});
+
+test("l'impression montre tout : rien ne reste coupé par un cadre qui défile", () => {
+  const print = all.split("@media print {")[1];
+  assert.match(print, /\.tk-scroll[^{]*\{[^}]*overflow: visible !important/);
+  assert.match(print, /--text: #000 !important/);
+});
+
+test("un message bref est centré sans « transform », que son animation remplace", () => {
+  assert.doesNotMatch(sheets["styles.css"].match(/^\.toast \{[^}]*\}/m)[0], /transform/);
+});
