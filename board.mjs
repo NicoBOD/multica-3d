@@ -41,6 +41,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
   let seq = 0, readAt = 0, fullAt = 0, countAt = 0, over = null;
   let gap = 0; // écart admis entre le compte de Multica et le nôtre, après une lecture complète
   let meta = null, metaAt = 0, metaSeq = 0;
+  let news = 0; // actions du bureau sur une liste : une lecture déjà partie peut les avoir manquées
   const absent = new Set(); // cherchés sans succès : un projet archivé ne doit pas tout faire relire à chaque fois
   let busy = null;
 
@@ -92,6 +93,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
    */
   async function readMeta() {
     let missed = false;
+    const before = news;
     const quiet = (p) => p.catch(() => ((missed = true), null));
     const kept = (res, key, make) => (res === null ? meta?.[key] ?? [] : make(listOf(res, key)));
     const [statuses, workflows, projects, labels, properties, members, squads, views, me] = await Promise.all([
@@ -123,7 +125,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
       }))),
       me: me?.user_id ?? me?.id ?? meta?.me ?? null,
     };
-    metaAt = missed ? now() - META + RETRY : now();
+    metaAt = before !== news ? 0 : missed ? now() - META + RETRY : now();
     if (JSON.stringify(next) === JSON.stringify(meta)) return;
     meta = next;
     metaSeq = ++seq;
@@ -398,7 +400,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
   }
 
   /** Une commande du bureau vient de passer : si elle touche une liste (projet, vue…), la prochaine lecture la relira. */
-  const heard = (args) => { if (Array.isArray(args) && LISTS.has(args[0])) metaAt = 0; };
+  const heard = (args) => { if (Array.isArray(args) && LISTS.has(args[0])) news++, (metaAt = 0); };
 
   return { handle, refresh, answer, move, plan, viewIds, heard };
 }

@@ -242,3 +242,19 @@ test("une action du bureau sur une liste la fait relire aussitôt (#176)", async
   await board.refresh();
   assert.equal(board.answer(0).meta.views[0]?.name, "Ma vue");
 });
+
+test("une action faite pendant que les listes se lisent les fait relire ensuite (#176)", async () => {
+  const views = [], hold = {}, { board } = setup(1, { "view list": async () => { const seen = [...views]; await hold.wait; return seen; } });
+  await board.refresh();
+  let go;
+  hold.wait = new Promise((r) => (go = r));
+  const slow = board.refresh(true); // partie avant l'action : elle ne verra pas la vue
+  await new Promise((r) => setImmediate(r));
+  views.push({ id: PR, name: "Ma vue" });
+  board.heard(["view", "create"]);
+  go();
+  await slow;
+  assert.deepEqual(board.answer(0).meta.views, []);
+  await board.refresh();
+  assert.equal(board.answer(0).meta.views[0]?.name, "Ma vue");
+});

@@ -28,7 +28,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const UNREAD = { canRead: false, canAct: false, reason: "" }; // les droits, tant qu'on ne les a pas lus
   let access = UNREAD;
   let error = null, visible = false, timer = null, loading = null, readAt = 0;
-  let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri ; only.failed : pas pu être lus
+  let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri ; only.wait : pas encore lus, only.failed : pas pu être lus
   const pend = createPending(); // ticket → ce qu'on vient de changer, en attendant la réponse
   const picked = new Set(), shown = new Map(), folds = new Map(), shut = new Set();
   let limit = ROWS, focusId = null, stale = false, dirty = 0;
@@ -151,12 +151,13 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const n = ++asked;
     onlyAt = Date.now();
     let got = null;
+    only ??= Object.assign(new Set(), { wait: true });
     try {
       got = await api(`/api/board/view/${v.id}`);
     } catch (e) {
       if (n !== asked || state.view !== v.id) return false;
       // Sans ses tickets, la vue reste vide : tout montrer sous son nom tromperait.
-      if (!only || only.failed) only = Object.assign(new Set(), { failed: e.message });
+      if (!only || only.wait || only.failed) only = Object.assign(new Set(), { failed: e.message });
       else toast(`Cette vue n’a pas pu être relue : ${e.message}`, false);
     }
     if (n !== asked || state.view !== v.id) return false;
@@ -245,9 +246,9 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const hide = hiddenIn(state), masked = found.filter((t) => hide.has(t.status)), tickets = masked.length ? found.filter((t) => !hide.has(t.status)) : found;
     const v = { ctx, state, progress: progressOf(ctx, list), today: today(), picked, pending: pend, canAct: access.canAct };
     last = { v, tickets, masked, columns: [], lanes: [] };
-    if (only?.failed) {
+    if (only?.failed || only?.wait) {
       body.dataset.layout = "none";
-      wipe(failed(`La vue « ${view()?.name ?? ""} » n’a pas pu être lue. ${only.failed}`));
+      wipe(only.wait ? waiting() : failed(`La vue « ${view()?.name ?? ""} » n’a pas pu être lue. ${only.failed}`));
       drawChips(0, list.length);
       return drawSelection();
     }
@@ -371,7 +372,8 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     last.columns = columns;
     let track = body.querySelector(".b-cols");
     if (!track) wipe(`<div class="b-cols" data-pan></div>`), (track = body.firstChild);
-    if (!columns.some((c) => c.tickets.some((t) => t.id === focusId))) focusId = columns.find((c) => c.tickets.length && !isFolded(c, some))?.tickets[0].id ?? null;
+    // La carte où Tab s'arrête doit être dessinée : ni repliée, ni dans la suite d'une longue colonne.
+    if (!columns.some((c) => !isFolded(c, some) && c.tickets.slice(0, shown.get(c.key) ?? STEP).some((t) => t.id === focusId))) focusId = columns.find((c) => c.tickets.length && !isFolded(c, some))?.tickets[0].id ?? null;
     keyed(track, columns, () => Object.assign(document.createElement("section"), { className: "b-col", innerHTML: `<header></header><div class="b-cards"></div>` }));
     columns.forEach((c, i) => {
       const n = track.children[i], [head, cards] = n.children, folded = isFolded(c, some), size = shown.get(c.key) ?? STEP;
@@ -860,7 +862,9 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const setOf = (c, lane) => ({ ...(state.layout === "swimlane" ? { status: c.key } : c.set), ...lane?.set });
   const moves = (t, set) => (set.status !== undefined && set.status !== t.status) || ["owner", "project"].some((k) => k in set && (set[k] ?? null) !== (t[k] ?? null)) || (set.property && (t.props?.[set.property.id] ?? null) !== set.property.value);
   /** Toutes les cartes choisies d'un coup, comme depuis la barre du bas. */
-  function dropMany(ids, c, lane) {
+  function dropMany(ids, c, to) {
+    // Toutes déjà dans ce couloir : seul le statut change, le flux garde la main sur le responsable.
+    const lane = to && ids.every((x) => to.tickets.some((t) => t.id === x)) ? null : to;
     const set = setOf(c, lane), go = ids.filter((x) => get(x) && moves(get(x), set)), p = set.property;
     if (!go.length) return toast("Les tickets choisis sont déjà là.");
     changeMany(go, {
