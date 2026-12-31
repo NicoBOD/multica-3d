@@ -4,7 +4,7 @@
 // version du bureau est donc prise dès qu'il est joignable. Seul un fichier dont l'adresse porte l'empreinte
 // (/v-1a2b3c4d5e/app.js) vient de la copie d'abord : il ne change jamais. Rien de ce que dit /api n'est gardé, ni la page
 // de connexion, ni les modèles 3D. PHONE_APP=0 sur le serveur le remplace par une version qui s'efface.
-const CACHE = "bureau-coquille-1";
+const CACHE = "bureau-coquille-2";
 const LATE = 8000; // réseau très lent : au-delà, la copie si elle existe
 
 self.addEventListener("install", () => self.skipWaiting());
