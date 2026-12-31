@@ -266,7 +266,7 @@ dialog.tk-view { width: 100vw; height: 100dvh; max-width: none; max-height: none
 .tk-pop { position: fixed; z-index: 66; width: 300px; max-width: calc(100vw - 16px); padding: 6px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); animation: pop 140ms ease-out; }
 .tk-pick header { padding: 6px 10px 4px; color: var(--muted); font-size: var(--xs); font-weight: 600; }
 .tk-find { position: relative; display: block; padding: 2px 4px 6px; }
-.tk-find .i { position: absolute; left: 13px; top: 10px; width: 15px; height: 15px; color: var(--muted); }
+.tk-find .i { position: absolute; left: 13px; inset-block: 2px 6px; margin-block: auto; width: 15px; height: 15px; color: var(--muted); }
 .tk-find input { width: 100%; min-height: max(34px, var(--tap)); padding-left: 32px; }
 .tk-pick ul { max-height: min(336px, 46vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; outline: 0; }
 :is(.tk-pick, .tk-names) li[data-n], .tk-names li { display: flex; align-items: center; gap: 10px; min-height: max(36px, var(--tap)); padding: 5px 10px; border-radius: 8px; font-size: var(--sm); cursor: pointer; }
@@ -332,6 +332,7 @@ dialog.tk-view { width: 100vw; height: 100dvh; max-width: none; max-height: none
 @media (max-width: 640px) {
   .tk { position: fixed; inset: 0; z-index: 60; width: 100%; padding-bottom: env(safe-area-inset-bottom); }
   .tk-view figure img { padding: 12px 8px; }
-  .tk-view :is(.prev, .next) { top: auto; bottom: 72px; }
+  .tk-view figcaption { padding-inline: 66px; overflow-wrap: anywhere; } /* les flèches tiennent de chaque côté */
+  .tk-view :is(.prev, .next) { top: auto; bottom: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-pulse, .tk-dots, .tk-msg.fresh { animation: none; clip-path: none; } .tk-steps { scroll-behavior: auto; } }

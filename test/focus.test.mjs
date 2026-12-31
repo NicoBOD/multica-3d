@@ -28,6 +28,15 @@ test("main au clavier : elle revient au bouton d'avant, à son remplaçant, ou �
   assert.equal(doc.activeElement, doc.body, "personne ne l'avait");
 });
 
+test("main au clavier : le même agent dans deux listes, elle revient à celle d'où l'on vient", () => {
+  const { doc, el } = page(), side = el({ seen: false }), row = el(), opener = el({ dataset: { at: "a1" }, closest: () => ({ id: "grid2d" }) });
+  doc.activeElement = opener;
+  const back = holdFocus(doc);
+  opener.isConnected = false, Object.assign(doc.found, { '[data-at="a1"]': side, '#grid2d [data-at="a1"]': row });
+  doc.activeElement = doc.body, back();
+  assert.equal(doc.activeElement, row);
+});
+
 test("main au clavier : chaque panneau plein écran la retient et la rend (#33)", async () => {
   for (const f of ["photo.js", "replay.js", "film.js", "chat.js"]) {
     const text = await readFile(new URL(`../public/${f}`, import.meta.url), "utf8");
