@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCatalog } from "../catalog.mjs";
-import { READS, SECTIONS } from "../catalog-reads.mjs";
+import { checkField } from "../catalog-fields.mjs";
+import { SECTIONS } from "../catalog-reads.mjs";
 import { createDemoCli } from "../demo.mjs";
+import { REF } from "../public/ref.js";
 
 const uid = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ID = uid(1);
@@ -107,4 +109,15 @@ test("exécutions d’un agent : chaque ligne dit sur quoi il a travaillé (#83)
   assert.deepEqual(items.map((r) => [r.key, r.title]), [["ABC-11", "Page d’accueil"], [null, "Travail sur un ticket"], [null, "Réponse dans un document"], [null, "Création d’un ticket"]]);
   assert.deepEqual([items[0].sub[0], items[1].sub[0]], ["demande : Corrige le titre", { section: "tickets", id: uid(12), text: "voir le ticket" }]);
   assert.equal(o.calls.filter((a) => a[0] === "issue").length, 1);
+});
+
+test("numéro de ticket : tous les préfixes que Multica accepte (#85)", async () => {
+  const issue = (x) => checkField({ name: "x", label: "Ticket parent", type: "issue" }, x);
+  for (const ok of ["ABC-1", "3D-12", "A-4", "2026-7", "ABCDEFGHIJ-1"]) assert.equal(issue(ok), ok);
+  assert.deepEqual([issue("3d-12"), issue(ID)], ["3D-12", ID]);
+  for (const bad of ["-1", "ABC", "ABC-", "ABCDEFGHIJK-1", "A B-1", "--all", "ÉTÉ-1"]) assert.throws(() => issue(bad), { status: 400 }, bad);
+  assert.equal(REF.test(ID), false); // un identifiant complet n'est pas un numéro
+  const { act, calls } = office();
+  await act("issue-create", { title: "T", parent: "3D-12" });
+  assert.ok(calls.at(-1).includes("--parent=3D-12"));
 });
