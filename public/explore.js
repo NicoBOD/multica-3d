@@ -774,8 +774,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
     const s = b.dataset;
+    // Un ticket s'ouvre partout dans la même fiche ; sa page à onglets est derrière « Plus », « Toutes les actions ».
+    if (s.item && section.sheet === "issue") return onIssue(s.item);
     if (s.item) return go(`${section.id}/${encodeURIComponent(s.item)}`, { focus: true });
     if (s.page) return go(`${section.id}/${s.page}`);
+    const ticket = /^tickets\/([^/]+)$/.exec(s.go ?? "")?.[1]; // un onglet précis, lui, reste une page
+    if (ticket) return onIssue(ticket);
     if (s.go) return go(s.go, { focus: true });
     if (s.do !== undefined) return openAction(shown[Number(s.do)]);
     if (s.run !== undefined) return onRun(shown[Number(s.run)]);

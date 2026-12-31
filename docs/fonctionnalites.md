@@ -121,7 +121,7 @@ L’entrée **Travail**, page « Tableau » (touche K), montre tous les tickets 
 
 ![Le tableau Kanban](kanban.jpg)
 
-- **Déplacer une carte** : à la souris, au doigt (appui long) ou depuis son menu. Les colonnes absentes du flux de travail du ticket s’estompent. Si un agent doit se mettre au travail, le tableau le nomme et vous demande d’abord : « Déplacer et lancer » ou « Déplacer sans lancer ».
+- **Déplacer une carte** : à la souris, au doigt (appui long) ou depuis son menu. Les colonnes absentes du flux de travail du ticket s’estompent. Si un agent doit se mettre au travail, le tableau le nomme et vous demande d’abord : « Déplacer et lancer » ou « Déplacer sans lancer ». Tirer une des cartes choisies emporte toutes les autres.
 - **Cinq dispositions** : tableau, couloirs (par projet, responsable ou ticket parent), liste, grille et planning.
 - **Colonnes au choix** : par statut, par responsable, par projet ou selon une propriété à choix.
 - **Filtres** : statut, priorité, responsable, projet, étiquette, échéance, propriétés, date, avec « est » ou « n’est pas ».
