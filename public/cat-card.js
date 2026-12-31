@@ -48,7 +48,7 @@ export function createCatCard({ getName, names, muslim, pet, onChoose, mayWrite,
       const { name } = await api("/api/cats", { id: cat, name: field.value });
       names()[cat] = name ?? undefined; // l'affichage n'attend pas la prochaine lecture
       toast(name ? `Il s’appelle ${name}.` : "Ce chat n’a plus de nom.");
-      close();
+      if (id === cat) close(); // un autre chat a pu être ouvert entre-temps
     } catch (err) {
       toast(err.message, false);
     }

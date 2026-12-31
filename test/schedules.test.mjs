@@ -7,7 +7,7 @@ import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron } from "../
 import "./three.mjs";
 import { launch, until } from "./serveur.mjs";
 
-const { tracks } = await import("../public/schedules.js");
+const { renderAgenda, renderScheduleList, tracks } = await import("../public/schedules.js");
 
 const iso = (list) => list.map((t) => new Date(t).toISOString());
 
@@ -221,4 +221,14 @@ test("le bureau : une équipe responsable garde son nom, un agent éteint ne « 
   const now = await office(), workOf = (a) => now.agents.find((x) => x.id === a.id).work.map((w) => w.kind);
   assert.deepEqual(workOf(down), []);
   assert.ok(workOf(up).length);
+});
+
+test("un échec est écrit en toutes lettres, dans la liste comme dans l'agenda", () => {
+  const one = (id, lastRun) => ({ id, title: `Tâche ${id}`, status: "active", triggers: [], lastRun }), data = { agents: [], schedules: [one("a", { status: "failed" }), one("b", { status: "failed", acked: true }), one("c", { status: "completed" })] };
+  for (const render of [renderScheduleList, renderAgenda]) {
+    const el = {};
+    render(el, { data, query: "", filter: "all" });
+    const row = (id) => el.innerHTML.split(`data-sched="${id}"`)[1].split("data-sched=")[0];
+    assert.match(row("a"), /<\/svg> Échec</), assert.doesNotMatch(row("b"), /Échec</), assert.doesNotMatch(row("c"), /Échec</);
+  }
 });

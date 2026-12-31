@@ -21,6 +21,8 @@ const MATCH = { balcons: "foret", haussmann: "ardoise", artdeco: "or", brique: "
 export const inksOf = (color, style) => INKS[color] ?? INKS[MATCH[style]] ?? INKS.ardoise;
 
 const FONT = 'system-ui, "Segoe UI", "Noto Sans", sans-serif', RTL = /[\u0590-\u08ff\ufb1d-\ufefc]/;
+/** Sens d'écriture : celui de la première lettre, pour qu'un mot arabe n'inverse pas une ligne commencée en français. */
+export const directionOf = (s) => (RTL.test(s.match(/\p{L}/u)?.[0] ?? "") ? "rtl" : "ltr");
 /** Coupe un texte en deux lignes équilibrées, entre deux mots. Un seul mot reste entier. */
 export function halves(text) {
   const words = text.trim().split(" ");
@@ -89,8 +91,8 @@ function paint(sign, inks, plan, h, picture) {
   const all = plan.rows.length * plan.size * 1.06 + (plan.small ? plan.small * 1.5 : 0);
   let y = h * (0.5 - all / 2);
   x.textAlign = "center", x.textBaseline = "middle";
-  const write = (s, size, bold, color) => {
-    (x.font = `${bold ? (neon ? "600 " : "bold ") : ""}${(size * h).toFixed(1)}px ${FONT}`), (x.direction = RTL.test(s) ? "rtl" : "ltr");
+  const write = (s, size, bold, color, way = directionOf(s)) => {
+    (x.font = `${bold ? (neon ? "600 " : "bold ") : ""}${(size * h).toFixed(1)}px ${FONT}`), (x.direction = way);
     y += size * h * (bold ? 0.53 : 0.75);
     if (neon) (x.fillStyle = color), halo(color, () => x.fillText(s, cx, y, right - left), size * h * 0.2);
     else {
@@ -101,7 +103,7 @@ function paint(sign, inks, plan, h, picture) {
     }
     y += size * h * (bold ? 0.53 : 0.75);
   };
-  for (const r of plan.rows) write(r, plan.size, true, neon ? board.accent : pale);
+  for (const r of plan.rows) write(r, plan.size, true, neon ? board.accent : pale, directionOf(plan.rows.join(" "))); // coupé en deux, le texte garde un seul sens
   if (plan.small) write(plan.line, plan.small, false, neon ? pale : board.accent);
   return c;
 }

@@ -4,7 +4,7 @@ import "./three.mjs";
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { if (store.full) throw new Error("plein"); store.set(k, String(v)); }, removeItem: (k) => store.delete(k) };
 store.set("painel-facade", "{abîmé");
-const prefs = await import("../public/facade-prefs.js"), { halves, inksOf, INKS, layout } = await import("../public/sign.js"), { PATHS, svgOf } = await import("../public/logos.js"), { BRAND, wording } = await import("../public/outside.js");
+const prefs = await import("../public/facade-prefs.js"), { directionOf, halves, inksOf, INKS, layout } = await import("../public/sign.js"), { PATHS, svgOf } = await import("../public/logos.js"), { BRAND, wording } = await import("../public/outside.js");
 const { COLORS, FACADES, LOGOS, PLAIN_SIGN, cleanFacade, cleanText, facade, isPicture, refuse, setFacade, setSignImage, signImage } = prefs;
 
 test("un réglage abîmé ou inconnu redevient celui d'origine", () => {
@@ -57,4 +57,23 @@ test("chaque logo a un tracé, chaque couleur une palette", () => {
   for (const id of Object.keys(LOGOS)) if (!["aucun", "image"].includes(id)) assert.ok(PATHS[id]?.length > 1, id), assert.ok(!/undefined|NaN/.test(svgOf(id, { ink: "#000", accent: "#111", cut: "#222" })), id);
   for (const id of Object.keys(COLORS)) if (id !== "auto") assert.ok(INKS[id], id);
   for (const id of [...FACADES.normal, ...FACADES.muslim]) assert.ok(inksOf("auto", id).bg);
+});
+
+test("sens d'écriture : celui de la première lettre, un mot de l'autre langue n'inverse pas la ligne", () => {
+  for (const [text, way] of [["Bureau مكتب 2026", "ltr"], ["مكتب Bureau", "rtl"], ["2026 مكتب", "rtl"], ["« Élodie » مكتب", "ltr"], ["Atelier", "ltr"], ["2026", "ltr"], ["", "ltr"]]) assert.equal(directionOf(text), way, text);
+});
+
+test("champs de l'enseigne : pas plus longs que l'enseigne, le reste est compté, et rien n'est redessiné pour rien", async () => {
+  const { createFacadePanel } = await import("../public/facade-panel.js"), posed = [], small = {};
+  setFacade({ sign: { ...PLAIN_SIGN, text: "Atelier" } });
+  const inputs = [{ dataset: { text: "text" }, value: "Atelier" }, { dataset: { text: "line" }, value: "" }];
+  const el = { innerHTML: "", querySelector: (q) => (small[q] ??= {}), querySelectorAll: (q) => (q === "[data-text]" ? inputs : []) };
+  const panel = createFacadePanel({ office: { setFacade: (c) => (posed.push(c), setFacade(c)) }, say() {} });
+  panel.draw(el);
+  assert.deepEqual([...el.innerHTML.matchAll(/data-text="(\w+)"[^>]*maxlength="(\d+)"/g)].map((m) => [m[1], +m[2]]), [["text", prefs.TEXT_MAX], ["line", prefs.LINE_MAX]]);
+  assert.match(el.innerHTML, />25 restants</);
+  inputs[0].value = "  Atelier  du bois", panel.onInput({ target: inputs[0] });
+  assert.equal(small["#fa-left-text"].textContent, "14 restants");
+  panel.flush(), panel.flush();
+  assert.deepEqual(posed, [{ sign: { text: "Atelier du bois" } }], "le champ et l'enseigne disent la même chose : un seul dessin");
 });
