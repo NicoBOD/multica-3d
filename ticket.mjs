@@ -4,6 +4,7 @@
 
 import { answerOf, offersOf, questionOf } from "./answers.mjs";
 import { ID, bad, block, oneLine } from "./catalog-json.mjs";
+import { sendKey, withExtras } from "./cli.mjs";
 import { FILE_ID } from "./files.mjs";
 import { REF } from "./public/ref.js";
 
@@ -36,22 +37,7 @@ export function unsigned(text) {
 export const mentioned = (text) => [...String(text ?? "").matchAll(/\]\(mention:\/\/(agent|squad|member)\/([0-9a-f-]{8,40})\)/gi)].map(([, type, id]) => ({ type, id }));
 
 export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), files = null, linked = () => false, onChange = () => {}, onStart = () => {}, ttlMs = 60_000, now = () => Date.now() }) {
-  // ---------- options que cette CLI ne connaît pas ----------
-  const unknown = new Set();
-  /** `extras` : des options utiles mais récentes. Refusée avant tout envoi, la commande repart sans elle. */
-  async function multica(args, extras = []) {
-    const flagOf = (x) => x.split("=")[0];
-    for (;;) {
-      const more = extras.filter((x) => !unknown.has(`${args[0]} ${args[1]} ${flagOf(x)}`));
-      try {
-        return await cli([...args, ...more]);
-      } catch (e) {
-        const flag = /unknown flag: (--[a-z-]+)/.exec(String(e.stderr || e.message))?.[1];
-        if (!flag || !more.some((x) => flagOf(x) === flag)) throw e;
-        unknown.add(`${args[0]} ${args[1]} ${flag}`);
-      }
-    }
-  }
+  const multica = withExtras(cli);
 
   // ---------- noms, propriétés : gardés une minute ----------
   const kept = new Map();
@@ -190,11 +176,10 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
     if (!text && !tokens.length) throw bad("Écris un message ou joins un fichier.");
     if (text.length > MAX_TEXT) throw bad("Message trop long : joins plutôt un fichier.");
     if (parent !== null && !ID.test(parent)) throw bad("Discussion invalide.");
-    const again = /^[0-9a-f]{32}$/.test(body?.again ?? "") ? [`--idempotency-key=${body.again}`] : [];
     const steer = body?.steer === true, note = body?.note === true && !steer;
     const send = (paths) => withTempFile(`${note ? "/note " : ""}${text}${FOOTER}`, (f) => multica([
       "issue", "comment", "add", id, `--content-file=${f}`, "--allow-external-file", ...(parent ? [`--parent=${parent}`] : []), ...(steer ? ["--steer-active"] : []), ...paths.map((p) => `--attachment=${p}`),
-    ], again));
+    ], sendKey(body?.again)));
     const out = tokens.length ? await files.use(tokens, send) : await send([]);
     const outcomes = (out?.trigger_outcomes ?? []).map((o) => ({ type: o.target_type, id: o.target_id, status: String(o.status ?? "") }));
     const guided = outcomes.filter((o) => o.status === "steered").map((o) => o.id), refused = outcomes.filter((o) => o.status === "blocked").map((o) => o.id);

@@ -4,7 +4,7 @@
 /* La fiche couvre les commandes de la scène : elles s'effacent au lieu de dépasser. */
 #stage:has(.tk:not([hidden])) :is(#places, #nav-pad, #nav-help, #prayer, #follow-bar) { display: none; }
 
-body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'écriture */
+body:has(.tk:not([hidden])) .toasts { bottom: 150px; } /* au-dessus de la zone d'écriture */
 
 .tk-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px 8px 24px; border-bottom: 1px solid var(--line); }
 .tk-bar button { min-height: 32px; border-color: transparent; background: transparent; color: var(--muted); }

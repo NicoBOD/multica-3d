@@ -5,7 +5,7 @@
 // Toda escrita passa pela CLI `multica`. Campos aceitos são uma lista
 // fechada; segredos (env, MCP) não são lidos nem escritos por aqui.
 
-import { refusedIn } from "./cli.mjs";
+import { refusedIn, sendKey, withExtras } from "./cli.mjs";
 import { TIMEZONE } from "./config.mjs";
 import { createNotes } from "./store.mjs";
 import { cronOk, splitTz } from "./public/cron.js";
@@ -152,7 +152,8 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     return { issue: issueSummary(full), messages, working: (Array.isArray(runs) ? runs : (runs.runs ?? [])).length > 0 };
   }
 
-  async function sendMessage(agentId, agentName, text) {
+  const post = withExtras(multica);
+  async function sendMessage(agentId, agentName, text, again) {
     const issue = await conversationIssue(agentId);
     if (!issue) {
       // A primeira mensagem vira a descrição; atribuir ao agente já inicia a run.
@@ -165,7 +166,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});
     const mention = `[@${String(agentName).replace(/[[\]]/g, "")}](mention://agent/${agentId}) `;
-    const refused = refusedIn(await withTempFile(mention + text + FOOTER, (file) => multica(["issue", "comment", "add", issue.id, "--content-file", file, "--allow-external-file"]))).includes(agentId);
+    const refused = refusedIn(await withTempFile(mention + text + FOOTER, (file) => post(["issue", "comment", "add", issue.id, "--content-file", file, "--allow-external-file"], sendKey(again)))).includes(agentId);
     return { ...issueSummary(issue), ...(refused ? { refused } : {}) };
   }
 
@@ -291,9 +292,9 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     if ((m = /^\/api\/agents\/([^/]+)\/conversation$/.exec(path))) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
       if (!POST) return ok(res, await conversation(m[1])), true;
-      const { text, agentName } = await readJson(req);
+      const { text, agentName, again } = await readJson(req);
       if (!String(text ?? "").trim()) return bad(res, "Écris le message."), true;
-      const issue = await sendMessage(m[1], agentName ?? "agent", whole(text, "Message trop long", TALK_MAX));
+      const issue = await sendMessage(m[1], agentName ?? "agent", whole(text, "Message trop long", TALK_MAX), again);
       if (!issue.refused) onStart(m[1], "💬 Conversation depuis le panneau");
       return ok(res, { issue }), true;
     }

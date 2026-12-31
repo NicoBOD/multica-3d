@@ -1,6 +1,8 @@
 // Temps qu'il fait autour du bureau : soleil, nuages, brume ou pluie. Choisi à la main,
 // variable, ou (seulement si on le demande) celui de la ville des heures de prière.
 
+import { keep, kept } from "./kept.js";
+
 /** sun = force du soleil, grey = ciel gris, clouds = nuages, haze = brume, rain = pluie (0 à 1). */
 export const SKIES = {
   soleil: { label: "Soleil", sun: 1, grey: 0, clouds: 0.5, haze: 0, rain: 0 },
@@ -21,17 +23,18 @@ export function variableSky(ms) {
 
 const KEY = "painel-meteo";
 export const WEATHER_MODES = [...Object.entries(SKIES).map(([k, s]) => [k, s.label]), ["variable", "Variable"], ["reelle", "Celle de ma ville"]];
-export const weatherMode = () => (WEATHER_MODES.some(([k]) => k === localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : "soleil");
-export const setWeatherMode = (k) => localStorage.setItem(KEY, k);
+export const weatherMode = () => (WEATHER_MODES.some(([k]) => k === kept(KEY)) ? kept(KEY) : "soleil");
+export const setWeatherMode = (k) => keep(KEY, k);
+const EVERY = 30 * 60_000, SOON = 90_000; // après une réussite, après un raté
 
 /**
  * Suit le mode choisi. place() = { lat, lon } de la ville ; api = lecture du serveur ;
- * onChange({ sky, note }) quand le temps ou l'explication change.
+ * onChange({ sky, note }) quand le temps ou l'explication change. retry() : le réseau est revenu.
  */
 export function createForecast({ api, place, onChange }) {
-  let timer = null, turn = 0;
+  let timer = null, turn = 0, missed = false;
   async function sync() {
-    clearTimeout(timer);
+    clearTimeout(timer), (missed = false);
     const mine = ++turn, mode = weatherMode();
     if (mode !== "reelle") {
       onChange({ sky: mode === "variable" ? variableSky(Date.now()) : mode, note: "" });
@@ -44,12 +47,14 @@ export function createForecast({ api, place, onChange }) {
     try {
       const w = await api(`/api/weather?lat=${near(p.lat)}&lon=${near(p.lon)}`);
       if (mine !== turn) return;
+      missed = false;
       onChange({ sky: known(w.sky), note: `${skyName(w.sky)}, ${w.temp} °C` });
     } catch (e) {
       if (mine !== turn) return;
+      missed = true;
       onChange({ sky: null, note: `Indisponible pour l’instant : ${e.message}` });
     }
-    timer = setTimeout(sync, 30 * 60_000);
+    timer = setTimeout(sync, missed ? SOON : EVERY);
   }
-  return { sync };
+  return { sync, retry: () => missed && sync() };
 }

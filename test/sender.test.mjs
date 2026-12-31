@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { draftOf, keepDraft, useStore } from "../public/drafts.js";
-import { bindDraft, createSender } from "../public/sender.js";
+import { bindDraft, createSender, keyed } from "../public/sender.js";
 
 const memory = () => {
   const m = new Map();
@@ -60,4 +60,14 @@ test("un champ redessiné retrouve son texte", () => {
   bindDraft(b, "agent:1:tache").sent("autre texte");
   assert.equal(b.value, "Prépare le point");
   assert.equal(draftOf("agent:1:tache"), "Prépare le point");
+});
+
+test("une réponse renvoyée après une coupure garde sa clé, d'un écran à l'autre (#269)", async () => {
+  const sent = [], send = (down) => async (again) => (sent.push(again), down ? Promise.reject(new Error("coupure")) : { ok: true });
+  await assert.rejects(keyed(["t1", "Oui"], send(true)), /coupure/);
+  assert.deepEqual(await keyed(["t1", "Oui"], send(false)), { ok: true });
+  await keyed(["t1", "Non"], send(false)), await keyed(["t1", "Oui"], send(false));
+  assert.equal(sent[0], sent[1]);
+  assert.match(sent[0], /^[0-9a-f]{32}$/);
+  assert.equal(new Set(sent).size, 3, "un autre texte, ou le même voulu une seconde fois : un autre message");
 });

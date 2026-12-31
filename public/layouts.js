@@ -1,6 +1,6 @@
 // Les dispositions : ce que l'écran met devant selon ce que l'on fait de ses agents. Rien n'est retiré :
 // le reste est sous « Tout voir ». Le choix reste dans ce navigateur et ne change rien dans Multica.
-import { keep, kept } from "./kept.js";
+import { keep, kept, keptKeys } from "./kept.js";
 
 const KEY = "painel-disposition";
 // Toujours devant, quelle que soit la disposition.
@@ -41,11 +41,7 @@ export function layout() {
   if (now) return now;
   now = byId(kept(KEY));
   if (!now) {
-    let keys = ["painel-"]; // stockage interdit : on ne cache rien
-    try {
-      keys = Object.keys(globalThis.localStorage);
-    } catch {}
-    now = byId(firstLayout(keys));
+    now = byId(firstLayout(keptKeys() ?? ["painel-"])); // stockage interdit : on ne cache rien
     keep(KEY, now.id); // décidé une fois : la deuxième visite ne change pas d'avis
   }
   return now;

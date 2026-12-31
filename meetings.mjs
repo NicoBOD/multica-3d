@@ -4,7 +4,7 @@
 // (data/meetings.json) para levar os bonecos à sala de reunião.
 
 import { isFinished } from "./board.mjs";
-import { reasonOf, refusedIn } from "./cli.mjs";
+import { reasonOf, refusedIn, sendKey, withExtras } from "./cli.mjs";
 import { readJson as readFileJson, writeJson } from "./store.mjs";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
@@ -14,7 +14,7 @@ const QUIET = 2 * 86400_000; // sans rien de neuf depuis deux jours, une réunio
 const ALL = 2000; // messages que Multica rend au plus
 
 /** Le ticket n'existe plus dans Multica (à ne pas confondre avec un espace de travail, une commande ou un serveur introuvable). */
-const isGone = (e) => { const why = String(e.stderr || (e.cmd === undefined ? e.message : "")); return /not found|introuvable|\b404\b/i.test(why) && !/workspace|command|page not found/i.test(why); };
+export const isGone = (e) => { const why = String(e.stderr || (e.cmd === undefined ? e.message : "")); return /not found|introuvable|\b404\b/i.test(why) && !/workspace|command|page not found/i.test(why); };
 
 const dateFr = (iso, tz) => new Date(iso).toLocaleString("fr-FR", { timeZone: tz, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 /** Retire ce que le panneau ajoute aux messages : pied de page et liens de mention. */
@@ -168,12 +168,13 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
     return out;
   }
 
-  async function message(id, text, names, withTempFile, clean) {
+  const post = withExtras(multica);
+  async function message(id, { text, names, again }, withTempFile, clean) {
     const m = found(id);
     if (!String(text ?? "").trim()) throw Object.assign(new Error("Écris le message."), { status: 400 });
     const tags = m.agents.map((a) => mention(a, names?.[a] ?? nameOf(a))).join(" ");
     const missed = refusedIn(await withTempFile(`${tags} ${String(text).trim()}${FOOTER}`, (f) =>
-      multica(["issue", "comment", "add", m.id, "--content-file", f, "--allow-external-file"]),
+      post(["issue", "comment", "add", m.id, "--content-file", f, "--allow-external-file"], sendKey(again)),
     )).filter((a) => m.agents.includes(a));
     note(m, m.agents, missed);
     let warning = null;
@@ -249,8 +250,7 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
       if (!ID.test(mm[1])) return send(res, 400, { error: "identifiant invalide" }), true;
       if (mm[2] === "recall") return send(res, 200, await recall(mm[1], withTempFile)), true;
       if (mm[2] === "end") return await end(mm[1]), send(res, 200, { ok: true }), true;
-      const { text, names } = await readJson(req);
-      return send(res, 200, await message(mm[1], text, names, withTempFile, clean)), true;
+      return send(res, 200, await message(mm[1], await readJson(req), withTempFile, clean)), true;
     }
     return false;
   }

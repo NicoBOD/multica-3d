@@ -30,6 +30,7 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
   let reading = null;
   let runsOf = new Map(); // agentId → exécutions récentes, réduites : rows pour revoir une journée, list pour l'Historique
   let readAt = null;
+  const unread = new Set(); // agents qui viennent de finir, pas encore relus
 
   const empty = () => ({ runs: 0, ok: 0, failed: 0, lastAt: null });
 
@@ -106,7 +107,7 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
               const list = Array.isArray(res) ? res : (res.tasks ?? res.runs ?? []);
               const c = countRuns(list);
               if (c.runs) next.set(id, c);
-              runs.set(id, keep(list));
+              runs.set(id, keep(list)), unread.delete(id);
               read++;
             } catch {
               if (byAgent.has(id)) next.set(id, byAgent.get(id)); // mantém o que já sabia
@@ -137,11 +138,12 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     const res = await multica(["agent", "tasks", id, "--limit", String(limit)]);
     const list = Array.isArray(res) ? res : (res.tasks ?? res.runs ?? []), c = countRuns(list);
     if (dayOf(now()) === day && c.runs) byAgent.set(id, c);
-    runsOf.set(id, keep(list));
+    runsOf.set(id, keep(list)), unread.delete(id);
   }
 
   /** A leitura rápida viu o agente terminar: conta já, sem esperar a próxima releitura. */
   function finished(agentId) {
+    unread.add(agentId);
     if (dayOf(now()) !== day) {
       day = dayOf(now());
       byAgent = new Map();
@@ -156,6 +158,14 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return byAgent.get(agentId) ?? empty();
   }
 
+  /** Comment s'est finie sa dernière exécution : « ok », « failed » ou « stopped » (annulée) ; null tant que Multica ne l'a pas dit. */
+  function lastOf(agentId) {
+    if (unread.has(agentId)) return null;
+    const over = (runsOf.get(agentId)?.rows ?? []).filter((r) => !LIVE.has(r.status) && r.status !== "queued"), at = (r) => r.end ?? r.start; // une annulation peut n'avoir pas d'heure de fin
+    const last = over.reduce((m, r) => (!m || at(r) > at(m) ? r : m), null);
+    return !last ? null : OK.has(last.status) ? "ok" : BAD.has(last.status) ? "failed" : "stopped";
+  }
+
   /** Começa a reler periodicamente; getIds devolve os agentes atuais. */
   function start(getIds) {
     const tick = () => {
@@ -166,5 +176,5 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return setInterval(tick, refreshMs);
   }
 
-  return { refresh, reread, endings, finished, of, start, countRuns, dayRuns, known, successes, successesBy, dayOf, get readAt() { return readAt; }, get ready() { return readAt !== null; } };
+  return { refresh, reread, endings, finished, of, lastOf, start, countRuns, dayRuns, known, successes, successesBy, dayOf, get readAt() { return readAt; }, get ready() { return readAt !== null; } };
 }

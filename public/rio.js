@@ -5,7 +5,7 @@
 // la baie, puis les montagnes.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { TZ } from "./locale.js";
+import { hourAt } from "./locale.js";
 import { createMedina, isMuslim } from "./muslim.js";
 import { bake } from "./batch.js";
 import { createBoats } from "./boats.js";
@@ -47,12 +47,7 @@ function cableStations(points) {
   return new THREE.Mesh(weld(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
 }
 /** Hora atual no Rio, com fração (ex.: 18.5 = 18h30). */
-export function rioHour(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "numeric", hour12: false })
-    .formatToParts(date)
-    .reduce((o, p) => ((o[p.type] = p.value), o), {});
-  return (Number(parts.hour) % 24) + Number(parts.minute) / 60;
-}
+export const rioHour = (date = Date.now()) => hourAt(date);
 
 function canvasTexture(w, h, draw, repeat) {
   const c = document.createElement("canvas");

@@ -4,12 +4,12 @@
 import { icon } from "./icons.js";
 import { HAIRS, HAIR_NAMES, OUTFITS, SKINS, SKIN_NAMES, hex } from "./looks.js";
 import { TOOLS, guessTool, isTool } from "./trade.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, dateAt } from "./locale.js";
 import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
 import { every, put, syncRows } from "./reread.js";
-import { bindDraft, failed } from "./sender.js";
+import { bindDraft, failed, keyed } from "./sender.js";
 import { WAITS, cutNote, isOff } from "./work.js";
 
 /** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
@@ -17,7 +17,7 @@ const RARE = { none: "Aucun", ultra: "Ultra" };
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const when = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const when = (iso) => (iso ? dateAt(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const THINKING = [["", "Valeur du runtime"], ["off", "Désactivé"], ["minimal", "Minimal"], ["low", "Faible"], ["medium", "Moyen"], ["high", "Élevé"], ["xhigh", "Très élevé"], ["max", "Maximum"]];
 
 /** Markdown mínimo e seguro: escapa tudo e só então aplica negrito, código e quebras. */
@@ -91,7 +91,7 @@ export function renderConversation(tb, { agent, api, toast }) {
     if (!fits()) return ta.focus();
     btn.disabled = true;
     try {
-      const { issue } = await api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name });
+      const { issue } = await keyed(["conversation", agent.id, text], (again) => api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name, again }));
       if (ta.value === text) ta.value = "";
       if (draftOf(key) === text) dropDraft(key);
       toast(issue?.refused ? "Message envoyé, mais Multica n’a pas voulu réveiller cet agent." : isOff(agent) ? `Message envoyé. ${WAITS}` : "Message envoyé ; l’agent a été réveillé.", !issue?.refused);

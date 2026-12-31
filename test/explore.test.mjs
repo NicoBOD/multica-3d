@@ -249,3 +249,14 @@ test("ticket créé sans responsable : le flux du projet a pu le donner à quelq
   form.fire("submit"), await tick();
   assert.equal(p.says.at(-1)[0], "ABC-9 créé.");
 });
+
+test("menu illisible : la lecture le dit, et la suivante réussit (#251)", async (t) => {
+  const explore = createExplore(Object.assign(node(), { children: [node(), node(), node()] }), { getData: () => null, getAuth: () => ({ enabled: true, auth: true }), login() {}, toast() {} });
+  let down = true;
+  t.mock.method(globalThis, "fetch", async () => ({ ok: !down, status: down ? 502 : 200, json: async () => (down ? { error: "panne" } : MENUS) }));
+  assert.equal(await explore.load(), null);
+  assert.deepEqual(explore.commands(() => {}), []);
+  down = false;
+  assert.ok(await explore.load());
+  assert.ok(explore.commands(() => {}).length > 5);
+});

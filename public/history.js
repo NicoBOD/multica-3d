@@ -7,7 +7,8 @@ import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
-import { LOCALE, TZ as ZONE } from "./locale.js";
+import { LOCALE, clockAt, dateAt, dayAt } from "./locale.js";
+import { lasted, shift, todayIs } from "./when.js";
 import { keepFocus } from "./keep-focus.js";
 import { norm } from "./mentions.js";
 import { confirmStatus } from "./starters.js";
@@ -15,20 +16,15 @@ import { isOpenStatus, statusClass, statusLabel, statusOptions } from "./statuse
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TZ = { timeZone: ZONE };
-const hm = (d) => new Date(d).toLocaleTimeString(LOCALE, { ...TZ, hour: "2-digit", minute: "2-digit" });
-const dayKey = (d) => new Date(d).toLocaleDateString(LOCALE, { ...TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const hm = (d) => clockAt(d);
+const dayKey = (d) => dateAt(d, { year: "numeric", month: "2-digit", day: "2-digit" });
 function dayLabel(d) {
-  const k = dayKey(d);
-  if (k === dayKey(Date.now())) return "Aujourd’hui";
-  if (k === dayKey(Date.now() - 86400_000)) return "Hier";
-  return new Date(d).toLocaleDateString(LOCALE, { ...TZ, weekday: "long", day: "2-digit", month: "long" });
+  const k = dayAt(d);
+  if (k === todayIs()) return "Aujourd’hui";
+  if (k === shift(todayIs(), -1)) return "Hier";
+  return dateAt(d, { weekday: "long", day: "2-digit", month: "long" });
 }
-function dur(a, b) {
-  if (!a || !b) return "";
-  const s = Math.max(0, (new Date(b) - new Date(a)) / 1000);
-  return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
-}
+const dur = (a, b) => (a && b ? lasted(a, b) : "");
 const RUN_ST = {
   completed: [icon("circle-check"), "ok", "Terminée"],
   succeeded: [icon("circle-check"), "ok", "Terminée"],
@@ -122,7 +118,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     if (el.querySelector(".h-wrap")) return;
     drawn = {};
     el.innerHTML = `<div class="h-wrap"><div class="h-top"><div class="h-tabs" data-part="tabs"></div><input class="h-search" aria-label="Filtrer l’historique" /><button type="button" data-h="reload" title="Relire depuis Multica">${icon("refresh-cw")} Actualiser</button></div>
-      ${["sum", "chips", "bulk", "found"].map((p) => `<div class="h-part" data-part="${p}"></div>`).join("")}<p class="muted" data-part="note" role="status"></p><div class="h-list" data-part="list"></div><div class="h-part" data-part="more"></div></div>`;
+      ${["sum", "chips", "bulk", "found"].map((p) => `<div class="h-part" data-part="${p}"></div>`).join("")}<p class="muted" data-part="note" role="status"></p><p class="sr-only" data-part="said" role="status"></p><div class="h-list" data-part="list"></div><div class="h-part" data-part="more"></div></div>`;
     el.querySelector(".h-search").value = q;
   }
   function put(part, html) {
@@ -249,6 +245,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       put("bulk", bulk());
       put("found", banner());
       put("note", st?.error ? `<span class="error">Lecture impossible : ${esc(st.error)}</span>` : busy && st ? "Actualisation…" : "");
+      put("said", said(rows.length, st, busy, hunt));
       put("list", list(rows, st, busy, hunt));
       put("more", next(rows.length, st, busy, hunt));
       for (const box of el.querySelectorAll(".h-sel")) (box.checked = selected.has(box.dataset.sel)), box.closest(".h-row").classList.toggle("sel", box.checked);
@@ -260,6 +257,12 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     if (busy && !st?.items.length) return `<p class="muted">Lecture de Multica… (la première lecture des exécutions peut prendre environ 20 s)</p>`;
     if (st?.error && !st.items.length) return "";
     return `<p class="muted">${filter !== "all" || want ? "Aucun résultat avec ce filtre." : hunt ? "Aucun ticket ne correspond à cette recherche." : EMPTY[tab]}</p>`;
+  }
+  /** Ce qu'un lecteur d'écran entend quand la liste change ; « Actualisation… » et les échecs se disent au-dessus. */
+  function said(n, st, busy, hunt) {
+    if (busy && !st) return "Lecture de Multica…";
+    if (busy || hunt?.loading || st?.error) return "";
+    return !hunt && !want && filter === "all" ? "Lecture terminée." : n ? plural(n, "résultat") : "Aucun résultat.";
   }
   /** Le bouton du bas : d'abord les lignes déjà lues, puis ce que Multica a de plus ancien. */
   function next(n, st, busy, hunt) {

@@ -665,7 +665,7 @@ function tend() {
 const ending = new Map(); // agent → relecture prévue
 function harvest(id) {
   clearTimeout(ending.get(id));
-  ending.set(id, setTimeout(() => (ending.delete(id), today.reread(id).then(tend, () => {})), 2500));
+  ending.set(id, setTimeout(() => (ending.delete(id), today.reread(id).then(tend).then(broadcast, () => {})), 2500)); // un échec se dit aussi, sans attendre la lecture suivante
 }
 const catNames = createCatNames({ file: dataFile("cats.json", "CAT_FILE"), onChange: () => broadcast() });
 await catNames.load();
@@ -697,7 +697,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
+    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), build: serve.build(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: { ...today.of(ag.id), last: today.lastOf(ag.id) }, wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */

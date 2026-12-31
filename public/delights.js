@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { flag, keep, kept } from "./kept.js";
-import { TZ } from "./locale.js";
+import { dayAt } from "./locale.js";
 import { OFFSET, moodOf, noteEnds, pulse } from "./moods.js";
 import { createCourier } from "./courier.js";
 import { createKeepsakes } from "./keepsakes.js";
@@ -81,6 +81,14 @@ export function createDelights(ctx) {
     tell("chat", detail);
     return detail;
   }
+  /** Va voir un chat, de près. Faux s'il n'est pas là. */
+  function visit(id) {
+    const c = cats.get(id);
+    if (!c) return false;
+    const { x, y, z } = c.pos;
+    ctx.look([x, y + 0.3, z], [x + 3, y + 5, z + 5], y < ctx.elev / 2);
+    return true;
+  }
   /** Le chat du bâtiment va dormir au bord du bureau d'un agent au travail. force = tout de suite. */
   function nap(force = false) {
     const s = ctx.sites().find((s) => cats.get(`bureau:${s.key}`)), id = s && `bureau:${s.key}`, c = id && cats.get(id);
@@ -137,7 +145,7 @@ export function createDelights(ctx) {
 
   // ---------- surprise du jour ----------
   const scenes = createScenes(ctx, { cats, courier, stickers }), SEEN = "painel-surprise-vue";
-  const today = () => new Date().toLocaleDateString("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  const today = () => dayAt(Date.now());
   const stamp = () => `${today()}|${ctx.muslim()}`;
   let play = null, lastPlayed = null, dueAt = 25; // la première, un peu après l'ouverture de la page
   /** Joue une scène ({ id, text }). show = y emmener la caméra. */
@@ -196,6 +204,7 @@ export function createDelights(ctx) {
     courier,
     catUnder,
     pet,
+    visit,
     nap: () => nap(true),
     nameOf,
     /** Chat survolé, ou choisi (sa fiche est ouverte) : son nom s'affiche. */

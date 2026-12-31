@@ -104,7 +104,8 @@ main { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   #error { inset: auto 12px 12px; transform: none; max-width: none; }
   .settings { position: static; }
   .settings-pop { position: fixed; inset: auto 0 var(--tabs); top: auto; width: auto; max-width: none; max-height: 76dvh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 16px 16px 20px; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .toast { bottom: calc(var(--tabs) + 14px) !important; width: max-content; max-width: 94vw; }
+  .toasts { bottom: calc(var(--tabs) + 14px) !important; }
+  .toast { max-width: 94vw; }
   dialog.palette { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; padding-top: env(safe-area-inset-top); }
   dialog.palette[open] { display: flex; flex-direction: column; }
   dialog.palette ul { flex: 0 1 auto; max-height: none; }

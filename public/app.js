@@ -12,7 +12,7 @@ import { canBack, changed, during, instead, openPlace, openTicket, startAddress 
 import { createFeed, createPalette } from "./extras.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt } from "./locale.js";
 import { createVerse, loadFrench } from "./verse.js";
 import { createGardenCard } from "./garden-card.js";
 import { setStatuses } from "./statuses.js";
@@ -29,7 +29,7 @@ import { firstAgent, noAgent } from "./first-agent.js";
 import { createHome } from "./home.js";
 import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
-import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
+import { VISIT_MODES, createEndings, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
 import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
@@ -39,6 +39,7 @@ import { ENTRIES, MAKE, TOOLS, commands, entryOf, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
 import { LAYOUTS, layout, setLayout } from "./layouts.js";
 import { createMenu } from "./menu.js";
+import { createToast } from "./toast.js";
 import { ask, pick, pickOpen } from "./pick.js";
 import { createUndo } from "./undo.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
@@ -46,7 +47,7 @@ import { createHealth, status as linkStatus } from "./health.js";
 import { digitOf, muteLetters } from "./keys.js";
 import { later, lazy, only, preload } from "./lazy.js";
 import { noteCut, wasCut } from "./reach.js";
-import { keep } from "./kept.js";
+import { keep, kept } from "./kept.js";
 
 const STATES = {
   working: { label: "Au travail", group: "Au travail" },
@@ -89,41 +90,7 @@ function elapsed(iso) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/**
- * Message bref. action = { label, run, key } ajoute un bouton (« Annuler »…) et sa touche ; ms = durée d'affichage, au moins le temps de lire.
- * Le compte s'arrête tant que la souris ou le clavier est dessus. Rend une fonction qui le retire.
- */
-function toast(msg, ok = true, { action = null, ms = Math.max(action ? 8000 : 4000, String(msg).length * 60) } = {}) {
-  const t = document.createElement("div");
-  let timer = null, from = null, since = 0;
-  const run = () => (clearTimeout(timer), (since = Date.now()), (timer = setTimeout(close, ms))), hold = () => (clearTimeout(timer), since && (ms = Math.max(2500, ms - (Date.now() - since))), (since = 0));
-  const close = () => {
-    clearTimeout(timer);
-    const inside = t.contains(document.activeElement);
-    t.remove();
-    if (inside) from?.();
-  };
-  close.shown = () => t.isConnected;
-  for (const [on, out] of [["pointerenter", "pointerleave"], ["focusin", "focusout"]]) t.addEventListener(on, hold), t.addEventListener(out, () => setTimeout(() => t.isConnected && !since && !t.matches(":hover, :focus-within") && run()));
-  t.addEventListener("focusin", (e) => (from ??= holdFocus(document, e.relatedTarget)));
-  t.className = `toast ${ok ? "" : "bad"}`;
-  t.setAttribute("role", ok ? "status" : "alert");
-  t.textContent = msg;
-  if (action) {
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
-    if (action.key) b.setAttribute("aria-keyshortcuts", action.key), b.append(Object.assign(document.createElement("kbd"), { textContent: action.key }));
-    b.addEventListener("click", () => (close(), action.run()));
-    t.append(b);
-  }
-  // Une rafale (six agents démarrent ensemble) ne couvre pas l'écran : les plus anciens cèdent la place, sauf un « Annuler ».
-  const plain = [...document.querySelectorAll(".toast:not(:has(button))")];
-  for (const o of plain.slice(0, Math.max(0, plain.length + 1 - (matchMedia("(max-width: 560px)").matches ? 2 : 4)))) o.remove();
-  document.body.appendChild(t);
-  // Les messages encore affichés montent d'un cran, au lieu de se recouvrir.
-  for (const o of document.querySelectorAll(".toast")) if (o !== t) o.style.translate = `0 ${(parseFloat(o.style.translate.split(" ")[1]) || 0) - t.offsetHeight - 8}px`;
-  run();
-  return close;
-}
+const toast = createToast();
 
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
 const shortcuts = lazy(() => import("./shortcuts.js"), (m) => m.createShortcuts(), {}, { onError: () => onError() });
@@ -177,7 +144,7 @@ const in3d = (run) => (...a) => {
   setView("3d"), back(); // le bouton d'où l'on vient a disparu avec son écran
   office.load().then(() => run(...a), () => {});
 };
-let unified = false;
+let unified = kept("painel-ensemble") === "oui"; // tous les agents dans un seul open space
 let garden = null; // fiche du jardin (mode muslim), créée plus bas
 let prayer = null; // heures de prière (mode muslim), créé plus bas
 let furnish = null; // fenêtre « Aménagement », créée plus bas
@@ -188,18 +155,21 @@ let photo = null; // mode photo et vidéo, créé plus bas
 let home = null, phone = null; // accueil sans 3D et application du téléphone, créés plus bas
 let bar = null, section = null; // barre des entrées, et rubrique de Multica ouverte
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
+const endings = createEndings(); // les fins de travail, une fois leur résultat connu
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
 // ---------- relógio do Rio e hora da cena ----------
 function tickClock() {
-  const h = office.hour;
-  const now = new Date().toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+  const now = clockAt(Date.now());
   $("#clock-mode").options[0].textContent = `En direct (${now})`;
 }
 $("#clock-mode").addEventListener("change", (e) => {
   office.setHour(e.target.value === "live" ? null : Number(e.target.value));
+  keep("painel-heure", e.target.value);
   tickClock();
 });
+const savedHour = kept("painel-heure");
+if (savedHour !== "live" && [...$("#clock-mode").options].some((o) => o.value === savedHour)) ($("#clock-mode").value = savedHour), office.setHour(Number(savedHour));
 const urlHour = new URLSearchParams(location.search).get("hora");
 if (urlHour != null && !Number.isNaN(Number(urlHour))) {
   const h = Number(urlHour);
@@ -245,12 +215,12 @@ const lieux = createMenu($("#lieux-btn"), $("#lieux"), {
   onPick: (b) => office.goTo(b.dataset.place),
 });
 // Les flèches de déplacement : fermées au départ, le choix est gardé.
-let padOn = localStorage.getItem("painel-fleches") === "1";
+let padOn = kept("painel-fleches") === "1";
 function syncPad() {
   $("#nav-pad").hidden = view !== "3d" || !padOn;
   $("#pad-btn").setAttribute("aria-expanded", String(padOn));
 }
-$("#pad-btn").addEventListener("click", () => ((padOn = !padOn), localStorage.setItem("painel-fleches", padOn ? "1" : "0"), padOn || toggleHelp(false), syncPad()));
+$("#pad-btn").addEventListener("click", () => ((padOn = !padOn), keep("painel-fleches", padOn ? "1" : "0"), padOn || toggleHelp(false), syncPad()));
 function goPlace(id) {
   setView("3d");
   office.goTo(id);
@@ -281,12 +251,12 @@ $("#nav-home").addEventListener("click", () => office.goTo("tout"));
 function toggleHelp(on = $("#nav-help").hidden) {
   $("#nav-help").hidden = !on;
   $("#nav-help-btn").setAttribute("aria-expanded", String(on));
-  if (!on) localStorage.setItem("painel-aide-3d", "vue");
+  if (!on) keep("painel-aide-3d", "vue");
 }
 $("#nav-help-btn").addEventListener("click", () => toggleHelp());
 $("#nav-help").addEventListener("click", (e) => e.target.closest("button") && toggleHelp(false));
 /** La première fois qu'on voit la 3D : les gestes de cet appareil. */
-const firstHelp = () => localStorage.getItem("painel-aide-3d") !== "vue" && toggleHelp(true);
+const firstHelp = () => kept("painel-aide-3d") !== "vue" && toggleHelp(true);
 
 // La liste des agents se replie pour laisser toute la place au bureau.
 const narrow = window.matchMedia("(max-width: 820px)");
@@ -297,12 +267,12 @@ function nameToggle() {
 function setSidebar(open, remember = true) {
   document.body.classList.toggle("no-side", !open);
   nameToggle();
-  if (remember) localStorage.setItem("painel-liste", open ? "1" : "0");
+  if (remember) keep("painel-liste", open ? "1" : "0");
 }
 const toggleSide = () => (furnish.open ? (furnish.close(), setSidebar(true)) : setSidebar(document.body.classList.contains("no-side")));
 $("[data-side-toggle]").addEventListener("click", toggleSide);
 // Sur une fenêtre étroite, la liste recouvre le bureau : elle commence repliée.
-const autoSidebar = () => setSidebar(!narrow.matches && localStorage.getItem("painel-liste") !== "0", false);
+const autoSidebar = () => setSidebar(!narrow.matches && kept("painel-liste") !== "0", false);
 narrow.addEventListener("change", autoSidebar);
 autoSidebar();
 
@@ -347,6 +317,7 @@ function setView(v, place) {
   if (v === "history") historyView.load();
   bar?.sync(pageOf(v, place ?? section)), nameToggle();
   syncPlaces();
+  if (data) renderFilters(); // « même open space » n'agit que sur la 3D
   renderMain();
   return come;
 }
@@ -392,7 +363,7 @@ function renderStats() {
   const worked = data.agents.filter((a) => a.today?.runs);
   const runs = worked.reduce((t, a) => t + a.today.runs, 0);
   $("#today").textContent = worked.length ? `${data.replay ? "À cette heure" : "Aujourd’hui"} : ${runs} exécution${runs > 1 ? "s" : ""}${data.replay ? ` terminée${runs > 1 ? "s" : ""}` : ""} par ${worked.length} agent${worked.length > 1 ? "s" : ""}` : data.replay ? "Rien de terminé à cette heure" : "Rien d’exécuté aujourd’hui";
-  $("#updated").textContent = `Mis à jour à ${new Date(data.updatedAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}`;
+  $("#updated").textContent = `Mis à jour à ${clockAt(data.updatedAt)}`;
 }
 
 function renderFilters() {
@@ -408,7 +379,7 @@ function renderFilters() {
       .map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${cur === k}" title="${k === "all" ? (agents ? "Tous les agents" : "Toutes les tâches") : `${l} : ${cnt(k)}. Un clic ne montre que ${agents ? "ces agents" : "ces tâches"}`}." aria-label="${l} : ${cnt(k)}">${agents && k !== "all" ? `<i class="dot ${k}"></i>` : l} ${cnt(k)}</button>`)
       .join("")}</div>` +
     (agents
-      ? `<label class="check-line" title="Réunit les agents filtrés dans un seul open space"><input type="checkbox" data-unified ${unified ? "checked" : ""} /> Tous les agents dans un même open space</label>`
+      ? view !== "3d" ? "" : `<label class="check-line" title="Réunit les agents filtrés dans un seul open space"><input type="checkbox" data-unified ${unified ? "checked" : ""} /> Tous les agents dans un même open space</label>`
       : `<button type="button" class="primary wide" data-new-sched>${icon("plus")} Nouvelle tâche planifiée</button>`));
 }
 
@@ -426,13 +397,18 @@ function agentRow(a) {
     ${t?.runs ? `<span class="today-chip ${t.failed ? "bad" : ""}" title="Aujourd’hui : ${t.runs} exécution${t.runs > 1 ? "s" : ""}, ${t.failed} en échec">${t.runs}</span>` : ""}</li>`;
 }
 
+/** Ce que la recherche ou le filtre laisse dans la liste, pour un lecteur d'écran. */
+function sayFound(n, what) {
+  const text = !query && (side === "agents" ? filter : schedFilter) === "all" ? "" : n ? `${n} ${what}${n > 1 ? "s" : ""}` : what === "agent" ? "Aucun agent trouvé" : "Aucune tâche trouvée";
+  if ($("#side-found").textContent !== text) $("#side-found").textContent = text;
+}
 function renderSide() {
   if (!data) return;
   $("#side-count").textContent = side === "agents" ? data.agents.length : data.schedules.length;
   renderFilters();
   if (side === "schedules") {
     keepFocus($("#schedule-list"), () => schedUi.renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id }));
-    return;
+    return sayFound($("#schedule-list").querySelectorAll("[data-sched]").length, "tâche");
   }
   // Par état, ceux qui travaillent en premier : c'est ce qu'on vient voir.
   const groups = Object.entries(STATES)
@@ -441,6 +417,7 @@ function renderSide() {
   redraw($("#agent-list"), groups.length
     ? groups.map((g) => `<li class="group"><i class="dot ${g.k}"></i>${g.label}<span class="count">${g.agents.length}</span></li>${g.agents.map(agentRow).join("")}`).join("")
     : `<li class="empty">Aucun agent ${noAgent(data) ? "pour l’instant" : "trouvé"}.</li>`);
+  sayFound(groups.reduce((n, g) => n + g.agents.length, 0), "agent");
 }
 
 /** Colonnes de consommation de la vue Liste, quand elle est connue. */
@@ -509,6 +486,11 @@ const panel = createAgentPanel($("#detail"), {
   onUsage: () => usage.open(),
 });
 
+/** La fiche d'un agent s'ouvre par-dessus l'écran où l'on est : seuls « Suivre » et « Voir par ses yeux » demandent la 3D. */
+const showAgent = (id) => {
+  if (view !== "agenda") setSide("agents"); // dans l'agenda, la liste reste celle des tâches
+  select(id, true);
+};
 // Reuniões de agentes (e conversa entre dois agentes).
 const meetings = lazy(() => import("./meetings.js"), (m) => m.createMeetings({
   getData: () => data,
@@ -517,11 +499,7 @@ const meetings = lazy(() => import("./meetings.js"), (m) => m.createMeetings({
   toast,
   onChanged: () => refreshNow(),
   onWatch: (id) => film.open(id),
-  onAgent: (id) => {
-    setSide("agents");
-    if (view !== "3d") setView("3d");
-    select(id, true);
-  },
+  onAgent: showAgent,
 }), { refresh: nop }, { onError });
 // Histórico: execuções, agendadas que rodaram e issues por ordem de atividade.
 const historyView = lazy(() => import("./history.js"), (m) => m.createHistory($("#history"), {
@@ -529,11 +507,7 @@ const historyView = lazy(() => import("./history.js"), (m) => m.createHistory($(
   getAuth: () => panel.auth,
   login: () => panel.login(),
   toast,
-  onAgent: (id) => {
-    setSide("agents");
-    setView("3d");
-    select(id, true);
-  },
+  onAgent: showAgent,
   onSchedule: (id) => selectSchedule(id),
   onIssue: (id) => issueDrawer.open(id),
   onRun: (r) => issueDrawer.openRun(r),
@@ -563,12 +537,7 @@ const issueDrawer = lazy(() => import("./ticket.js"), (m) => m.createTicketSheet
   getData: () => data,
   getAuth: () => panel.auth,
   toast,
-  onAgent: (id) => {
-    issueDrawer.close();
-    setSide("agents");
-    setView("3d");
-    select(id, true);
-  },
+  onAgent: (id) => (issueDrawer.close(), showAgent(id)),
   onFull: (id, tab) => (issueDrawer.close(), setView("multica", `tickets/${id}${tab ? `/${tab}` : ""}`)),
   login: () => panel.login(),
   onForm: (d, onDone) => explore.act(d, { onDone: () => (onDone(), refreshNow(), board.reload()) }),
@@ -587,12 +556,7 @@ const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer
   getAuth: () => panel.auth,
   login: () => panel.login(),
   onClose: () => selectSchedule(null),
-  onAgent: (id) => {
-    selectSchedule(null);
-    setSide("agents");
-    if (view === "agenda") setView("3d");
-    select(id, true);
-  },
+  onAgent: (id) => (selectSchedule(null), showAgent(id)),
   onFull: (id) => (selectSchedule(null), setView("multica", `planifiees/${id}`)),
   toast,
   onChanged: () => refreshNow(),
@@ -642,11 +606,7 @@ const todo = createTodoPanel($("#todo"), {
   getAuth: () => panel.auth,
   login: () => panel.login(),
   toast,
-  onAgent: (id) => {
-    setSide("agents");
-    if (view === "agenda") setView("3d");
-    select(id, true);
-  },
+  onAgent: showAgent,
   onIssue: (id) => issueDrawer.open(id),
   onSchedule: (id) => selectSchedule(id),
   onChanged: () => refreshNow(),
@@ -660,7 +620,7 @@ const todo = createTodoPanel($("#todo"), {
   },
   onNew: (items) => {
     const [i] = items;
-    toast(items.length > 1 ? `${items.length} nouveaux points t’attendent.` : `${nameOf(i.agentId) ?? "Un ticket"} ${saysOf(i.kind)}${i.ref ? ` (${i.ref})` : ""}.`);
+    toast(items.length > 1 ? `${items.length} nouveaux points t’attendent.` : `${nameOf(i.agentId) ?? "Un ticket"} ${saysOf(i.kind)}${i.ref ? ` (${i.ref})` : ""}.`, true, { news: true });
     notices.tell(items, nameOf, liveData?.todo?.urgent);
     if (!replay.active) for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
   },
@@ -689,18 +649,20 @@ const chat = lazy(() => import("./chat.js"), (m) => m.createChat($("#chat"), {
     panel.showTab(id, "chat");
   },
 }), { open: false, close: nop, authChanged: nop }, { onError });
+/** Une réponse est arrivée ailleurs qu'à l'écran. La bulle n'est pas forcément chargée : elle ne vient que si l'on veut lire. */
+window.addEventListener("multica:direct", async ({ detail: d }) => {
+  if (d.type !== "chat" || d.action !== "done" || !d.sessionId || !panel.auth.auth || (chat.open && chat.reading(d.sessionId))) return;
+  const id = d.agentId ?? (await api("/api/chat").catch(() => null))?.sessions?.find((x) => x.id === d.sessionId)?.agentId;
+  if (nameOf(id)) toast(`${nameOf(id)} t’a répondu.`, true, { action: { label: "Lire", run: () => chat.show(id, d.sessionId) } });
+});
 
 // ---------- consommation et tableau mural ----------
-const showAgent = (id) => {
-  setSide("agents");
-  if (view === "agenda") setView("3d");
-  select(id, true);
-};
 usage = createUsage({
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
   onAgent: showAgent,
+  say: toast.say,
   onChange: () => (panel.refresh(), view === "2d" && renderMain()),
 });
 setInterval(() => stopped || usage.load(), 60_000);
@@ -787,6 +749,18 @@ const catCard = lazy(() => import("./cat-card.js"), (m) => m.createCatCard({
   pet: (id) => office.delights.pet(id), onChoose: (id) => office.delights.choose(id),
   mayWrite: () => panel.auth.auth || !panel.auth.enabled, login: () => panel.login(), toast,
 }), {}, { onError });
+/** Un chat sans viser l'image : la caméra va le voir, puis sa fiche s'ouvre. */
+const visitCat = (id) => {
+  setView("3d");
+  if (!office.delights.visit(id)) return toast("Ce chat n’est pas là en ce moment.", false);
+  const r = $("#scene").getBoundingClientRect();
+  catCard.show(id, r.left + r.width / 2, r.top + r.height / 2, 60, true);
+};
+const chooseCat = in3d(() => {
+  const list = office.cats.map((c) => ({ value: c.id, label: office.delights.nameOf(c.id) ?? "Un chat sans nom", hint: c.id.startsWith("bureau:") ? "au bureau" : "dehors" })).sort((a, b) => a.hint.localeCompare(b.hint));
+  if (!list.length) return toast("Aucun chat dans ce décor.", false);
+  list.length > 1 ? pick($("#palette-btn"), { title: "Les chats", options: list, onPick: (o) => visitCat(o.value) }) : visitCat(list[0].value);
+});
 for (const [id, set] of [["#scenes", scenesOn], ["#surprise", surpriseOn]]) {
   $(id).checked = set.get();
   $(id).addEventListener("change", (e) => set.set(e.target.checked));
@@ -852,7 +826,7 @@ guard($("#filters"), () => panel.auth, { note: false });
 panel.init();
 
 $("#auth").addEventListener("click", async () => {
-  const me = await api("/api/me").catch((e) => void toast(e.message, false));
+  const me = await api("/api/me").catch((e) => void toast(`${e.message}${panel.auth.auth ? " Tu es toujours connecté." : ""}`, false));
   if (!me) return;
   if (!me.auth) return panel.login();
   ask($("#auth"), { text: "Se déconnecter du panneau ?", hint: "Il faudra le mot de passe pour revenir.", choices: [{ label: "Se déconnecter", tone: "primary", run: async () => {
@@ -927,8 +901,9 @@ $("#filters").addEventListener("click", (e) => {
 $("#filters").addEventListener("change", (e) => {
   if (!e.target.matches("[data-unified]")) return;
   unified = e.target.checked;
+  keep("painel-ensemble", unified ? "oui" : "non");
   applyOfficeFilter();
-  if (view === "3d" && office.mode !== "interior") office.setMode("interior");
+  if (office.mode !== "interior") office.setMode("interior");
 });
 $("#search").addEventListener("input", (e) => {
   query = e.target.value.trim();
@@ -960,13 +935,14 @@ async function refresh(now = false) {
     panel.recheck();
     const json = await res.json();
     if (res.ok) (wait = json.pollSeconds), apply(json);
-    else if (json.health) health.update(json.health);
-    else if (res.status === 401) panel.expired(), health.expired(true);
-    else {
+    else health.update(json.health); // même par un refus, le bureau répond
+    if (res.status === 401) ($("#error").hidden = true), panel.expired(), health.expired(true);
+    else if (!res.ok && !json.health) {
       $("#error").hidden = false;
       $("#error").textContent = `Le bureau a refusé la lecture : ${json.error ?? res.status}`;
     }
   } catch {
+    $("#error").hidden = true; // son message était celui d'avant la coupure
     noteCut(), health.lost();
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
@@ -976,18 +952,13 @@ async function refresh(now = false) {
 // Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
 const health = createHealth($("#health"), { retry: () => refresh(true), login: () => panel.login() });
 const update = createUpdate({ mine: buildOf(import.meta.url), idle: () => presence.state === "idle" && !replay?.active, onNews: () => health.news() });
-addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
+addEventListener("online", () => (refresh(), forecast.retry())); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
 let live = false, stream = null, resting = false; // resting : trop d'onglets ouverts, celui-ci a laissé son flux
 /** Le même numéro pour tous les onglets de ce navigateur : le serveur n'en garde que quatre branchés (il n'ouvre que six connexions). */
 const browserId = (() => {
-  const KEY = "painel-navigateur";
-  try {
-    const id = localStorage.getItem(KEY) ?? Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 12).padEnd(10, "0")).join("");
-    return localStorage.setItem(KEY, id), id;
-  } catch {
-    return "";
-  }
+  const KEY = "painel-navigateur", id = kept(KEY) ?? Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 12).padEnd(10, "0")).join("");
+  return keep(KEY, id) ? id : ""; // rien ne se garde : chaque onglet compterait pour un navigateur
 })();
 // Personne depuis dix minutes, ou page cachée : le serveur est prévenu, et lit Multica moins souvent.
 const presence = createPresence({ onChange: () => (resting && document.hidden) || connectLive() });
@@ -1014,6 +985,7 @@ function connectLive() {
   });
   es.addEventListener("stopped", () => {
     stopped = true;
+    health.update();
     es.close();
     clearTimeout(refreshTimer);
     $("#error").hidden = false;
@@ -1048,11 +1020,10 @@ function apply(json) {
   office.setSchedules(data.schedules);
   garden?.update(data.garden);
   renderCampusOptions();
-  const ends = before && !before.stale ? finished(before.agents, data.agents) : [];
+  const ends = before && !before.stale ? endings(before.agents, data.agents).filter((v) => v.kind !== "stopped") : [];
   office.delights.ended(ends);
   for (const v of ends) office.visit(v);
-  const unread = feed.onData(data, Boolean(before?.stale || json.stale));
-  bar?.badge("feed", $("#feed").hidden ? unread : 0);
+  feed.onData(data, Boolean(before?.stale || json.stale));
   applyHashOnce();
   applyOfficeFilter();
   renderStats();
@@ -1182,14 +1153,14 @@ const syncQuality = () => (($("#quality").value = office.quality), ($("#quality-
 syncQuality();
 $("#quality").addEventListener("change", (e) => (office.setQuality(e.target.value), syncQuality()));
 $("#doze-after").innerHTML = Object.entries(DOZES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
-$("#doze-after").value = dozeOf(localStorage.getItem(DOZE_KEY));
+$("#doze-after").value = dozeOf(kept(DOZE_KEY));
 $("#doze-after").addEventListener("change", (e) => office.setDoze(e.target.value));
 $("#miniature").checked = office.miniature;
 $("#miniature").addEventListener("change", (e) => office.setMiniature(e.target.checked));
-$("#avatar-style").value = localStorage.getItem("painel-avatar") === "robo" ? "robo" : "pessoa";
+$("#avatar-style").value = kept("painel-avatar") === "robo" ? "robo" : "pessoa";
 const avatarWas = $("#avatar-style").value;
 $("#avatar-style").addEventListener("change", (e) => {
-  localStorage.setItem("painel-avatar", e.target.value);
+  keep("painel-avatar", e.target.value);
   $("#avatar-go").hidden = e.target.value === avatarWas;
 });
 $("#avatar-go").addEventListener("click", () => location.reload()); // recria os avatares no estilo escolhido
@@ -1223,6 +1194,7 @@ function switchMuslim(on) {
   syncMuslim();
   renderSide(); // les portraits changent de tenue
   renderMain();
+  home.update();
   furnish.sync();
   toast(on ? "Mode muslim activé. Salam aleykoum !" : "Mode muslim désactivé.");
 }
@@ -1293,13 +1265,11 @@ syncMuslim();
 
 // ---------- feed ao vivo ----------
 const feed = createFeed($("#feed"), {
-  onAgent: (id) => {
-    setSide("agents");
-    if (view === "agenda") setView("3d");
-    select(id, true);
-  },
+  onAgent: showAgent,
   onSchedule: (id) => selectSchedule(id),
-  toast: (...a) => issueDrawer.isOpen || toast(...a), // pendant la lecture d’un ticket, le compteur suffit
+  onUnread: (n) => bar?.badge("feed", n),
+  // Un départ ne coupe aucune lecture : le compteur suffit. Un blocage se dit partout, sauf sur un ticket ouvert.
+  toast: (text, ok, o) => (ok ? ["3d", "home"].includes(view) && !sheet() && !document.querySelector("dialog[open]") : !issueDrawer.isOpen) && toast(text, ok, o),
 });
 
 // ---------- cinq entrées, menu « Créer », explications ----------
@@ -1308,7 +1278,7 @@ bar = createEntries($("#views"), $("#subnav"), {
   open: openPage,
   tools: {
     list: () => toggleSide(),
-    feed: () => (feed.toggle(), bar.badge("feed", 0)),
+    feed: () => feed.toggle(),
     usage: () => usage.open(),
     replay: () => openReplay(),
     chat: () => chat.show(),
@@ -1387,11 +1357,7 @@ const palette = createPalette({
       ...machines.map((m) => ({ key: `um:machine:${m}`, name: `Bâtiment de ${m}` })),
     ];
   },
-  onAgent: (id) => {
-    setSide("agents");
-    if (view === "agenda") setView("3d");
-    select(id, true);
-  },
+  onAgent: showAgent,
   onSchedule: (id) => {
     selectSchedule(id);
     if (view === "3d") office.focusSchedule(id);
@@ -1434,6 +1400,7 @@ const palette = createPalette({
     { fun: true, icon: "gift", label: "Voir la surprise du jour", run: in3d(() => (setView("3d"), office.delights.surprise() || toast("Pas maintenant : une surprise est déjà en route, ou c’est l’heure de la prière.", false))) },
     { fun: true, icon: "package", label: "Voir une livraison : un colis part de l’accueil", run: () => showScene(() => office.delights.deliver(), "Personne n’a de colis pour l’instant : il en arrive un à chaque nouveau travail.") },
     { fun: true, icon: "cat", label: "Appeler le chat : il vient dormir sur un bureau", run: () => showScene(() => office.delights.nap(), "Le chat est occupé, ou personne ne travaille pour l’instant.") },
+    { fun: true, icon: "cat", label: "Les chats : leur donner un nom, les caresser", run: chooseCat },
     { icon: "volume-2", label: "Activer ou couper les sons du bureau", run: () => (sounds.set(!soundsOn()), syncSounds(), toast(soundsOn() ? "Sons du bureau activés." : "Sons du bureau coupés.")) },
     { fun: true, icon: "bed-double", label: "Voir le dortoir des tâches planifiées", run: () => goPlace("dortoir") },
     { fun: true, icon: "moon-star", label: "Voir de nuit", run: () => (($("#clock-mode").value = "21"), $("#clock-mode").dispatchEvent(new Event("change"))) },
@@ -1445,7 +1412,8 @@ const palette = createPalette({
 });
 /** Les menus de Multica s'ajoutent à la recherche dès que leur liste est arrivée. */
 let menus = null;
-const openPalette = () => (palette.open(), (menus ??= explore.load().then(() => palette.refresh())));
+const readMenus = () => (menus ??= explore.load().then((read) => (read ? palette.refresh() : (menus = null)))); // un raté se retente à l'ouverture suivante
+const openPalette = () => (palette.open(), readMenus());
 $("#palette-btn").addEventListener("click", openPalette);
 
 // ---------- arquivar todas as falhas (Agenda) ----------
@@ -1534,6 +1502,8 @@ function goTo(h, { all, foreign }) {
     if (agent) office.setMode("interior");
     setTimeout(() => view === "3d" && (agent ? agent === selectedId && office.focus(agent) : task === schedId && office.focusSchedule(task)), 600); // la vue s'installe d'abord
   }
+  if (foreign && h.agent && !data.agents.some((a) => a.id === h.agent)) toast("Ce lien mène à un agent qui n’est plus dans le bureau.", false);
+  else if (foreign && h.sched && !data.schedules.some((s) => s.id === h.sched)) toast("Ce lien mène à une tâche planifiée qui n’existe plus.", false);
   if (h.todo) openTodoAt(h.todo);
   // Un lien suivi depuis une fiche ticket : elle s'en charge, avec sa flèche de retour.
   if (h.ticket && !(foreign && issueDrawer.isOpen)) h.ticket !== openTicket() && wait.push(issueDrawer.open(h.ticket));
@@ -1626,7 +1596,7 @@ document.addEventListener("pointerdown", (e) => {
 later(() => import("./agent-extra.js"));
 if (!navigator.connection?.saveData) setTimeout(async () => {
   await preload();
-  menus ??= explore.load();
+  readMenus();
   await prayer.sync(); // hors du mode muslim, le rappel de prière se coupe depuis les réglages
   prayer.reload();
 }, 2500);

@@ -55,6 +55,12 @@ test("recherche : une panne partielle se dit et n'est pas gardée, une panne tot
   await assert.rejects(world({ "issue search": none, "doc search": none, "project list": none }).get("/api/find?q=plan"), /panne/);
 });
 
+test("titres des derniers ouverts : une panne se dit, elle ne passe pas pour « supprimé » (#251)", async () => {
+  const names = async (answers) => (await world(answers).get(`/api/find/names?issues=${ID}&docs=${ID}&projects=${ID}`)).body, gone = Object.assign(new Error("exit 1"), { cmd: "multica", stderr: "Error: issue not found" });
+  assert.deepEqual((await names({ "issue get": new Error("délai dépassé"), "doc list": new Error("panne"), "project list": [] })).missing.sort(), ["docs", "issues"]);
+  assert.deepEqual((await names({ "issue get": gone, "doc list": [], "project list": [] })).missing, []);
+});
+
 test("extrait sur une ligne, sans mise en forme", () => {
   assert.equal(flat("# Titre\n\n1. *Un* `code` et snake_case_ici, 2 * 3"), "Titre 1. Un code et snake_case_ici, 2 * 3");
 });
@@ -93,6 +99,8 @@ test("derniers ouverts : le plus récent devant, le titre gardé, ce qui n'exist
   assert.deepEqual(recents().map((r) => [r.kind, r.title]), [["doc", undefined], ["issue", "Doublons"]]);
   opened({ kind: "issue", id: ID });
   assert.equal(recents()[0].title, "Doublons");
+  named({ missing: ["docs"] }, [{ kind: "doc", id: ID }]);
+  assert.equal(recents().length, 2, "Multica n'a pas répondu : rien ne quitte la liste");
   named({}, [{ kind: "doc", id: ID }]);
   assert.deepEqual(recents().map((r) => r.kind), ["issue"]);
   opened({ kind: "issue", id: '"><script>' });

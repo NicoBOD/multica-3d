@@ -2,7 +2,8 @@
 // La première partie est du calcul pur (testé) ; la seconde, la barre de lecture.
 import { icon } from "./icons.js";
 import { holdFocus, keepFocus } from "./keep-focus.js";
-import { LOCALE, TZ } from "./locale.js";
+import { fromField } from "./later.js";
+import { LOCALE, clockAt, dateAt, dayAt, hourAt, tzOffset } from "./locale.js";
 
 const MIN = 60_000, DAY = 86_400_000;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -10,14 +11,11 @@ export const PACES = { lent: ["Lent", 4], normal: ["Normal", 10], rapide: ["Rapi
 
 /** Minuit de cette date dans ce fuseau, en ms. */
 export function midnightOf(date, tz) {
-  const guess = Date.parse(`${date}T00:00:00Z`);
-  const shift = (at) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(at).map((x) => [x.type, x.value]));
-    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at;
-  };
-  const first = guess - shift(guess);
-  return guess - shift(first); // deuxième passage : juste même la nuit du changement d'heure
+  const guess = Date.parse(`${date}T00:00:00Z`), first = guess - tzOffset(tz, guess);
+  return guess - tzOffset(tz, first); // deuxième passage : juste même la nuit du changement d'heure
 }
+/** Les heures écrites sous la frise : [heure, place en %]. Un jour de 23 ou 25 heures, elles ne sont pas à égale distance. */
+export const hourMarks = (day) => [0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => [h, !day || h === 24 ? (h / 24) * 100 : ((fromField(`${day.date}T${String(h).padStart(2, "0")}:00`, day.tz) - day.from) / (day.to - day.from)) * 100]);
 
 /** Prépare une journée : exécutions bornées à ce jour, début et fin de lecture, activité par quart d'heure. */
 export function buildDay({ date, tz, runs, issues = {}, now = Date.now() }) {
@@ -98,8 +96,8 @@ export function skipQuiet(day, t, hold = 0) {
 export function createReplay(el, { api, office, getLive, single, muslim, onFrame, onOpen, onClose, toast }) {
   let day = null, t = 0, playing = false, pace = "normal", raf = 0, last = 0, sig = "", drawn = 0, shape = null, loading = false, note = "", asked = 0, back = () => {}; // back : rend la main à ce qui l'avait
   const hold = () => PACES[pace][1] * MIN * 2.4; // environ 2,4 s à l'écran
-  const hm = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { timeZone: day?.tz, hour: "2-digit", minute: "2-digit" });
-  const dateOf = (offset, from = null) => new Date(Date.parse(`${from ?? new Date().toLocaleDateString("sv", { timeZone: TZ })}T12:00:00Z`) + offset * DAY).toISOString().slice(0, 10);
+  const hm = (ms) => clockAt(ms, day?.tz);
+  const dateOf = (offset, from = null) => new Date(Date.parse(`${from ?? dayAt(Date.now())}T12:00:00Z`) + offset * DAY).toISOString().slice(0, 10);
   const today = () => dateOf(0);
 
   async function load(date) {
@@ -113,7 +111,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
       if (mine !== asked) return;
       day = buildDay(json);
       // Agents très actifs : Multica ne garde que leurs dernières exécutions, le début peut manquer.
-      const known = json.from && Date.parse(json.from), when = known && new Date(known).toLocaleString(LOCALE, { timeZone: json.tz, ...(known >= day.to ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" });
+      const known = json.from && Date.parse(json.from), when = known && dateAt(known, { ...(known >= day.to ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }, json.tz);
       note = known ? `Liste incomplète avant ${when}` : "";
       loading = false;
       t = day.start;
@@ -160,7 +158,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
       snap.shape = shape;
       const next = JSON.stringify(snap.agents.map((a) => [a.id, a.state, a.today.runs, a.work.map((w) => w.id)]));
       if (next !== sig) (sig = next), onFrame(snap);
-      office.setHour(((t - day.from) / 3600_000) % 24);
+      office.setHour(hourAt(t, day.tz));
     }
     const time = el.querySelector(".rp-time"), head = el.querySelector(".rp-head"), range = el.querySelector("input[type=range]"), cap = el.querySelector(".rp-cap");
     if (!time) return;
@@ -194,7 +192,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
         <button type="button" class="icon-btn" data-rp="close" aria-label="Revenir au direct" title="Revenir au direct">${icon("x")}</button></div>
       <div class="rp-line"><div class="rp-bins" aria-hidden="true">${(day?.bins ?? Array(96).fill(0)).map((n) => `<i style="height:${n ? Math.max(8, (n / max) * 100) : 0}%"></i>`).join("")}</div>
         <i class="rp-head"></i><input type="range" min="0" max="${day ? Math.round((day.to - day.from) / MIN) : 1440}" step="1" value="0" aria-label="Heure de la journée" ${wait || !total ? "disabled" : ""} /></div>
-      <div class="rp-foot"><span class="rp-hours">${[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h} h</span>`).join("")}</span></div>
+      <div class="rp-foot"><span class="rp-hours">${hourMarks(loading ? null : day).map(([h, at]) => `<span style="left:${at}%">${h} h</span>`).join("")}</span></div>
       <p class="rp-note">${wait ? "" : `${total ? `${total} exécution${total > 1 ? "s" : ""} par ${who} agent${who > 1 ? "s" : ""}, jusqu’à ${max} en même temps` : "Rien à revoir"}${note ? `. ${note}` : ""}`}</p>`), '[data-rp="prev"]');
     if (day && !loading) frame();
   }

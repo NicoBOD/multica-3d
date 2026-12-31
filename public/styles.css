@@ -219,7 +219,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .agent .task:hover span { text-decoration: underline; }
 .today-chip { flex: none; min-width: 24px; padding: 0 6px; border-radius: 6px; background: var(--panel-2); color: var(--muted); font-size: var(--xs); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .today-chip.bad { background: var(--bad-soft); color: var(--bad); }
-.sched .when { flex: none; width: 88px; font-size: var(--xs); font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; }
+.sched .when { flex: none; width: 5.5rem; font-size: var(--xs); font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; }
 .sched .name { font-size: var(--sm); }
 .sched.paused .when, .sched.paused .name { color: var(--muted); }
 .fail-mark { color: var(--bad); font-weight: 600; }
@@ -237,7 +237,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #lost button { margin: 0 2px 4px; }
 body:not([data-view="3d"]) #lost { display: none; }
 #no-js { position: absolute; inset: 0; z-index: 60; margin: 0; padding: 48px 24px; background: var(--bg); color: var(--text); text-align: center; }
-#error { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 50; max-width: 90%; padding: 8px 14px; border: 1px solid var(--bad); border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-size: var(--sm); }
+#error { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 44; max-width: 90%; padding: 8px 14px; border: 1px solid var(--bad); border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-size: var(--sm); }
+#error:not([hidden]) ~ #health { display: none; } /* un seul bandeau : celui qui dit quoi faire */
 
 #places, #nav-pad, #nav-help { position: absolute; z-index: 12; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); }
 #places { left: 14px; bottom: 14px; display: flex; gap: 2px; max-width: calc(100% - 28px); padding: 5px; overflow-x: auto; }
@@ -465,7 +466,7 @@ form.trig .row label { margin-right: auto; }
 .agenda-head b, .h-cards b { margin-right: 4px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .kpi.bad b, .h-card.bad b { color: var(--bad); }
 .agenda-grid, .h-list { background: var(--panel); border-radius: var(--radius); overflow: hidden; }
-.arow { display: grid; grid-template-columns: minmax(240px, 2.2fr) 120px 3fr; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.arow { display: grid; grid-template-columns: minmax(240px, 2.2fr) 7.5rem 3fr; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); cursor: pointer; }
 .arow:hover { background: var(--panel-2); }
 .arow.selected { background: var(--soft); }
 .arow.header { border-top: 0; cursor: default; background: var(--panel); color: var(--muted); font-size: var(--xs); }
@@ -478,10 +479,14 @@ form.trig .row label { margin-right: auto; }
 .atrack { position: relative; height: 22px; border-radius: 6px; background: var(--panel-2); }
 .atrack i { position: absolute; top: 4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
 .atrack i.band { margin-left: 0; opacity: .75; }
-.atrack.scale { background: none; height: 16px; }
+.atrack.scale { background: none; height: 1rem; container-type: inline-size; }
 .atrack.scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .atrack.scale span:first-child { transform: none; }
 .atrack.scale span:last-of-type { transform: translateX(-100%); }
+/* Frise courte : une heure sur deux, puis le début, le milieu et la fin, puis les deux bouts. */
+@container (max-width: 25rem) { .atrack.scale span:nth-of-type(even) { display: none; } }
+@container (max-width: 13rem) { .atrack.scale span:not(:nth-of-type(4n + 1)) { display: none; } }
+@container (max-width: 8rem) { .atrack.scale span:nth-of-type(5) { display: none; } }
 
 .h-wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .h-part { display: contents; }
@@ -495,7 +500,7 @@ form.trig .row label { margin-right: auto; }
 .h-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .h-chips small { margin-left: auto; font-size: var(--xs); }
 .h-day { padding: 14px 14px 6px; font-size: var(--sm); font-weight: 600; }
-.h-row { display: grid; grid-template-columns: 64px 128px 1fr minmax(140px, 220px); gap: 12px; align-items: start; padding: 9px 14px; border-top: 1px solid var(--line); font-size: var(--sm); }
+.h-row { display: grid; grid-template-columns: 4rem 8rem 1fr minmax(140px, 220px); gap: 12px; align-items: start; padding: 9px 14px; border-top: 1px solid var(--line); font-size: var(--sm); }
 .h-row.clickable { cursor: pointer; }
 .h-row:hover { background: var(--panel-2); }
 .h-row.sel { background: var(--soft); }
@@ -579,7 +584,7 @@ dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line)
 .meet-card { display: flex; flex-direction: column; gap: 8px; }
 .meet-list li.off { opacity: 0.45; cursor: default; }
 .meet-msg { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
-.meet-msg textarea { flex: 1; min-width: 200px; min-height: 0; resize: none; }
+.meet-msg textarea { flex: 1 1 260px; min-width: 0; min-height: 0; resize: none; }
 .meet-msg small { flex-basis: 100%; }
 .meet-absent { display: flex; align-items: center; gap: 8px; color: var(--warn); }
 
@@ -592,7 +597,9 @@ dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line)
 .sm-actions button { min-height: 30px; padding: 3px 10px; font-size: var(--xs); }
 .sm-pick { width: 100%; }
 
-.toast { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); transition: translate var(--quick); z-index: 70; max-width: min(560px, 90vw); padding: 10px 18px; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); box-shadow: var(--shadow); animation: pop 200ms ease-out; }
+/* Messages brefs : empilés en bas, au-dessus de tout, dans la fenêtre ouverte s'il y en a une (toast.js). */
+.toasts { position: fixed; inset: auto 0 92px; z-index: 70; display: flex; flex-direction: column; align-items: center; gap: 8px; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; }
+.toast { max-width: min(560px, 90vw); padding: 10px 18px; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); box-shadow: var(--shadow); animation: pop 200ms ease-out; pointer-events: auto; }
 .toast.bad { background: var(--bad); color: #fff; }
 .toast button { margin: -4px -8px -4px 14px; padding: 4px 10px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .18); color: inherit; font-weight: 650; }
 .toast button:hover { background: rgb(255 255 255 / .3); }
@@ -601,7 +608,7 @@ dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line)
 @media (max-width: 820px) {
   main { position: relative; }
   #side { position: absolute; z-index: 30; top: 0; bottom: 0; left: 0; box-shadow: var(--shadow); }
-  .h-row { grid-template-columns: 56px 1fr; }
+  .h-row { grid-template-columns: 3.5rem 1fr; }
   .h-row > :nth-child(n + 3) { grid-column: 2; }
 }
 @container stage (max-width: 760px) {
@@ -609,7 +616,11 @@ dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line)
   #places .sep { display: none; }
   #nav-pad { bottom: 88px; }
   #nav-help { right: 14px !important; bottom: 88px; }
+  /* Au-dessus des flèches qu'elle explique, et de son bouton « Aide ». */
+  #stage:has(#nav-pad:not([hidden])) #nav-help { top: 14px; bottom: auto; max-height: calc(100% - 275px); overflow-y: auto; }
 }
+/* Téléphone couché : pas de place au-dessus, elle se met à côté. */
+@media (max-height: 500px) { #stage:has(#nav-pad:not([hidden])) #nav-help { right: 178px !important; top: auto; bottom: 14px; max-height: calc(100% - 28px); overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 1ms !important; animation-duration: 1ms !important; } }
 
 /* Les modèles, en tête d'un formulaire */

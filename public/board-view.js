@@ -2,7 +2,7 @@
 // et renvoient du HTML ; les portraits sont posés après coup (data-who), pour comparer des textes courts.
 import { CARD, DUES, TABLE, ZOOMS, addDays, dayGap, isDone, nameOf, projectName } from "./board-data.js";
 import { icon } from "./icons.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, localAt } from "./locale.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const PRIORITY = { urgent: "Urgente", high: "Haute", medium: "Moyenne", low: "Basse" };
@@ -19,7 +19,7 @@ export function bars(p) {
 export const priorityName = (p) => PRIORITY[p] ?? "Sans priorité";
 // Créer un format de date coûte cher, et un tableau en écrit des centaines : un seul de chaque sorte.
 const DAY = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", day: "numeric", month: "short" }), DAY_YEAR = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-const STAMP = new Intl.DateTimeFormat(LOCALE, { timeZone: TZ, day: "numeric", month: "short", year: "2-digit" });
+const STAMP = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "2-digit" });
 /** Une date en toutes lettres, sans « hier » ni « demain ». */
 export const plainDay = (day, today) => (day.slice(0, 4) === today.slice(0, 4) ? DAY : DAY_YEAR).format(new Date(`${day}T12:00:00Z`));
 export function dayText(day, today) {
@@ -30,7 +30,7 @@ export function dayText(day, today) {
   if (n === -1) return "hier";
   return plainDay(day, today);
 }
-const dateText = (at) => (at ? STAMP.format(new Date(at)) : "");
+const dateText = (at) => (at ? STAMP.format(localAt(at)) : "");
 export function propText(ctx, id, v) {
   const p = ctx.props.get(id);
   if (v === undefined || v === null || !p) return "";
