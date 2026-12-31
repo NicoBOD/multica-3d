@@ -2,7 +2,7 @@
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { keepFocus } from "./keep-focus.js";
-import { LOCALE } from "./locale.js";
+import { dateAt } from "./locale.js";
 import { civil } from "./prayer.js";
 import { settings } from "./rites.js";
 import { SOURCE } from "./verses-data.js";
@@ -87,7 +87,7 @@ export function createVerse({ onChange = () => {} } = {}) {
   const render = () => keepFocus(dlg, draw, '[data-v="next"]');
   function draw() {
     const p = today(shift), fr = frenchOf(p, french?.verses);
-    const day = new Date(Date.now() + shift * DAY).toLocaleDateString(LOCALE, { timeZone: settings.place.tz, weekday: "long", day: "numeric", month: "long" });
+    const day = dateAt(Date.now() + shift * DAY, { weekday: "long", day: "numeric", month: "long" }, settings.place.tz);
     dlg.innerHTML = `<header><div><h2>Verset du jour</h2><p>${shift ? esc(day) : "Aujourd’hui"}</p></div><button type="button" class="close" data-v="close" aria-label="Fermer">${icon("x")}</button></header>
       <blockquote><p lang="ar" dir="rtl">${esc(arabicOf(p))}</p>${fr ? `<p class="fr">${esc(fr)}</p>` : ""}<footer>${esc(p.ref)}</footer></blockquote>
       ${fr ? "" : asked !== true && !lost ? `<p class="v-note">Lecture de la traduction…</p>` : lost ? `<p class="v-note">La traduction n’a pas pu être lue. Ferme cette fenêtre et rouvre-la pour réessayer.</p>` : `<p class="v-note">La traduction française n’est pas installée. Lance <code>npm run traduction</code> dans le dossier du projet pour l’ajouter.</p>`}

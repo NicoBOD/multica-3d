@@ -2,11 +2,12 @@ import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt } from "./locale.js";
+import { lasted } from "./when.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { isEnded, statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
-import { bindDraft, failed } from "./sender.js";
+import { bindDraft, failed, keyed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 import { WAITS, busyOn, cutNote, isOff } from "./work.js";
@@ -41,11 +42,7 @@ function ago(iso) {
   if (min < 48 * 60) return `il y a ${Math.round(min / 60)} h`;
   return `il y a ${Math.round(min / 1440)} j`;
 }
-function duration(a, b) {
-  if (!a) return "";
-  const s = Math.round(((b ? new Date(b) : Date.now()) - new Date(a)) / 1000);
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
-}
+const duration = (a, b) => (a ? lasted(a, b ?? undefined) : "");
 
 /** Le numéro et le titre d'un ticket, qui ouvrent sa fiche (voir le clic sur [data-wrun] dans app.js). */
 const ticketHtml = (i) => {
@@ -143,7 +140,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     const html = `
       <h2>${face(a, "big")}<span id="detail-nom">${esc(a.name)}</span></h2>
       <div class="meta"><span class="dot ${a.state}"></span> ${STATE_LABEL[a.state]} · ${esc(a.machine)} · ${esc(a.provider)}${a.squad ? ` · ${esc(a.squad)}${a.leader ? " (chef)" : ""}` : ""}</div>
-      <div class="meta">${a.today?.runs ? `<b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ${a.today.ok} terminée${a.today.ok > 1 ? "s" : ""}${a.today.failed ? ` · ${a.today.failed} en échec` : ""}${a.today.lastAt ? ` · dernière à ${new Date(a.today.lastAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · ${a.review} en revue` : ""}</div>
+      <div class="meta">${a.today?.runs ? `<b>${a.today.runs}</b> exécution${a.today.runs > 1 ? "s" : ""} aujourd’hui · ${a.today.ok} terminée${a.today.ok > 1 ? "s" : ""}${a.today.failed ? ` · ${a.today.failed} en échec` : ""}${a.today.lastAt ? ` · dernière à ${clockAt(a.today.lastAt)}` : ""}` : "N’a encore rien fait aujourd’hui"}${a.review ? ` · ${a.review} en revue` : ""}</div>
       ${winsLine(a.wins) ? `<div class="meta wins">${icon("trophy")} ${esc(winsLine(a.wins, isMuslim()))}</div>` : ""}
       ${usageLine(agentId)}
       <div class="head-actions">
@@ -483,7 +480,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         const field = f.querySelector("textarea"), text = field.value, key = `ticket:${f.dataset.issue}`;
-        const { refused } = await api(`/api/issues/${f.dataset.issue}/comment`, { text, agentId, agentName: a?.name });
+        const { refused } = await keyed([f.dataset.issue, agentId, text], (again) => api(`/api/issues/${f.dataset.issue}/comment`, { text, agentId, agentName: a?.name, again }));
         if (draftOf(key) === text) dropDraft(key);
         toast(refused ? "Consigne envoyée, mais Multica n’a pas voulu réveiller cet agent." : isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.", !refused);
         if (field.value === text) (field.value = ""), (f.hidden = true);

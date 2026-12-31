@@ -1,6 +1,7 @@
 // Le bureau est-il à jour ? Un bandeau discret quand Multica, ou le bureau lui-même, ne répond plus :
 // depuis quand, pourquoi, et un bouton pour réessayer. Il s'en va tout seul au retour.
 import { icon } from "./icons.js";
+import { storage } from "./kept.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const SEEN = "painel-version-vue";
@@ -34,7 +35,7 @@ export function status({ health = null, link = null, pollSeconds = 30 }) {
 }
 const pad = (s) => (s ? ` ${s}` : "");
 
-export function createHealth(el, { retry, login = () => {}, store = globalThis.localStorage ?? null }) {
+export function createHealth(el, { retry, login = () => {}, store = storage }) {
   let lostAt = null, health = null, seen = null, news = false, expired = false, busy = false, html = "", sure = null;
   try {
     seen = store?.getItem(SEEN) ?? null;

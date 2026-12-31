@@ -1,29 +1,29 @@
 // Dates et durées dites simplement, à l'heure du bureau.
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, TZ, clockAt, dateAt, dayAt, tzOffset } from "./locale.js";
 
-const time = (d) => new Date(d).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-const dayOf = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
 /** « aujourd'hui à 12:03 », « hier à 9:10 », « 3 déc. à 14:00 ». */
 export function when(iso) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
-  const today = dayOf(Date.now()), day = dayOf(iso);
-  if (day === today) return `aujourd’hui à ${time(iso)}`;
-  if (day === dayOf(Date.now() - 86_400_000)) return `hier à ${time(iso)}`;
-  return `${new Date(iso).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "short", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) })} à ${time(iso)}`;
+  const today = dayAt(Date.now()), day = dayAt(iso);
+  if (day === today) return `aujourd’hui à ${clockAt(iso)}`;
+  if (day === shift(today, -1)) return `hier à ${clockAt(iso)}`;
+  return `${dateAt(iso, { day: "numeric", month: "short", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) })} à ${clockAt(iso)}`;
 }
 export function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
   return m < 1 ? "à l’instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : when(iso);
 }
+/** « 45 s », « 12 min », « 1 h 05 ». On arrondit la durée entière avant de la découper : jamais « 60 min » ni « 1 h 60 ». */
 export function lasted(from, to = Date.now()) {
-  const s = Math.max(0, (new Date(to) - new Date(from)) / 1000);
-  return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")}`;
+  const s = Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000)), m = Math.round(s / 60);
+  return s < 60 ? `${s} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 /** Un jour du calendrier (AAAA-MM-JJ) : « 13 juil. ». */
-export const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", ...(d.slice(0, 4) === dayOf(Date.now()).slice(0, 4) ? {} : { year: "numeric" }) });
-export const todayIs = () => dayOf(Date.now());
+export const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", ...(d.slice(0, 4) === dayAt(Date.now()).slice(0, 4) ? {} : { year: "numeric" }) });
+export const todayIs = () => dayAt(Date.now());
 
-const shift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Un autre jour du calendrier : il ne compte pas les heures, que les changements d'heure faussent. */
+export const shift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** Les dates les plus demandées pour une échéance : [AAAA-MM-JJ, libellé]. */
 export function quickDays(today) {
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay(), next = (want) => shift(today, ((want - dow + 7) % 7) || 7);
@@ -48,7 +48,7 @@ export function readDay(text, today) {
 
 /** L'instant où il sera `hour` heures demain, à l'heure du bureau. */
 export function tomorrowAt(hour, now = Date.now(), tz = TZ) {
-  const wall = (ms) => Date.parse(`${new Date(ms).toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T")}Z`);
+  const wall = (ms) => ms + tzOffset(tz, ms);
   const day = new Date(wall(now) + 86_400_000).toISOString().slice(0, 10), want = Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00Z`);
   let ms = want;
   for (let k = 0; k < 2; k++) ms += want - wall(ms);

@@ -2,7 +2,7 @@
 // Les paroles sont les vrais messages du ticket ; les nouveaux s'ajoutent tant que la fenêtre est ouverte.
 import { icon } from "./icons.js";
 import { holdFocus, keepFocus } from "./keep-focus.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt } from "./locale.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const MAX = 210;
@@ -114,7 +114,7 @@ export function createFilm(el, { api, office, onOpen, onClose, onMinutes, toast 
       fill(".fm-top", `<span class="fm-title">${meeting ? `<b>${esc(meeting.identifier ?? "Réunion")}</b> ${esc(meeting.title)}` : "Ouverture de la réunion…"}</span>
         <button type="button" data-fm="minutes" ${meeting && takes.length ? "" : "disabled"}>${icon("file-text")} Compte rendu</button>
         <button type="button" class="icon-btn" data-fm="close" aria-label="Quitter la réunion" title="Quitter la réunion">${icon("x")}</button>`);
-      fill(".fm-sub", `${take ? `<b>${esc(take.name)}</b><small>${esc(new Date(take.at).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small><p>${esc(take.text)}</p>`
+      fill(".fm-sub", `${take ? `<b>${esc(take.name)}</b><small>${esc(clockAt(take.at))}</small><p>${esc(take.text)}</p>`
         : end ? `<p>${takes.length ? "Tout a été dit pour l’instant. La suite s’affichera ici." : "Personne n’a encore écrit. Les messages s’afficheront ici dès leur arrivée."}</p>` : ""}${noRoom ? `<p class="fm-note">Cette réunion est hors de la vue actuelle. Pour voir la salle, retire le filtre des agents ou choisis « Siège » dans Réglages, Bâtiment.</p>` : ""}`);
       fill(".fm-keys", `<button type="button" class="icon-btn" data-fm="prev" aria-label="Message précédent" title="Message précédent" ${takes.length && i > 0 ? "" : "disabled"}>${icon("skip-back")}</button>
         <button type="button" class="primary rp-play" data-fm="play" aria-label="${playing && take ? "Pause" : "Lecture"}" ${takes.length ? "" : "disabled"}>${icon(playing && take ? "pause" : "play")}</button>

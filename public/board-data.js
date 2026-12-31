@@ -1,6 +1,7 @@
 // Tableau des tickets : les règles seules, sans affichage. Mêmes règles que Multica pour les
 // colonnes, les déplacements permis et les vues enregistrées.
 import { finder } from "./find.js";
+import { dayAt } from "./locale.js";
 import { baseLabel } from "./statuses.js";
 
 export const LAYOUTS = [["board", "Tableau", "columns-3"], ["swimlane", "Couloirs", "rows-3"], ["list", "Liste", "list"], ["table", "Grille", "table-2"], ["gantt", "Planning", "chart-gantt"]];
@@ -116,10 +117,7 @@ function propIs(t, id, wanted) {
   return wanted.some((w) => (w === "none" ? v === undefined : Array.isArray(v) ? v.map(String).includes(String(w)) : v !== undefined && String(v) === String(w)));
 }
 /** Le jour d'une date, à l'heure du bureau. */
-export function dayIn(tz) {
-  const format = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }); // le créer coûte cher : une fois pour toutes
-  return (at) => format.format(new Date(at));
-}
+export const dayIn = (tz) => (at) => dayAt(at, tz);
 
 export function filterOf(ctx, state, { today, dayOf, only = null }) {
   const { f } = state, fits = finder(state.q);

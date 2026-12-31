@@ -125,3 +125,14 @@ test("ce qui manque au compte rendu est écrit dedans", async (t) => {
   assert.match(text, /replie les discussions résolues/);
   assert.match(text, /# pas fermé\n```\n/);
 });
+
+test("un message renvoyé part avec sa clé ; une CLI qui ne la connaît pas l'envoie sans elle (#269)", async (t) => {
+  const again = "0123456789abcdef0123456789abcdef", flag = `--idempotency-key=${again}`;
+  const r = await room(t, {}, { initial: [open()] });
+  await r.ask("POST", `/${M}/message`, { text: "On reprend", again });
+  assert.ok(r.calls.at(-1).endsWith(` ${flag}`), r.calls.at(-1));
+  await r.ask("POST", `/${M}/message`, { text: "On reprend", again: "x; rm -rf" });
+  assert.doesNotMatch(r.calls.at(-1), /idempotency|rm/);
+  const old = await room(t, { "issue comment add": (args) => (args.includes(flag) ? refuse("unknown flag: --idempotency-key")() : {}) }, { initial: [open()] });
+  assert.deepEqual((await old.ask("POST", `/${M}/message`, { text: "On reprend", again })).missed, []);
+});

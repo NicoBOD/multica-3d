@@ -1,6 +1,7 @@
 // Aménagement du bureau : le sol, les séparations et la place des pièces. Chaque navigateur garde
 // ses choix. Le sol et les séparations valent pour le mode muslim, la place des pièces partout.
 import { cleanRooms } from "./floorplan.js";
+import { keep, kept } from "./kept.js";
 
 /** Chaque style existe en sol et en séparations : on peut les accorder ou les mélanger. */
 export const FLOORS = {
@@ -24,7 +25,7 @@ export function cleanInterior(v) {
 }
 function read() {
   try {
-    return JSON.parse(localStorage.getItem(KEY));
+    return JSON.parse(kept(KEY));
   } catch {
     return null; // rien de gardé, ou illisible : on repart de l'aménagement d'origine
   }
@@ -34,11 +35,7 @@ export const interior = () => current;
 /** Change une partie de l'aménagement et la garde pour la prochaine visite. */
 export function setInterior(change) {
   current = cleanInterior({ ...current, ...change });
-  try {
-    localStorage.setItem(KEY, JSON.stringify(current));
-  } catch {
-    // Mémoire du navigateur pleine : le choix vaut jusqu'à la fermeture de la page.
-  }
+  keep(KEY, JSON.stringify(current));
   return current;
 }
 

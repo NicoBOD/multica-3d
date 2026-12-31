@@ -65,7 +65,7 @@ export function createStandIn(host, handlers, build) {
     places: () => [], ears: () => null, film: () => null,
     rites,
     // Les petites scènes attendent un public ; ce qui dépend de leur réponse reste vrai.
-    delights: { ended() {}, nameOf: () => "", pet() {}, choose() {}, surprise: () => false, deliver: () => false, celebrate: () => false, nap: () => false },
+    delights: { ended() {}, nameOf: () => "", pet() {}, visit: () => false, choose() {}, surprise: () => false, deliver: () => false, celebrate: () => false, nap: () => false },
     get quality() {
       return LEVELS[kept("painel-qualidade")] ?? "belle";
     },

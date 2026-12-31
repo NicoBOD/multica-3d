@@ -11,8 +11,9 @@ import { createPicker } from "./board-pick.js";
 import { bars, cardHtml, cellText, chipText, colName, columnHead, dot, esc, ganttHtml, plainDay, priorityName, rowHtml, tableHead, tableRow, who } from "./board-view.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, TZ, clockAt } from "./locale.js";
 import { activeWork } from "./work.js";
+import { keep, kept } from "./kept.js";
 
 const SAVE = "painel-kanban", STEP = 30, ROWS = 120, EVERY = 12_000;
 const LOT = 200, LOT_DELETE = 100; // tickets par commande : les limites de Multica
@@ -22,7 +23,7 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString(LOCALE)} ${n > 
 export function createBoard(el, { getData, getAuth, login, toast, onIssue, explore, onChanged = () => {}, onViews = () => {} }) {
   let state = blankState(), opened = null; // opened : l'état tel qu'une vue enregistrée l'a posé
   try {
-    state = restoreState(JSON.parse(localStorage.getItem(SAVE)));
+    state = restoreState(JSON.parse(kept(SAVE)));
   } catch {}
   let meta = null, ctx = contextOf(null), all = new Map(), epoch = null, seq = 0, over = false;
   const UNREAD = { canRead: false, canAct: false, reason: "" }; // les droits, tant qu'on ne les a pas lus
@@ -69,7 +70,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const say = (s) => ($("[data-say]").textContent = s);
   const get = (id) => pend.over(all.get(id));
   const view = () => meta?.views.find((v) => v.id === state.view) ?? null;
-  const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ ...state, q: "" })); } catch {} };
+  const save = () => keep(SAVE, JSON.stringify({ ...state, q: "" }));
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   /** Les portraits : le visage 3D d'un agent, les initiales d'une personne, un groupe pour une équipe. */
   function faces(root) {
@@ -318,7 +319,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       only ? `<span class="b-chip fixed" title="Multica fait ce tri : les filtres de cette vue ne se modifient pas ici">Filtres de la vue <b>${esc(view()?.name ?? "")}</b>${only.over ? ` (${only.size.toLocaleString(LOCALE)} premiers tickets)` : ""}</span>` : "",
     ].join("");
     const limits = { open: " (il y en a trop : une partie n’est pas affichée)", done: " (sans les plus anciens terminés)" }[over] ?? "";
-    const late = error ? `<span class="b-late" role="status">${icon("triangle-alert")}Multica ne répond pas. Tickets lus à ${new Date(readAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}.</span>` : "";
+    const late = error ? `<span class="b-late" role="status">${icon("triangle-alert")}Multica ne répond pas. Tickets lus à ${clockAt(readAt)}.</span>` : "";
     const some = countFilters(f) || state.q;
     put(chips, `${late}<span class="b-count">${some || only || !state.subs ? `${n.toLocaleString(LOCALE)} sur ${plural(total, "ticket")}` : plural(total, "ticket")}${limits}${last.masked.length ? `, dont ${maskedText()}` : ""}</span>${last.masked.length ? SHOW : ""}${list}
       ${some ? `<button type="button" class="b-link" data-clear>Effacer les filtres</button>` : ""}

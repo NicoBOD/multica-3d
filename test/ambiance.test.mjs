@@ -59,3 +59,19 @@ test("la météo réelle n'est lue que si on la demande, avec une position arron
   setWeatherMode("soleil");
   await f.sync(); // coupe la minuterie
 });
+test("après un raté, la météo réessaie vite, et aussitôt que le réseau revient (#222)", async (t) => {
+  const waits = [], notes = [];
+  t.mock.method(globalThis, "setTimeout", (f, ms) => waits.push(ms));
+  let down = true, asked = 0;
+  const f = createForecast({ api: async () => { asked++; if (down) throw new Error("réseau coupé"); return { sky: "pluie", temp: 9 }; }, place: () => ({ lat: 1, lon: 1 }), onChange: (x) => notes.push(x.note) });
+  setWeatherMode("reelle");
+  await f.sync();
+  assert.match(notes.at(-1), /Indisponible/);
+  assert.ok(waits.at(-1) >= 60_000 && waits.at(-1) <= 120_000);
+  down = false;
+  await f.retry();
+  assert.deepEqual([notes.at(-1), waits.at(-1), asked], ["Pluie, 9 °C", 30 * 60_000, 2]);
+  await f.retry();
+  assert.equal(asked, 2, "rien n'a manqué : rien à relire");
+  setWeatherMode("soleil");
+});

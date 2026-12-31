@@ -14,7 +14,7 @@ function node() {
     fire(t, e = {}) { return Promise.all((heard[t] ?? []).map((f) => f({ preventDefault() {}, stopPropagation() {}, target: el, ...e }))); },
     querySelector(s) { return this.miss?.(s) ? null : kids.get(s) ?? (kids.set(s, node()), kids.get(s)); },
     querySelectorAll: () => [], contains: () => false, closest: () => null, matches: () => false, focus() {}, setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
-    insertBefore(x) { this.childNodes.push(x); }, remove() {},
+    insertBefore(x) { this.childNodes.push(x); }, appendChild() {}, remove() {},
   };
   return el;
 }
@@ -219,4 +219,24 @@ test("portrait sans 3D : les initiales, sans rien laisser passer dans l'image (#
 test("questions : les écrans des agents, des tâches et des réunions n'utilisent plus la fenêtre du navigateur (#114)", async () => {
   const dir = new URL("../public/", import.meta.url);
   for (const f of ["agent-panel.js", "agent-extra.js", "schedules.js", "history.js", "meetings.js", "app.js"]) assert.doesNotMatch(await readFile(new URL(f, dir), "utf8"), /(?<![.\w])(confirm|prompt)\(/, f);
+});
+
+test("discuter : la bulle dit si une discussion est sous les yeux, pour n'annoncer que les autres (#124)", async () => {
+  const b = await bubble((p) => (p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: null }));
+  assert.deepEqual([b.chat.reading("s1"), b.chat.reading("s2")], [true, false]);
+  b.stop();
+  assert.equal(b.chat.reading("s1"), false);
+});
+
+test("réunions : un compte rendu lent ne remplace pas celui qu'on a demandé ensuite (#122)", async (t) => {
+  const { createMeetings } = await import("../public/meetings.js"), waiting = [], made = [];
+  t.mock.method(globalThis, "fetch", (path) => new Promise((ok) => waiting.push([path, (json) => ok({ ok: true, status: 200, json: async () => json })])));
+  t.mock.method(doc, "createElement", () => (made.push(Object.assign(node(), { open: false, showModal() { this.open = true; } })), made.at(-1)));
+  const meet = createMeetings({ getData: () => ({ agents: [], meetings: [] }), getAuth: () => READY, login() {}, toast() {}, onChanged() {}, onAgent() {}, onWatch() {} });
+  const reads = [meet.minutes("un"), meet.minutes("deux")], dlg = made[0];
+  await until(() => waiting.length === 2);
+  waiting[1][1]({ file: "b.md", text: "Le second" }), await reads[1];
+  waiting[0][1]({ file: "a.md", text: "Le premier" }), await reads[0];
+  assert.match(dlg.innerHTML, /Le second/);
+  assert.doesNotMatch(dlg.innerHTML, /Le premier/);
 });

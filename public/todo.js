@@ -9,13 +9,14 @@ import { holdFocus } from "./keep-focus.js";
 import { keep, kept } from "./kept.js";
 import { digitOf, handIn } from "./keys.js";
 import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js";
-import { LOCALE, TZ } from "./locale.js";
+import { dateAt } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { ask } from "./pick.js";
 import { canSee, guard } from "./readonly.js";
 import { restScene } from "./rest-scene.js";
 import { UNDO_MS } from "./undo.js";
 import { WAITS, isOff } from "./work.js";
+import { keyed } from "./sender.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const KINDS = {
@@ -35,7 +36,7 @@ export function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
   if (m < 60) return m < 1 ? "à l’instant" : `il y a ${m} min`;
   if (m < 48 * 60) return `il y a ${Math.round(m / 60)} h`;
-  return `le ${new Date(iso).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "long" })}`;
+  return `le ${dateAt(iso, { day: "numeric", month: "long" })}`;
 }
 /** Ce qu'un point dit de lui-même, en une ligne. */
 export const titleOf = (i) => i.issue?.title || i.schedule?.title || i.title || "Message";
@@ -282,7 +283,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     if (!text) return box.querySelector("textarea")?.focus();
     // Le brouillon ne part qu'une fois la réponse arrivée.
     leave(i, async () => {
-      await api(`/api/issues/${i.issue.id}/comment`, { text, agentId: a?.id, agentName: a?.name });
+      await keyed([i.issue.id, text], (again) => api(`/api/issues/${i.issue.id}/comment`, { text, agentId: a?.id, agentName: a?.name, again }));
       if (draftOf(key).trim() === text) dropDraft(key);
       return api("/api/todo/act", { key: i.key, act: "answered" }).catch(() => null); // la réponse est partie : le reste n'est pas un échec
     }, () => (a ? `Réponse envoyée à ${a.name}.` : "Réponse ajoutée au ticket."), { undoable: false });
@@ -292,7 +293,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     const { i, name, linked } = it;
     let out;
     try {
-      out = await (linked ? api(`/api/answer/${encodeURIComponent(id)}`, body, { keepalive }) : api(`/api/ticket/${encodeURIComponent(i.issue.id)}/comment`, { text, parent: id }, { keepalive }));
+      out = await (linked ? api(`/api/answer/${encodeURIComponent(id)}`, body, { keepalive }) : keyed([i.issue.id, id, text], (again) => api(`/api/ticket/${encodeURIComponent(i.issue.id)}/comment`, { text, parent: id, again }, { keepalive })));
     } catch (e) {
       if (e.gone) lasts.delete(i.key), load();
       throw e;
@@ -489,7 +490,7 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
   const KEY = "painel-notifs";
   const inBrowser = window.isSecureContext && "Notification" in window;
   let server = { available: false, on: false };
-  const browserOn = () => inBrowser && Notification.permission === "granted" && localStorage.getItem(KEY) === "oui";
+  const browserOn = () => inBrowser && Notification.permission === "granted" && kept(KEY) === "oui";
 
   function show() {
     const locked = server.available && !getAuth()?.auth;
@@ -513,7 +514,7 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
       if (server.available) server = await api("/api/notify", { on, test: on });
       else {
         if (on && (await Notification.requestPermission()) !== "granted") throw new Error("le navigateur a refusé");
-        localStorage.setItem(KEY, on ? "oui" : "non");
+        keep(KEY, on ? "oui" : "non");
       }
       toast(on ? "Notifications activées." : "Notifications coupées.");
     } catch (e) {

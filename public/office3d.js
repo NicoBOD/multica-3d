@@ -11,7 +11,7 @@ import { createRio } from "./rio.js";
 import { SHORE } from "./sea.js";
 import { SQUARE } from "./street.js";
 import { createRender } from "./render.js";
-import { keep, kept } from "./kept.js";
+import { keep, kept, tabKeep, tabKept } from "./kept.js";
 import { createLoop, DOZE_KEY, dozeMs } from "./pace.js";
 import { createGang, createTwins } from "./gang.js";
 import { tidy } from "./reflections.js";
@@ -23,7 +23,7 @@ import { FLOOR_MATTER, matter, setMatter } from "./matter.js";
 import { placeTags, remeasure } from "./tags.js";
 import { face } from "./faces.js";
 import { FAR, createNavigation } from "./navigate.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt, dateAt, dayAt as dayOf, hourAt } from "./locale.js";
 import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
 import { animate, buildPerson, hueOf } from "./avatar.js";
 import { icon } from "./icons.js";
@@ -379,7 +379,7 @@ function buildAvatar(agent) {
   g.userData.ring = ring;
   // Padrão: pessoas. Robôs só se escolhidos no seletor "Avatar" (o modo muslim usa sempre pessoas).
   const hue = new THREE.Color().setHSL(hueOf(agent.name), 0.55, 0.55);
-  const robot = !muslim && localStorage.getItem("painel-avatar") === "robo" ? makeRobot(agent.look?.outfit === "flamengo" ? new THREE.Color(0xc8102e) : hue) : null;
+  const robot = !muslim && kept("painel-avatar") === "robo" ? makeRobot(agent.look?.outfit === "flamengo" ? new THREE.Color(0xc8102e) : hue) : null;
   if (robot) {
     g.add(robot.scene);
     robot.play("Idle", 0);
@@ -452,7 +452,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const rites = given ?? createRites(); // heures de prière et temps forts (mode muslim)
   let rite = isMuslim() ? rites.state() : null; // l'instant présent, relu à chaque image
   let riteSig = "";
-  let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
+  let themeName = THEMES[kept("painel-tema")] ? kept("painel-tema") : "premium";
   THEME = themeOf(themeName);
   const rio = createRio(scene, { hemi, sun, ambient, shown: THEME.city, onReady: settled });
   rio.cityMats.push([lampGlow, 1.1]);
@@ -1783,7 +1783,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const when = new Date(s.nextRunAt);
       const mins = Math.round((when - now) / 60000);
       const rel = mins <= 0 ? "maintenant" : mins < 60 ? `dans ${mins} min` : mins < 1440 ? `dans ${Math.floor(mins / 60)} h ${mins % 60 ? `${mins % 60} min` : ""}` : `dans ${Math.round(mins / 1440)} j`;
-      const hm = when.toLocaleString(LOCALE, { timeZone: TZ, ...(mins < 1440 ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit" });
+      const hm = dateAt(when, { ...(mins < 1440 ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit" });
       const soon = mins <= 15;
       b.soon = soon;
       const html = `<div class="al-time ${soon ? "soon" : ""}">${esc(hm)}, ${esc(rel)}</div><div class="al-title">${esc(s.title)}</div><div class="al-who">${esc(ag?.name ?? "—")}</div>`;
@@ -1887,9 +1887,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   /** Próximas execuções: horário grande, título e agente; destaca o que roda em menos de 1 h. */
   function drawOne(board) {
     if (board.far) {
-      const at = schedules.filter((s) => s.status === "active" && s.nextRunAt).map((s) => new Date(s.nextRunAt)), day = (d) => d.toLocaleDateString("en-CA", { timeZone: TZ }), today = day(new Date());
-      const n = at.filter((d) => day(d) === today).length, soon = at.filter((d) => d - Date.now() < 3_600_000).length;
-      return drawGlance(board, { items: [{ n: at.length ? new Date(Math.min(...at)).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "–", label: "prochaine tâche", tone: "time", wide: 1.7 }, { n: soon, label: "dans l’heure", tone: "head" }, { n, label: "aujourd’hui", tone: "head" }] }, inks());
+      const at = schedules.filter((s) => s.status === "active" && s.nextRunAt).map((s) => new Date(s.nextRunAt)), today = dayOf(Date.now());
+      const n = at.filter((d) => dayOf(d) === today).length, soon = at.filter((d) => d - Date.now() < 3_600_000).length;
+      return drawGlance(board, { items: [{ n: at.length ? clockAt(Math.min(...at)) : "–", label: "prochaine tâche", tone: "time", wide: 1.7 }, { n: soon, label: "dans l’heure", tone: "head" }, { n, label: "aujourd’hui", tone: "head" }] }, inks());
     }
     const x = board.canvas.getContext("2d");
     const { width: w, height: h } = board.canvas;
@@ -1904,7 +1904,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     x.fillText("Prochaines tâches planifiées", pad, 62 * u);
     x.fillStyle = "#8fb3d1";
     x.font = `${36 * u}px system-ui, sans-serif`;
-    const now = new Date().toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+    const now = clockAt(Date.now());
     x.textAlign = "right";
     x.fillText(now, w - pad, 62 * u);
     x.textAlign = "left";
@@ -1912,8 +1912,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const ROWS = 6;
     const rowH = (h - 130 * u) / ROWS;
     const next = schedules.filter((s) => s.status === "active" && s.nextRunAt).slice(0, ROWS);
-    const tz = { timeZone: TZ };
-    const todayStr = new Date().toLocaleDateString(LOCALE, { ...tz, day: "2-digit", month: "2-digit" });
+    const todayStr = dateAt(Date.now(), { day: "2-digit", month: "2-digit" });
     const fit = (str, max) => {
       if (x.measureText(str).width <= max) return str;
       while (str.length > 1 && x.measureText(str + "…").width > max) str = str.slice(0, -1);
@@ -1922,8 +1921,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     next.forEach((s, i) => {
       const top = 115 * u + i * rowH;
       const when = new Date(s.nextRunAt);
-      const day = when.toLocaleDateString(LOCALE, { ...tz, day: "2-digit", month: "2-digit" });
-      const hm = when.toLocaleTimeString(LOCALE, { ...tz, hour: "2-digit", minute: "2-digit" });
+      const day = dateAt(when, { day: "2-digit", month: "2-digit" });
+      const hm = clockAt(when);
       const soon = when - Date.now() < 60 * 60_000;
       x.fillStyle = soon ? ink.soon : ink.row;
       x.fillRect(pad * 0.6, top + 4 * u, w - pad * 1.2, rowH - 8 * u);
@@ -1976,13 +1975,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let lost = false, again = false;
   const LOST_KEY = "painel-3d-perdue";
   renderer.domElement.addEventListener("webglcontextlost", () => {
-    (lost = true), (again = Date.now() - Number(sessionStorage.getItem(LOST_KEY) ?? 0) < 600_000);
+    (lost = true), (again = Date.now() - Number(tabKept(LOST_KEY) ?? 0) < 600_000);
     loop.pause(true), onLost(again);
   });
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     if (again) return;
     const busy = () => document.querySelector("dialog[open]") || [...document.querySelectorAll("textarea, form input:not([type=checkbox])")].some((e) => e.checkVisibility() && e.value !== e.defaultValue);
-    const reload = () => (busy() ? setTimeout(reload, 2000) : (sessionStorage.setItem(LOST_KEY, Date.now()), location.reload()));
+    const reload = () => (busy() ? setTimeout(reload, 2000) : (tabKeep(LOST_KEY, Date.now()), location.reload()));
     reload();
   });
 
@@ -2212,7 +2211,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const firstName = (n) => String(n ?? "").split(/[\s—–-]+/)[0];
   const hello = () => {
     if (isMuslim()) return "Salam aleykoum";
-    const h = Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hour12: false }));
+    const h = hourAt();
     return h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
   };
   /** Balão + aceno por ~3 s; turnTo = para onde virar a cabeça (sentado). */
@@ -2246,7 +2245,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     quiet: (av) => !av.spot || !av.g.visible || HUSH.has(av.spot.kind) || Boolean(rite?.phase === "prayer" || rite?.phase === "khutba" || rite?.phase === "tarawih") || visits.get(av.agent?.id) !== null,
     ctx: () => {
       const n = isMuslim() ? rites.state().next : null;
-      return { agents: data?.agents ?? [], meetings: data?.meetings ?? [], muslim: isMuslim(), tea: !isMuslim() || rite?.tea || rite?.where === "table", sky, hour: Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" })), next: n && { label: n.label, minutes: Math.round((n.at - Date.now()) / 60_000) } };
+      return { agents: data?.agents ?? [], meetings: data?.meetings ?? [], muslim: isMuslim(), tea: !isMuslim() || rite?.tea || rite?.where === "table", sky, hour: Math.floor(hourAt()), next: n && { label: n.label, minutes: Math.round((n.at - Date.now()) / 60_000) } };
     },
   });
   /** Un agent arrive devant toi : il salue et dit pourquoi il est venu. */
@@ -2404,7 +2403,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const clock = new THREE.Clock();
   let last = 0, miniature = false; // effet maquette, au choix dans les réglages
   try {
-    miniature = localStorage.getItem("painel-maquette") === "oui";
+    miniature = kept("painel-maquette") === "oui";
   } catch {}
   const lit = [];
   /** Dessine la scène telle quelle, sans faire avancer le temps. */
@@ -2778,7 +2777,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     setTheme(name) {
       themeName = THEMES[name] ? name : "premium";
       THEME = themeOf(themeName);
-      localStorage.setItem("painel-tema", themeName);
+      keep("painel-tema", themeName);
       rio.show(THEME.city);
       scene.background = THEME.city ? null : new THREE.Color(isMuslim() ? 0xe6dcc6 : 0xdfe3e0);
       host.dataset.theme = themeName;
@@ -2868,7 +2867,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     setMiniature(on) {
       miniature = Boolean(on);
       try {
-        localStorage.setItem("painel-maquette", on ? "oui" : "non");
+        keep("painel-maquette", on ? "oui" : "non");
       } catch {}
       loop.wake();
     },

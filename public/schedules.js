@@ -6,7 +6,7 @@ import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron, splitTz } from "./cron.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
-import { LOCALE, TZ } from "./locale.js";
+import { TZ, clockAt, dateAt, dayAt } from "./locale.js";
 import { SILENT } from "./reach.js";
 import { put } from "./reread.js";
 import { canSee, guard } from "./readonly.js";
@@ -15,6 +15,7 @@ import { WAITS, busyOn, isOff, offNote } from "./work.js";
 import { holdFocus, keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
 import { createUndo } from "./undo.js";
+import { shift, todayIs } from "./when.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -23,16 +24,11 @@ const RUN_STATUS = { issue_created: `${icon("file-text")} ticket créé`, comple
 
 function when(iso) {
   if (!iso) return "—";
-  const d = new Date(iso);
-  const fmt = (o) => d.toLocaleString(LOCALE, { timeZone: TZ, ...o });
-  const day = (x) => x.toLocaleDateString(LOCALE, { timeZone: TZ });
-  const today = new Date();
-  const tomorrow = new Date(Date.now() + 86400_000);
-  const hm = fmt({ hour: "2-digit", minute: "2-digit" });
-  if (day(d) === day(today)) return `aujourd’hui ${hm}`;
-  if (day(d) === day(tomorrow)) return `demain ${hm}`;
-  if (d < today && day(d) === day(new Date(Date.now() - 86400_000))) return `hier ${hm}`;
-  return `${fmt({ day: "2-digit", month: "2-digit" })} ${hm}`;
+  const today = todayIs(), day = dayAt(iso), hm = clockAt(iso);
+  if (day === today) return `aujourd’hui ${hm}`;
+  if (day === shift(today, 1)) return `demain ${hm}`;
+  if (day === shift(today, -1)) return `hier ${hm}`;
+  return `${dateAt(iso, { day: "2-digit", month: "2-digit" })} ${hm}`;
 }
 
 /** Le fuseau où un horaire part vraiment ; vide si Multica ne le dit pas. */
@@ -48,7 +44,7 @@ function cadence(s) {
 
 /** Les heures d'une suite de passages, en clair : les douze premières, puis combien d'autres. */
 export function hoursOf(occ) {
-  const hours = occ.slice(0, 12).map((t) => new Date(t).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })).join(", ");
+  const hours = occ.slice(0, 12).map((t) => clockAt(t)).join(", ");
   return !occ.length ? "aucun passage" : occ.length > 12 ? `${hours} et ${occ.length - 12} autres` : hours;
 }
 const next24 = (s) => (s.status === "active" ? s.triggers.filter((t) => t.cron).flatMap((t) => occurrences(t.cron, t.tz, Date.now(), 24)).sort((a, b) => a - b) : []);
@@ -107,14 +103,14 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
   const fails = data.schedules.filter((s) => s.lastRun?.status === "failed" && !s.lastRun.acked).length;
   const in24 = rows.reduce((n, r) => n + r.occ.length, 0);
   const next = rows.filter((r) => r.occ.length).sort((a, b) => a.occ[0] - b.occ[0])[0];
-  const startHour = new Date(now).toLocaleString(LOCALE, { timeZone: TZ, hour: "2-digit" });
+  const startHour = dateAt(now, { hour: "2-digit" });
   const hourMarks = Array.from({ length: H / 3 + 1 }, (_, i) => {
     const t = now + i * 3 * 3600_000;
-    return `<span style="left:${(i * 3 * 100) / H}%">${new Date(t).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit" })}</span>`;
+    return `<span style="left:${(i * 3 * 100) / H}%">${dateAt(t, { hour: "2-digit" })}</span>`;
   }).join("");
 
   const row = ({ s, occ }) => {
-    const at = (t) => new Date(t).toLocaleString(LOCALE, { timeZone: TZ });
+    const at = (t) => dateAt(t);
     const ticks = tracks(occ, now, H)
       .map((x) => (x.width ? `<i class="band" style="left:${x.left}%;width:${x.width}%" title="Du ${at(x.from)} au ${at(x.to)}"></i>` : `<i style="left:${x.left}%" title="${at(x.from)}"></i>`))
       .join("");
@@ -133,7 +129,7 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
       <div class="kpi"><b>${data.schedules.length - active.length}</b><span>en pause</span></div>
       <div class="kpi ${fails ? "bad" : ""}"><b>${fails}</b><span>échecs en attente</span></div>
       <div class="kpi"><b>${in24}</b><span>exécutions dans les prochaines 24 h</span></div>
-      <div class="kpi wide"><b>${next ? new Date(next.occ[0]).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "—"}</b><span>${next ? `prochaine : ${esc(next.s.title)}` : "aucune dans les prochaines 24 h"}</span></div>
+      <div class="kpi wide"><b>${next ? clockAt(next.occ[0]) : "—"}</b><span>${next ? `prochaine : ${esc(next.s.title)}` : "aucune dans les prochaines 24 h"}</span></div>
     </div>
     <div class="agenda-grid" role="table" aria-label="Tâches planifiées">
       <div class="arow header" role="row"><div class="atitle" role="columnheader">Tâche · agent · fréquence</div><div class="anext" role="columnheader">Prochaine</div><div class="atrack scale" role="columnheader" aria-label="Passages des prochaines 24 heures">${hourMarks}<em style="left:0" title="maintenant (${startHour})"></em></div></div>

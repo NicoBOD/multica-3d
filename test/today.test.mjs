@@ -82,3 +82,18 @@ test("une tâche de nuit compte le jour où elle finit, comme au jardin ; une t�
   assert.deepEqual([t.of("a").runs, t.of("a").ok], [2, 1]);
   assert.equal(t.successes()["2026-10-22"], 1);
 });
+
+test("la dernière exécution dit comment elle s'est finie, une fois relue (#214)", async () => {
+  const at = (h) => `2026-10-22T${h}:00:00Z`, runs = [{ id: "1", status: "completed", started_at: at("10"), completed_at: at("11") }];
+  const t = createToday({ multica: async () => runs, now: () => NOW });
+  assert.equal(t.lastOf("a"), null);
+  await t.refresh(["a"]);
+  assert.equal(t.lastOf("a"), "ok");
+  for (const [status, last, end] of [["failed", "failed", "13"], ["cancelled", "stopped", null], ["completed", "ok", "17"]]) {
+    runs.unshift({ id: String(runs.length + 1), status, started_at: at(String(11 + runs.length)), completed_at: end && at(end) }, { id: "file", status: "running", started_at: at("18") });
+    t.finished("a");
+    assert.equal(t.lastOf("a"), null, "pas encore relu");
+    await t.reread("a");
+    assert.equal(t.lastOf("a"), last);
+  }
+});

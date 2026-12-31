@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
-import { refusedIn } from "./cli.mjs";
+import { refusedIn, sendKey, withExtras } from "./cli.mjs";
 import { hostAllowed, readHosts, relayed } from "./config.mjs";
 import { createLogin } from "./login.mjs";
 import { mask } from "./mask.mjs";
@@ -132,6 +132,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
     openRead && !passwordHash && !relayed(req)
     && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
     && hostAllowed(req.headers.host, allowedHosts ?? readHosts("localhost"));
+  const post = withExtras(multica);
   const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onLocal, onStart, acks, looks, talks });
 
   /** Retorna true se tratou a requisição. */
@@ -209,12 +210,12 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
         return send(res, 200, { issue: issueSummary(issue) }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/comment$/.exec(path)) && req.method === "POST") {
-        const { text, agentId, agentName } = await readJson(req);
+        const { text, agentId, agentName, again } = await readJson(req);
         if (!ID.test(m[1]) || !String(text ?? "").trim()) return send(res, 400, { error: "Écris la consigne." }), true;
         // A menção é o que acorda o agente: comentário sem menção não dispara run.
         const mention = agentId && ID.test(agentId) ? `[@${String(agentName ?? "agent").replace(/[[\]]/g, "")}](mention://agent/${agentId}) ` : "";
         const refused = refusedIn(await withTempFile(mention + String(text) + FOOTER, (file) =>
-          multica(["issue", "comment", "add", m[1], "--content-file", file, "--allow-external-file"]),
+          post(["issue", "comment", "add", m[1], "--content-file", file, "--allow-external-file"], sendKey(again)),
         )).includes(agentId);
         if (mention && !refused) onStart(agentId, "Répond à un commentaire");
         onTouched();

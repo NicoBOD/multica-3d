@@ -1,6 +1,7 @@
 // Recherche rapide (Ctrl+K) : tickets, documents et projets d'un seul coup. Multica cherche dans les
 // titres, les descriptions, les commentaires et le texte des documents ; ici, on réunit et on nettoie.
 import { ID, bad } from "./catalog-json.mjs";
+import { isGone } from "./meetings.mjs";
 
 const LIMIT = { issues: 12, docs: 6, projects: 5 };
 const list = (res, ...keys) => (Array.isArray(res) ? res : (keys.map((k) => res?.[k]).find(Array.isArray) ?? []));
@@ -56,14 +57,15 @@ export function createFind({ multica, clean = (t) => String(t ?? ""), now = () =
     return { ...out, missing };
   }
 
-  /** Titres d'éléments ouverts récemment, quand le navigateur n'en connaît que l'identifiant. */
+  /** Titres d'éléments ouverts récemment, quand le navigateur n'en connaît que l'identifiant. missing : ce que Multica n'a pas pu dire, à ne pas prendre pour « supprimé ». */
   async function names({ issues, docs, projects }) {
-    const pick = async (kind, ids, make) => (ids.length ? (await all(kind).catch(() => [])).filter((x) => ids.includes(x.id)).map(make) : []);
+    const missing = new Set(), lost = (kind, none) => () => (missing.add(kind), none);
+    const pick = async (kind, ids, make) => (ids.length ? (await all(kind).catch(lost(kind, []))).filter((x) => ids.includes(x.id)).map(make) : []);
     const [a, b, c] = await Promise.all([
-      Promise.all(issues.map((id) => multica(["issue", "get", id]).then(issue, () => null))).then((l) => l.filter(Boolean)),
+      Promise.all(issues.map((id) => multica(["issue", "get", id]).then(issue, (e) => (isGone(e) ? null : lost("issues", null)())))).then((l) => l.filter(Boolean)),
       pick("docs", docs, doc), pick("projects", projects, project),
     ]);
-    return { issues: a, docs: b, projects: c };
+    return { issues: a, docs: b, projects: c, missing: [...missing] };
   }
 
   async function handle(req, res, path, url, { send }) {

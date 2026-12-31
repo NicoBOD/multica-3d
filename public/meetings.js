@@ -14,8 +14,8 @@ import { ask, pickOpen } from "./pick.js";
 import { isOff, offNote } from "./work.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
-import { LOCALE, TZ } from "./locale.js";
-import { failed } from "./sender.js";
+import { dateAt } from "./locale.js";
+import { failed, keyed } from "./sender.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -68,6 +68,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   let picked = []; // ids, na ordem (o primeiro coordena)
   let mode = "new";
   let filterText = "";
+  let turn = 0; // la dernière demande de compte rendu gagne
   let minutes = null; // compte rendu affiché : { id, file, text }
   let past = null; // réunions finies, lues à l'ouverture de la liste
   let creating = false; // une réunion est en route : choisir un agent rallume le bouton, pas l'envoi
@@ -99,22 +100,24 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   /** Le compte rendu d'une réunion : à lire, copier ou télécharger. */
   async function openMinutes(id) {
     if (!canSee(getAuth())) return login();
+    const mine = ++turn;
+    let got;
     mode = "minutes";
     minutes = null;
     renderMinutes();
     if (!dlg.open) dlg.showModal();
     try {
-      minutes = { id, ...(await api(`/api/meetings/${id}/minutes`)) };
+      got = { id, ...(await api(`/api/meetings/${id}/minutes`)) };
     } catch (e) {
-      minutes = { id, error: e.message };
+      got = { id, error: e.message };
     }
-    if (mode === "minutes") renderMinutes();
+    if (mine === turn && mode === "minutes") (minutes = got), renderMinutes(), got.error || toast.say?.("Compte rendu affiché."); // un autre compte rendu a pu être demandé depuis
   }
   function renderMinutes() {
     keepFocus(dlg, () => (dlg.innerHTML = `<div class="meet-form"><header><h2 id="meet-titre">Compte rendu</h2>
         ${toList()}
         ${ASK}<button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
-      ${!minutes ? `<p class="muted">Lecture des messages…</p>` : minutes.error ? `<p class="error">${esc(minutes.error)}</p>` : `<div class="mn-text">${markdown(minutes.text.replace(/^# (Compte rendu : )?/, "## "))}</div>
+      ${!minutes ? `<p class="muted" role="status">Lecture des messages…</p>` : minutes.error ? `<p class="error" role="alert">${esc(minutes.error)}</p>` : `<div class="mn-text">${markdown(minutes.text.replace(/^# (Compte rendu : )?/, "## "))}</div>
         <footer class="mn-foot"><button type="button" class="primary" data-x="download">${icon("download")} Télécharger</button><button type="button" data-x="copy">${icon("copy")} Copier</button>
           ${openOnes().some((m) => m.id === minutes.id) ? `<button type="button" data-ask="${minutes.id}" title="Envoie un message dans le ticket de la réunion">${icon("send")} Demander une synthèse au coordinateur</button>` : ""}</footer>`}</div>`), ".close");
   }
@@ -208,7 +211,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
           </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « Nouvelle réunion ».</p>`}
         ${done.length ? `<h3>Réunions passées</h3>${done.map((m) => `
           <div class="meet-card">
-            <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(new Date(m.createdAt).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }))} · ${m.status === "expired" ? "sans nouvelles depuis deux jours" : esc(statusLabel(m.status))}</small></div>
+            <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(dateAt(m.createdAt, { day: "numeric", month: "long", year: "numeric" }))} · ${m.status === "expired" ? "sans nouvelles depuis deux jours" : esc(statusLabel(m.status))}</small></div>
             ${see(m)}
           </div>`).join("")}` : ""}
       </div>`), ".close");
@@ -241,7 +244,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     sending.add(id);
     form.querySelector("[type=submit]").setAttribute("aria-busy", "true");
     try {
-      const { missed, warning } = await api(`/api/meetings/${id}/message`, { text, names: names([...(m?.agents ?? []), ...(m?.absent ?? [])]) });
+      const { missed, warning } = await keyed([id, text], (again) => api(`/api/meetings/${id}/message`, { text, names: names([...(m?.agents ?? []), ...(m?.absent ?? [])]), again }));
       if (draftOf(`reunion:${id}`) === text) dropDraft(`reunion:${id}`); // écrit pendant l'envoi : on le garde
       const field = dlg.querySelector(`[data-msg="${id}"]`);
       if (field?.value === text) (field.value = ""), fit(field);
@@ -362,7 +365,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const button = dlg.querySelector("[data-ask]");
     if (button) button.disabled = true;
     try {
-      const { missed } = await api(`/api/meetings/${m.id}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents) });
+      const { missed } = await keyed([m.id, "synthese"], (again) => api(`/api/meetings/${m.id}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents), again }));
       if (missed.includes(m.coordinator)) toast(`Message envoyé, mais ${notCalled([m.coordinator])} : la synthèse ne viendra pas toute seule.`, false);
       else toast("Synthèse demandée. Elle arrivera dans le ticket de la réunion.");
       onChanged();

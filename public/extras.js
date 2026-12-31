@@ -7,19 +7,20 @@ import { icon } from "./icons.js";
 import { arrange, mark, score } from "./find.js";
 import { keepFocus } from "./keep-focus.js";
 import { put } from "./reread.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt } from "./locale.js";
 import { named, opened, recents } from "./recent.js";
 import { statusClass, statusLabel } from "./statuses.js";
+import { createEndings } from "./visits.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const redraw = (box, html) => keepFocus(box, () => put(box, html));
-const hm = (d = new Date()) => d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 
 // ---------- feed ao vivo ----------
 
-export function createFeed(el, { onAgent, onSchedule, toast }) {
+export function createFeed(el, { onAgent, onSchedule, toast, onUnread = () => {} }) {
   let prev = null;
+  const endings = createEndings();
   const events = [];
   let unread = 0, count = 0;
   el.innerHTML = `<div class="feed-head"><b>En direct</b><span class="muted small">depuis l’ouverture de la page</span><button type="button" class="feed-close icon-btn" aria-label="Fermer">${icon("x")}</button></div><ul class="feed-list"></ul>`;
@@ -32,16 +33,23 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
   });
 
   let quiet = false; // après une journée revue : on note, sans tout annoncer d'un coup
-  function push(ev, notify) {
+  let said = {}; // annonces de cette lecture : début, blocage, échec
+  function push(ev, notify = null) {
     events.unshift({ ...ev, at: new Date(), n: ++count });
     events.length = Math.min(events.length, 60);
-    unread++;
-    if (notify && !quiet) toast(ev.text, ev.kind !== "bad");
+    if (el.hidden) unread++;
+    if (notify) (said[notify] ??= []).push(ev.text);
+  }
+  /** Une relève de six agents fait une annonce, pas six. */
+  function announce() {
+    const tell = (list, ok, many) => list?.length && !quiet && toast(list.length > 1 ? `${list.length} ${many}` : list[0], ok, { news: true });
+    tell(said.start, true, "agents ont commencé."), tell(said.blocked, false, "agents sont bloqués."), tell(said.failed, false, "tâches planifiées ont échoué.");
+    said = {};
   }
 
   function render() {
     redraw(list, events.length
-      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}${e.a || e.s ? `<button type="button" class="bare" data-at="${e.n}">${esc(e.text)}</button>` : `<span>${esc(e.text)}</span>`}</li>`).join("")
+      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${clockAt(e.at)}</span>${icon(e.icon)}${e.a || e.s ? `<button type="button" class="bare" data-at="${e.n}">${esc(e.text)}</button>` : `<span>${esc(e.text)}</span>`}</li>`).join("")
       : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`);
   }
 
@@ -63,39 +71,45 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
           if (a.state !== b.state) {
             const [ic, txt] = {
               working: ["play", `${a.name} a commencé${task ? ` ${task}` : ""} sur ${a.machine}`],
-              idle: b.state === "working" ? ["circle-check", `${a.name} a terminé et part en salle de repos`] : ["coffee", `${a.name} est disponible`],
+              idle: b.state === "working" ? [] : ["coffee", `${a.name} est disponible`], // sa fin se dit quand on sait comment elle s'est passée
               blocked: ["octagon-alert", `${a.name} est bloqué (${a.blocked[0]?.identifier ?? "en attente"})`],
               offline: ["power-off", `${a.name} est hors ligne (${a.machine})`],
             }[a.state];
-            push({ kind: a.state === "blocked" ? "bad" : a.state === "working" ? "good" : "info", icon: ic, a: a.id, text: txt }, a.state === "working" || a.state === "blocked");
+            if (txt) push({ kind: a.state === "blocked" ? "bad" : a.state === "working" ? "good" : "info", icon: ic, a: a.id, text: txt }, { working: "start", blocked: "blocked" }[a.state]);
           } else if (a.state === "working") {
             const prevTask = b.work?.[0]?.issue?.identifier ?? b.work?.[0]?.label ?? "";
             if (task && task !== prevTask) push({ kind: "good", icon: "refresh-cw", a: a.id, text: `${a.name} passe à ${task}` });
           }
+        }
+        for (const e of endings([...prev.agents.values()], data.agents)) {
+          const name = cur.agents.get(e.agentId)?.name, on = e.issue ? ` ${e.issue.ref}` : "";
+          if (name) push({ a: e.agentId, ...{
+            done: { kind: "info", icon: "circle-check", text: `${name} a terminé${on} et part en salle de repos` },
+            missed: { kind: "bad", icon: "circle-x", text: `${name} n’a pas réussi${on || " cette fois"}` },
+            stopped: { kind: "info", icon: "circle-stop", text: `${name} s’est arrêté et part en salle de repos` },
+          }[e.kind] });
         }
         for (const id of prev.agents.keys()) if (!cur.agents.has(id)) push({ kind: "info", icon: "archive", text: `${prev.agents.get(id).name} a quitté le bureau` });
         for (const s of data.schedules) {
           const b = prev.sched.get(s.id);
           if (!b || !s.lastRun || s.lastRun.id === b.lastRun?.id) continue;
           const bad = s.lastRun.status === "failed";
-          push({ kind: bad ? "bad" : "good", icon: bad ? "circle-x" : "alarm-clock", s: s.id, text: `${s.title} : ${bad ? "échouée" : "exécutée"}` }, bad);
+          push({ kind: bad ? "bad" : "good", icon: bad ? "circle-x" : "alarm-clock", s: s.id, text: `${s.title} : ${bad ? "échouée" : "exécutée"}` }, bad ? "failed" : null);
         }
+        announce();
       }
       prev = cur;
       render();
-      return unread;
+      onUnread(unread);
     },
     open() {
       el.hidden = false;
-      unread = 0;
+      onUnread((unread = 0));
       render();
     },
     toggle() {
       if (el.hidden) this.open();
       else el.hidden = true;
-    },
-    get unread() {
-      return unread;
     },
   };
 }

@@ -1,9 +1,11 @@
 // Vie du bureau : les agents se saluent quand ils se croisent, et bavardent autour du thé.
 // Ce qu'ils disent sur le travail vient des vraies données ; le reste n'est que politesse.
 
+import { keep, kept } from "./kept.js";
+
 const KEY = "painel-discussions";
-export const chatterOn = () => localStorage.getItem(KEY) !== "non";
-export const setChatter = (on) => localStorage.setItem(KEY, on ? "oui" : "non");
+export const chatterOn = () => kept(KEY) !== "non";
+export const setChatter = (on) => keep(KEY, on ? "oui" : "non");
 
 const first = (n) => String(n ?? "").split(/[\s—–-]+/)[0];
 const many = (n, one) => `${n} ${one}${n > 1 ? "s" : ""}`;

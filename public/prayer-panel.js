@@ -8,6 +8,7 @@ import { canSee } from "./readonly.js";
 import { MINUTES, IDS, cleanReminder, reminderAt } from "./reminder.js";
 import { PHASES, PREVIEWS, settings } from "./rites.js";
 import { today as verseToday } from "./verse.js";
+import { drop, keep, kept } from "./kept.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clock = (t, tz) => new Date(t + tzOffset(tz, t)).toLocaleTimeString(LOCALE, { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
@@ -147,18 +148,18 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
   async function announce(s) {
     if (s.preview || !s.phase || s.since !== s.prayer?.at || s.elapsed > LATE) return;
     if (document.hidden && s.elapsed < 3) return; // l'onglet que l'on regarde passe d'abord : il montre le message et « Arrêter »
-    const key = String(s.since), isNew = () => localStorage.getItem("painel-priere-annonce") !== key;
+    const key = String(s.since), isNew = () => kept("painel-priere-annonce") !== key;
     // Un seul onglet joue l'appel. Celui que le navigateur garde muet laisse la place aux autres.
-    const mayRing = () => settings.sound && tried !== key && localStorage.getItem("painel-priere-sonne") !== key;
+    const mayRing = () => settings.sound && tried !== key && kept("painel-priere-sonne") !== key;
     if (isNew() || mayRing()) await inTurn(async () => {
       const first = isNew();
-      if (first) localStorage.setItem("painel-priere-annonce", key);
+      if (first) keep("painel-priere-annonce", key);
       let heard = null;
       if (mayRing()) {
         tried = key;
-        localStorage.setItem("painel-priere-sonne", key);
+        keep("painel-priere-sonne", key);
         heard = await sound.play();
-        if (heard === "blocked") localStorage.removeItem("painel-priere-sonne");
+        if (heard === "blocked") drop("painel-priere-sonne");
       }
       if (first || heard === "playing" || heard === "flute") say(`C’est l’heure : ${s.prayer.label}.`, heard, s.until);
     });
@@ -224,7 +225,7 @@ export function createPrayerPanel(el, { office, toast, onShow, onPlace = () => {
 function createReminders({ getAuth, toast, onChange }) {
   const KEY = "painel-priere-rappel";
   let server = null, busy = false;
-  let conf = cleanReminder(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {});
+  let conf = cleanReminder(JSON.parse(kept(KEY) ?? "null") ?? {});
 
   async function load() {
     server = null;
@@ -232,7 +233,7 @@ function createReminders({ getAuth, toast, onChange }) {
       const r = await api("/api/reminder").catch(() => null);
       // Sans connexion possible, un rappel coupé sur l'ordinateur ne pourrait jamais être activé : la page prévient.
       if (r?.available && (r.on || getAuth()?.auth)) (server = r), (conf = cleanReminder(r));
-      else conf = cleanReminder(JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {});
+      else conf = cleanReminder(JSON.parse(kept(KEY) ?? "null") ?? {});
     }
     onChange();
   }
@@ -240,7 +241,7 @@ function createReminders({ getAuth, toast, onChange }) {
     const before = conf;
     conf = cleanReminder(next);
     onChange();
-    if (!server) return localStorage.setItem(KEY, JSON.stringify(conf)), spoken && toast(spoken);
+    if (!server) return keep(KEY, JSON.stringify(conf)), spoken && toast(spoken);
     busy = true;
     try {
       server = await api("/api/reminder", { ...conf, place: settings.place.name, shift: settings.shift });
@@ -264,8 +265,8 @@ function createReminders({ getAuth, toast, onChange }) {
     check() {
       if (server || busy) return;
       const r = reminderAt(Date.now(), conf, settings.place, settings.shift);
-      if (!r || localStorage.getItem(`${KEY}-dit`) === r.key) return;
-      localStorage.setItem(`${KEY}-dit`, r.key);
+      if (!r || kept(`${KEY}-dit`) === r.key) return;
+      keep(`${KEY}-dit`, r.key);
       toast(`${r.title}. ${r.body}`);
       if (document.visibilityState !== "visible" && globalThis.isSecureContext && globalThis.Notification?.permission === "granted") new Notification(r.title, { body: r.body, icon: "/brand/logo.svg", tag: "multica-3d-priere" });
     },

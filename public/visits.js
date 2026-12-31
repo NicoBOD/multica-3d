@@ -1,10 +1,12 @@
 // Les agents viennent te voir : quand ils ont fini, ou quand ils attendent ta réponse.
 // Ici, seulement les règles (qui vient, quand, combien de temps) : la marche est dans office3d.js.
 
+import { keep, kept } from "./kept.js";
+
 export const VISIT_MODES = [["tout", "Toujours"], ["attente", "Quand on m’attend"], ["jamais", "Jamais"]];
 const KEY = "painel-visites";
-export const visitMode = () => (VISIT_MODES.some(([k]) => k === globalThis.localStorage?.getItem(KEY)) ? localStorage.getItem(KEY) : "tout");
-export const setVisitMode = (m) => localStorage.setItem(KEY, m);
+export const visitMode = () => (VISIT_MODES.some(([k]) => k === kept(KEY)) ? kept(KEY) : "tout");
+export const setVisitMode = (m) => keep(KEY, m);
 
 const STAY = 14; // secondes passées devant toi
 const TOGETHER = 3; // visiteurs en même temps
@@ -13,7 +15,11 @@ const PATIENCE = { done: 90, urgent: 600 }; // au-delà, la nouvelle n'en est pl
 
 const taskOf = (a) => a?.work?.find((w) => !w.queued) ?? a?.work?.[0] ?? null;
 
-/** Ce que deux lectures successives ont à annoncer : les agents qui viennent de finir. */
+const grew = (now, was, k) => (now?.[k] ?? 0) > (was?.[k] ?? 0);
+const LAST = { ok: "done", failed: "missed", stopped: "stopped" }; // « last » vient du serveur (today.mjs)
+const kindOf = (now, was) => (grew(now, was, "failed") ? "missed" : grew(now, was, "ok") ? "done" : LAST[now?.last] ?? null);
+
+/** Ce que deux lectures successives ont à annoncer : les agents qui viennent de finir. kind vaut null tant que le résultat n'est pas connu. */
 export function finished(before, after) {
   const prev = new Map((before ?? []).map((a) => [a.id, a]));
   const out = [];
@@ -21,9 +27,27 @@ export function finished(before, after) {
     const b = prev.get(a.id);
     if (!b || b.state !== "working" || a.state !== "idle") continue;
     const w = taskOf(b), issue = w?.issue ?? null;
-    out.push({ agentId: a.id, kind: (a.today?.failed ?? 0) > (b.today?.failed ?? 0) ? "missed" : "done", issue: issue && { id: issue.id, ref: issue.identifier }, chat: w?.kind === "chat" });
+    out.push({ agentId: a.id, kind: kindOf(a.today, b.today), issue: issue && { id: issue.id, ref: issue.identifier }, chat: w?.kind === "chat" });
   }
   return out;
+}
+const PENDING = 20_000; // au-delà, le résultat ne viendra plus
+
+/**
+ * Les mêmes fins, rendues une fois leur résultat connu : le bureau voit l'agent s'arrêter, puis relit deux ou trois
+ * secondes plus tard comment c'est allé. Ni réussite ni échec (annulé, ou jamais su) : « stopped ».
+ */
+export function createEndings(now = () => Date.now()) {
+  const waiting = new Map(); // agentId → { end, was, at }
+  return (before, after) => {
+    const out = [], agents = new Map((after ?? []).map((a) => [a.id, a]));
+    for (const [id, { end, was, at }] of waiting) {
+      const kind = kindOf(agents.get(id)?.today, was) ?? (now() - at > PENDING ? "stopped" : null);
+      if (kind) waiting.delete(id), out.push({ ...end, kind });
+    }
+    for (const end of finished(before, after)) end.kind ? out.push(end) : waiting.set(end.agentId, { end, was: agents.get(end.agentId).today, at: now() });
+    return out;
+  };
 }
 
 /** La phrase dite en arrivant. */
