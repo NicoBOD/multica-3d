@@ -5,15 +5,15 @@
 .hm-hello h2 { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; }
 .hm-hello p { color: var(--muted); font-size: var(--sm); }
 .hm-layout { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.hm-layout button { min-height: 34px; padding: 4px 11px; border-color: var(--line-2); background: var(--panel); font-size: var(--sm); }
+.hm-layout button { min-height: max(34px, var(--tap)); padding: 4px 11px; border-color: var(--line-2); background: var(--panel); font-size: var(--sm); }
 .hm-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
 .hm-ideas:not(:empty) { margin-top: 10px; }
-.hm-ideas button { min-height: 32px; padding: 4px 12px; border-color: var(--line); border-radius: 16px; background: transparent; color: var(--muted); font-size: var(--sm); font-weight: 400; text-align: left; white-space: normal; }
+.hm-ideas button { min-height: max(32px, var(--tap)); padding: 4px 12px; border-color: var(--line); border-radius: 16px; background: transparent; color: var(--muted); font-size: var(--sm); font-weight: 400; text-align: left; white-space: normal; }
 .hm-ideas button:hover { background: var(--soft); color: var(--text); }
-@media (pointer: coarse) { .hm-layout button, .hm-ideas button { min-height: 40px; } .hm-ideas button { border-radius: 20px; } }
+@media (pointer: coarse) { .hm-ideas button { border-radius: 20px; } }
 /* Au téléphone, les demandes prêtes défilent sur une ligne : « À toi de jouer » reste visible. */
 @container home (max-width: 560px) { .hm-ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; } .hm-ideas button { flex: none; white-space: nowrap; } }
-.hm-search { justify-content: flex-start; align-self: center; min-height: 46px; padding: 0 14px; border-color: var(--line-2); border-radius: 23px; background: var(--panel); color: var(--muted); font-size: var(--md); font-weight: 400; }
+.hm-search { justify-content: flex-start; align-self: center; min-height: 46px; padding: 0 14px; border-color: var(--field); border-radius: 23px; background: var(--panel); color: var(--muted); font-size: var(--md); font-weight: 400; }
 .hm-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hm-ask, .hm-start { padding: 14px; border-radius: 14px; background: var(--panel); }
 .hm-ask label { display: block; margin-bottom: 8px; font-size: var(--md); font-weight: 600; }
@@ -74,16 +74,23 @@ body[data-view="history"] #side { display: none; }
 
 /* ---------- au doigt ---------- */
 @media (pointer: coarse) {
-  button { min-height: 40px; }
+  :root { --tap: 40px; }
+  /* Un nom cliquable au fil d'un texte garde sa taille : c'est la zone sensible qui déborde. */
+  :is(.td-who button, .td-ticket, .td-more, .tk-who, .tk-ticket, .h-agent, .h-link, .u-who, .x-link, button.link) { position: relative; }
+  :is(.td-who button, .td-ticket, .td-more, .tk-who, .tk-ticket, .h-agent, .h-link, .u-who, .x-link, button.link)::after { content: ""; position: absolute; inset: -9px 0; }
+  /* Sur une carte, la case et le menu : 40 px chacun, côte à côte, sans épaissir la carte. */
+  .b-tools { gap: 11px; }
+  .b-tools .icon-btn { margin: -9px -8px -9px 0; }
+  .b-check::before { width: 40px; height: 40px; }
   .icon-btn, .close { width: 44px; min-height: 44px; }
   .topbar > button, .drop > button, .settings > summary { min-height: 44px; }
   .set-more > summary, .set-links button, .menu button { min-height: 44px; }
   .td-item footer button, .td-aside button, .td-send button { min-height: 44px; }
-  .td-quick button { min-height: 38px; padding: 4px 13px; border-radius: 19px; font-size: var(--sm); }
+  .td-quick button { padding: 4px 13px; border-radius: 19px; font-size: var(--sm); }
   .td-row { min-height: 54px; }
   .td-when button { min-height: 48px; }
   .td-reply textarea { min-height: 46px; padding: 11px 13px; }
-  .toast button { min-height: 36px; padding: 4px 14px; }
+  .toast button { padding: 4px 14px; }
   dialog.palette li:not(.p-group) { min-height: 48px; }
   dialog.palette .hint { display: none; }
   /* 16 px : en dessous, l'iPhone agrandit la page dès qu'on écrit. */

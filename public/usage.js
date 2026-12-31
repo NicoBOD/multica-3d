@@ -66,8 +66,8 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange, say = 
     return `<figure class="u-chart"><figcaption>Jetons par jour <span class="muted">${some ? `maximum : ${short(max)} le ${top.n}` : "aucun jeton mesuré ce mois-ci"}</span></figcaption>
       <div class="u-bars">${days.map((x) => {
         const tip = `${new Date(`${x.d}T12:00:00Z`).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })} : ${x.t ? `${short(x.t.tokens)} jetons, ${plural(x.t.runs, "exécution")}${costOf(x.t) ? `, environ ${costOf(x.t)}` : ""}` : "rien de mesuré"}`;
-        return `<button type="button" data-tip="${esc(tip)}" aria-label="${esc(tip)}"><i style="height:${x.t ? Math.max(2, (x.t.tokens / max) * 100) : 0}%"></i><span>${x.n === 1 || x.n % 5 === 0 || x.n === last ? x.n : ""}</span></button>`;
-      }).join("")}</div><p class="u-tip" aria-live="polite">Passe sur un jour pour voir le détail.</p></figure>`;
+        return `<button type="button" data-tip="${esc(tip)}" aria-label="${esc(tip)}"><i style="height:${x.t ? Math.max(2, (x.t.tokens / max) * 100) : 0}%"></i><span>${x.n === 1 || x.n === last || (x.n % 5 === 0 && last - x.n > 1) ? x.n : ""}</span></button>`;
+      }).join("")}</div><div class="u-day"><button type="button" class="icon-btn" data-u="step" data-n="-1" aria-label="Jour précédent" title="Jour précédent">${icon("chevron-left")}</button><p class="u-tip" aria-live="polite">Choisis un jour pour voir le détail.</p><button type="button" class="icon-btn" data-u="step" data-n="1" aria-label="Jour suivant" title="Jour suivant">${icon("chevron-right")}</button></div></figure>`;
   }
 
   /** Les nombres arrivent après l'ouverture : le bouton utilisé garde la main. */
@@ -102,10 +102,19 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange, say = 
       ${data.readAt ? `<p class="muted small">Lu à ${clockAt(data.readAt)}, puis toutes les 10 minutes.</p>` : ""}`;
   }
 
-  const tell = (e) => {
-    const b = e.target.closest?.("[data-tip]"), tip = dlg.querySelector(".u-tip");
-    if (b && tip) tip.textContent = b.dataset.tip;
-  };
+  const days = () => [...dlg.querySelectorAll(".u-bars button")];
+  const tell = (e) => show(e.target.closest?.("[data-tip]"));
+  function show(b) {
+    const tip = dlg.querySelector(".u-tip");
+    if (!b || !tip) return;
+    tip.textContent = b.dataset.tip;
+    for (const x of days()) x.classList.toggle("on", x === b);
+  }
+  /** Le jour d'avant ou d'après : une barre fine se vise mal au doigt. On part du dernier jour. */
+  function step(n) {
+    const all = days(), i = all.findIndex((x) => x.classList.contains("on"));
+    show(all[i < 0 ? all.length - 1 : Math.max(0, Math.min(all.length - 1, i + n))]);
+  }
   dlg.addEventListener("pointerover", tell);
   dlg.addEventListener("focusin", tell);
   closeOutside(dlg);
@@ -113,6 +122,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange, say = 
     const b = e.target.closest("[data-u]");
     if (!b) return;
     if (b.dataset.u === "close") dlg.close();
+    if (b.dataset.u === "step") step(Number(b.dataset.n));
     if (b.dataset.u === "sort") (sort = b.dataset.k), render();
     if (b.dataset.u === "agent") dlg.close(), onAgent(b.dataset.id);
   });
