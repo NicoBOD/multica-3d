@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import test from "node:test";
+import { describe, test } from "node:test";
 import { hashPassword } from "../login.mjs";
 import { launch, until } from "./serveur.mjs";
 import { TOKEN, WORKSPACE, fakeMultica } from "./faux-flux.mjs";
@@ -29,6 +29,8 @@ async function desk(env = {}) {
 }
 const count = (list, start) => list.filter((a) => a.startsWith(start)).length;
 
+// Deux bureaux à la fois : chaque essai attend surtout que le sien se calme.
+describe("écrire puis relire", { concurrency: 2 }, () => {
 test("une écriture faite pendant une lecture se voit dès la réponse, sans attendre la lecture suivante (#160, #134)", async () => {
   const d = await desk();
   try {
@@ -130,20 +132,15 @@ test("en direct : une tâche planifiée qui finit ne fait pas relire les autres,
   try {
     const office = await d.get("/api/office");
     await until(async () => (await d.get("/api/office?watch=1")).direct, 15_000);
-    let from = await d.quiet(3000);
-    const over = office.schedules.find((s) => s.lastRun?.status === "completed");
-    fake.send({ type: "autopilot:run_done", payload: { autopilot_id: over.id } });
-    await until(() => count(d.since(from), "runtime list") >= 1, 30_000);
-    await d.quiet();
-    let calls = d.since(from);
-    assert.deepEqual([count(calls, "autopilot trigger-list"), count(calls, "autopilot runs"), count(calls, `autopilot runs ${over.id}`)], [0, 1, 1]);
-    from = d.s.calls().length;
+    const from = await d.quiet(2500), over = office.schedules.find((s) => s.lastRun?.status === "completed");
     d.rule({ rend: { "issue-status list": [{ key: "arbitrage_neuf", name: "Arbitrage", category: "blocked" }] } });
     await d.get("/api/office?watch=1");
+    fake.send({ type: "autopilot:run_done", payload: { autopilot_id: over.id } });
     fake.send({ type: "issue_status:created", payload: {} });
     await until(async () => (await d.get("/api/office")).statuses.some((s) => s.key === "arbitrage_neuf"), 30_000);
-    calls = d.since(from);
-    assert.deepEqual([count(calls, "issue-status list"), count(calls, "autopilot trigger-list"), count(calls, "autopilot runs")], [1, 0, 0]);
+    await d.quiet();
+    const calls = d.since(from).filter((c) => !c.includes("--limit")); // l'Historique, lu d'avance à la première page, demande ses propres listes
+    assert.deepEqual(["autopilot trigger-list", "autopilot runs", `autopilot runs ${over.id}`, "issue-status list", "runtime list"].map((c) => count(calls, c)), [0, 1, 1, 1, 1]);
   } finally {
     await d.s.stop(), await fake.stop();
   }
@@ -168,4 +165,5 @@ test("arrêt demandé : l'action en cours finit et reçoit sa réponse, une nouv
   } finally {
     await d.s.stop();
   }
+});
 });
