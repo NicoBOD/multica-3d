@@ -46,7 +46,7 @@ Une pastille en haut de la scène annonce la prochaine prière et la date hégir
 - **« Voir tout de suite »** rejoue une prière, un vendredi, un couscous, un cercle de science, une rupture du jeûne ou un matin d’Aïd à n’importe quelle heure.
 - **Un rappel** peut vous prévenir 5 à 30 minutes avant les prières de votre choix. Il arrive sur l’ordinateur si `DESKTOP_NOTIFY=1`, sinon dans la page.
 - **Le calendrier hégirien** montre un mois à la fois, avec le Ramadan, les deux Aïds, Arafat, Achoura et les jours blancs. Ses dates sont calculées, à un jour près.
-- **L’appel à la prière** est coupé par défaut. Une fois activé, il joue une courte phrase de flûte, ou l’enregistrement que vous choisissez sur votre ordinateur.
+- **L’appel à la prière** est coupé par défaut. Une fois activé, il joue une courte phrase de flûte, ou l’enregistrement que vous choisissez sur votre ordinateur. L’heure est annoncée sur tous les écrans du bureau, onglet caché compris, tant que la page est ouverte ; un bouton de l’annonce arrête l’appel. Le navigateur refuse tout son avant un premier clic dans la page : la pastille porte alors un haut-parleur barré, et l’annonce un bouton « Écouter l’appel ».
 
 Les heures de prière sont calculées dans le navigateur, sans aucun service externe. Elles suivent la règle de l’autorité du pays pour le Maroc, la France, l’Arabie saoudite, l’Égypte, la Turquie et la Tunisie, et celle de la Ligue islamique mondiale pour les autres villes. Elles peuvent différer de quelques minutes de celles de votre mosquée, qui restent la référence.
 

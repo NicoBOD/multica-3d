@@ -1,5 +1,6 @@
 /* Pastille et panneau des heures de prière (mode muslim). Couleurs : voir styles.css. */
-#prayer { position: absolute; top: 14px; left: 50%; z-index: 12; transform: translateX(-50%); display: flex; gap: 6px; max-width: calc(100% - 28px); }
+/* Centrée sans « transform » : un parent transformé deviendrait le repère du panneau, posé en bas de l'écran sur téléphone. */
+#prayer { position: absolute; top: 14px; left: 0; right: 0; z-index: 12; display: flex; width: max-content; margin-inline: auto; gap: 6px; max-width: calc(100% - 28px); }
 #prayer[hidden], #prayer.off { display: none; }
 .pr-pill, .pr-see { min-height: 38px; border-color: transparent; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--sm); white-space: nowrap; }
 .pr-pill { padding: 0 14px; gap: 9px; }
@@ -23,6 +24,7 @@
 .pr-times li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; min-height: 38px; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: var(--md); }
 .pr-times .i { color: var(--muted); }
 .pr-times time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pr-times small { margin-left: 8px; font-size: var(--xs); font-weight: 600; }
 .pr-times .past { color: var(--muted); }
 .pr-times .past time { font-weight: 400; }
 .pr-times .next { background: var(--soft); }
@@ -88,13 +90,14 @@
 .cal-next em { text-align: right; }
 
 /* une fiche ouverte à droite laisse la place à la pastille */
-#stage:has(.drawer:not([hidden])) #prayer { left: calc((100% - 458px) / 2); }
+#stage:has(.drawer:not([hidden])) #prayer { right: 458px; }
 @media (max-width: 1180px) {
   #stage:has(.drawer:not([hidden])) #prayer { display: none; }
 }
 @media (max-width: 720px) {
   .pr-pill .pr-hijri { display: none; }
-  .pr-panel { position: fixed; top: auto; bottom: 10px; max-height: 70vh; }
+  #prayer:has(.pr-panel:not([hidden])) { z-index: 40; } /* devant la barre des lieux et l'aide */
+  .pr-panel { position: fixed; top: auto; bottom: calc(var(--tabs, 0px) + 10px); max-height: 70dvh; }
 }
 
 /* Fiche du jardin : bilan du mois, valeur de chaque plante, détail d'un jour. */

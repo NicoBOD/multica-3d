@@ -2,7 +2,7 @@
 // Aucune 3D ici : seulement « que se passe-t-il maintenant, où, et depuis combien de secondes ? ».
 import { PRAYER, TZ } from "./locale.js";
 import { BETWEEN, salat } from "./poses.js";
-import { PRAYERS, addPlace, defaultPlace, defaultShift, moment, placeNamed, sceneHour } from "./prayer.js";
+import { PLACES, PRAYERS, addPlace, defaultPlace, defaultShift, moment, placeNamed, sceneHour } from "./prayer.js";
 
 const store = globalThis.localStorage ?? { getItem: () => null, setItem() {}, removeItem() {} };
 const read = (k) => store.getItem(`painel-priere-${k}`);
@@ -17,6 +17,10 @@ export const settings = {
   },
   set place(name) {
     write("ville", name);
+  },
+  /** Vrai si rien ne désigne la ville : ni choix, ni réglage du serveur, ni fuseau connu. On montre alors La Mecque. */
+  get guessed() {
+    return !placeNamed(read("ville")) && !placeNamed(PRAYER?.name) && !PLACES.some((p) => p.tz === TZ);
   },
   /** Décalage de la date hégirienne, en jours. */
   get shift() {

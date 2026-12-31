@@ -422,7 +422,7 @@ function todayHint(a) {
 // ---------------- Cena ----------------
 
 const UNIFIED = "Bureau unique";
-export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {}, onDoze = () => {}, onLost = () => {} }, { rites: given = null } = {}) {
+export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {}, onDoze = () => {}, onLost = () => {} }, { rites: given = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false }) /* la scène est lissée dans sa propre image (voir render.js) */;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
@@ -2378,7 +2378,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       if (data && before) update(data);
       rio.setClock(rites.hour);
       rio.setMoon(rite.hijri.d); // le croissant suit le calendrier hégirien
-      onRite(rite);
     }
     rio.jumua?.tick(life, rite);
     // L'eau coule quand quelqu'un est assis devant le robinet.
