@@ -39,6 +39,13 @@ function cadence(s) {
   return s.triggers.some((x) => x.kind === "webhook") ? "Par webhook" : "Manuel";
 }
 
+/** Les heures d'une suite de passages, en clair : les douze premières, puis combien d'autres. */
+export function hoursOf(occ) {
+  const hours = occ.slice(0, 12).map((t) => new Date(t).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })).join(", ");
+  return !occ.length ? "aucun passage" : occ.length > 12 ? `${hours} et ${occ.length - 12} autres` : hours;
+}
+const next24 = (s) => (s.status === "active" ? s.triggers.filter((t) => t.cron).flatMap((t) => occurrences(t.cron, t.tz, Date.now(), 24)).sort((a, b) => a - b) : []);
+
 // ---------- lista lateral ----------
 
 const matches = (s, { agents, query, filter }) => (filter === "all" || s.status === filter) && (!query || [s.title, ownerOf(s, agents), cadence(s)].join(" ").toLowerCase().includes(query));
@@ -101,10 +108,10 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
     const ticks = tracks(occ, now, H)
       .map((x) => (x.width ? `<i class="band" style="left:${x.left}%;width:${x.width}%" title="Du ${at(x.from)} au ${at(x.to)}"></i>` : `<i style="left:${x.left}%" title="${at(x.from)}"></i>`))
       .join("");
-    return `<div class="arow ${s.status} ${s.id === selectedId ? "selected" : ""}" data-sched="${s.id}">
-      <div class="atitle"><b>${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}</b><small>${esc(ownerOf(s, agents) ?? "—")} · ${esc(cadence(s))}</small></div>
-      <div class="anext">${s.status === "paused" ? `<span class="badge paused">en pause</span>` : esc(when(s.nextRunAt))}</div>
-      <div class="atrack">${ticks}</div>
+    return `<div class="arow ${s.status} ${s.id === selectedId ? "selected" : ""}" role="row" data-sched="${s.id}">
+      <div class="atitle" role="cell"><b>${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}</b><small>${esc(ownerOf(s, agents) ?? "—")} · ${esc(cadence(s))}</small></div>
+      <div class="anext" role="cell">${s.status === "paused" ? `<span class="badge paused">en pause</span>` : esc(when(s.nextRunAt))}</div>
+      <div class="atrack" role="cell">${ticks}<span class="sr-only">${hoursOf(occ)}</span></div>
     </div>`;
   };
   // Les chiffres du haut restent ceux de tout l'espace ; le tableau suit la recherche, comme la liste.
@@ -118,8 +125,8 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
       <div class="kpi"><b>${in24}</b><span>exécutions dans les prochaines 24 h</span></div>
       <div class="kpi wide"><b>${next ? new Date(next.occ[0]).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "—"}</b><span>${next ? `prochaine : ${esc(next.s.title)}` : "aucune dans les prochaines 24 h"}</span></div>
     </div>
-    <div class="agenda-grid">
-      <div class="arow header"><div class="atitle">Tâche · agent · fréquence</div><div class="anext">Prochaine</div><div class="atrack scale">${hourMarks}<em style="left:0" title="maintenant (${startHour})"></em></div></div>
+    <div class="agenda-grid" role="table" aria-label="Tâches planifiées">
+      <div class="arow header" role="row"><div class="atitle" role="columnheader">Tâche · agent · fréquence</div><div class="anext" role="columnheader">Prochaine</div><div class="atrack scale" role="columnheader" aria-label="Passages des prochaines 24 heures">${hourMarks}<em style="left:0" title="maintenant (${startHour})"></em></div></div>
       ${sorted.map(row).join("")}
     </div>
     ${sorted.length ? "" : data.schedules.length
@@ -368,6 +375,7 @@ ${esc(detail.raw.description)}</textarea></label>
         <dt>Responsable</dt><dd>${a ? `<a href="#" data-act="agent">${esc(a.name)}</a> <small class="muted">${esc(a.machine)}${offNote(a)}</small>` : esc(ownerOf(s, new Map()) ?? "—")}</dd>
         <dt>Fréquence</dt><dd>${esc(cadence(s))}<br><small class="muted">${trig}</small></dd>
         <dt>Prochaine</dt><dd>${s.status === "active" ? esc(when(s.nextRunAt)) : "—"}</dd>
+        ${next24(s).length > 1 ? `<dt>Dans les 24 h</dt><dd>${hoursOf(next24(s))}</dd>` : ""}
         <dt>Dernière</dt><dd>${esc(when(s.lastRunAt))}${s.lastRun ? ` · ${RUN_STATUS[s.lastRun.status] ?? esc(s.lastRun.status)}` : ""}</dd>
       </dl>
       ${body}`;

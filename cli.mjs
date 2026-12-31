@@ -38,3 +38,8 @@ const run = (bin, workspace, env, args, { json = true } = {}) =>
       },
     );
   });
+
+/** Les agents que Multica a refusé de réveiller, d'après sa réponse à un commentaire qui les mentionne. */
+export const refusedIn = (res) => (res?.trigger_outcomes ?? []).filter((o) => o.status === "blocked" && o.target_id).map((o) => o.target_id);
+/** La raison donnée par Multica, sur une ligne ; jamais la ligne de commande, que Node met dans le message de l'erreur. */
+export const reasonOf = (e) => String(e.stderr ?? "").trim().split("\n").at(-1).slice(0, 200) || (e.cmd === undefined ? String(e.message).slice(0, 200) : "pas de réponse");

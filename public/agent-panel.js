@@ -46,6 +46,8 @@ const ticketHtml = (i) => {
   const text = `<b>${esc(i.identifier)}</b> ${esc(i.title)}`;
   return i.id ? `<button type="button" class="link" data-wrun="" data-wissue="${esc(i.id)}" title="Ouvrir le ticket">${text}</button>` : text;
 };
+/** Le serveur fait commencer ses erreurs par « Échec : » ; chaque écran a déjà son propre début, on ne garde donc que la raison. */
+export const plainError = (text) => String(text).replace(/^Échec : (.)/, (_, c) => c.toUpperCase());
 
 export async function api(path, body, { keepalive = false } = {}) {
   const res = await fetch(path, {
@@ -55,11 +57,11 @@ export async function api(path, body, { keepalive = false } = {}) {
     body: body ? JSON.stringify(body) : undefined, keepalive, // vrai : la demande survit à la fermeture de la page
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error ?? `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
+  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
   return json;
 }
 
-export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
+export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, onAuthChange, onChanged = () => {}, onMeet = () => {}, onWear = () => {}, onFollow = () => {}, onChat = () => {}, usageLine = () => "", onUsage = () => {} }) {
   let cleanup = () => {};
   let agentId = null;
   let tab = "activity";
@@ -153,11 +155,23 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   }
 
   const STATUS_MSG = { done: "terminé", cancelled: "annulé", todo: "remis en file", in_progress: "en cours" };
+  /** Change le statut d'un ticket de cet agent, après avoir dit qui se mettra au travail. Rend faux si on renonce. */
+  async function toStatus(anchor, ticket, status, done) {
+    const go = await import("./starters.js").then((m) => m.confirmStatus(anchor, { tickets: [{ ...ticket, owner: `agent:${agentId}` }], status, agents: getAgents() }), () => flash("Rien n’a changé : la page n’a pas pu se charger. Réessaie.", false));
+    if (go) await actRaw(() => api(`/api/issues/${ticket.id}/status`, { status, ...(go.noStart ? { noStart: true } : {}) }), done);
+    return Boolean(go);
+  }
   /** Trata os botões de falha/pendência (no cabeçalho ou no corpo). Retorna true se tratou. */
   function handleFailAction(b) {
     const { act: kind, run, issue, label, status } = b.dataset;
     if (kind === "issue-status") {
-      const verb = { done: "Terminer", cancelled: "Annuler", todo: "Remettre en file" }[status] ?? status;
+      // Remettre en file peut lancer un agent : on dit lequel. Le projet d'un ticket bloqué n'est pas connu ici.
+      if (status === "todo") {
+        const known = activity?.issues?.find((i) => i.id === issue);
+        toStatus(b, { id: issue, identifier: label, status: "blocked", project: known?.project, by: known?.by }, status, `${label} ${STATUS_MSG[status]}.`);
+        return true;
+      }
+      const verb = { done: "Terminer", cancelled: "Annuler" }[status] ?? status;
       if (!confirm(`${verb} ${label} ?`)) return true;
       actRaw(() => api(`/api/issues/${issue}/status`, { status }), `${label} ${STATUS_MSG[status] ?? status}.`);
       return true;
@@ -392,12 +406,8 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
   body.addEventListener("change", (e) => {
     const s = e.target.closest('select[data-act="status"]');
     if (!s) return;
-    const prev = activity.issues.find((i) => i.id === s.dataset.issue)?.status;
-    if (!confirm(`Passer ${s.dataset.label} à « ${statusLabel(s.value)} » ?`)) {
-      s.value = prev;
-      return;
-    }
-    act(() => api(`/api/issues/${s.dataset.issue}/status`, { status: s.value }), `${s.dataset.label}: ${statusLabel(s.value)}.`);
+    const ticket = activity.issues.find((i) => i.id === s.dataset.issue);
+    toStatus(s, ticket, s.value, `${s.dataset.label} : ${statusLabel(s.value)}.`).then((sent) => sent || (s.value = ticket.status));
   });
 
   body.addEventListener("submit", async (e) => {
@@ -416,9 +426,9 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
-        await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
+        const { refused } = await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
         dropDraft(`ticket:${f.dataset.issue}`);
-        flash(isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.");
+        flash(refused ? "Consigne envoyée, mais Multica n’a pas voulu réveiller cet agent." : isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.", !refused);
         f.reset();
         f.hidden = true;
       }

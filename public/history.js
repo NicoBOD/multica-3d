@@ -8,6 +8,9 @@ import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
 import { LOCALE, TZ as ZONE } from "./locale.js";
+import { keepFocus } from "./keep-focus.js";
+import { norm } from "./mentions.js";
+import { confirmStatus } from "./starters.js";
 import { isOpenStatus, statusClass, statusLabel, statusOptions } from "./statuses.js";
 
 const esc = (s) =>
@@ -42,16 +45,34 @@ const RUN_ST = {
 };
 const KIND = { direct: "Tâche", chat: "Chat", autopilot: "Planifiée", mention: "Mention", comment: "Commentaire" };
 
+const LOT = 200; // lignes dessinées à la fois, et tickets changés d'un coup au plus
+const EMPTY = { runs: "Aucune exécution pour l’instant.", chats: "Aucune conversation pour l’instant.", schedules: "Aucune tâche planifiée n’a encore tourné.", issues: "Aucun ticket pour l’instant." };
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString(LOCALE)} ${n > 1 ? many : one}`;
+
+/** Deux listes de tickets en une, par activité ; pour un même ticket, la première a raison. */
+export function merge(fresh, older = []) {
+  return [...new Map([...older, ...fresh].map((i) => [i.id, i])).values()].sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
+}
+
+/** Sur quoi portent les chiffres et la liste, en une phrase. */
+export function scopeOf(tab, st) {
+  if (tab === "issues") return st.more ? `Chiffres comptés sur les ${plural(st.items.length, "ticket")} lus : les derniers créés${st.since ? ", et ceux qui ont bougé depuis sept jours" : ""}.` : "";
+  const what = { runs: "exécution", chats: "conversation", schedules: "exécution" }[tab], oldest = st.items.at(-1);
+  const least = st.cut ? `, au minimum : Multica rend au plus 200 exécutions par ${tab === "schedules" ? "tâche" : "agent"}, et ${plural(st.cut, tab === "schedules" ? "tâche" : "agent")} ${st.cut > 1 ? "les ont" : "les a"} dépassées` : "";
+  return `Chiffres des dernières 24 h${least}. ${st.total > st.items.length ? `Liste des ${plural(st.items.length, what)} les plus récentes, sur ${st.total.toLocaleString(LOCALE)}` : plural(st.items.length, what)}${oldest ? `, depuis le ${dayKey(oldest.createdAt ?? oldest.at)} à ${hm(oldest.createdAt ?? oldest.at)}` : ""}.${st.missed ? ` ${plural(st.missed, "tâche")} ${st.missed > 1 ? "n’ont" : "n’a"} pas pu être ${st.missed > 1 ? "lues" : "lue"}.` : ""}`;
+}
+
 export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule, onIssue, onRun, toast }) {
   let tab = "runs";
   let filter = "all";
-  let q = "";
-  const selected = new Set(); // issues marcadas para ação em lote
-  let found = null; // resultado da busca no servidor (títulos, descrições e comentários)
-  const source = (t) => (t === "chats" ? "runs" : t); // a aba Chats usa as execuções
-  let issuePages = 3; // páginas de 100 issues (as mais recentes primeiro)
-  const loaded = {}; // tab → { at, items }
-  let loading = false;
+  let q = "", want = ""; // ce qui est écrit, et ce que l'on compare
+  let limit = LOT; // lignes dessinées
+  const selected = new Map(); // issues marcadas para ação em lote : id → ticket
+  let bulkTo = "done", refused = []; // statut choisi pour le lot, et ce que Multica n'a pas voulu changer
+  let found = null, asked = 0; // resultado da busca no servidor (títulos, descrições e comentários)
+  const loaded = {}; // tab → { at, items, … }
+  const reading = new Set(); // onglets en cours de lecture
+  let drawn = {}; // morceau de l'écran → ce qui y est écrit
   guard(el, getAuth);
 
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
@@ -59,174 +80,224 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     const a = agentOf(id);
     return a ? `<button type="button" class="h-agent" data-agent="${esc(a.id)}">${face(a)}<span>${esc(a.name)}</span></button>` : `<span class="muted">—</span>`;
   };
+  const PATH = { runs: "/api/history/runs?", chats: "/api/history/runs?kind=chat&", schedules: "/api/history/schedules?", issues: "/api/history/issues?" };
 
   async function load(fresh = false) {
     if (!canSee(getAuth())) {
+      drawn = {};
       el.innerHTML = `<div class="h-empty"><p>L’historique montre les exécutions et les tickets de Multica : connecte-toi pour le voir.</p><button type="button" class="primary" data-h="login">${icon("lock")} Se connecter</button></div>`;
       return;
     }
-    const key = source(tab);
-    if (loaded[key] && !fresh) return render();
-    loading = true;
+    if (loaded[tab] && !fresh) return render();
+    return read(tab, `${fresh ? "refresh=1&" : ""}count=${loaded[tab]?.items.length ?? 0}`);
+  }
+  /** Lit un onglet, ou sa suite. Un échec garde ce qui était déjà affiché. */
+  async function read(key, params, { older = false } = {}) {
+    if (reading.has(key)) return render();
+    reading.add(key);
     render();
-    const path = { runs: "/api/history/runs", schedules: "/api/history/schedules", issues: "/api/history/issues" }[key];
+    const old = loaded[key];
     try {
-      const qs = new URLSearchParams();
-      if (fresh) qs.set("refresh", "1");
-      if (key === "issues" && issuePages > 3) qs.set("pages", String(issuePages));
-      const res = await api(`${path}${qs.size ? `?${qs}` : ""}`);
-      loaded[key] = { at: Date.now(), items: res.runs ?? res.issues ?? [], more: Boolean(res.more) };
+      const { issues, runs, ...about } = await api(PATH[key] + params);
+      // Les tickets plus anciens déjà lus restent là quand on relit les premiers.
+      if (key === "issues") loaded.issues = old?.items.length ? { ...(older ? old : about), items: older ? merge(old.items, issues) : merge(issues, old.items), next: Math.max(old.next, about.next), more: about.next >= old.next ? about.more : old.more } : { ...about, items: issues };
+      else loaded[key] = { ...about, items: runs };
+      if (older && key === tab) limit += LOT;
     } catch (e) {
-      loaded[key] = { at: Date.now(), items: [], error: e.message };
+      loaded[key] = { items: [], next: 0, ...old, error: e.message };
     }
-    loading = false;
-    render();
+    reading.delete(key);
+    render(older ? ".h-list > :last-child .h-row:last-child :is(input, button)" : undefined);
   }
 
-  function head(items) {
-    const tabs = [
-      ["runs", `${icon("clock")} Exécutions`],
-      ["chats", `${icon("message-circle")} Chats`],
-      ["schedules", `${icon("alarm-clock")} Planifiées`],
-      ["issues", `${icon("clipboard-list")} Tickets`],
-    ];
-    const chips =
+  // L'écran est fait de morceaux : seul celui qui change est redessiné, et le champ de recherche ne l'est jamais.
+  function frame() {
+    if (el.querySelector(".h-wrap")) return;
+    drawn = {};
+    el.innerHTML = `<div class="h-wrap"><div class="h-top"><div class="h-tabs" data-part="tabs"></div><input class="h-search" /><button type="button" data-h="reload" title="Relire depuis Multica">${icon("refresh-cw")} Actualiser</button></div>
+      ${["sum", "chips", "bulk", "found"].map((p) => `<div class="h-part" data-part="${p}"></div>`).join("")}<p class="muted" data-part="note" role="status"></p><div class="h-list" data-part="list"></div><div class="h-part" data-part="more"></div></div>`;
+    el.querySelector(".h-search").value = q;
+  }
+  function put(part, html) {
+    if (drawn[part] === html) return;
+    el.querySelector(`[data-part="${part}"]`).innerHTML = drawn[part] = html;
+  }
+
+  const tabs = () => [
+    ["runs", `${icon("clock")} Exécutions`],
+    ["chats", `${icon("message-circle")} Chats`],
+    ["schedules", `${icon("alarm-clock")} Planifiées`],
+    ["issues", `${icon("clipboard-list")} Tickets`],
+  ].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("");
+  function chips(at) {
+    const list =
       tab === "issues"
         ? [["all", "Tous"], ["done", "Terminés"], ["in_progress", "En cours"], ["in_review", "En revue"], ["todo", "À faire"], ["blocked", "Bloqués"], ["cancelled", "Annulés"]]
         : [["all", "Toutes"], ["ok", "Terminées"], ["bad", "Échecs"], ["live", "En cours"]];
-    return `
-      <div class="h-top">
-        <div class="h-tabs">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
-        <input class="h-search" placeholder="${tab === "issues" ? "Filtrer… (Entrée cherche aussi dans les descriptions et les commentaires)" : "Filtrer par agent, ticket ou titre…"}" value="${esc(q)}" />
-        <button type="button" data-h="reload" title="Relire depuis Multica">${icon("refresh-cw")} Actualiser</button>
-      </div>
-      ${summary(items)}
-      <div class="h-chips">${chips.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`).join("")}
-        ${loaded[source(tab)]?.at ? `<small class="muted">lu à ${hm(loaded[source(tab)].at)} · clique sur une ligne pour la gérer</small>` : ""}</div>
-      ${tab === "issues" && selected.size ? `<div class="h-bulk"><b>${selected.size} sélectionné${selected.size > 1 ? "s" : ""}</b>
-        <select class="h-bulk-status">${statusOptions().map(([k, l]) => `<option value="${k}" ${k === "done" ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-        <button type="button" class="primary" data-h="bulk">Appliquer le statut</button><button type="button" data-h="unselect">Vider la sélection</button></div>` : ""}
-      ${found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.items.length} résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind">${icon("x")} effacer</button></div>` : ""}`;
+    return `<div class="h-chips">${list.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`).join("")}
+        ${at ? `<small class="muted">lu à ${hm(at)} · clique sur une ligne pour la gérer</small>` : ""}</div>`;
   }
+  const bulk = () => (tab !== "issues" || !selected.size ? "" : `<div class="h-bulk"><b>${selected.size} sélectionné${selected.size > 1 ? "s" : ""}</b>
+        <select name="bulk" aria-label="Nouveau statut">${statusOptions().map(([k, l]) => `<option value="${k}" ${k === bulkTo ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+        <button type="button" class="primary" data-h="bulk">Appliquer le statut</button><button type="button" data-h="unselect">Vider la sélection</button>
+        ${refused.length ? `<p class="h-err" role="status">Restés cochés, car Multica ne les a pas changés : ${refused.slice(0, 12).map((r) => `<b>${esc(r.identifier)}</b> (${esc(r.reason)})`).join(", ")}${refused.length > 12 ? ` et ${refused.length - 12} autres` : ""}.</p>` : ""}</div>`);
+  const banner = () => (tab === "issues" && found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.items.length} résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind">${icon("x")} effacer</button></div>` : "");
 
   /** Cartões de resumo (últimas 24 h) e alerta de falta de créditos. */
-  function summary(items) {
-    if (!items?.length) return "";
-    const since = Date.now() - 86400_000;
+  function summary(st) {
+    const { items, day } = st;
+    if (!items.length) return "";
+    const scope = scopeOf(tab, st), about = scope ? `<p class="h-scope muted">${esc(scope)}</p>` : "";
     if (tab === "issues") {
+      const since = Date.now() - 86400_000;
       const done = items.filter((i) => i.status === "done" && new Date(i.activityAt) > since).length;
       const open = items.filter((i) => isOpenStatus(i.status)).length;
       const blocked = items.filter((i) => i.status === "blocked").length;
       const created = items.filter((i) => new Date(i.createdAt) > since).length;
-      return `<div class="h-cards">${card(done, "terminés en 24 h")}${card(created, "créés en 24 h")}${card(open, "ouverts")}${card(blocked, "bloqués", blocked ? "bad" : "")}</div>`;
+      return `<div class="h-cards">${card(done, "terminés en 24 h")}${card(created, "créés en 24 h")}${card(open, "ouverts")}${card(blocked, "bloqués", blocked ? "bad" : "")}</div>${about}`;
     }
-    const at = (r) => r.createdAt ?? r.at;
-    const day = items.filter((r) => new Date(at(r)) > since);
-    const ok = day.filter((r) => RUN_ST[r.status]?.[1] === "ok").length;
-    const bad = day.filter((r) => RUN_ST[r.status]?.[1] === "bad").length;
-    const live = items.filter((r) => RUN_ST[r.status]?.[1] === "live").length;
-    const rate = ok + bad ? Math.round((ok / (ok + bad)) * 100) : null;
+    const rate = day.ok + day.bad ? Math.round((day.ok / (day.ok + day.bad)) * 100) : null;
     const credits = items.slice(0, 40).some((r) => /out of credits|sem cr[eé]dito/i.test(r.failure ?? r.error ?? ""));
     return `${credits ? `<div class="h-alert">${icon("triangle-alert")} Des exécutions récentes ont échoué avec le message « workspace is out of credits » : l’espace de travail Multica n’a plus de crédits. Demande à son propriétaire de recharger ; d’ici là, les tâches ne tournent pas.</div>` : ""}
-      <div class="h-cards">${card(day.length, "exécutions en 24 h")}${card(ok, "terminées")}${card(bad, "échouées", bad ? "bad" : "")}${card(rate == null ? "—" : `${rate}%`, "taux de réussite")}${card(live, "en cours")}</div>`;
+      <div class="h-cards">${card(day.runs, "exécutions en 24 h")}${card(day.ok, "terminées")}${card(day.bad, "échouées", day.bad ? "bad" : "")}${card(rate == null ? "—" : `${rate}%`, "taux de réussite")}${card(day.live, "en cours")}</div>${about}`;
   }
   const card = (n, label, cls = "") => `<span class="h-card ${cls}"><b>${n}</b> ${label}</span>`;
 
-  function match(text) {
-    return !q || text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""));
-  }
-
-  function rowsRuns(items) {
-    return items
-      .filter((r) => filter === "all" || RUN_ST[r.status]?.[1] === filter)
-      .filter((r) => match(`${agentOf(r.agentId)?.name ?? ""} ${r.issue?.identifier ?? ""} ${r.issue?.title ?? ""} ${r.by ?? ""} ${r.error ?? ""}`))
-      .map((r) => {
-        const [ic, cls, label] = RUN_ST[r.status] ?? ["•", "muted", r.status];
-        const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : esc(r.kind === "chat" ? `Chat${r.by ? ` avec ${r.by}` : ""}` : (KIND[r.kind] ?? r.kind));
-        return {
-          at: r.createdAt,
-          html: `<div class="h-row clickable" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : `data-open-run="${esc(r.id)}"`}>
-            <span class="h-time">${hm(r.createdAt)}</span>
-            <span class="h-st ${cls}" title="${esc(label)}">${ic} ${esc(label)}</span>
-            <span class="h-what">${what}<small>${esc(KIND[r.kind] ?? r.kind ?? "")}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
+  const runRow = {
+    of: (r) => RUN_ST[r.status]?.[1],
+    text: (r) => `${agentOf(r.agentId)?.name ?? ""} ${r.issue?.identifier ?? ""} ${r.issue?.title ?? ""} ${r.by ?? ""} ${r.error ?? ""}`,
+    at: (r) => r.createdAt,
+    html(r) {
+      const [ic, cls, label] = RUN_ST[r.status] ?? ["•", "muted", r.status];
+      const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : esc(r.kind === "chat" ? `Chat${r.by ? ` avec ${r.by}` : ""}` : (KIND[r.kind] ?? r.kind));
+      return `<div class="h-row clickable" role="row" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : `data-open-run="${esc(r.id)}"`}>
+            <span class="h-time" role="cell">${hm(r.createdAt)}</span>
+            <span role="cell"><span class="h-st ${cls}">${ic} ${esc(label)}</span></span>
+            <span class="h-what" role="cell">${what}<small>${esc(KIND[r.kind] ?? r.kind ?? "")}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
               ${r.error ? `<small class="h-err">${esc(r.error)}</small>` : ""}</span>
-            ${who(r.agentId)}
-          </div>`,
-        };
-      });
-  }
-
-  function rowsSchedules(items) {
-    return items
-      .filter((r) => filter === "all" || RUN_ST[r.status]?.[1] === filter)
-      .filter((r) => match(`${r.title} ${agentOf(r.agentId)?.name ?? ""} ${r.failure ?? ""}`))
-      .map((r) => {
+            <span class="h-who" role="cell">${who(r.agentId)}</span>
+          </div>`;
+    },
+  };
+  const ROW = {
+    runs: runRow,
+    chats: runRow,
+    schedules: {
+      of: (r) => RUN_ST[r.status]?.[1],
+      text: (r) => `${r.title} ${agentOf(r.agentId)?.name ?? ""} ${r.failure ?? ""}`,
+      at: (r) => r.at,
+      html(r) {
         const [ic, cls, label] = RUN_ST[r.status] ?? ["•", "muted", r.status];
-        return {
-          at: r.at,
-          html: `<div class="h-row ${r.issueId ? "clickable" : ""}" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : ""}>
-            <span class="h-time">${hm(r.at)}</span>
-            <span class="h-st ${cls}">${ic} ${esc(label)}</span>
-            <span class="h-what"><button type="button" class="h-link" data-sched="${esc(r.scheduleId)}">${icon("alarm-clock")} ${esc(r.title)}</button>
+        return `<div class="h-row ${r.issueId ? "clickable" : ""}" role="row" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : ""}>
+            <span class="h-time" role="cell">${hm(r.at)}</span>
+            <span role="cell"><span class="h-st ${cls}">${ic} ${esc(label)}</span></span>
+            <span class="h-what" role="cell"><button type="button" class="h-link" data-sched="${esc(r.scheduleId)}">${icon("alarm-clock")} ${esc(r.title)}</button>
               <small>${r.source === "manual" ? "lancement manuel" : r.source === "schedule" ? "par l’horaire" : esc(r.source ?? "")}${r.completedAt ? ` · ${dur(r.at, r.completedAt)}` : ""}</small>
               ${r.failure ? `<small class="h-err">${esc(r.failure)}</small>` : ""}</span>
-            ${who(r.agentId)}
+            <span class="h-who" role="cell">${who(r.agentId)}</span>
+          </div>`;
+      },
+    },
+    issues: {
+      of: (i) => i.status,
+      text: (i) => `${i.identifier} ${i.title} ${agentOf(i.assignee)?.name ?? ""}`,
+      at: (i) => i.activityAt,
+      html: (i) => `<div class="h-row clickable" role="row" data-open-issue="${esc(i.id)}">
+            <span class="h-time" role="cell"><input type="checkbox" class="h-sel" data-sel="${esc(i.id)}" aria-label="Sélectionner ${esc(i.identifier)}" /> ${hm(i.activityAt)}</span>
+            <span role="cell"><span class="h-st ${statusClass(i.status)}">${esc(statusLabel(i.status))}</span></span>
+            <span class="h-what" role="cell"><b>${esc(i.identifier)}</b> ${esc(i.title)}<small>${i.createdAt ? `créé ${esc(dayKey(i.createdAt))} ${hm(i.createdAt)}` : ""}${i.match ? ` · trouvé dans ${i.match === "comment" ? "commentaire" : i.match === "description" ? "description" : "titre"}` : ""}</small></span>
+            <span class="h-who" role="cell">${i.assignee ? who(i.assignee) : `<span class="muted">${i.assigneeType === "member" ? `${icon("user")} membre` : "—"}</span>`}</span>
           </div>`,
-        };
-      });
-  }
-
-  function rowsIssues(items) {
-    return items
-      .filter((i) => filter === "all" || i.status === filter)
-      .filter((i) => match(`${i.identifier} ${i.title} ${agentOf(i.assignee)?.name ?? ""}`))
-      .map((i) => {
-        const [label, cls] = [statusLabel(i.status), statusClass(i.status)];
-        return {
-          at: i.activityAt,
-          html: `<div class="h-row clickable ${selected.has(i.id) ? "sel" : ""}" data-open-issue="${esc(i.id)}">
-            <span class="h-time"><input type="checkbox" class="h-sel" data-sel="${esc(i.id)}" ${selected.has(i.id) ? "checked" : ""} aria-label="Sélectionner ${esc(i.identifier)}" /> ${hm(i.activityAt)}</span>
-            <span class="h-st ${cls}">${esc(label)}</span>
-            <span class="h-what"><b>${esc(i.identifier)}</b> ${esc(i.title)}<small>${i.createdAt ? `créé ${esc(dayKey(i.createdAt))} ${hm(i.createdAt)}` : ""}${i.match ? ` · trouvé dans ${i.match === "comment" ? "commentaire" : i.match === "description" ? "description" : "titre"}` : ""}</small></span>
-            ${i.assignee ? who(i.assignee) : `<span class="muted">${i.assigneeType === "member" ? `${icon("user")} membre` : "—"}</span>`}
-          </div>`,
-        };
-      });
-  }
-
-  function render() {
-    const st = tab === "issues" && found ? { at: Date.now(), items: found.items } : loaded[source(tab)];
-    const items = (st?.items ?? []).filter((r) => tab !== "chats" || r.kind === "chat");
-    let body;
-    if (loading && !st) body = `<p class="muted">Lecture de Multica… (la première lecture des exécutions peut prendre environ 20 s)</p>`;
-    else if (st?.error) body = `<p class="error">Lecture impossible : ${esc(st.error)}</p>`;
-    else {
-      const rows = tab === "runs" || tab === "chats" ? rowsRuns(items) : tab === "schedules" ? rowsSchedules(items) : rowsIssues(items);
-      if (!rows.length) body = `<p class="muted">Aucun résultat avec ce filtre.</p>`;
-      else {
-        // Agrupa por dia: Hoje, Ontem, …
-        let last = "";
-        body = rows
-          .slice(0, 400)
-          .map((r) => {
-            const k = dayKey(r.at);
-            const h = k !== last ? `<h3 class="h-day">${esc(dayLabel(r.at))}</h3>` : "";
-            last = k;
-            return h + r.html;
-          })
-          .join("");
-      }
+    },
+  };
+  /** Un tableau par jour : Hoje, Ontem, … */
+  function days(rows) {
+    const { at, html } = ROW[tab], groups = [];
+    for (const r of rows) {
+      const k = dayKey(at(r));
+      if (groups.at(-1)?.k !== k) groups.push({ k, label: esc(dayLabel(at(r))), rows: [] });
+      groups.at(-1).rows.push(html(r));
     }
-    const more = tab === "issues" && !found && loaded.issues?.more
-      ? `<button type="button" class="wide" data-h="more">${icon("chevron-down")} Charger 200 tickets plus anciens (actuellement ${items.length})</button>` : "";
-    el.innerHTML = `<div class="h-wrap">${head(items)}${loading && st ? `<p class="muted">Actualisation…</p>` : ""}<div class="h-list">${body}</div>${more}</div>`;
+    const names = `<div class="sr-only" role="row">${["Heure", "État", tab === "issues" ? "Ticket" : "Travail", tab === "issues" ? "Responsable" : "Agent"].map((n) => `<span role="columnheader">${n}</span>`).join("")}</div>`;
+    return groups.map((g) => `<h2 class="h-day">${g.label}</h2><div role="table" aria-label="${g.label}">${names}${g.rows.join("")}</div>`).join("");
+  }
+
+  const searching = () => (tab === "issues" ? found : null);
+  /** Les lignes qui passent le filtre et la recherche. */
+  function matching() {
+    const { of, text } = ROW[tab], items = searching()?.items ?? loaded[tab]?.items ?? [];
+    return items.filter((r) => (filter === "all" || of(r) === filter) && (!want || norm(text(r)).includes(want)));
+  }
+  function render(instead = ".h-sel") {
+    if (!canSee(getAuth())) return;
+    frame();
+    const st = loaded[tab], busy = reading.has(tab), rows = matching(), hunt = searching();
+    keepFocus(el, () => {
+      put("tabs", tabs());
+      const input = el.querySelector(".h-search"), hint = tab === "issues" ? "Filtrer… (Entrée cherche aussi dans les descriptions et les commentaires)" : "Filtrer par agent, ticket ou titre…";
+      if (input.placeholder !== hint) input.placeholder = hint;
+      put("sum", st && !hunt ? summary(st) : "");
+      put("chips", chips(st?.at));
+      put("bulk", bulk());
+      put("found", banner());
+      put("note", st?.error ? `<span class="error">Lecture impossible : ${esc(st.error)}</span>` : busy && st ? "Actualisation…" : "");
+      put("list", list(rows, st, busy, hunt));
+      put("more", next(rows.length, st, busy, hunt));
+      for (const box of el.querySelectorAll(".h-sel")) (box.checked = selected.has(box.dataset.sel)), box.closest(".h-row").classList.toggle("sel", box.checked);
+    }, instead, ".h-search");
+  }
+  function list(rows, st, busy, hunt) {
+    if (rows.length) return days(rows.slice(0, limit));
+    if (hunt?.loading) return `<p class="muted">Recherche dans Multica…</p>`;
+    if (busy && !st?.items.length) return `<p class="muted">Lecture de Multica… (la première lecture des exécutions peut prendre environ 20 s)</p>`;
+    if (st?.error && !st.items.length) return "";
+    return `<p class="muted">${filter !== "all" || want ? "Aucun résultat avec ce filtre." : hunt ? "Aucun ticket ne correspond à cette recherche." : EMPTY[tab]}</p>`;
+  }
+  /** Le bouton du bas : d'abord les lignes déjà lues, puis ce que Multica a de plus ancien. */
+  function next(n, st, busy, hunt) {
+    const say = (text) => `<button type="button" class="wide" data-h="more" title="Ajoute des lignes plus anciennes en bas de la liste" ${busy ? `aria-busy="true"` : ""}>${icon("chevron-down")} ${text}</button>`;
+    if (n > limit) return say(`Montrer la suite (${limit} sur ${n})`);
+    if (hunt || !st?.items.length) return "";
+    if (busy) return drawn.more ? say("Chargement…") : "";
+    if (tab === "issues") return st.more ? say(`Charger ${LOT} tickets plus anciens (${st.items.length} lus)`) : "";
+    return st.total > st.items.length ? say(`Charger des exécutions plus anciennes (${st.items.length} sur ${st.total})`) : "";
+  }
+  function more() {
+    if (matching().length > limit) return (limit += LOT), render();
+    const st = loaded[tab];
+    return read(tab, tab === "issues" ? `offset=${st.next}` : `count=${st.items.length + 500}`, { older: true });
+  }
+
+  /** Le statut des tickets cochés : la question d'abord, puis une seule commande pour tous. */
+  async function apply(button) {
+    const status = bulkTo, tickets = [...selected.values()];
+    if (button.ariaBusy === "true") return;
+    button.ariaBusy = "true";
+    const go = await confirmStatus(button, { tickets, status, agents: getData()?.agents });
+    if (!go) return void (button.ariaBusy = null);
+    try {
+      const { results } = await api("/api/catalog/do/issues-batch-update", { params: { ids: tickets.map((t) => t.id), status, ...(go.noStart ? { noStart: true } : {}) } });
+      const by = new Map(results.map((r) => [r.id, r])), passed = new Set(tickets.filter((t) => ["updated", "unchanged"].includes(by.get(t.id)?.outcome)).map((t) => t.id));
+      refused = tickets.filter((t) => !passed.has(t.id)).map((t) => ({ identifier: t.identifier, reason: by.get(t.id)?.reason ?? "sans réponse de Multica" }));
+      for (const i of [...(loaded.issues?.items ?? []), ...(found?.items ?? [])]) if (passed.has(i.id)) i.status = status;
+      for (const id of passed) selected.delete(id);
+      if (!refused.length) found = null;
+      toast(`${plural(passed.size, "ticket")} mis à jour${refused.length ? `, ${refused.length} en échec` : ""}.`, !refused.length);
+    } catch (err) {
+      button.ariaBusy = null;
+      return toast(`Rien n’a changé : ${err.message}`, false);
+    }
+    render();
+    return tab === "issues" ? load(true) : undefined;
   }
 
   el.addEventListener("click", async (e) => {
     const sel = e.target.closest(".h-sel");
     if (sel) {
-      if (sel.checked) selected.add(sel.dataset.sel);
-      else selected.delete(sel.dataset.sel);
+      const id = sel.dataset.sel;
+      if (!sel.checked) selected.delete(id);
+      else if (selected.size >= LOT) (sel.checked = false), toast(`Au maximum ${LOT} tickets à la fois : applique d’abord le statut à ceux-ci.`, false);
+      else selected.set(id, (searching()?.items ?? loaded.issues.items).find((i) => i.id === id));
       return render();
     }
     const b = e.target.closest("button");
@@ -234,73 +305,59 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       const row = e.target.closest("[data-open-issue], [data-open-run]");
       if (row?.dataset.openIssue) return onIssue(row.dataset.openIssue);
       if (row?.dataset.openRun) {
-        const r = (loaded.runs?.items ?? []).find((x) => x.id === row.dataset.openRun);
+        const r = (loaded[tab]?.items ?? []).find((x) => x.id === row.dataset.openRun);
         if (r) return onRun(r);
       }
       return;
     }
-    if (b.dataset.h === "unselect") return selected.clear(), render();
-    if (b.dataset.h === "more") {
-      issuePages = Math.min(20, issuePages + 2);
-      b.disabled = true;
-      b.textContent = "Chargement…";
-      return load(true);
-    }
-    if (b.dataset.h === "unfind") return (found = null), render();
-    if (b.dataset.h === "bulk") {
-      const status = el.querySelector(".h-bulk-status").value;
-      if (!confirm(`Passer ${selected.size} ticket(s) à « ${statusLabel(status)} » ?`)) return;
-      b.disabled = true;
-      try {
-        const r = await api("/api/manage/bulk-status", { ids: [...selected], status });
-        toast(`${r.ok.length} mis à jour${r.failed.length ? `, ${r.failed.length} en échec` : ""}.`, !r.failed.length);
-        selected.clear();
-        found = null;
-      } catch (err) {
-        toast(`Échec : ${err.message}`, false);
-      }
-      return load(true);
-    }
+    if (b.dataset.h === "unselect") return selected.clear(), (refused = []), render();
+    if (b.dataset.h === "more") return more();
+    if (b.dataset.h === "unfind") return asked++, (found = null), render();
+    if (b.dataset.h === "bulk") return apply(b);
     if (b.dataset.h === "login") return login();
     if (b.dataset.h === "reload") return load(true);
     if (b.dataset.tab) {
       tab = b.dataset.tab;
       filter = "all";
-      found = null;
+      limit = LOT;
+      asked++, (found = null); // une recherche encore en route ne compte plus
       return load();
     }
     if (b.dataset.f) {
       filter = b.dataset.f;
+      limit = LOT;
       return render();
     }
     if (b.dataset.agent) return onAgent(b.dataset.agent);
     if (b.dataset.sched) return onSchedule(b.dataset.sched);
   });
+  el.addEventListener("change", (e) => e.target.name === "bulk" && ((bulkTo = e.target.value), (drawn.bulk = null)));
+  function filterBy(text) {
+    (q = text), (want = norm(text).trim()), (limit = LOT);
+  }
   el.addEventListener("input", (e) => {
     if (!e.target.classList.contains("h-search")) return;
-    q = e.target.value.trim();
-    const pos = e.target.selectionStart;
+    filterBy(e.target.value);
     render();
-    const inp = el.querySelector(".h-search");
-    inp.focus();
-    inp.setSelectionRange(pos, pos);
   });
 
   // Enter na aba Issues: busca no servidor (inclui descrições, comentários e concluídas).
   el.addEventListener("keydown", async (e) => {
-    if (e.key !== "Enter" || !e.target.classList.contains("h-search") || tab !== "issues") return;
-    const text = e.target.value.trim();
+    if (e.key !== "Enter" || e.isComposing || !e.target.classList.contains("h-search") || tab !== "issues") return;
+    const text = e.target.value.trim(), mine = ++asked;
     if (text.length < 2) return;
     found = { q: text, items: [], loading: true };
-    q = "";
+    filterBy((e.target.value = ""));
     render();
     try {
-      found = { q: text, items: (await api(`/api/manage/search?q=${encodeURIComponent(text)}`)).issues };
+      const { issues } = await api(`/api/manage/search?q=${encodeURIComponent(text)}`);
+      if (mine === asked) found = { q: text, items: issues };
     } catch (err) {
+      if (mine !== asked) return;
       found = null;
       toast(`Échec de la recherche : ${err.message}`, false);
     }
-    render();
+    if (mine === asked) render();
   });
 
   return { load, render };

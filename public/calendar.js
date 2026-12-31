@@ -1,5 +1,6 @@
 // Fenêtre du calendrier hégirien : un mois à la fois, ses temps forts, et ceux qui arrivent.
 import { addDays, monthOf, step, upcoming } from "./hijri-calendar.js";
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { LOCALE } from "./locale.js";
 import { HIJRI_MONTHS, civil, hijriText } from "./prayer.js";
@@ -35,8 +36,8 @@ export function createCalendar() {
       <ul class="cal-next">${upcoming(now, shift).map((e) => `<li><button type="button" data-day="${e.day.y}-${e.day.m}-${e.day.d}"><span class="${e.kind}"></span><b>${esc(e.label)}</b><small>${esc(write(e.day, { weekday: "short", day: "numeric", month: "long", ...(e.day.y !== now.y ? { year: "numeric" } : {}) }))}</small><em>${e.days ? `dans ${e.days} jour${e.days > 1 ? "s" : ""}` : "aujourd’hui"}</em></button></li>`).join("")}</ul>
       <p class="v-note">Dates calculées, à un jour près : l’observation du croissant décide. Si ton pays annonce un autre jour, corrige « Date hégirienne » dans les réglages des heures de prière.</p>`;
   }
+  closeOutside(dlg);
   dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) return dlg.close();
     const b = e.target.closest("[data-c],[data-day]");
     if (!b) return;
     const { c, day } = b.dataset;

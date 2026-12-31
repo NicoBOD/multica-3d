@@ -479,7 +479,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     });
   }
   const statusName = (k) => ctx.statuses.get(k)?.name ?? k;
-  const plainly = (e) => String(e.message ?? e).replace(/^Échec : /, "");
+  const plainly = (e) => String(e.message ?? e);
   function describe(set) {
     if (set.status) return `est maintenant dans « ${statusName(set.status)} »${"owner" in set ? `, ${set.owner ? `confié à ${nameOf(ctx, set.owner)}` : "sans responsable"}` : "project" in set ? `, ${set.project ? `projet « ${projectName(ctx, set.project)} »` : "sans projet"}` : ""}`;
     if ("owner" in set) return set.owner ? `est confié à ${nameOf(ctx, set.owner)}` : "n’a plus de responsable";

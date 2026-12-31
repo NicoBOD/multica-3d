@@ -139,7 +139,7 @@ export function ganttHtml(v, g, limit) {
       <span class="g-lane" style="width:${wide}px"><button type="button" class="g-bar${r.late ? " late" : ""}${both ? "" : " point"}${isDone(v.ctx, t.status) ? " done" : ""}" ${v.canAct ? 'data-edit="dates"' : "data-open"} style="left:${a}px;width:${Math.max(10, b - a)}px;--c:${color(s?.color)}" title="${esc(text)}" aria-label="${esc(text)}"></button></span></li>`;
   }).join("");
   return `<div class="g-wrap" data-pan style="--day:${w}px"><div class="g-head"><span class="g-corner">${g.rows.length} ticket${g.rows.length > 1 ? "s" : ""} avec une date</span><span class="g-scale" style="width:${wide}px">${names.join("")}${ticks.join("")}</span></div>
-    <ul class="g-rows"><i class="g-today" style="left:calc(var(--names) + ${x(v.today) + w / 2}px)" title="Aujourd’hui"></i>${rows}</ul>${g.rows.length > limit ? `<button type="button" class="b-more" data-end="*">Afficher la suite (${limit} sur ${g.rows.length})</button>` : ""}</div>`;
+    <div class="g-rows"><i class="g-today" style="left:calc(var(--names) + ${x(v.today) + w / 2}px)" title="Aujourd’hui"></i><ul>${rows}</ul></div>${g.rows.length > limit ? `<button type="button" class="b-more" data-end="*">Afficher la suite (${limit} sur ${g.rows.length})</button>` : ""}</div>`;
 }
 
 // ---------- filtres en clair ----------
