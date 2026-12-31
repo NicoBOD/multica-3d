@@ -67,7 +67,7 @@ test("réglages : la version, et comment Multica est suivi", () => {
 });
 
 test("vraie coupure : les pages l'apprennent, avec la raison, puis le retour", async () => {
-  const s = await launch(31732, { FAST_SECONDS: "1" });
+  const s = await launch(0, { FAST_SECONDS: "1" });
   try {
     writeFileSync(join(s.dir, "version"), "0.17.4");
     const page = await s.page();
@@ -92,7 +92,7 @@ test("vraie coupure : les pages l'apprennent, avec la raison, puis le retour", a
 });
 
 test("coupure dès le départ : une réponse 503 qui dit pourquoi", async () => {
-  const s = await launch(31733, { MULTICA_BIN: "/nulle/part/multica" });
+  const s = await launch(0, { MULTICA_BIN: "/nulle/part/multica" });
   try {
     const page = await s.page();
     const told = await until(() => page.got.find((m) => m.name === "health" && !m.data.ok));

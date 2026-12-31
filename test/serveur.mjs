@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILES = ["LOOK_FILE", "MEETING_FILE", "ACK_FILE", "NOTIFY_FILE", "REMINDER_FILE", "USAGE_FILE", "GARDEN_FILE", "FEATS_FILE", "CAT_FILE", "TRANSLATION_FILE", "SESSION_FILE", "TALK_FILE", "TODO_FILE", "SEEN_FILE", "PUSH_FILE"];
+export const FILES = ["LOOK_FILE", "MEETING_FILE", "ACK_FILE", "NOTIFY_FILE", "REMINDER_FILE", "USAGE_FILE", "GARDEN_FILE", "FEATS_FILE", "CAT_FILE", "TRANSLATION_FILE", "SESSION_FILE", "TALK_FILE", "TODO_FILE", "SEEN_FILE", "PUSH_FILE"];
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
+/** port 0 : un port libre, donné par le système, pour que deux suites lancées en même temps ne se gênent pas. */
 export async function launch(port, env = {}, { root = here("../") } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "bureau-essai-"));
   const { MULTICA_TOKEN, MULTICA_URL, DEMO, ADMIN_PASSWORD_HASH, ...base } = process.env;
@@ -19,7 +20,10 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
   let log = "";
   child.stderr.on("data", (d) => (log += d));
   await new Promise((ok, ko) => {
-    child.stdout.on("data", (d) => ((log += d), /Bureau des agents sur/.test(log) && ok()));
+    child.stdout.on("data", (d) => {
+      const at = /Bureau des agents sur http:\/\/\S*:(\d+) /.exec((log += d));
+      if (at) (port = Number(at[1])), ok();
+    });
     child.once("exit", () => ko(new Error(log)));
   });
   const ask = (path, { method = "GET", headers = {}, body } = {}) => new Promise((ok, ko) => {
@@ -27,7 +31,7 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
     req.end(body);
   });
   return {
-    child, dir, ask, log: () => log,
+    child, dir, ask, port, log: () => log,
     async text(path, options) {
       const res = await ask(path, options), parts = [];
       for await (const d of res) parts.push(d);

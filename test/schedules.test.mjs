@@ -207,7 +207,7 @@ test("rubriques : le fuseau proposé est celui du bureau, et l'horaire part avec
 });
 
 test("le bureau : une équipe responsable garde son nom, un agent éteint ne « commence » pas", { skip: process.platform === "win32" }, async (t) => {
-  const s = await launch(31741, { DEMO: "1", DEMO_WRITE: "1" });
+  const s = await launch(0, { DEMO: "1", DEMO_WRITE: "1" });
   t.after(() => s.stop());
   const office = async () => (await s.json("/api/office")).json;
   const data = await until(async () => { const o = await office(); return o.agents?.length && o; });

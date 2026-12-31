@@ -935,8 +935,8 @@ createServer((req, res) => answer(req, res).catch((e) => {
   console.error(`[${new Date().toISOString()}] demande abandonnée : ${e.message}`);
   if (!res.headersSent) res.writeHead(500);
   res.end();
-})).listen(PORT, HOST, () => {
-  console.log(`Bureau des agents sur http://${HOST}:${PORT} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
+})).listen(PORT, HOST, function () {
+  console.log(`Bureau des agents sur http://${HOST}:${this.address().port} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   if (!DEMO && !login.enabled && !isLoopback(HOST)) console.error("Attention : le bureau est ouvert au réseau sans mot de passe. Toute personne qui atteint cette adresse voit les agents et les titres des tickets. Ajoute ADMIN_PASSWORD_HASH, ou écoute sur HOST=127.0.0.1.");
   poll().then(() => fastPoll());
   const look = () => readVersion(multica).then((v) => health.knows(v));

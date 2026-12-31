@@ -67,7 +67,7 @@ test("présence : une page que personne ne touche ralentit, le premier geste rel
 });
 
 test("vrai serveur : sans geste il lit cinq fois moins l'état, et relit tout de suite au retour", async () => {
-  const s = await launch(31737), reads = (from, what = "agent list") => s.calls().filter((c) => c.at >= from && c.args === what).length;
+  const s = await launch(0), reads = (from, what = "agent list") => s.calls().filter((c) => c.at >= from && c.args === what).length;
   try {
     const here = await s.page();
     await until(() => reads(0, "runtime list") >= 1 && reads(0) >= 3);
@@ -89,7 +89,7 @@ test("vrai serveur : sans geste il lit cinq fois moins l'état, et relit tout de
 });
 
 test("vrai serveur : au repos sans page, relecture immédiate à la première", async () => {
-  const s = await launch(31731);
+  const s = await launch(0);
   try {
     await until(() => s.calls().some((c) => c.args.startsWith("inbox list")));
     await new Promise((r) => setTimeout(r, 1500)); // la fin de la première lecture
@@ -111,7 +111,7 @@ test("vrai serveur : au repos sans page, relecture immédiate à la première", 
 });
 
 test("au repos, un agent qui finit n'est compté qu'une fois, et ses exécutions relues une fois", async () => {
-  const s = await launch(31736, { REST_SECONDS: "1" }), start = join(s.dir, "debut");
+  const s = await launch(0, { REST_SECONDS: "1" }), start = join(s.dir, "debut");
   try {
     await until(() => s.calls().filter((c) => c.args === "agent list").length >= 2);
     const runs = async () => new Map((await s.json("/api/office")).json.agents.map((a) => [a.id, a]));
