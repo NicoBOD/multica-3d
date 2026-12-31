@@ -1,164 +1,18 @@
-// Abas extras do painel do agente (com login): Conversa + Chats, Tenue e Configurar.
+// Abas extras do painel do agente (com login): Tenue e Configurar. (Conversa e chats: chat.js.)
 // Cada render devolve uma função de limpeza (timers, etc.).
 
 import { icon } from "./icons.js";
 import { HAIRS, HAIR_NAMES, OUTFITS, SKINS, SKIN_NAMES, hex } from "./looks.js";
 import { TOOLS, guessTool, isTool } from "./trade.js";
-import { LOCALE, dateAt, plural } from "./locale.js";
-import { THINKING, runState, thinkingLabel } from "./statuses.js";
+import { dateAt } from "./locale.js";
+import { THINKING, thinkingLabel } from "./statuses.js";
 import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
-import { every, put, syncRows } from "./reread.js";
-import { bindDraft, failed, keyed } from "./sender.js";
-import { WAITS, cutNote, isOff } from "./work.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const when = (iso) => (iso ? dateAt(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
-
-/** Markdown mínimo e seguro: escapa tudo e só então aplica negrito, código e quebras. */
-function md(text) {
-  return esc(text)
-    .replace(/```([\s\S]*?)```/g, "<pre>$1</pre>")
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
-    .replace(/\n/g, "<br>");
-}
-
-// ---------- Échanges : le ticket de conversation, puis les discussions sans ticket ----------
-
-export function renderTalks(tb, ctx) {
-  tb.innerHTML = `<div class="section-title">Dans son ticket de discussion</div><div></div>
-    <details class="talks"><summary title="Celles du bouton « Discuter » et de Multica, à relire ici.">Discussions sans ticket</summary><div></div></details>`;
-  const more = tb.querySelector("details"), stop = renderConversation(tb.children[1], ctx);
-  let end = null;
-  // Lues à l'ouverture seulement : chaque lecture est une commande Multica.
-  more.addEventListener("toggle", () => more.open && (end ??= renderChats(more.lastElementChild, ctx)));
-  return () => (stop(), end?.());
-}
-
-// ---------- Conversa pelo painel ----------
-
-const LONG = 60_000; // comme le serveur
-
-export function renderConversation(tb, { agent, api, toast }) {
-  let alive = true;
-  tb.innerHTML = `<p class="muted small">Chaque message devient un commentaire dans un ticket réservé à vos échanges : <b>${esc(agent.name)}</b> se réveille et répond. Tout reste enregistré dans Multica.</p>
-    <div class="chat-log" role="log" aria-label="Messages" tabindex="0"><p class="muted">Chargement…</p></div>
-    <form class="chat-send">
-      <textarea rows="3" required aria-label="Ton message" placeholder="Écris à l’agent… (Ctrl+Entrée envoie)"></textarea>
-      <p class="error small" role="alert" hidden></p>
-      <div class="row"><span class="muted small chat-state"></span><button type="submit" class="primary" title="L’agent se met au travail pour te répondre.">Envoyer</button></div>
-    </form>`;
-  const log = tb.querySelector(".chat-log");
-  const state = tb.querySelector(".chat-state");
-  const form = tb.querySelector("form"), error = form.querySelector(".error");
-  const ta = form.querySelector("textarea"), key = `agent:${agent.id}:conversation`;
-  bindDraft(ta, key);
-  /** Trop long : on le dit avant l'envoi, sans rien couper. Rend vrai si le texte peut partir. */
-  function fits() {
-    const n = ta.value.trim().length, says = n > LONG ? `Ton message est trop long : ${n.toLocaleString(LOCALE)} caractères, pour ${LONG.toLocaleString(LOCALE)} au plus.` : "";
-    if (error.textContent !== says) (error.textContent = says), (error.hidden = !says);
-    return !says;
-  }
-  ta.addEventListener("input", fits);
-  fits();
-
-  async function load() {
-    try {
-      const c = await api(`/api/agents/${agent.id}/conversation`);
-      if (!alive) return;
-      const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
-      syncRows(log, c.messages.length
-        ? c.messages.map((m, k) => ({ key: m.id ?? `n${k}`, html: `<div class="msg ${m.role}"><div class="who">${m.role === "agent" ? `${esc(agent.name)}` : "Toi"} · ${when(m.at)}</div><div class="txt">${md(m.text)}${m.cut ? "<br><i>(suite dans le ticket)</i>" : ""}</div></div>` }))
-        : [{ key: "", html: `<p class="muted">Aucun message pour l’instant. Le premier crée le ticket.</p>` }]);
-      put(state, c.issue ? `<button type="button" class="link" data-wrun="" data-wissue="${esc(c.issue.id)}" title="Ouvrir le ticket">${esc(c.issue.identifier)}</button>${c.working ? " · agent au travail…" : ""}` : "");
-      if (atBottom || !log.dataset.seen) log.scrollTop = log.scrollHeight;
-      log.dataset.seen = "1";
-    } catch (e) {
-      if (alive && !log.querySelector(".msg")) syncRows(log, [{ key: "", html: `<p class="error">${esc(e.message)}</p>` }]);
-    }
-  }
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = form.querySelector("[type=submit]"), text = ta.value;
-    if (btn.disabled) return; // Ctrl+Entrée pendant un envoi
-    if (!fits()) return ta.focus();
-    btn.disabled = true;
-    try {
-      const { issue } = await keyed(["conversation", agent.id, text], (again) => api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name, again }));
-      if (ta.value === text) ta.value = "";
-      if (draftOf(key) === text) dropDraft(key);
-      toast(issue?.refused ? "Message envoyé, mais Multica n’a pas voulu réveiller cet agent." : isOff(agent) ? `Message envoyé. ${WAITS}` : "Message envoyé ; l’agent a été réveillé.", !issue?.refused);
-      await load();
-    } catch (err) {
-      toast(failed(err), false);
-    } finally {
-      btn.disabled = false;
-    }
-  });
-  ta.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
-  });
-  const stop = every(8000, load, { now: true });
-  return () => {
-    alive = false;
-    stop();
-  };
-}
-
-// ---------- Chats do Multica (leitura) ----------
-
-export function renderChats(tb, { agent, api }) {
-  let alive = true;
-  tb.innerHTML = `<p class="muted small">Discussions ouvertes dans Multica avec cet agent. Ses réponses et ses étapes s’affichent ici. Pour y écrire, utilise le bouton <b>Discuter</b>, en haut de sa fiche.</p><div class="chat-sessions"><p class="muted">Chargement…</p></div>`;
-  const box = tb.querySelector(".chat-sessions");
-  api(`/api/agents/${agent.id}/chats`)
-    .then(({ sessions }) => {
-      if (!alive) return;
-      box.innerHTML = sessions.length
-        ? sessions
-            .map(
-              (s) => `<div class="run"><div class="run-top"><b>${icon("message-circle")} Discussion${s.by ? ` avec ${esc(s.by)}` : ""}</b><small class="muted">${plural(s.runs.length, "échange")} · ${when(s.runs[0]?.at)}</small></div>
-                ${s.runs.map((r) => `<div class="chat-turn"><button type="button" data-run="${r.id}" title="Montre les messages de cet échange.">${icon("chevron-down")} ${when(r.at)} · ${runState(r.status)[0]}</button><div class="turn-body" hidden></div></div>`).join("")}</div>`,
-            )
-            .join("")
-        : `<p class="muted">Aucune discussion récente.</p>`;
-    })
-    .catch((e) => (box.innerHTML = `<p class="error">${esc(e.message)}</p>`));
-  box.addEventListener("click", async (e) => {
-    const b = e.target.closest("button[data-run]");
-    if (!b) return;
-    const out = b.nextElementSibling;
-    out.hidden = !out.hidden;
-    if (out.hidden || out.dataset.loaded) return;
-    out.innerHTML = `<p class="muted">Chargement…</p>`;
-    try {
-      const { messages, cut } = await api(`/api/runs/${b.dataset.run}/messages`);
-      out.dataset.loaded = "1";
-      // Respostas em destaque; os passos de ferramenta entre elas ficam recolhidos.
-      const parts = cut ? [`<p class="muted">${cutNote(cut)}</p>`] : [];
-      let tools = [];
-      const flush = () => {
-        if (tools.length) parts.push(`<details class="tools"><summary>${plural(tools.length, "étape")}</summary>${tools.join("")}</details>`);
-        tools = [];
-      };
-      for (const m of messages) {
-        if (m.type === "text") {
-          flush();
-          parts.push(`<div class="msg agent"><div class="txt">${md(m.text)}</div></div>`);
-        } else if (m.type === "tool") tools.push(`<div class="step tool"><b>${esc(m.tool)}</b> <code>${esc(m.text)}</code></div>`);
-      }
-      flush();
-      out.innerHTML = parts.length ? parts.join("") : `<p class="muted">Aucun message enregistré.</p>`;
-    } catch (err) {
-      out.innerHTML = `<p class="error">${esc(err.message)}</p>`;
-    }
-  });
-  return () => (alive = false);
-}
 
 // ---------- Configurar ----------
 

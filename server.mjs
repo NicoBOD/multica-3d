@@ -638,7 +638,7 @@ async function connect() {
   createDirect({ ...got, onEvent: heard, onState: setLink }).start();
   broadcast();
 }
-const chats = createChats({ link: () => line, why: () => link.note, clean: mask, onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
+const chats = createChats({ link: () => line, why: () => link.note || (linkEnv.MULTICA_TOKEN?.trim() ? "Le bureau se connecte à Multica. Réessaie dans un instant." : ""), clean: mask, onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
 const answers = createAnswers({ link: () => line, onStart: DEMO ? () => {} : (id, label) => onStart(id, label), onChange: () => refreshSoon() });
 if (DEMO) {
   const talk = createDemoChats({ agents: await demoCli(["agent", "list"]), tell: (ev) => relay(ev) });

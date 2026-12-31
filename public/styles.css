@@ -560,8 +560,8 @@ dl.facts a { color: var(--accent); }
 .steps { max-height: 340px; overflow-y: auto; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 .step { margin: 6px 0; font-size: var(--xs); word-break: break-word; }
 .step.text { white-space: pre-wrap; }
-.step code, .step pre, .msg pre { display: block; margin: 3px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); white-space: pre-wrap; overflow: auto; max-height: 200px; }
-.step summary, details.tools summary { cursor: pointer; color: var(--muted); font-size: var(--xs); }
+.step code, .step pre { display: block; margin: 3px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); white-space: pre-wrap; overflow: auto; max-height: 200px; }
+.step summary { cursor: pointer; color: var(--muted); font-size: var(--xs); }
 
 form.instruct, form.new-task, form.cfg, form.cfg-skills, form.cfg-copy, form.sched-form { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 :is(form.new-task, form.cfg, form.cfg-copy, form.sched-form, form.trig, form.trig-add, .meet-form) label { display: flex; flex-direction: column; gap: 4px; font-size: var(--sm); font-weight: 500; }
@@ -584,17 +584,6 @@ form.trig .row label { margin-right: auto; }
 .a-none { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 16px; color: var(--muted); }
 .a-none p { margin: 0; }
 .drawer button.link[data-wissue] { display: inline; text-align: start; white-space: normal; }
-
-.chat-log { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 2px; }
-.msg { max-width: 88%; padding: 8px 11px; border-radius: 12px; font-size: var(--sm); word-break: break-word; background: var(--panel-2); }
-.msg .who { margin-bottom: 2px; font-size: var(--xs); color: var(--muted); }
-.msg.user { align-self: flex-end; background: var(--soft); border-bottom-right-radius: 4px; }
-.msg.agent { align-self: flex-start; border-bottom-left-radius: 4px; }
-.chat-send { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.chat-turn { margin: 4px 0; }
-.talks { margin-top: 18px; }
-.talks summary { cursor: pointer; font-size: var(--sm); font-weight: 600; }
-.turn-body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 
 .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .look { flex-direction: column; gap: 6px; padding: 8px 4px; font-size: var(--xs); line-height: 1.2; text-align: center; }

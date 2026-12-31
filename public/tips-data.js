@@ -78,7 +78,7 @@ export const TIPS = {
   envoyerchoix: t("Envoyer tes réponses", "Une question laissée vide, c’est l’agent qui décide, et il te dit ce qu’il a choisi.", { note: "L’agent reprend aussitôt le travail." }),
   fermerquestion: t("Fermer sans répondre", "La question disparaît, et l’agent ne reprend pas le travail.", { note: "Elle ne se rouvre pas." }),
   propose: t("Proposé par l’agent", "Un réglage de ce ticket, prêt à appliquer. Si un agent doit démarrer, la fiche te le demande d’abord."),
-  discuter: t("Discuter", "Pose une question sans créer de ticket. Demande le jeton d’accès du bureau.", { note: "Chaque message lance l’agent." }),
+  discuter: t("Discuter", "Pose une question et relis vos échanges. Sans jeton d’accès, ils vont dans un ticket.", { note: "Chaque message lance l’agent." }),
   equipes: t("Équipes d’agents", "Plusieurs agents et un chef. Tu confies le ticket à l’équipe, et le chef répartit. Dans Multica, c’est un « squad »."),
   reunion: t("Réunion", "Réunit plusieurs agents sur un même sujet et te rend un compte rendu.", { note: "Tous les agents invités travaillent." }),
   suivre: t("Suivre", "La caméra accompagne l’agent dans le bureau."),

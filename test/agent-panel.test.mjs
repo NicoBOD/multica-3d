@@ -118,15 +118,16 @@ test("connexion : sans réponse, on ne dit pas « pas de mot de passe », et on 
 });
 
 /** La bulle « Discuter », connectée, avec une discussion ouverte. */
-async function bubble(answers) {
+async function bubble(answers, session = "s1", more = {}, auth = READY) {
   const calls = [], says = [], el = node(), id = "a1";
   const api = (path, body) => (calls.push([path, body]), Promise.resolve(answers(path, body)));
-  const chat = createChat(el, { api, getData: () => ({ agents: [agent(id, "Un")] }), getAuth: () => READY, login() {}, toast: (m, good, o) => says.push([m, good, o]), onTicket() {}, onAgent() {} });
-  chat.show(id, "s1");
+  const chat = createChat(el, { api, getData: () => ({ agents: [{ ...agent(id, "Un"), ...more }] }), getAuth: () => auth, login() {}, toast: (m, good, o) => says.push([m, good, o]), onAgent() {} });
+  chat.show(id, session);
   await new Promise((r) => setTimeout(r, 5));
   const form = el.querySelector("form"), input = form.querySelector("textarea");
   const click = (c) => el.fire("click", { target: { closest: (s) => (s === "button[data-c]" ? { dataset: { c } } : null) } });
-  return { chat, calls, says, form, input, click, stop: () => chat.close() };
+  const log = el.querySelector(".ch-log");
+  return { chat, calls, says, form, input, click, log, head: el.querySelector(".ch-head"), stop: () => chat.close() };
 }
 const pause = () => new Promise((r) => setTimeout(r, 10));
 
@@ -194,6 +195,124 @@ test("discuter : « Arrêter » demandé trop tôt part dès que l'exécution es
   runId = "r9";
   await b.click("stop"), await pause();
   assert.deepEqual(b.calls.find(([p]) => /stop$/.test(p)), ["/api/chat/s1/stop", { runId: "r9" }]);
+  b.stop();
+});
+
+const TALK = { issue: { id: "t1", identifier: "ESS-7" }, messages: [{ id: "debut", role: "user", text: "Bonjour", at: "2026-12-30T10:00:00Z" }, { id: "c1", role: "agent", text: "Oui ?", at: "2026-12-30T10:01:00Z" }], working: false };
+const conversation = (b) => b.calls.filter(([p]) => p === "/api/agents/a1/conversation");
+
+test("discuter sans jeton : la même bulle montre le ticket de l'agent et y écrit, avec une clé que Multica accepte (#117)", async () => {
+  const b = await bubble((p, body) => (p.endsWith("/conversation") ? (body ? { issue: TALK.issue } : TALK) : { on: false, why: "" }), null);
+  await pause();
+  assert.match(b.head.innerHTML, /Dans le ticket ESS-7/);
+  assert.match(b.head.innerHTML, /data-wissue="t1"/);
+  assert.doesNotMatch(b.head.innerHTML, /data-c="(new|list)"/, "un seul fil : rien d'autre à choisir");
+  assert.equal(b.form.hidden, false);
+  b.input.value = "Et après ?", b.form.fire("submit"), await pause();
+  const sent = conversation(b).filter(([, x]) => x);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0][1].text, sent[0][1].agentName], ["Et après ?", "Un"]);
+  assert.match(sent[0][1].again, /^[0-9a-f]{32}$/);
+  assert.equal(b.calls.some(([p]) => p.startsWith("/api/chat/")), false);
+  assert.equal(b.input.value, "");
+  b.stop();
+});
+
+test("discuter sans jeton : un envoi raté garde le texte et sa clé ; un agent qui ne se réveille pas se dit (#117)", async () => {
+  let ko = true;
+  const b = await bubble((p, body) => (!p.endsWith("/conversation") ? { on: false, why: "" } : !body ? TALK : ko ? Promise.reject(new Error("panne")) : { issue: { ...TALK.issue, refused: true } }), null);
+  await pause();
+  b.input.value = "Important", b.form.fire("submit"), await pause();
+  assert.equal(b.input.value, "Important");
+  ko = false, b.form.fire("submit"), await pause();
+  const [one, two] = conversation(b).flatMap(([, x]) => (x ? [x.again] : []));
+  assert.equal(one, two);
+  assert.match(b.says.at(-1)[0], /pas voulu réveiller/);
+  b.stop();
+});
+
+test("discuter avec un jeton refusé : on le dit d'abord, le ticket ne s'ouvre que si on le choisit (#117)", async () => {
+  const b = await bubble((p) => (p.endsWith("/conversation") ? TALK : { on: false, why: "Jeton refusé." }), null);
+  await pause();
+  assert.match(b.log.innerHTML, /Jeton refusé[^]*data-c="ticket"/);
+  assert.deepEqual([b.form.hidden, conversation(b).length], [true, 0]);
+  await b.click("ticket"), await pause();
+  assert.deepEqual([b.form.hidden, conversation(b).length], [false, 1]);
+  b.stop();
+});
+
+test("discuter avec le jeton : l'ancien ticket se cherche à l'ouverture de la liste, une fois, et se relit sans y écrire (#117)", async () => {
+  const b = await bubble((p) => (p.endsWith("/conversation") ? TALK : p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: null }), null);
+  await pause();
+  assert.equal(conversation(b).length, 0, "ouvrir la bulle ne coûte aucune commande de plus");
+  assert.match(b.log.innerHTML, /anciens échanges/);
+  await b.click("list"), await pause();
+  assert.match(b.log.innerHTML, /data-c="paper"[^]*ESS-7[^]*Oui \?/);
+  await b.click("list"), await b.click("list"), await pause();
+  assert.equal(conversation(b).length, 1);
+  await b.click("paper"), await pause();
+  assert.equal(b.form.hidden, true, "un seul fil où écrire");
+  await b.click("new");
+  assert.equal(b.form.hidden, false);
+  b.stop();
+});
+
+const noToken = (p, body) => (p.endsWith("/conversation") ? (body ? { issue: TALK.issue } : TALK) : { on: false, why: "" });
+test("discuter sans jeton : une réponse qui arrive s'amène à l'écran (#117)", async () => {
+  let talk = TALK;
+  const b = await bubble((p) => (p.endsWith("/conversation") ? talk : { on: false, why: "" }), null);
+  await pause();
+  Object.assign(b.log, { clientHeight: 500, scrollHeight: 500, scrollTop: 0 });
+  talk = { ...TALK, messages: [...TALK.messages, { id: "c2", role: "agent", text: "Voilà.", at: "2026-12-30T10:02:00Z" }] };
+  await b.click("retry"), await pause();
+  assert.equal(b.log.scrollTop, 500);
+  b.stop();
+});
+
+test("discuter : le brouillon de l'ancien onglet est repris une fois, puis ne revient plus (#117)", async (t) => {
+  const { draftOf, keepDraft, dropDraft } = await import("../public/drafts.js");
+  t.after(() => (dropDraft("agent:a1:conversation"), dropDraft("agent:a1:discussion")));
+  keepDraft("agent:a1:conversation", "Commencé hier");
+  const b = await bubble(noToken, null);
+  await pause();
+  assert.equal(b.input.value, "Commencé hier");
+  b.input.value = "Commencé hier, fini ce matin", b.input.fire("input"), b.form.fire("submit"), await pause();
+  b.chat.close(), b.chat.show("a1"), await pause();
+  assert.deepEqual([b.input.value, draftOf("agent:a1:conversation")], ["", ""]);
+  b.stop();
+});
+
+test("discuter : un envoi raté garde sa clé même si l'on ferme la bulle avant de renvoyer (#117)", async () => {
+  const b = await bubble((p, body) => (body ? Promise.reject(Object.assign(new Error("Pas de réponse."), { unsure: true })) : noToken(p)), null);
+  await pause();
+  b.input.value = "Une seule fois", b.form.fire("submit"), await pause();
+  assert.match(b.says[0][0], /peut-être arrivé/);
+  b.chat.close(), b.chat.show("a1"), await pause();
+  b.input.value = "Une seule fois", b.form.fire("submit"), await pause();
+  const [one, two] = conversation(b).flatMap(([, x]) => (x ? [x.again] : []));
+  assert.ok(one);
+  assert.equal(one, two);
+  b.stop();
+});
+
+test("discuter : la recherche de l'ancien ticket ne part pas deux fois, et un échec se dit (#117)", async () => {
+  let ko = true, go;
+  const b = await bubble((p) => (p.endsWith("/conversation") ? (ko ? new Promise((_, no) => (go = no)) : TALK) : { on: true, sessions: [] }), null);
+  await pause();
+  await b.click("list"), await b.click("list"), await b.click("list");
+  assert.equal(conversation(b).length, 1);
+  go(new Error("panne")), await pause();
+  assert.match(b.log.innerHTML, /pas pu être cherchés[^]*data-c="seek"/);
+  ko = false, await b.click("seek"), await pause();
+  assert.match(b.log.innerHTML, /ESS-7/);
+  b.stop();
+});
+
+test("discuter en lecture ouverte : le ticket se lit, sans pouvoir y écrire (#117)", async () => {
+  const b = await bubble(noToken, null, {}, { enabled: false, auth: false, read: true });
+  await pause();
+  assert.deepEqual([conversation(b).length, b.form.hidden], [1, true]);
+  assert.equal(b.calls.some(([p]) => p.startsWith("/api/chat")), false, "les discussions privées ne se demandent pas");
   b.stop();
 });
 

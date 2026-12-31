@@ -36,7 +36,7 @@ export const TOOLS = {
 /** Le menu « Créer » : tout ce qui commence quelque chose, au même endroit. */
 export const MAKE = [
   { id: "ticket", label: "Confier un travail", note: "Un ticket pour un agent ou une équipe", icon: "send", action: "issue-create", tip: "tickets" },
-  { id: "chat", label: "Discuter avec un agent", note: "Une question, sans ticket", icon: "message-circle", tip: "discuter" },
+  { id: "chat", label: "Discuter avec un agent", note: "Une question, un avis", icon: "message-circle", tip: "discuter" },
   { id: "meet", label: "Réunir des agents", note: "Plusieurs avis sur un même sujet", icon: "users-round", tip: "reunion" },
   { id: "schedule", label: "Programmer une tâche", note: "Elle partira toute seule", icon: "alarm-clock", tip: "planifiees" },
   { id: "project", label: "Nouveau projet", icon: "folder", action: "project-create", tip: "projets" },

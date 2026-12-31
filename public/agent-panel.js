@@ -62,7 +62,7 @@ export async function api(path, body, { keepalive = false } = {}) {
 }
 
 const TABS = [
-  ["activity", "history", "Activité", "Ses dernières exécutions, sur tous ses tickets."], ["chat", "messages-square", "Discussion", "Tout ce que vous vous êtes dit, et de quoi lui répondre."], ["issues", "clipboard-list", "Tickets", "Les tickets dont il est responsable."],
+  ["activity", "history", "Activité", "Ses dernières exécutions, sur tous ses tickets."], ["issues", "clipboard-list", "Tickets", "Les tickets dont il est responsable."],
   ["new", "plus", "Confier", "Écris un ticket pour lui : il s’y met dès l’envoi."], ["look", "shirt", "Tenue", "Ses vêtements et son objet de métier. Seulement pour l’œil."], ["config", "sliders-horizontal", "Configurer", "Son nom, ses consignes, sa machine et ses compétences."],
 ];
 /** Ce que fait l'agent, en une ligne : quand elle change, ses exécutions et ses tickets ont changé aussi. */
@@ -142,7 +142,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       ${usageLine(agentId)}
       <div class="head-actions">
         <button type="button" class="primary" data-act="give" title="Écrire un ticket pour cet agent">${icon("send")} Confier un travail</button>
-        <button type="button" data-act="say" title="Lui parler, sans créer de ticket. L’onglet « Discussion » garde tout ce que vous vous êtes dit.">${icon("message-circle")} Discuter</button></div>
+        <button type="button" data-act="say" title="Tout ce que vous vous êtes dit, et de quoi lui écrire">${icon("message-circle")} Discuter</button></div>
       <div class="head-actions">
         <button type="button" data-act="follow" title="La caméra accompagne cet agent partout">${icon("locate-fixed")} Suivre</button>
         <button type="button" data-act="eyes" title="Voir ce que cet agent voit">${icon("eye")} Voir par ses yeux</button></div>
@@ -228,7 +228,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     dress();
     const tb = body.querySelector(".tab-body");
     if (tab === "new") return renderNew(tb);
-    const extra = { chat: "renderTalks", config: "renderConfig", look: "renderLook" }[tab];
+    const extra = { config: "renderConfig", look: "renderLook" }[tab];
     if (extra) {
       const a = getAgent(agentId);
       let left = false, end = null; // l'onglet peut changer avant que son code soit arrivé
@@ -572,7 +572,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       onAuthChange(auth);
       if (agentId) renderBody();
     },
-    /** Abre o painel do agente já numa aba (ex.: "new", "chat"). */
+    /** Abre o painel do agente já numa aba (ex.: "new"). */
     showTab(id, t) {
       this.show(id);
       if (!id || (tab === t && body.querySelector(".tab-body"))) return;

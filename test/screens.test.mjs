@@ -192,12 +192,17 @@ test("chaque bouton affiché a son explication : historique, agent, tâche plani
   }
   const office = await json("/api/office");
   at(`#a=${office.agents[0].id}`);
-  for (const tab of ["activity", "chat", "issues", "new", "look", "config"]) {
+  for (const tab of ["activity", "issues", "new", "look", "config"]) {
     (await until(() => $(`#detail [data-tab="${tab}"]`))).click();
     await until(() => !/Chargement/.test(text("#detail .tab-body")) && $("#detail .tab-body button"));
     look("#detail");
   }
   assert.equal(tipOf($('#detail [data-tab="config"]'), { TIPS, WHERE }).text, "Son nom, ses consignes, sa machine et ses compétences.", "#199 : pas le texte d'un autre écran");
+  $('#detail [data-act="say"]').click();
+  (await until(() => $('#chat [data-c="list"]'))).click();
+  await until(() => $("#chat .ch-row"));
+  look("#chat");
+  $('#chat [data-c="close"]').click();
   at(`#s=${office.schedules[0].id}`);
   (await until(() => $('#sched-detail [data-act="edit"]'))).click();
   await until(() => $("#sched-detail .trig-add"));
