@@ -31,7 +31,7 @@ test("un nom inconnu est refusé, un onglet ouvert reçoit l'annonce de l'arrêt
     const events = await s.ask("/api/events", as("multica.3d"));
     let body = "";
     events.on("data", (d) => (body += d));
-    s.child.kill("SIGTERM");
+    s.askStop();
     assert.equal(await s.ended, 0);
     assert.match(body, /event: stopped/);
   } finally {

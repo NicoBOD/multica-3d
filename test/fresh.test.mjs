@@ -191,7 +191,7 @@ test("arrêt demandé : l'action en cours finit et reçoit sa réponse, une nouv
     const sent = d.post(`/api/agents/${agent}/task`, { title: "Essai", prompt: "Fais-le." });
     await until(() => count(d.s.calls().map((c) => c.args), "issue create"));
     const ended = new Promise((ok) => d.s.child.once("exit", ok)), from = Date.now();
-    d.s.child.kill("SIGTERM");
+    d.s.askStop();
     await wait(300);
     assert.match((await d.post(`/api/agents/${agent}/task`, { title: "Autre", prompt: "Aussi." })).error, /redémarre/);
     assert.equal((await sent).issue.identifier, "TASK-1");

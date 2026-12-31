@@ -16,26 +16,30 @@ const long = { "un vidage hexadécimal": "0a1f", "des crochets ouverts": "[", "d
   "des guillemets ouverts": "secret=\"a", "des adresses à moitié écrites": "://a:b", "des clés à tirets": "sk-ant-", "des porteurs": "bearer ", "des chemins": "/a/b=", "des en-têtes": "authorization: basic " };
 const alone = { "un seul jeton sans point": `eyJ${"a".repeat(100_000)}`, "un domaine sans fin": `a@${"b".repeat(100_000)}`, "un mot de passe d'adresse sans fin": `://a:${"b".repeat(100_000)}`, "des parenthèses après un nom": `token: ${")".repeat(100_000)}x`, "une suite de tirets bas": `a${"_".repeat(100_000)}b`, "des espaces après un nom": `password${" ".repeat(100_000)}x` };
 
+const time = (fn) => { const start = performance.now(); fn(); return performance.now() - start; };
+/** Une machine lente (Windows sur GitHub) peut dépasser la limite : là, un texte quatre fois plus long doit prendre environ quatre fois plus de temps, pas seize. */
+function quick(limit, what, run) {
+  const ms = time(() => run(1));
+  if (ms < limit) return;
+  const quarter = time(() => run(4));
+  assert.ok(ms < 5 * limit && ms < 8 * quarter, `${what} : ${Math.round(ms)} ms, et ${Math.round(quarter)} ms pour le quart du texte`);
+}
+
 for (const [name, read] of Object.entries(reads)) test(`${name} : un très long texte ne fige pas le serveur`, () => {
   for (const [what, text] of [...Object.entries(long).map(([k, unit]) => [k, `${unit.repeat(100_000 / unit.length)}x`]), ...Object.entries(alone)]) {
-    const start = performance.now();
-    read(text);
-    const ms = performance.now() - start;
-    assert.ok(ms < 1000, `${what} : ${Math.round(ms)} ms`);
+    quick(1000, what, (part) => read(text.slice(-text.length / part)));
   }
 });
 
 test("la mise en forme d'un très long texte ne fige pas la page, quels que soient les signes répétés", () => {
   const units = ["`", "``a`", "[", "[a", "[a](", "[a](\\(a\\)", "**", "**a", "__", "__a ", " _a", "*a**b", "~~", "~~a", "<https://", "https://a.fr)", "https://a.fr!", "!", "|", "| a ", "`a|", "|-", "> ", ">", "- ", "1. a\n", "  - a\n", "\n", " ", "- - ", "\\", "<br ", "~~~\n", "# "];
   for (const unit of units) {
-    const text = unit.repeat(100_000 / unit.length), start = performance.now();
-    markdown(`${text}x`), markdown(`a | b\n${text}\n[a](${text}`);
-    const ms = performance.now() - start;
-    assert.ok(ms < 1500, `${JSON.stringify(unit)} : ${Math.round(ms)} ms`);
+    quick(1500, JSON.stringify(unit), (part) => {
+      const text = unit.repeat(100_000 / part / unit.length);
+      markdown(`${text}x`), markdown(`a | b\n${text}\n[a](${text}`);
+    });
   }
-  const start = performance.now();
-  markdown(Array.from({ length: 1000 }, (_, k) => `${"  ".repeat(k)}- x`).join("\n"));
-  assert.ok(performance.now() - start < 1500, "des listes emboîtées sans fin");
+  assert.ok(time(() => markdown(Array.from({ length: 1000 }, (_, k) => `${"  ".repeat(k)}- x`).join("\n"))) < 1500, "des listes emboîtées sans fin");
 });
 
 test("e-mails et téléphones restent masqués, où qu'ils soient dans la phrase", () => {

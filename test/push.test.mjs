@@ -52,8 +52,9 @@ const caller = (push) => async (method, body, query = "") => {
 };
 const A = "https://push.exemple.org/envoi/abc";
 
-test("envoi : signé, chiffré, sans nom ni ticket par défaut, et groupé", async () => {
+test("envoi : signé, chiffré, sans nom ni ticket par défaut, et groupé", async (essai) => {
   const s = await service(), dir = await mkdtemp(join(tmpdir(), "push-")), file = join(dir, "data", "push.json");
+  essai.after(async () => (await s.end(), await rm(dir, { recursive: true }))); // même après un échec : un service laissé ouvert bloquerait la suite
   let t = Date.parse("2026-12-26T10:00:00Z");
   const push = createPush({ file, send: s.send, now: () => t }), call = caller(push), one = phone(A), two = phone("https://push.exemple.org/envoi/def");
   assert.deepEqual((await call("GET")), { available: true, reason: null, key: null, count: 0, on: false, detail: false });
@@ -62,7 +63,7 @@ test("envoi : signé, chiffré, sans nom ni ticket par défaut, et groupé", asy
   assert.equal((await call("POST", { act: "key" })).key, key, "la clé ne change plus");
   assert.equal((await call("POST", { act: "on", sub: one.sub })).sent, true);
   await call("POST", { act: "on", sub: two.sub, detail: true });
-  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600); // Windows a ses propres droits
   // La signature se vérifie avec la clé publique annoncée.
   const { headers } = s.got[0], [, jwt, k] = /^vapid t=([^,]+), k=(.+)$/.exec(headers.authorization), [h, c, sig] = jwt.split(".");
   assert.equal(k, key);
@@ -90,7 +91,6 @@ test("envoi : signé, chiffré, sans nom ni ticket par défaut, et groupé", asy
   assert.equal(again.count, 1);
   await caller(again)("POST", { act: "clear" });
   assert.ok(!(await readFile(file, "utf8")).includes("exemple.org"));
-  await s.end(), await rm(dir, { recursive: true });
 });
 
 test("envoi : un appareil parti est oublié, une panne est réessayée une fois", async () => {

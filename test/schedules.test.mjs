@@ -235,7 +235,7 @@ test("appels extérieurs : leur adresse et leur secret ne sortent jamais, leurs 
   }
 });
 
-test("le bureau : une équipe responsable garde son nom, un agent éteint ne « commence » pas", { skip: process.platform === "win32" }, async (t) => {
+test("le bureau : une équipe responsable garde son nom, un agent éteint ne « commence » pas", async (t) => {
   const s = await launch(0, { DEMO: "1", DEMO_WRITE: "1" });
   t.after(() => s.stop());
   const office = async () => (await s.json("/api/office")).json;
