@@ -9,6 +9,24 @@
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/brand/icon-180.png" />
     <meta name="theme-color" content="#262c2a" />
+    <script>
+      // Couleurs choisies, posées avant le premier dessin ; ce même script est dans index.html et login.html. Voir theme.js.
+      (() => {
+        const root = document.documentElement, night = matchMedia("(prefers-color-scheme: dark)");
+        let chosen = null; // le choix que l'on vient de faire : il vaut pour cette page même si rien ne peut se garder
+        const paint = () => {
+          let c = chosen;
+          try { c ??= localStorage.getItem("painel-couleurs"); } catch {}
+          if (c === "appareil") c = night.matches ? "sombre" : "clair";
+          if (c !== "sombre" && c !== "sepia") c = "clair";
+          root.dataset.theme = c;
+          root.style.colorScheme = c === "sombre" ? "dark" : "light";
+        };
+        paint();
+        night.addEventListener("change", paint);
+        addEventListener("couleurs", (e) => ((chosen = e.detail), paint()));
+      })();
+    </script>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/prayer.css" />
     <script>
@@ -69,6 +87,7 @@
             <label class="set-row switch-row" data-tip="muslim"><span>Mode muslim<small>Tenues, salle de prière et médina</small></span><input type="checkbox" id="muslim" class="switch" role="switch" /></label>
             <label class="set-row" id="muslim-wear-row" data-tip="tenue" hidden><span>Barbe ou hijab</span><select id="muslim-wear"><option value="mixte">Mixte</option><option value="barbe">Barbe pour tous</option><option value="hijab">Hijab pour tous</option></select></label>
             <button type="button" id="muslim-room" class="wide" data-tip="repos" hidden><i data-icon="mosque"></i> Voir la salle de prière</button>
+            <label class="set-row" data-tip="couleurs"><span>Couleurs</span><select id="colors"></select></label>
             <label class="set-row" data-tip="disposition"><span>Disposition</span><select id="layout"></select></label>
             <label class="set-row" data-tip="bulles"><span>Explications</span><select id="tip-mode"></select></label>
             <button type="button" id="keys-open" class="wide" title="Toutes les touches de la page, et de quoi couper celles d’une seule lettre">Raccourcis du clavier</button>

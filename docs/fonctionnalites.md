@@ -50,6 +50,7 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 - **« Explique-moi »** (touche F1) sert surtout au doigt : touchez un élément, son rôle s’affiche au lieu de l’action. Échap ou « Arrêter » pour finir.
 - **Des modèles pour démarrer** : six tâches planifiées (revue de presse, bilan de la semaine, tri des bugs…), trois flux de travail et quatre actions rapides. Ils remplissent le formulaire, sans toucher à ce que vous avez écrit ; rien n’est créé avant votre accord.
 - **Les réglages** séparent « Ce bureau » et « Multica » (statuts, étiquettes, propriétés, espace de travail). « Explications » y choisit partout, seulement sur les icônes, ou jamais.
+- **Les couleurs** se choisissent dans les réglages ⚙️ : clair, sépia, sombre, ou comme l’appareil. Le choix reste dans votre navigateur et vaut aussi pour la page de connexion. Le bureau en 3D garde ses couleurs : pour le voir de nuit, changez l’heure de la scène.
 
 Les noms restent écrits à toutes les tailles d’écran : quand la place manque, ils passent sous les icônes. Les textes des explications ne se chargent qu’à la première utilisation (14 Ko).
 
