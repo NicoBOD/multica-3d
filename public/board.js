@@ -4,7 +4,7 @@
 import { api } from "./agent-panel.js";
 import {
   CARD, DIMS, DUES, LAYOUTS, PRESETS, PRIORITIES, PROJECT_STATES, SORTS, TABLE, ZOOMS, allows, blankFilters, blankState, columnsOf, contextOf, countFilters, dayIn, defaultDir,
-  definitionOf, effectOf, filterOf, flowName, ganttOf, isDone, lanesOf, lostIn, nameOf, placeIn, progressOf, projectName, restoreState, sameSetup, soleProject, sorter, stateOfView, toCsv,
+  definitionOf, effectOf, filterOf, flowName, ganttOf, isDone, lanesOf, lostIn, nameOf, placeIn, progressOf, projectName, restoreState, sameSetup, screenOf, soleProject, sorter, stateOfView, toCsv,
 } from "./board-data.js";
 import { createDrag } from "./board-drag.js";
 import { createPicker } from "./board-pick.js";
@@ -25,9 +25,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     state = restoreState(JSON.parse(localStorage.getItem(SAVE)));
   } catch {}
   let meta = null, ctx = contextOf(null), all = new Map(), epoch = null, seq = 0, over = false;
-  let access = { canRead: false, canAct: false, reason: "" };
+  const UNREAD = { canRead: false, canAct: false, reason: "" }; // les droits, tant qu'on ne les a pas lus
+  let access = UNREAD;
   let error = null, visible = false, timer = null, loading = null, readAt = 0;
-  let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri
+  let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri ; only.failed : pas pu être lus
   const pend = new Map(); // ticket → ce qu'on vient de changer, en attendant la réponse
   const picked = new Set(), shown = new Map(), folds = new Map(), shut = new Set();
   let limit = ROWS, focusId = null, stale = false, dirty = 0;
@@ -99,7 +100,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     try {
       const info = await explore.catalogInfo();
       access = info;
-      if (!info.canRead) return render();
+      if (!info.canRead) return (error = null), render();
       const got = await api(`/api/board?epoch=${epoch ?? ""}&since=${seq}${force ? "&force=1" : ""}${soon ? "&soon=1" : ""}`);
       const back = Boolean(error);
       error = null;
@@ -115,8 +116,9 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
         if (first) await restoreView();
       }
       // Les tickets d'une vue triée par Multica changent aussi : relus à la demande, sinon une fois par minute.
-      if (only && view() && (force || (got.issues.length && Date.now() - onlyAt > 60_000))) await onlyOf(view());
-      if (back || got.full || got.meta || got.issues.length || got.gone.length || force) render();
+      const sift = only && view() && (force || ((got.issues.length || only.failed) && Date.now() - onlyAt > 60_000));
+      if (sift) await onlyOf(view());
+      if (back || got.full || got.meta || got.issues.length || got.gone.length || sift || force) render();
     } catch (e) {
       const news = error !== e.message;
       error = e.message;
@@ -130,7 +132,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   /** Une petite lecture de temps en temps, seulement quand le tableau est sous les yeux. */
   function plan() {
     clearTimeout(timer);
-    if (visible && !document.hidden && access.canRead) timer = setTimeout(() => load(), error ? EVERY * 3 : EVERY);
+    if (visible && !document.hidden && (access.canRead || error)) timer = setTimeout(() => load(), error && meta ? EVERY * 3 : EVERY);
   }
   document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : visible && load()));
 
@@ -151,7 +153,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     try {
       got = await api(`/api/board/view/${v.id}`);
     } catch (e) {
-      if (n === asked && state.view === v.id) toast(`Cette vue n’a pas pu être lue : ${e.message}`, false);
+      if (n !== asked || state.view !== v.id) return false;
+      // Sans ses tickets, la vue reste vide : tout montrer sous son nom tromperait.
+      if (!only || only.failed) only = Object.assign(new Set(), { failed: e.message });
+      else toast(`Cette vue n’a pas pu être relue : ${e.message}`, false);
     }
     if (n !== asked || state.view !== v.id) return false;
     if (got) (only = new Set(got.ids)), (only.over = got.over);
@@ -228,9 +233,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     dirty++;
     const keep = holdFocus();
     drawBar();
-    if (!access.canRead || (!meta && error) || !meta) {
+    const screen = screenOf({ access: access === UNREAD ? null : access, meta, error });
+    if (screen !== "board") {
       body.dataset.layout = "none";
-      wipe(!access.canRead && !error ? door() : error ? `<div class="x-empty"><p class="error">${esc(error)}</p><button type="button" data-retry>Réessayer</button></div>` : waiting());
+      wipe({ door, wait: waiting, error: () => failed(error) }[screen]());
       bar.hidden = true;
       return;
     }
@@ -238,6 +244,12 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const tickets = list.filter(keepIt).sort(sorter(ctx, state.group !== "status" && state.sort === "position" && ["board", "list"].includes(state.layout) ? "created_at" : state.sort, state.sort === "position" ? "desc" : state.dir));
     const v = { ctx, state, progress: progressOf(ctx, list), today: today(), picked, pending: pend, canAct: access.canAct };
     last = { v, tickets, columns: [], lanes: [] };
+    if (only?.failed) {
+      body.dataset.layout = "none";
+      wipe(failed(`La vue « ${view()?.name ?? ""} » n’a pas pu être lue. ${only.failed}`));
+      drawChips(0, list.length);
+      return drawSelection();
+    }
     if (body.dataset.layout !== state.layout) wipe(), body.scrollTo(0, 0);
     body.dataset.layout = state.layout;
     ({ board: drawBoard, swimlane: drawLanes, list: drawList, table: drawTable, gantt: drawGantt })[state.layout](v, tickets);
@@ -247,6 +259,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     watchEnds();
     keep();
   }
+  const failed = (text) => `<div class="x-empty"><p class="error">${esc(text)}</p><button type="button" data-retry>Réessayer</button></div>`;
   const waiting = () => `<div class="b-wait" role="status"><span class="sr">Lecture des tickets…</span>${`<i>${"<b></b>".repeat(4)}</i>`.repeat(5)}</div>`;
   function door() {
     return getAuth().enabled
@@ -980,7 +993,8 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       if (before !== [...ctx.running.entries()].join() || names !== ctx.people.size) render();
     },
     authChanged() {
-      access = { canRead: false, canAct: false, reason: "" };
+      access = UNREAD;
+      error = null;
       all = new Map();
       meta = null;
       epoch = null;

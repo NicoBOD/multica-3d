@@ -1,5 +1,6 @@
 // Tableau des tickets : les règles seules, sans affichage. Mêmes règles que Multica pour les
 // colonnes, les déplacements permis et les vues enregistrées.
+import { baseLabel } from "./statuses.js";
 
 export const LAYOUTS = [["board", "Tableau", "columns-3"], ["swimlane", "Couloirs", "rows-3"], ["list", "Liste", "list"], ["table", "Grille", "table-2"], ["gantt", "Planning", "chart-gantt"]];
 export const PRIORITIES = [["urgent", "Urgente"], ["high", "Haute"], ["medium", "Moyenne"], ["low", "Basse"], ["none", "Sans priorité"]];
@@ -32,7 +33,7 @@ export const blankState = () => ({
 /** Range ce que le serveur envoie pour répondre vite : statuts, flux, projets, noms. */
 export function contextOf(meta, { agents = [], running = new Map() } = {}) {
   const by = (list) => new Map((list ?? []).map((x) => [x.id, x]));
-  const statuses = new Map((meta?.statuses ?? []).map((s, i) => [s.key, { ...s, rank: i }]));
+  const statuses = new Map((meta?.statuses ?? []).map((s, i) => [s.key, { ...s, name: baseLabel(s.key) ?? s.name, rank: i }]));
   return {
     meta, running, me: meta?.me ? `member:${meta.me}` : null, statuses,
     projects: by(meta?.projects), labels: by(meta?.labels), props: by(meta?.properties), workflows: by(meta?.workflows),
@@ -84,6 +85,14 @@ export function effectOf(ctx, t, set) {
   if (moved && starts(t.owner) && !stops && (isParked(ctx, t.status) || !ctx.statuses.has(t.status))) return { to: t.owner, run: true };
   // Un statut absent du nouveau flux : Multica choisira une autre étape, qui peut lancer un agent.
   return !moved && flow && !step && !flow.isDefault && flow.steps.some((x) => x.to) ? { to: null, run: true } : null;
+}
+
+// ---------- ce que l'on peut montrer ----------
+
+/** L'écran du tableau : "wait" (rien de lu), "error" (pas pu lire), "door" (pas le droit) ou "board". */
+export function screenOf({ access, meta, error }) {
+  if (error && !(meta && access?.canRead)) return "error";
+  return !access ? "wait" : !access.canRead ? "door" : meta ? "board" : "wait";
 }
 
 // ---------- filtres ----------

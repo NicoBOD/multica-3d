@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allows, blankFilters, blankState, columnsOf, contextOf, dayIn, definitionOf, effectOf, filterOf, ganttOf, lanesOf, placeIn, progressOf, lostIn, restoreState, sameSetup, sorter, stateOfView, toCsv } from "../public/board-data.js";
+import { allows, blankFilters, blankState, columnsOf, contextOf, dayIn, definitionOf, effectOf, filterOf, ganttOf, lanesOf, placeIn, progressOf, lostIn, restoreState, sameSetup, screenOf, sorter, stateOfView, toCsv } from "../public/board-data.js";
+import { propText } from "../public/board-view.js";
 
 const st = (key, category = key, more = {}) => ({ key, name: key.toUpperCase(), category, parked: key === "backlog", ...more });
 const meta = {
@@ -173,4 +174,30 @@ test("un choix retiré d'une propriété garde ses tickets à l'écran", () => {
   const cols = columnsOf(ctx, { ...blankState(), group: "property:canal" }, [t("t1", { props: { canal: "parti" } }), t("t2", { props: { canal: "a" } })]);
   assert.deepEqual(cols.map((c) => [c.name, c.tickets.length]), [["Sans valeur", 0], ["Site", 1], ["Lettre", 0], ["Choix supprimé", 1]]);
   assert.equal(cols.at(-1).archived, true);
+});
+
+test("une lecture ratée ou en attente n'est pas un manque de droit (#149)", () => {
+  const yes = { canRead: true }, no = { canRead: false };
+  assert.equal(screenOf({ access: null, meta: null, error: null }), "wait", "rien de lu : on attend");
+  assert.equal(screenOf({ access: null, meta: null, error: "Réseau coupé" }), "error");
+  assert.equal(screenOf({ access: yes, meta: null, error: "Réseau coupé" }), "error");
+  assert.equal(screenOf({ access: no, meta: null, error: null }), "door");
+  assert.equal(screenOf({ access: yes, meta: null, error: null }), "wait");
+  assert.equal(screenOf({ access: yes, meta, error: "Réseau coupé" }), "board", "les tickets déjà lus restent");
+});
+
+test("les statuts de base sont en français, les autres gardent leur nom (#181)", () => {
+  const c = contextOf({ ...meta, statuses: [st("in_progress", "in_progress", { name: "In Progress" }), st("relecture", "in_progress", { name: "Double check" })] });
+  const cols = columnsOf(c, blankState(), []).map((x) => x.name);
+  assert.equal(c.statuses.get("in_progress").name, "En cours");
+  assert.ok(cols.includes("En cours") && !cols.includes("In Progress"), cols.join());
+  assert.equal(c.statuses.get("relecture").name, "Double check");
+});
+
+test("une propriété « personne » donne le nom de la personne (#188)", () => {
+  const c = contextOf({ ...meta, properties: [{ id: "r", name: "Relecteur", type: "actor", options: [] }, { id: "rs", name: "Relecteurs", type: "multi_actor", options: [] }] }, { agents: [{ id: "ag", name: "Rédacteur" }] });
+  assert.equal(propText(c, "r", "member:m1"), "Camille");
+  assert.equal(propText(c, "r", "m1"), "Camille", "l'identifiant seul aussi");
+  assert.equal(propText(c, "rs", ["member:m1", "agent:ag"]), "Camille, Rédacteur");
+  assert.equal(propText(c, "r", "member:parti"), "Ancien membre");
 });

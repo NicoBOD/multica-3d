@@ -34,7 +34,7 @@ const dateText = (at) => (at ? STAMP.format(new Date(at)) : "");
 export function propText(ctx, id, v) {
   const p = ctx.props.get(id);
   if (v === undefined || v === null || !p) return "";
-  const one = (x) => p.options.find((o) => o.id === x)?.name ?? (p.type.includes("actor") ? nameOf(ctx, `member:${x}`) : x === true ? "Oui" : x === false ? "Non" : String(x));
+  const one = (x) => p.options.find((o) => o.id === x)?.name ?? (p.type.includes("actor") ? nameOf(ctx, String(x).includes(":") ? x : `member:${x}`) : x === true ? "Oui" : x === false ? "Non" : String(x));
   return Array.isArray(v) ? v.map(one).join(", ") : one(v);
 }
 const tag = (ctx, l) => { const x = ctx.labels.get(l); return x ? `<span class="b-tag">${dot(x.color)}${esc(x.name)}</span>` : ""; };

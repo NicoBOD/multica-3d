@@ -883,10 +883,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     },
     /** Listes de choix des formulaires : statuts, projets, responsables… */
     choices,
-    /** Ce que la personne connectée peut faire. */
+    /** Ce que la personne connectée peut faire. Une lecture ratée est une erreur, pas un refus. */
     async catalogInfo() {
-      if (pending || !catalog) await (pending ?? load());
-      return catalog ? { canRead: catalog.canRead, canAct: catalog.canAct, reason: catalog.reason } : { canRead: false, canAct: false, reason: error };
+      if (pending || !catalog || error) await (pending ?? load());
+      if (!catalog || error) throw new Error(error ?? "Multica ne répond pas.");
+      return { canRead: catalog.canRead, canAct: catalog.canAct, reason: catalog.reason };
     },
     async authChanged() {
       options.clear();

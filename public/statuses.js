@@ -17,6 +17,8 @@ let custom = new Map(); // clé → { name, category }
 export function setStatuses(list) {
   custom = new Map((list ?? []).filter((s) => s?.key && !BASE[s.key]).map((s) => [s.key, s]));
 }
+/** Le nom français d'un statut de base : Multica les garde en anglais, chaque écran les traduit. */
+export const baseLabel = (key) => (Object.hasOwn(BASE, key) ? BASE[key][0] : null);
 /** "decision" → nom donné dans Multica, sinon la clé rendue lisible. */
 export function statusLabel(key) {
   if (BASE[key]) return BASE[key][0];
