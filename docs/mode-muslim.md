@@ -48,7 +48,12 @@ Une pastille en haut de la scène annonce la prochaine prière et la date hégir
 - **Le calendrier hégirien** montre un mois à la fois, avec le Ramadan, les deux Aïds, Arafat, Achoura et les jours blancs. Ses dates sont calculées, à un jour près.
 - **L’appel à la prière** est coupé par défaut. Une fois activé, il joue une courte phrase de flûte, ou l’enregistrement que vous choisissez sur votre ordinateur.
 
-Les heures de prière sont calculées dans le navigateur, sans aucun service externe. Elles peuvent différer d’une ou deux minutes de celles de votre mosquée, et la date hégirienne dépend de l’annonce de votre pays : un réglage permet de la décaler d’un ou deux jours.
+Les heures de prière sont calculées dans le navigateur, sans aucun service externe. Elles suivent la règle de l’autorité du pays pour le Maroc, la France, l’Arabie saoudite, l’Égypte, la Turquie et la Tunisie, et celle de la Ligue islamique mondiale pour les autres villes. Elles peuvent différer de quelques minutes de celles de votre mosquée, qui restent la référence.
+
+- **À La Mecque et à Médine**, Icha est 90 minutes après Maghrib, et 120 minutes pendant le Ramadan.
+- **L’été dans les pays du nord**, Icha ne dépasse pas le premier tiers de la nuit, et Fajr ne vient pas avant le dernier tiers. Des mosquées suivent d’autres règles.
+- **Le jour hégirien commence au coucher du soleil** : dès Maghrib, la date affichée est celle du lendemain, et les tarawih commencent la veille du premier jour de jeûne.
+- **La date hégirienne** dépend de l’annonce de votre pays : un réglage permet de la décaler d’un ou deux jours.
 
 La ville se choisit dans une liste. Si la vôtre n’y est pas, ajoutez-la au démarrage :
 

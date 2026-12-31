@@ -8,13 +8,16 @@ const sin = (d) => Math.sin(d * rad), cos = (d) => Math.cos(d * rad), tan = (d) 
 const acos = (x) => Math.acos(x) / rad, asin = (x) => Math.asin(x) / rad;
 const fix = (a, n) => ((a % n) + n) % n;
 
-/** Angles du soleil sous l'horizon (Fajr, Icha) selon l'autorité du pays ; dhuhr et maghrib = minutes ajoutées. */
+/** Angles du soleil sous l'horizon (Fajr, Icha) selon l'autorité du pays ; sunrise, dhuhr, asr et maghrib = minutes ajoutées. */
 export const METHODS = {
   maroc: { label: "Maroc (ministère des Habous)", fajr: 19, isha: 17, dhuhr: 5, maghrib: 5 },
   france: { label: "France (Musulmans de France)", fajr: 12, isha: 12, dhuhr: 5, maghrib: 4 },
   lmi: { label: "Ligue islamique mondiale", fajr: 18, isha: 17, dhuhr: 1, maghrib: 1 },
-  mecque: { label: "Oumm al-Qoura (La Mecque)", fajr: 18.5, ishaMinutes: 90, dhuhr: 0, maghrib: 0 },
+  mecque: { label: "Oumm al-Qoura (La Mecque)", fajr: 18.5, ishaMinutes: 90, ramadanMinutes: 120, dhuhr: 0, maghrib: 0 },
   egypte: { label: "Autorité générale égyptienne", fajr: 19.5, isha: 17.5, dhuhr: 0, maghrib: 0 },
+  turquie: { label: "Turquie (Diyanet)", fajr: 18, isha: 17, sunrise: -7, dhuhr: 5, asr: 4, maghrib: 7 },
+  // Angles et marges relevés sur les horaires de l'Institut national de la météorologie (hiver, printemps, été 2026).
+  tunisie: { label: "Tunisie (Institut national de la météorologie)", fajr: 18, isha: 18, dhuhr: 7, maghrib: 3 },
 };
 
 // nom, latitude, longitude, fuseau, méthode
@@ -33,10 +36,10 @@ const LIST = [
   ["Strasbourg", 48.58, 7.75, "Europe/Paris", "france"], ["Toulouse", 43.6, 1.44, "Europe/Paris", "france"],
   ["Alger", 36.75, 3.06, "Africa/Algiers", "lmi"], ["Bruxelles", 50.85, 4.35, "Europe/Brussels", "lmi"],
   ["Dakar", 14.69, -17.45, "Africa/Dakar", "lmi"], ["Genève", 46.2, 6.14, "Europe/Zurich", "lmi"],
-  ["Istanbul", 41.01, 28.98, "Europe/Istanbul", "lmi"], ["La Mecque", 21.42, 39.83, "Asia/Riyadh", "mecque"],
+  ["Istanbul", 41.01, 28.98, "Europe/Istanbul", "turquie"], ["La Mecque", 21.42, 39.83, "Asia/Riyadh", "mecque"],
   ["Le Caire", 30.04, 31.24, "Africa/Cairo", "egypte"], ["Londres", 51.51, -0.13, "Europe/London", "lmi"],
   ["Médine", 24.47, 39.61, "Asia/Riyadh", "mecque"], ["Montréal", 45.5, -73.57, "America/Toronto", "lmi"],
-  ["Tunis", 36.81, 10.18, "Africa/Tunis", "lmi"],
+  ["Tunis", 36.81, 10.18, "Africa/Tunis", "tunisie"],
 ];
 export const PLACES = LIST.map(([name, lat, lon, tz, method]) => ({ name, lat, lon, tz, method }));
 const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -74,8 +77,11 @@ export function civil(t, tz) {
 /** Heure locale à l'instant t, en heures décimales. */
 export const localHour = (t, tz) => fix((t + tzOffset(tz, t)) / 3_600_000, 24);
 
-/** Les heures du jour, en millisecondes UTC : fajr, sunrise, dhuhr, asr, maghrib, isha (null si le soleil n'y descend pas). */
-export function prayerTimes({ y, m, d }, place) {
+/**
+ * Les heures du jour, en millisecondes UTC : fajr, sunrise, dhuhr, asr, maghrib, isha (null si le soleil n'y descend pas).
+ * shift = décalage de la date hégirienne : il dit quels jours sont ceux du Ramadan.
+ */
+export function prayerTimes({ y, m, d }, place, { shift = defaultShift(place) } = {}) {
   const { lat, lon } = place, meth = METHODS[place.method] ?? METHODS.lmi;
   const midnight = Date.UTC(y, m - 1, d);
   const noonAt = (t) => midnight + (12 - lon / 15 - sunAt(t).eq) * 3_600_000;
@@ -94,11 +100,14 @@ export function prayerTimes({ y, m, d }, place) {
   const shadow = (decl) => Math.atan(1 / (1 + tan(Math.abs(lat - decl)))) / rad; // ombre = longueur de l'objet
   const maghrib = sunset && sunset + meth.maghrib * MIN;
   const sunrise = when(-0.833, -1), third = sunset && sunrise ? (DAY - (sunset - sunrise)) / 3 : null;
-  // Été des pays du nord : si la nuit n'est jamais complète, on prend le tiers de la nuit.
-  const isha = meth.ishaMinutes ? maghrib + meth.ishaMinutes * MIN : when(-meth.isha, 1) ?? (sunset && sunset + third);
-  const fajr = when(-meth.fajr, -1) ?? (sunrise && sunrise - third);
+  // Été des pays du nord : le tiers de la nuit borne Icha et Fajr, que le soleil atteigne l'angle ou non.
+  // Ne s'en servir que les nuits sans angle ferait sauter l'heure d'un coup d'un jour à l'autre.
+  const latest = sunset && sunset + third, earliest = sunrise && sunrise - third;
+  const wait = meth.ramadanMinutes && seasonOf(hijri({ y, m, d }, shift)) === "ramadan" ? meth.ramadanMinutes : meth.ishaMinutes;
+  const isha = wait ? maghrib + wait * MIN : latest && Math.min(when(-meth.isha, 1) ?? latest, latest);
+  const fajr = earliest && Math.max(when(-meth.fajr, -1) ?? earliest, earliest);
   const round = (t) => t && Math.round(t / MIN) * MIN, up = (t) => t && Math.ceil(t / MIN) * MIN; // jamais avant l'heure
-  return { fajr: round(fajr), sunrise: round(sunrise), dhuhr: up(noon + meth.dhuhr * MIN), asr: up(when(shadow, 1)), maghrib: up(maghrib), isha: up(isha), sunset: round(sunset) };
+  return { fajr: round(fajr), sunrise: round(sunrise && sunrise + (meth.sunrise ?? 0) * MIN), dhuhr: up(noon + meth.dhuhr * MIN), asr: up(when(shadow, 1) + (meth.asr ?? 0) * MIN), maghrib: up(maghrib), isha: up(isha), sunset: round(sunset) };
 }
 
 // ---------------- Calendrier hégirien ----------------
@@ -134,26 +143,29 @@ const CIRCLE = { least: 15, before: 5 };
 
 /**
  * Où en est-on ? { prayer, phase, since, until, rakaa, friday, season } ou phase null entre deux prières.
+ * Le jour hégirien commence au coucher du soleil : dès Maghrib (evening), hijri et season sont ceux du lendemain civil.
+ * fasted dit si ce jour civil était un jour de Ramadan : l'iftar du dernier soir en dépend encore.
  * phase : "wudu" (appel et ablutions), "iftar", "khutba", "prayer", "repas", "tarawih", "couscous" (après la
  * prière du vendredi) ou "cercle" (entre maghrib et icha : ce n'est pas une prière, prayer reste null).
  */
 export function moment(t, place, { shift = defaultShift(place), season: forced = null } = {}) {
-  const day = civil(t, place.tz), times = prayerTimes(day, place), h = hijri(day, shift);
-  const season = forced ?? seasonOf(h);
+  const day = civil(t, place.tz), times = prayerTimes(day, place, { shift }), today = hijri(day, shift), tonight = hijri(day, shift + 1);
+  const byDay = forced ?? seasonOf(today), byNight = forced ?? seasonOf(tonight);
+  const evening = Boolean(times.maghrib) && t >= times.maghrib, h = evening ? tonight : today, season = evening ? byNight : byDay;
   const list = PRAYERS.map((p) => ({ ...p, at: times[p.id] }));
-  if (season === "fitr" || season === "adha") {
-    if (forced || h.d === 1 || (h.m === 12 && h.d === 10)) list.splice(1, 0, { id: "aid", label: "Prière de l’Aïd", rakaa: 2, at: times.sunrise + 30 * MIN });
+  if (byDay === "fitr" || byDay === "adha") {
+    if (forced || today.d === 1 || (today.m === 12 && today.d === 10)) list.splice(1, 0, { id: "aid", label: "Prière de l’Aïd", rakaa: 2, at: times.sunrise + 30 * MIN });
   }
   const friday = day.dow === 5;
   // L'été au nord, Icha tombe vers minuit : celle de la veille reste à venir, ou en cours.
-  const eve = localHour(t, place.tz) < 4 ? civil(t - DAY / 2, place.tz) : null, late = eve && prayerTimes(eve, place).isha;
-  const isha = { ...PRAYERS.find((p) => p.id === "isha"), at: late }, night = late && t < late + 60 * MIN ? [isha] : [];
+  const eve = localHour(t, place.tz) < 4 ? civil(t - DAY / 2, place.tz) : null, late = eve && prayerTimes(eve, place, { shift }).isha;
+  const isha = { ...PRAYERS.find((p) => p.id === "isha"), at: late, eve: true }, night = late && t < late + 60 * MIN ? [isha] : [];
   for (const p of list) if (p.id === "dhuhr" && friday) Object.assign(p, { label: "Prière du vendredi", rakaa: 2, friday: true });
-  const out = { day, times, hijri: h, season, friday, list, prayer: null, phase: null, since: 0, until: 0 };
+  const out = { day, times, hijri: h, season, evening, fasted: byDay === "ramadan", friday, list, prayer: null, phase: null, since: 0, until: 0 };
   for (const p of [...night, ...list]) {
     if (!p.at) continue;
     let s = p.at;
-    for (const [phase, len] of phasesOf(p, season)) {
+    for (const [phase, len] of phasesOf(p, p.id === "isha" && !p.eve ? byNight : byDay)) {
       const e = s + len * MIN;
       if (t >= s && t < e) return Object.assign(out, { prayer: p, phase, since: s, until: e, next: nextOf(t, [...night, ...list], place) });
       s = e;

@@ -60,6 +60,74 @@ test("ramadan : on rompt le jeûne, on prie, puis on mange ; tarawih après icha
   assert.equal(moment(t.isha + 25 * 60_000, p, opt).phase, "tarawih");
 });
 
+test("le jour hégirien commence au coucher du soleil : tarawih dès la veille du premier jeûne, plus le dernier soir", () => {
+  const p = placeNamed("Casablanca"), MIN = 60_000, on = (y, m, d) => prayerTimes({ y, m, d }, p);
+  // Premier jour de jeûne calculé pour le Maroc : le 9 février 2027 ; dernier : le 9 mars.
+  assert.deepEqual([hijriText(hijri({ y: 2027, m: 2, d: 9 }, -1)), hijriText(hijri({ y: 2027, m: 3, d: 10 }, -1))], ["1er ramadan 1448", "1er chawwal 1448"]);
+  const eve = on(2027, 2, 8), last = on(2027, 3, 9), phase = (t) => moment(t, p).phase;
+  assert.equal(phase(eve.isha + 25 * MIN), "tarawih");
+  assert.equal(phase(eve.maghrib + 1 * MIN), "wudu", "personne n'a encore jeûné : pas d'iftar");
+  assert.deepEqual([moment(eve.maghrib - MIN, p), moment(eve.maghrib, p)].map((s) => [hijriText(s.hijri), s.season]), [["30 chaabane 1448", null], ["1er ramadan 1448", "ramadan"]]);
+  assert.deepEqual([1, 6, 15, 30].map((m) => phase(last.maghrib + m * MIN)), ["iftar", "wudu", "prayer", "repas"], "le dernier jeûne se rompt comme les autres");
+  assert.equal(phase(last.isha + 25 * MIN), null);
+  assert.equal(moment(last.isha + 25 * MIN, p).season, "fitr");
+  assert.ok(!moment(last.isha, p).list.some((x) => x.id === "aid"), "la prière de l'Aïd est le lendemain");
+  assert.ok(moment(on(2027, 3, 10).sunrise, p).list.some((x) => x.id === "aid"));
+  // Icha après minuit : la soirée garde sa date.
+  const b = placeNamed("Bruxelles"), late = prayerTimes({ y: 2027, m: 6, d: 20 }, b).isha + MIN;
+  assert.deepEqual(moment(late, b).hijri, moment(prayerTimes({ y: 2027, m: 6, d: 20 }, b).maghrib, b).hijri);
+});
+
+test("dernier soir du Ramadan : les tables d'iftar restent jusqu'à la fin du repas, puis viennent celles de l'Aïd", () => {
+  const { maghrib } = prayerTimes({ y: 2027, m: 3, d: 8 }, placeNamed("Paris")), at = (m) => createRites({ clock: () => maghrib + m * 60_000 }).state();
+  assert.deepEqual([-10, 1, 6, 15, 30, 60].map((m) => at(m).table), ["ramadan", "ramadan", "ramadan", "ramadan", "ramadan", "fitr"]);
+});
+
+/** Heures publiées, à comparer à une minute près (deux pour les villes calculées de plus loin). */
+function near(name, rows, slack) {
+  const p = placeNamed(name);
+  for (const [date, ...want] of rows) {
+    const [y, m, d] = date.split("-").map(Number), t = prayerTimes({ y, m, d }, p);
+    ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"].forEach((id, i) => {
+      const gap = minutes(at(t[id], p.tz)) - minutes(want[i]);
+      assert.ok(Math.abs(gap) <= slack, `${name}, ${date}, ${id} : ${at(t[id], p.tz)} au lieu de ${want[i]}`);
+      if (id === "maghrib") assert.ok(gap >= 0, `${name}, ${date} : jamais avant l'heure officielle du coucher`);
+    });
+  }
+}
+test("Istanbul : comme la Diyanet", () => near("Istanbul", [
+  ["2026-12-31", "06:50", "08:22", "13:12", "15:31", "17:52", "19:18"],
+  ["2027-02-08", "06:35", "08:01", "13:23", "16:09", "18:36", "19:57"],
+  ["2027-02-20", "06:21", "07:46", "13:23", "16:20", "18:50", "20:10"],
+  ["2027-03-08", "05:57", "07:21", "13:20", "16:33", "19:09", "20:28"],
+], 1));
+test("Tunis : comme l'Institut national de la météorologie, hiver et été", () => near("Tunis", [
+  ["2026-06-21", "03:08", "05:01", "12:28", "16:13", "19:44", "21:35"],
+  ["2026-12-22", "05:55", "07:28", "12:25", "14:49", "17:10", "18:41"],
+  ["2026-12-29", "05:58", "07:31", "12:28", "14:53", "17:14", "18:45"],
+], 1));
+
+test("La Mecque et Médine : Icha deux heures après Maghrib pendant le Ramadan, une heure et demie le reste de l'année", () => {
+  for (const name of ["La Mecque", "Médine"]) {
+    const p = placeNamed(name), wait = (m, d, opt) => { const t = prayerTimes({ y: 2027, m, d }, p, opt); return (t.isha - t.maghrib) / 60_000; };
+    assert.deepEqual([wait(2, 7), wait(2, 8), wait(2, 20), wait(3, 8), wait(3, 9)], [90, 120, 120, 120, 90], name);
+    assert.equal(wait(2, 8, { shift: -1 }), 90, "le Ramadan suit le décalage choisi");
+  }
+  const t = prayerTimes({ y: 2027, m: 2, d: 20 }, placeNamed("La Mecque"));
+  assert.deepEqual([at(t.maghrib, "Asia/Riyadh"), at(t.isha, "Asia/Riyadh")], ["18:21", "20:21"]);
+});
+
+test("été au nord : aucune heure ne saute d'un jour à l'autre", () => {
+  const DAY = 86_400_000;
+  for (const p of PLACES) for (let n = 0, last = null; n < 365; n++) {
+    const day = Date.UTC(2027, 0, 1) + n * DAY, x = new Date(day), t = prayerTimes({ y: 2027, m: x.getUTCMonth() + 1, d: x.getUTCDate() }, p);
+    // En heure universelle, pour ne pas compter le passage à l'heure d'été ; La Mecque change de règle au Ramadan.
+    const now = Object.fromEntries(["fajr", "dhuhr", "asr", "maghrib", "isha"].map((k) => [k, (t[k] - day) / 60_000]));
+    if (last) for (const k of Object.keys(now)) if (p.method !== "mecque" || k !== "isha") assert.ok(Math.abs(now[k] - last[k]) <= 6, `${p.name}, jour ${n}, ${k} : ${now[k] - last[k]} min`);
+    last = now;
+  }
+});
+
 test("cercle de science : de la fin de maghrib jusqu'à peu avant icha, sauf s'il reste trop peu de temps", () => {
   const p = placeNamed("Paris");
   const t = prayerTimes({ y: 2026, m: 12, d: 22 }, p), at = (x) => moment(x, p);

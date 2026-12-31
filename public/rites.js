@@ -89,7 +89,9 @@ export function createRites({ clock = Date.now } = {}) {
     if (!cache || now - cachedAt > 1000 || now < cachedAt) {
       const { decor, place, shift } = settings;
       cache = { ...moment(now, place, { shift }), place, between: settings.between };
-      cache.decor = decor === "auto" ? cache.season : decor === "aucune" ? null : decor === "aid" ? "fitr" : "ramadan";
+      // Le dernier soir du Ramadan, ses tables restent dressées jusqu'à la fin du repas ; celles de l'Aïd viennent après.
+      const iftar = cache.fasted && cache.prayer?.id === "maghrib";
+      cache.decor = decor === "auto" ? (iftar ? "ramadan" : cache.season) : decor === "aucune" ? null : decor === "aid" ? "fitr" : "ramadan";
       cachedAt = now;
     }
     const s = { ...cache, elapsed: cache.phase ? (now - cache.since) / 1000 : 0, len: cache.phase ? (cache.until - cache.since) / 1000 : 0, preview: null };
