@@ -206,7 +206,7 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .g-bar.point { width: 14px !important; height: 14px; top: 12px; rotate: 45deg; border-radius: 3px; }
 .g-bar.off { display: grid; place-items: center; width: 20px !important; background: var(--panel-2); color: var(--text); }
 .g-bar.off .i { width: 14px; height: 14px; }
-.g-word { position: absolute; top: 0; color: var(--muted); font-size: var(--xs); line-height: 37px; white-space: nowrap; pointer-events: none; }
+.g-word { position: absolute; top: 9px; z-index: 1; margin: 0 -4px; padding: 0 4px; background: var(--panel); color: var(--muted); font-size: var(--xs); line-height: 20px; white-space: nowrap; pointer-events: none; } /* le trait d’aujourd’hui passe derrière le mot */
 .g-word b { color: var(--bad); font-weight: 600; }
 .g-today { position: absolute; top: 0; bottom: 0; z-index: 1; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .g-wrap > .b-more { position: sticky; left: 0; width: auto; padding: 0 14px; }

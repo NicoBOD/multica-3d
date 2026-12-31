@@ -60,6 +60,7 @@
 .verse-dlg blockquote footer { margin-top: 14px; color: var(--accent); font-size: var(--sm); font-weight: 600; }
 .v-nav { display: flex; justify-content: space-between; gap: 8px; }
 .v-note { margin: 14px 0 0; color: var(--muted); font-size: var(--xs); line-height: 1.5; }
+.v-note + .v-nav { margin-top: 12px; }
 .v-note a { color: var(--accent); }
 .cal-nav { display: flex; justify-content: flex-end; gap: 6px; margin: 10px 0; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }

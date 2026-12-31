@@ -71,7 +71,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .keys-cols dd { margin: 0; }
 .keys-cols kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); text-align: center; }
 .keys-dlg.off .one, .keys-dlg.off .one + dd { opacity: 0.45; text-decoration: line-through; }
-.toast kbd { margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--xs); }
+.toast kbd { opacity: 1; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--xs); }
 @media not all and (hover: hover) { .toast kbd { display: none; } }
 
 /* ---------- place qui manque ---------- */
