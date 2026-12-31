@@ -43,6 +43,14 @@ function parseCron(expr) {
 }
 /** Cinq champs complets, chacun dans ses limites. */
 export const cronOk = (expr) => parseCron(expr) !== null;
+/** Deux écritures qui partent exactement aux mêmes moments (« 1-5 » et « MON-FRI »). */
+export function sameCron(a, b) {
+  const [x, y] = [a, b].map((e) => {
+    const c = parseCron(e);
+    return c && JSON.stringify([...[c.min, c.hour, c.dom, c.mon, c.dow].map(sorted), c.anyDom, c.anyDow]);
+  });
+  return Boolean(x) && x === y;
+}
 
 const two = (n) => String(n).padStart(2, "0");
 const sorted = (set) => [...set].sort((a, b) => a - b);
@@ -100,7 +108,10 @@ export function cronText(expr) {
   const tail = when.months ? `, ${when.months}` : "";
   if (often) return `${often}${when.days ? `, ${when.days}` : ""}${tail}`;
   const days = cap(when.days ?? "tous les jours");
-  if (hours.length > 4 || n > 8) {
+  // « entre 08 h et 16 h » ne vaut que pour des heures régulières : 22 h, 23 h, 0 h, 1 h… se citent.
+  const even = hours.every((h, k) => k < 2 || h - hours[k - 1] === hours[1] - hours[0]);
+  if (!even && n > 8) return odd;
+  if (n > 8 || (even && hours.length > 4)) {
     const whole = mins.length === 1 && !mins[0], at = (t) => (whole ? `${t.slice(0, 2)} h` : t);
     return `${days} entre ${at(first)} et ${at(last)} (${n}×)${tail}`;
   }

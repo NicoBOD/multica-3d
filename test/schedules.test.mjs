@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createActions, hashPassword } from "../actions.mjs";
-import { cronOfPick, cronOk, cronText, occurrences, pickOf } from "../public/cron.js";
+import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron } from "../public/cron.js";
 import "./three.mjs";
 import { launch, until } from "./serveur.mjs";
 
@@ -36,6 +36,8 @@ test("fréquences : jours, mois et noms anglais sont lus, rien n'est oublié", (
     "* * * * *": "Chaque minute",
     "*/45 * * * *": "Toutes les heures (aux minutes 00 et 45)",
     "0 9-17 * * *": "Tous les jours entre 09 h et 17 h (9×)",
+    "0 8,9,10,11,16 * * *": "Tous les jours à 08:00, 09:00, 10:00, 11:00 et 16:00",
+    "0 22,23,0-6 * * *": "Horaire particulier (0 22,23,0-6 * * *)",
     "*/7 * * * *": "Horaire particulier (*/7 * * * *)",
   })) assert.equal(cronText(cron), text, cron);
 });
@@ -47,6 +49,11 @@ test("un horaire incomplet ou hors limites est refusé sans tourner en rond", ()
     assert.deepEqual(occurrences(bad, "UTC", 0, 24), []);
   }
   for (const ok of ["0 9 * * 0", "0 9 * * 7", "*/5 0-6 ? * SUN", "5/15 * 1-31 JAN,dec *", "TZ=Asia/Tokyo 0 9 * * *"]) assert.ok(cronOk(ok), ok);
+});
+
+test("deux horaires sont les mêmes quand ils partent aux mêmes moments", () => {
+  assert.ok(sameCron("0 9 * * 1-5", "0 9 * * MON-FRI") && sameCron("TZ=UTC 0 9 * * *", "0  9 * * 0-6"));
+  for (const [a, b] of [["0,3,7 8-12 * * *", "0,5,7 8-12 * * *"], ["0 9 1 * *", "0 9 1 * 1"], ["*/", "*/"]]) assert.ok(!sameCron(a, b), a);
 });
 
 test("agenda : toutes les exécutions sont comptées, et des départs serrés font une bande", () => {
@@ -91,7 +98,7 @@ test("choisir le jour et l'heure écrit le cron, et un horaire connu se relit en
 
 const ID = "11111111-2222-4333-8444-555555555555", TRIG = "aaaaaaaa-2222-4333-8444-555555555555";
 const LONG = { title: "Relance de contact@exemple.test", issue_title_template: "Appel au 06 12 34 56 78, {{date}}", description: `\nÉcris à contact@exemple.test ou appelle le 06 12 34 56 78.\n${"Une consigne assez longue. ".repeat(1200)}\nFin.` };
-async function desk({ password = "secret", openRead = false, answers = {} } = {}) {
+async function desk({ password = "secret", openRead = false, answers = {}, onChange } = {}) {
   const keep = process.env.ADMIN_PASSWORD_HASH;
   if (password) process.env.ADMIN_PASSWORD_HASH = hashPassword(password);
   else delete process.env.ADMIN_PASSWORD_HASH;
@@ -103,7 +110,7 @@ async function desk({ password = "secret", openRead = false, answers = {} } = {}
     return r ?? {};
   };
   const mask = (t) => String(t ?? "").replace(/\S+@\S+/g, "(e-mail)").replace(/0\d( \d\d){4}/g, "(téléphone)");
-  const handle = createActions({ multica, redact: mask, openRead });
+  const handle = createActions({ multica, redact: mask, openRead, onChange });
   if (keep === undefined) delete process.env.ADMIN_PASSWORD_HASH;
   else process.env.ADMIN_PASSWORD_HASH = keep;
   let cookie = "";
@@ -187,10 +194,11 @@ test("rubriques : le fuseau proposé est celui du bureau, et l'horaire part avec
   const zones = execFileSync(process.execPath, ["--input-type=module", "-e", read], { cwd: fileURLToPath(new URL("../", import.meta.url)), env: { ...process.env, TIMEZONE: "Africa/Casablanca" } });
   assert.equal(String(zones).trim(), "Africa/Casablanca,Africa/Casablanca,Africa/Casablanca");
   const params = { title: "Veille", mode: "create_issue", worker: `agent:${ID}`, description: "Lis.", cron: "0 9 * * *", tz: "Europe/Paris" };
-  const { call, calls } = await desk();
+  const seen = [], { call, calls } = await desk({ onChange: () => seen.push(calls.at(-1)[1]) });
   assert.deepEqual((await call("/api/catalog/do/schedule-create", { params })).body, { ok: true, id: ID });
   const [made, timed] = calls.slice(-2);
   assert.ok(made[1] === "create" && !made.some((x) => /cron|timezone/.test(x)));
+  assert.deepEqual(seen, ["trigger-add"], "le bureau ne relit qu'une fois l'horaire posé");
   assert.deepEqual(timed, ["autopilot", "trigger-add", ID, "--kind=schedule", "--cron=0 9 * * *", "--timezone=Europe/Paris"]);
   const ko = await desk({ answers: { "autopilot trigger-add": refusal("Error: no") } });
   const { status, body } = await ko.call("/api/catalog/do/schedule-create", { params });

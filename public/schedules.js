@@ -2,7 +2,7 @@
 // próximas 24 h e painel de cada tarefa com histórico e ações.
 import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
-import { cronOfPick, cronOk, cronText, occurrences, pickOf, splitTz } from "./cron.js";
+import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron, splitTz } from "./cron.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { LOCALE, TZ } from "./locale.js";
 import { canSee, guard } from "./readonly.js";
@@ -390,15 +390,23 @@ ${esc(detail.raw.description)}</textarea></label>
 
   async function loadTriggers(saved = null) {
     const want = id;
-    let got = [];
+    let got = null;
     try {
       got = (await api(`/api/schedules/${want}/triggers`)).triggers;
     } catch (e) {
       toast(e.message, false);
     }
     if (want !== id || !editing) return;
-    triggers = got;
-    drawTriggers(saved);
+    // Lecture ratée : « aucun horaire » serait faux, et effacerait ce qui est écrit dans les lignes.
+    if (got) (triggers = got), drawTriggers(saved);
+    else if (!triggers) el.querySelector(".trigs").innerHTML = `<p class="error">Les horaires n’ont pas pu être lus. Rouvre « Modifier » pour réessayer.</p>`;
+  }
+  /** Relit la fiche après un geste, sauf si une autre s'est ouverte ou si « Modifier » a commencé entre-temps. */
+  function reload(want) {
+    if (want !== id || editing) return;
+    detail = null;
+    render();
+    load();
   }
   function edit() {
     editing = true;
@@ -424,7 +432,7 @@ ${esc(detail.raw.description)}</textarea></label>
     if (!b || id === "new") return;
     e.preventDefault();
     const s = getData()?.schedules.find((x) => x.id === id);
-    const act = b.dataset.act;
+    const act = b.dataset.act, want = id;
     if (act === "login") return login();
     if (act === "agent") return onAgent(s.agentId);
     if (act === "full") return onFull(id);
@@ -435,21 +443,13 @@ ${esc(detail.raw.description)}</textarea></label>
     }
     if (act === "ack") {
       const on = b.dataset.ack === "1";
-      if (await run(() => api("/api/acks", { id: b.dataset.run, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.")) {
-        detail = null;
-        render();
-        load();
-      }
+      if (await run(() => api("/api/acks", { id: b.dataset.run, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.")) reload(want);
       return;
     }
     if (act === "issue-done" || act === "issue-cancel") {
       const status = act === "issue-done" ? "done" : "cancelled";
       if (!confirm(`${status === "done" ? "Terminer" : "Annuler"} ${b.dataset.label}?`)) return;
-      if (await run(() => api(`/api/issues/${b.dataset.issue}/status`, { status }), `${b.dataset.label} ${status === "done" ? "terminé" : "annulé"}.`)) {
-        detail = null;
-        render();
-        load();
-      }
+      if (await run(() => api(`/api/issues/${b.dataset.issue}/status`, { status }), `${b.dataset.label} ${status === "done" ? "terminé" : "annulé"}.`)) reload(want);
       return;
     }
     if (act === "trig-del") {
@@ -461,7 +461,7 @@ ${esc(detail.raw.description)}</textarea></label>
     if (act === "delete") {
       const typed = prompt(`Supprimer efface la tâche "${s.title}" et ses horaires. Pour confirmer, tape SUPPRIMER :`);
       if (typed !== "SUPPRIMER") return typed !== null && toast("La confirmation ne correspond pas ; rien n’a été supprimé.", false);
-      if (await run(() => api(`/api/schedules/${id}/delete`, {}), "Tâche planifiée supprimée.")) onClose();
+      if (await run(() => api(`/api/schedules/${id}/delete`, {}), "Tâche planifiée supprimée.") && want === id) onClose();
       return;
     }
     const ask = { trigger: `Lancer "${s.title}" maintenant?`, pause: `Mettre en pause "${s.title}"? Elle s’arrête jusqu’à ce que tu la reprennes.`, resume: `Reprendre "${s.title}"?` }[act];
@@ -473,15 +473,13 @@ ${esc(detail.raw.description)}</textarea></label>
       act === "trigger" ? (waits ? `Exécution demandée. ${WAITS}` : "Exécution lancée ; l’agent va commencer.") : act === "pause" ? "Tâche mise en pause." : "Tâche reprise.",
     );
     if (okRun && act !== "trigger") s.status = act === "pause" ? "paused" : "active";
-    detail = null;
-    render();
-    load();
+    reload(want);
   });
 
   el.addEventListener("submit", async (e) => {
     if (id === "new") return;
     e.preventDefault();
-    const f = e.target, btn = f.querySelector('button[type="submit"]');
+    const f = e.target, btn = f.querySelector('button[type="submit"]'), want = id;
     if (btn.disabled) return; // deux appuis sur Entrée n'envoient qu'une demande
     const send = async (path, body, msg) => {
       btn.disabled = true;
@@ -495,21 +493,21 @@ ${esc(detail.raw.description)}</textarea></label>
       if (!Object.keys(body).length) return toast("Rien n’a changé.");
       if (await send("update", body, "Tâche mise à jour.")) {
         const { title, agentId, mode } = body;
-        Object.assign(s, title ? { title } : {}, agentId ? { agentId, squadId: null } : {}, mode ? { mode } : {});
-        editing = false;
-        detail = null;
-        render();
-        load();
+        if (s) Object.assign(s, title ? { title } : {}, agentId ? { agentId, squadId: null } : {}, mode ? { mode } : {});
+        if (f.isConnected) editing = false; // sinon une autre fiche a été ouverte pendant l'envoi
+        reload(want);
       }
     } else if (f.classList.contains("trig")) {
       const body = trigDiff(f);
       if (!Object.keys(body).length) return toast("Rien n’a changé.");
+      if (body.tz === "") return f.elements.tz.focus(), toast("Indique le fuseau horaire, par exemple Europe/Paris.", false);
       if (body.cron !== undefined && !timeOk(f)) return;
-      if (await send(`triggers/${f.dataset.trig}`, body, "Horaire enregistré.")) loadTriggers(f.dataset.trig);
+      const t = triggers.find((x) => x.id === f.dataset.trig);
+      if (await send(`triggers/${f.dataset.trig}`, body, "Horaire enregistré.")) Object.assign(t, body), loadTriggers(f.dataset.trig);
     } else if (f.classList.contains("trig-add")) {
       if (!timeOk(f)) return;
-      const cron = f.elements.cron.value.trim(), text = cronText(cron);
-      if (triggers?.some((t) => t.kind === "schedule" && zoneOf(t) === TZ && cronText(splitTz(t.cron).cron) === text)) return toast("Cette tâche a déjà cet horaire.", false);
+      const cron = f.elements.cron.value.trim();
+      if (triggers?.some((t) => t.kind === "schedule" && zoneOf(t) === TZ && sameCron(t.cron, cron))) return toast("Cette tâche a déjà cet horaire.", false);
       if (await send("triggers", { cron, tz: TZ }, "Horaire ajouté.")) setPick(f.querySelector(".when-pick"), ""), loadTriggers();
     }
   });
