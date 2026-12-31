@@ -5,14 +5,14 @@
 import { answerOf, offersOf, questionOf } from "./answers.mjs";
 import { ID, bad, block, oneLine } from "./catalog-json.mjs";
 import { FILE_ID } from "./files.mjs";
+import { REF } from "./public/ref.js";
 
-const KEY = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/;
 const LIVE = new Set(["queued", "dispatched", "running", "waiting_local_directory", "pending"]);
 export const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 const MAX_TEXT = 60_000, MAX_RUNS = 60, MAX_STEPS = 400, MAX_EVENTS = 200;
 const list = (res, ...keys) => (Array.isArray(res) ? res : (keys.map((k) => res?.[k]).find(Array.isArray) ?? []));
 const ref = (v) => {
-  if (!ID.test(v ?? "") && !KEY.test(v ?? "")) throw bad("Ticket invalide.");
+  if (!ID.test(v ?? "") && !REF.test(v ?? "")) throw bad("Ticket invalide.");
   return v;
 };
 

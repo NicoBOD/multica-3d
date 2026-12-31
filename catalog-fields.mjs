@@ -4,6 +4,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import * as json from "./catalog-json.mjs";
 import { ACTOR, ID, SLUG, bad, block, oneLine } from "./catalog-json.mjs";
 import { cronOk } from "./public/cron.js";
+import { REF } from "./public/ref.js";
 
 export { ACTOR, ID, bad, oneLine };
 
@@ -46,7 +47,6 @@ export const tail = (field) => ({ tail: field });
 
 // ---------- contrôle des champs ----------
 
-const ISSUE = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/i;
 const fits = (re, msg) => (v) => {
   const s = oneLine(v);
   if (!re.test(s)) throw bad(msg);
@@ -58,7 +58,7 @@ const TYPES = {
   issue: (v) => {
     const s = oneLine(v);
     if (ID.test(s)) return s;
-    if (ISSUE.test(s)) return s.toUpperCase();
+    if (REF.test(s)) return s.toUpperCase();
     throw bad("ticket invalide (exemple : ABC-123)");
   },
   slug: fits(SLUG, "seulement des lettres sans accent, des chiffres, « - » ou « _ », sans espace"),
@@ -72,7 +72,13 @@ const TYPES = {
   day: fits(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "date invalide"),
   color: fits(/^#[0-9a-f]{6}$/i, "couleur invalide"),
   email: fits(/^[a-z0-9][\w.%+-]*@[a-z0-9.-]+\.[a-z]{2,}$/i, "adresse e-mail invalide"),
-  delay: fits(/^(?=\d)(\d{1,5}h)?(\d{1,5}m)?(\d{1,5}s)?$/, "durée invalide (exemples : 30m, 2h, 1h30m)"),
+  // « 2 h », « 30 min », « 1h30 », « 7 jours » → « 2h », « 30m », « 1h30m », « 168h », la seule écriture que la commande connaît.
+  delay: (v) => {
+    const [all, week, day, hour, rest, min, sec] = /^(?:(\d{1,3})(?:semaines?|sem))?(?:(\d{1,4})(?:jours?|j))?(?:(\d{1,5})(?:heures?|h)(?:(\d{1,2})$)?)?(?:(\d{1,5})(?:minutes?|min|mn|m))?(?:(\d{1,5})(?:secondes?|sec|s))?$/.exec(oneLine(v).toLowerCase().replace(/\s+/g, "")) ?? [];
+    if (!/[1-9]/.test(all ?? "")) throw bad("durée invalide (exemples : 30 min, 2 h, 1 h 30, 7 jours)");
+    const hours = 168 * (week ?? 0) + 24 * (day ?? 0) + Number(hour ?? 0), minutes = min ?? rest;
+    return (hours || hour ? `${hours}h` : "") + (minutes === undefined ? "" : `${Number(minutes)}m`) + (sec === undefined ? "" : `${Number(sec)}s`);
+  },
   // Cinq champs dans leurs limites ; les mois et les jours peuvent porter leur nom anglais. Le fuseau a son propre champ.
   cron: (v) => {
     const s = oneLine(v);

@@ -4,7 +4,7 @@
 const PILE = 3; // colis au plus sur un bureau
 const PATIENCE = 45; // au-delà (vue cachée, prière…), le colis est posé sans livreur
 const AGAIN = 90; // le même travail, revu dans ce délai, n'est pas livré une deuxième fois
-const refOf = (text) => /\b[A-Z][A-Z0-9]*-\d+\b/.exec(String(text ?? ""))?.[0] ?? null;
+const refOf = (text) => /\b\d*[A-Z][A-Z0-9]*-\d+\b/.exec(String(text ?? ""))?.[0] ?? null;
 
 /** Les travaux en cours d'un agent : [{ key, ref }], sans la file d'attente. */
 export function worksOf(agent) {

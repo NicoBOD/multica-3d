@@ -133,7 +133,7 @@ test("injection : un texte tapé ne devient jamais une option ni une commande", 
 
 test("champs : identifiants, tickets, adresses et champs inconnus sont contrôlés", () => {
   const f = (type, more) => [{ name: "x", label: "X", type, ...more }];
-  for (const [type, value] of [["id", "--all"], ["id", "-0000000"], ["issue", "ABC"], ["slug", "-x"], ["url", "javascript:alert(1)"], ["url", "https://moi:secret@exemple.test"], ["repo", "--upload-pack=x"], ["path", "../../etc/passwd"], ["path", "/etc/passwd"], ["cron", "0 9 * *"], ["delay", "2 jours"], ["color", "rouge"], ["day", "2026-13-01"], ["email", "-a@b.fr"], ["limit", "-1"], ["bool", "peut-être"], ["person", "agent:--all"], ["actor", ID], ["actor", `robot:${ID}`], ["key", "--x"], ["zone", "--utc"], ["moment", "demain"], ["emoji", "abc"], ["emoji", "--x"], ["float", "1e99"], ["folderPath", "projet"], ["folderPath", "/home/../etc"], ["config", "[1]"], ["config", "{"], ["pairs", [{ property: "--x", value: "1" }]], ["mapping", [{ from: "a", to: "--b" }]]]) {
+  for (const [type, value] of [["id", "--all"], ["id", "-0000000"], ["issue", "ABC"], ["slug", "-x"], ["url", "javascript:alert(1)"], ["url", "https://moi:secret@exemple.test"], ["repo", "--upload-pack=x"], ["path", "../../etc/passwd"], ["path", "/etc/passwd"], ["cron", "0 9 * *"], ["delay", "2 lunes"], ["color", "rouge"], ["day", "2026-13-01"], ["email", "-a@b.fr"], ["limit", "-1"], ["bool", "peut-être"], ["person", "agent:--all"], ["actor", ID], ["actor", `robot:${ID}`], ["key", "--x"], ["zone", "--utc"], ["moment", "demain"], ["emoji", "abc"], ["emoji", "--x"], ["float", "1e99"], ["folderPath", "projet"], ["folderPath", "/home/../etc"], ["config", "[1]"], ["config", "{"], ["pairs", [{ property: "--x", value: "1" }]], ["mapping", [{ from: "a", to: "--b" }]]]) {
     assert.throws(() => checkParams(f(type), { x: value }), { status: 400 }, `${type} ${value}`);
   }
   assert.throws(() => checkParams(f("text", { required: true }), {}), /X : à remplir/);
@@ -221,7 +221,7 @@ test("démonstration : chaque menu, chaque onglet et chaque choix a des données
     assert.ok(rows.length, s.id);
     for (const r of rows) assert.ok(r.title && (r.inline || s.tabs), `${s.id} : ${r.title}`);
     for (const t of (s.tabs ?? []).filter((x) => x.read)) {
-      const view = await c.read(t.read, { id: rows[0].id });
+      const view = await c.read(t.read, { id: rows.find((r) => !r.inline).id }); // un dossier porte sa fiche dans la liste
       assert.ok(view.blocks.length, t.read);
       const items = view.blocks.flatMap((b) => b.items ?? []);
       if (!empty.has(t.read)) assert.ok(items.length || view.blocks.some((b) => b.text), `${t.read} vide`);
@@ -483,7 +483,7 @@ test("réveil : enregistrer sans rien changer ne perd rien", async () => {
 
 test("champs : espaces, chemins, horaires et numéros de ligne", async () => {
   await assert.rejects(commandOf("agent-edit", { id: ID, name: "  " }), /Rien à modifier/);
-  await assert.rejects(commandOf("workspace-edit", { context: " \n " }), /Rien à modifier/);
+  assert.deepEqual((await commandOf("workspace-edit", { context: " \n " })).args, ["workspace", "update", "--context="]); // des espaces comptent comme vide, et ce champ se vide
   await assert.rejects(commandOf("label-create", { name: "\u0000", color: "#000000" }), /Nom : à remplir\.$/);
   assert.deepEqual((await commandOf("agent-edit", { id: ID, description: "  " })).args.slice(3), ["--description="]);
   assert.deepEqual((await commandOf("agent-edit", { id: ID, description: "Une\nDeux" })).args.slice(3), ["--description=Une\nDeux"]);

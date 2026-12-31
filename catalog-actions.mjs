@@ -16,7 +16,8 @@
 //
 // Champs : more = sous « Plus d'options » ; only = selon le choix d'un champ placé avant ;
 // aside = réglage de l'envoi, pas une modification ; lines = une valeur par ligne ; cols = lignes à remplir ;
-// empty = nom du choix vide.
+// empty = nom du choix vide ; alone = ce qu'il faut savoir tant que rien n'est choisi ;
+// by = valeur d'une propriété, choisie dans ce champ : la case prend la forme de son type.
 
 import { ACTOR, bad, choose, byType, emptied, file, joined, many, mark, markOfOptions, markOfSteps, on, oneLine, opt, paired, split, tail } from "./catalog-fields.mjs";
 import { TIMEZONE } from "./config.mjs";
@@ -37,7 +38,7 @@ const VIEW_GROUP = [["status", "Le statut"], ["assignee", "Le responsable"], ["p
 const VIEW_SORT = [["position", "Ordre à la main"], ["priority", "Priorité"], ["due_date", "Échéance"], ["start_date", "Début"], ["created_at", "Création"], ["updated_at", "Dernier changement"], ["status", "Statut"], ["title", "Titre"]];
 const DUE = [["overdue", "En retard"], ["today", "Aujourd’hui"], ["this_week", "Cette semaine"], ["next_7_days", "Dans les 7 jours"], ["none", "Sans échéance"]];
 const RELATION = [["assigned", "Qui me sont attribués"], ["created", "Que j’ai créés"], ["my_agents", "Confiés à mes agents"], ["subscribed", "Auxquels je suis abonné"]];
-const EVENTS = [
+export const EVENTS = [
   ["task.completed", "Une exécution se termine"], ["task.failed", "Une exécution échoue"], ["task.cancelled", "Une exécution est annulée"], ["task.started", "Une exécution démarre"], ["task.queued", "Une exécution entre en file"],
   ["task.dispatched", "Une exécution est envoyée à la machine"], ["task.deferred", "Une exécution est reportée"], ["task.waiting_local_directory", "Une exécution attend un dossier occupé"],
   ["comment.created", "Un commentaire arrive"], ["comment.updated", "Un commentaire est modifié"], ["comment.deleted", "Un commentaire est supprimé"], ["comment.resolved", "Une discussion est résolue"], ["comment.unresolved", "Une discussion est rouverte"],
@@ -134,7 +135,7 @@ const AGENT_ARGS = [
 const SCHEDULE_FIELDS = [
   pick("mode", "À chaque fois", [["create_issue", "Créer un ticket"], ["run_only", "Exécuter sans ticket"]], must), field("worker", "Confiée à", "actor", { ref: "workers", ...must }), long("description", "Consignes", { ...must, max: 60_000, rows: 8 }),
   ref("project", "Projet", "projects", clear), ref("subscribers", "Membres prévenus", "members", { list: true, ...clear, ...plus }),
-  text("template", "Titre des tickets créés ({{date}} donne le jour)", { max: 200, ...plus }),
+  text("template", "Titre des tickets créés ({{date}} donne le jour)", { max: 200, ...clear, ...plus }),
 ];
 const SCHEDULE_ARGS = [
   opt("--mode", "mode"), byType({ agent: "--agent", squad: "--squad-id" }, "worker"), opt("--description", "description"), opt("--project", "project"),
@@ -145,14 +146,14 @@ const WAKE_FIELDS = [
   pick("kind", "Type de réveil", [["at", "Une date"], ["every", "Un intervalle"], ["cron", "Un horaire"], ["event", "Un événement"], ["until", "Une condition"]], { ...must, fixed: true }),
   ref("agent", "Agent à réveiller", "agents", must),
   field("at", "Le", "moment", { ...must, ...when("kind", "at") }),
-  field("every", "Tous les", "delay", { placeholder: "1h, 24h", ...must, ...when("kind", "every") }),
+  field("every", "Tous les", "delay", { placeholder: "1 h, 1 jour", ...must, ...when("kind", "every") }),
   field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", { placeholder: "0 9 * * 1-5", ...must, ...when("kind", "cron") }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE, ...when("kind", "cron") }),
   field("events", "Quand", "event", { options: EVENTS, list: true, ...must, ...when("kind", "event") }), // Multica peut en connaître d'autres
   pick("condition", "Quand", [["status", "Le ticket prend un statut"], ["assignee", "Le ticket change de responsable"], ["label", "Le ticket reçoit une étiquette"], ["property", "Une propriété prend une valeur"], ["children", "Ses sous-tickets sont terminés"], ["pr", "Sa pull request avance"], ["issue", "Un autre ticket avance"]], { ...must, ...when("kind", "until") }),
   field("untilStatus", "Statut attendu", "slug", { ref: "statuses", ...must, ...when("condition", "status") }),
   field("untilAssignee", "Responsable attendu", "actor", { ref: "actors", ...must, ...when("condition", "assignee") }),
   ref("untilLabel", "Étiquette attendue", "labels", { ...must, ...when("condition", "label") }),
-  ref("untilProperty", "Propriété", "properties", { ...must, ...when("condition", "property") }), text("untilValue", "Valeur attendue", { ...must, max: 500, ...when("condition", "property") }),
+  ref("untilProperty", "Propriété", "properties", { ...must, ...when("condition", "property") }), text("untilValue", "Valeur attendue", { ...must, max: 500, by: "untilProperty", ...when("condition", "property") }),
   field("untilStage", "Jusqu’à l’étape (vide : tous)", "int", { min: 1, max: 999, ...when("condition", "children") }),
   pick("untilPr", "La pull request", [["checks", "a fini ses vérifications"], ["merged", "est fusionnée"], ["conflicts", "a un conflit"]], { ...must, ...when("condition", "pr") }),
   field("untilIssue", "Autre ticket", "issue", { placeholder: "ABC-123", ...must, ...when("condition", "issue") }), pick("untilIssueState", "Il est", [["done", "terminé"], ["ended", "terminé ou annulé"], ["in_review", "en revue"], ["blocked", "bloqué"]], when("condition", "issue")),
@@ -160,7 +161,7 @@ const WAKE_FIELDS = [
   field("by", "Seulement si c’est fait par", "actor", { ref: "doers", ...when("kind", "event"), ...plus }), ref("runner", "Seulement les exécutions de", "agents", { ...when("kind", "event"), ...plus }),
   pick("mode", "Combien de fois", [["once", "Une seule fois"], ["continuous", "À chaque fois"]], { ...when("kind", "event", "until"), ...plus }),
   field("maxFires", "S’arrêter après tant de réveils", "int", { min: 1, max: 1000, ...when("kind", "every", "cron", "event", "until"), ...plus }),
-  field("expires", "S’arrêter après ce délai", "delay", { placeholder: "72h", ...when("kind", "every", "cron", "event", "until"), ...plus }), field("expiresAt", "Ou s’arrêter le", "moment", { ...when("kind", "every", "cron", "event", "until"), ...plus }),
+  field("expires", "S’arrêter après ce délai", "delay", { placeholder: "3 jours", ...when("kind", "every", "cron", "event", "until"), ...plus }), field("expiresAt", "Ou s’arrêter le", "moment", { ...when("kind", "every", "cron", "event", "until"), ...plus }),
   pick("onTimeout", "À la fin du délai", [["end", "S’arrêter sans rien faire"], ["wake", "Réveiller l’agent une fois"]], { ...when("kind", "event", "until"), ...plus }),
   { name: "parent", type: "id", fixed: true }, { name: "task", type: "id", fixed: true },
 ];
@@ -195,7 +196,7 @@ const STEP_COLS = [
 ];
 const STEPS = { cols: STEP_COLS, rows: 40, ordered: true, add: "Ajouter une étape" };
 const MAP = { cols: [{ name: "from", label: "Ancien statut", ref: "statuses" }, { name: "to", label: "Nouveau statut", ref: "statuses" }], rows: 50, add: "Ajouter une correspondance" };
-const PAIRS = { cols: [{ name: "property", label: "Propriété", ref: "properties" }, { name: "value", label: "Valeur", max: 1000 }], rows: 50, add: "Ajouter une propriété" };
+const PAIRS = { cols: [{ name: "property", label: "Propriété", ref: "properties" }, { name: "value", label: "Valeur", max: 1000, by: "property" }], rows: 50, add: "Ajouter une propriété" };
 const HOOK = { cols: [{ name: "event", label: "Événement", max: 100, placeholder: "push" }, { name: "actions", label: "Actions (facultatif, séparées par des virgules)", max: 1000, placeholder: "opened, closed" }], rows: 50, keep: ["conditions"], add: "Ajouter un filtre" };
 
 export const ACTIONS = {
@@ -205,7 +206,7 @@ export const ACTIONS = {
     hint: "Attribué à un agent et « À faire », le ticket démarre aussitôt.",
     fields: [
       text("title", "Titre", { ...must, max: 200 }), long("description", "Consignes", { max: 60_000 }),
-      field("assignee", "Responsable", "person", { ref: "assignees" }), field("status", "Statut", "slug", { ref: "statuses", value: "todo" }),
+      field("assignee", "Responsable", "person", { ref: "assignees", alone: "Personne ne s’en chargera, sauf si le flux du projet le prévoit : choisis un agent ou une équipe pour que le travail commence." }), field("status", "Statut", "slug", { ref: "statuses", value: "todo" }),
       pick("priority", "Priorité", PRIORITIES), ref("project", "Projet", "projects"),
       field("parent", "Ticket parent", "issue", { placeholder: "ABC-123" }), field("start", "Début", "day", plus), field("due", "Échéance", "day"), JOINED,
       field("blockedBy", "Attendre ces tickets (un par ligne)", "issue", { ...lines, placeholder: "ABC-123", ...plus }), stage, prAuto,
@@ -243,8 +244,9 @@ export const ACTIONS = {
   "issue-describe": {
     label: "Modifier la description", icon: "file-text", done: "Description modifiée.",
     hint: "Si quelqu’un l’a changée entre-temps, Multica fusionne les deux versions.",
-    fields: [fixed("id", "issue"), { name: "revision", type: "int", fixed: true }, long("description", "Description", { ...must, max: 60_000, rows: 12 })],
-    args: ["issue", "update", "{id}", file("--description-file", "description", { external: true }), opt("--description-base-revision", "revision")],
+    fields: [fixed("id", "issue"), { name: "revision", type: "int", fixed: true }, long("description", "Description", { max: 60_000, rows: 12, ...clear })],
+    check: (p) => { if (p.description === undefined) throw bad("Description : à remplir."); },
+    args: ["issue", "update", "{id}", file("--description-file", "description", { external: true }), emptied("--description", "description"), opt("--description-base-revision", "revision")],
   },
   "issue-status": {
     label: "Changer le statut", icon: "circle-dot", done: "Statut changé.",
@@ -301,8 +303,7 @@ export const ACTIONS = {
   "issue-label-remove": { label: "Retirer", icon: "x", done: "Étiquette retirée.", fields: [fixed("id", "issue"), fixed("label")], args: ["issue", "label", "remove", "{id}", "{label}"] },
   "issue-property-set": {
     label: "Remplir une propriété", icon: "sliders-horizontal", done: "Propriété enregistrée.",
-    hint: "Choix : le nom de l’option. Plusieurs valeurs : sépare-les par des virgules. Date : 2026-07-13. Case : true ou false.",
-    fields: [fixed("id", "issue"), ref("property", "Propriété", "properties", must), text("value", "Valeur", { ...must, max: 1000 })],
+    fields: [fixed("id", "issue"), ref("property", "Propriété", "properties", must), text("value", "Valeur", { ...must, max: 1000, by: "property" })],
     args: ["issue", "property", "set", "{id}", opt("--name", "property"), opt("--value", "value")],
   },
   "issue-property-unset": { label: "Vider", icon: "x", done: "Propriété vidée.", fields: [fixed("id", "issue"), fixed("property")], args: ["issue", "property", "unset", "{id}", opt("--name", "property")] },
@@ -321,12 +322,12 @@ export const ACTIONS = {
   "issue-pr-unlink": { label: "Détacher", icon: "x", done: "Pull request détachée.", confirm: "Détacher cette pull request du ticket ?", fields: [fixed("id", "issue"), fixed("url", "url")], args: ["issue", "pull-requests", "unlink", "{id}", "{url}"] },
   "wakeup-once": {
     label: "Réveiller un agent plus tard", icon: "alarm-clock", done: "Réveil programmé.",
-    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "after", label: "Dans combien de temps", type: "delay", placeholder: "30m, 2h, 24h", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
+    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "after", label: "Dans combien de temps", type: "delay", placeholder: "30 min, 2 h, 3 jours", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
     args: ["issue", "wakeup", "create", "{id}", "--kind=at", opt("--agent-id", "agent"), opt("--after", "after"), opt("--instruction", "instruction")],
   },
   "wakeup-every": {
     label: "Réveiller un agent régulièrement", icon: "repeat-2", done: "Réveil régulier programmé.",
-    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "every", label: "Tous les", type: "delay", placeholder: "1h, 24h", ...must }, { name: "expires", label: "Pendant", type: "delay", placeholder: "72h", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
+    fields: [fixed("id", "issue"), ref("agent", "Agent", "agents", must), { name: "every", label: "Tous les", type: "delay", placeholder: "1 h, 1 jour", ...must }, { name: "expires", label: "Pendant", type: "delay", placeholder: "3 jours", ...must }, long("instruction", "Consigne", { ...must, max: 8000 })],
     args: ["issue", "wakeup", "create", "{id}", "--kind=every", opt("--agent-id", "agent"), opt("--every", "every"), opt("--expires-in", "expires"), opt("--instruction", "instruction")],
   },
   "wakeup-new": {
@@ -429,8 +430,8 @@ export const ACTIONS = {
   },
   "squad-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Équipe modifiée.",
-    fields: [fixed("id"), text("name", "Nom", { max: 80 }), ref("leader", "Agent chef", "agents"), pick("handoff", "Passage de relais", HANDOFF), about(500), long("instructions", "Consignes de coordination", { rows: 10 }), field("avatar", "Portrait (un emoji)", "emoji")],
-    args: ["squad", "update", "{id}", opt("--name", "name"), opt("--leader", "leader"), opt("--handoff-mode", "handoff"), opt("--description", "description"), file("--instructions-file", "instructions"), opt("--avatar-url", "avatar", { prefix: "emoji:" })],
+    fields: [fixed("id"), text("name", "Nom", { max: 80 }), ref("leader", "Agent chef", "agents"), pick("handoff", "Passage de relais", HANDOFF), about(500, clear), long("instructions", "Consignes de coordination", { rows: 10, ...clear }), field("avatar", "Portrait (un emoji)", "emoji")],
+    args: ["squad", "update", "{id}", opt("--name", "name"), opt("--leader", "leader"), opt("--handoff-mode", "handoff"), opt("--description", "description"), file("--instructions-file", "instructions"), emptied("--instructions", "instructions"), opt("--avatar-url", "avatar", { prefix: "emoji:" })],
   },
   // Le paquet est écrit dans un fichier temporaire, puis renvoyé au navigateur.
   "squad-export": {
@@ -466,7 +467,7 @@ export const ACTIONS = {
   "schedule-trigger-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Déclencheur modifié.",
     fields: [fixed("id"), fixed("trigger"), pick("kind", "Type", [["schedule", "Horaire"], ["webhook", "Webhook"]], { ...must, fixed: true }), field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", when("kind", "schedule")), field("tz", "Fuseau horaire", "zone", when("kind", "schedule")),
-      text("label", "Nom", { max: 80 }), field("filters", "Événements acceptés (vide : tous)", "filters", { ...HOOK, ...clear, ...when("kind", "webhook") })],
+      text("label", "Nom", { max: 80, ...clear }), field("filters", "Événements acceptés (vide : tous)", "filters", { ...HOOK, ...clear, ...when("kind", "webhook") })],
     args: ["autopilot", "trigger-update", "{id}", "{trigger}", opt("--cron", "cron"), opt("--timezone", "tz"), opt("--label", "label"), file("--event-filters-file", "filters", { clear: "--clear-event-filters" })],
   },
   "schedule-trigger-on": { label: "Activer", icon: "play", done: "Déclencheur activé.", fields: [fixed("id"), fixed("trigger")], args: ["autopilot", "trigger-update", "{id}", "{trigger}", "--enabled=true"] },
@@ -600,7 +601,7 @@ export const ACTIONS = {
   },
   "skill-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Compétence modifiée.",
-    fields: [fixed("id"), { name: "revision", type: "int", fixed: true }, text("name", "Nom", { max: 80 }), about(1000), long("content", "Contenu (SKILL.md)", { rows: 16 }), pick("visibility", "Visible par", SKILL_FOR), ref("visibleTo", "Membres qui la voient", "members", { list: true, ...clear, ...when("visibility", "members") })],
+    fields: [fixed("id"), { name: "revision", type: "int", fixed: true }, text("name", "Nom", { max: 80 }), about(1000, clear), long("content", "Contenu (SKILL.md)", { rows: 16 }), pick("visibility", "Visible par", SKILL_FOR), ref("visibleTo", "Membres qui la voient", "members", { list: true, ...clear, ...when("visibility", "members") })],
     args: ["skill", "update", "{id}", opt("--base-revision", "revision"), opt("--name", "name"), opt("--description", "description"), file("--content-file", "content"), opt("--visibility", "visibility"), joined("--visible-to", "visibleTo")],
   },
   "skill-refresh": { label: "Mettre à jour depuis la source", icon: "refresh-cw", done: "Compétence mise à jour.", confirm: "Le contenu est remplacé par celui de la source d’origine.", fields: [fixed("id")], args: ["skill", "refresh", "{id}"] },
@@ -628,7 +629,7 @@ export const ACTIONS = {
     typed: { what: "le nom de la machine", args: ["runtime", "list"], pick: (list, p) => { const r = (Array.isArray(list) ? list : (list?.runtimes ?? [])).find((x) => x.id === p.id); return r && (r.custom_name || r.name); } },
     fields: [fixed("id"), field("cascade", "Détacher ses agents et annuler leurs exécutions en cours", "bool")], args: ["runtime", "delete", "{id}", on("--cascade", "cascade")],
   },
-  "workspace-edit": { label: "Modifier", icon: "pencil", diff: true, done: "Espace de travail modifié.", hint: "Le contexte est lu par tous les agents.", fields: [text("name", "Nom", { max: 80 }), long("description", "Description", { max: 4000, rows: 4 }), long("context", "Contexte commun aux agents", { max: 40_000, rows: 10 })], args: ["workspace", "update", opt("--name", "name"), opt("--description", "description"), opt("--context", "context")] },
+  "workspace-edit": { label: "Modifier", icon: "pencil", diff: true, done: "Espace de travail modifié.", hint: "Le contexte est lu par tous les agents.", fields: [text("name", "Nom", { max: 80 }), long("description", "Description", { max: 4000, rows: 4, ...clear }), long("context", "Contexte commun aux agents", { max: 40_000, rows: 10, ...clear })], args: ["workspace", "update", opt("--name", "name"), opt("--description", "description"), opt("--context", "context")] },
   "workspace-prefix": { label: "Changer le préfixe des tickets", icon: "tag", tone: "danger", done: "Préfixe changé.", confirm: "Tous les numéros de tickets changent de préfixe : les anciennes références écrites ailleurs ne correspondront plus.", fields: [{ name: "prefix", label: "Préfixe", type: "slug", ...must }], args: ["workspace", "update", opt("--issue-prefix", "prefix")] },
   "mcp-rename": { label: "Renommer", icon: "pencil", done: "Serveur MCP renommé.", hint: "Les agents qui l’utilisent le gardent.", fields: [fixed("id"), text("name", "Nom", { ...must, max: 80 })], args: ["workspace", "mcp", "update", "{id}", opt("--name", "name")] },
   "mcp-remove": {

@@ -262,6 +262,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       else i.properties[p.id] = p.type === "select" ? p.config.options.find((o) => o.id === v || o.name === v)?.id : v; // la vraie commande accepte les deux
     } else if (b === "update") {
       for (const [k, name] of [["title", "--title"], ["priority", "--priority"], ["project_id", "--project"], ["due_date", "--due-date"], ["start_date", "--start-date"]]) if (flag(args, name) !== undefined) note(i, `${k.replace(/_(id|date)$/, (_, x) => (x === "date" ? "_date" : ""))}_changed`, i[k], flag(args, name)), (i[k] = flag(args, name) || null);
+      if (flag(args, "--description") !== undefined) i.description = flag(args, "--description");
       if (flag(args, "--description-file")) i.description = readFileSync(flag(args, "--description-file"), "utf8");
       const pics = attach(args);
       if (pics.length) i.attachments = [...(i.attachments ?? []), ...pics], (i.description = [i.description, ...pics.map((p) => `${p.content_type.startsWith("image/") ? "!" : "!file"}[${p.filename}](${p.markdown_url})`)].join("\n\n"));
@@ -297,6 +298,11 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     if (b === "comment" && c === "list") {
       const i = tickets.find(d);
       return i && talk(i).filter((x) => Date.parse(x.created_at) <= now() + 500).map((x) => ({ ...x }));
+    }
+    if (c === "list" && (b === "label" || b === "property")) {
+      const i = tickets.find(d);
+      if (b === "label") return i?.labels;
+      return i?.properties && props.filter((p) => i.properties[p.id] !== undefined).map((p) => ({ property_id: p.id, name: p.name, type: p.type, value: i.properties[p.id], display: p.config?.options?.find((o) => o.id === i.properties[p.id])?.name ?? i.properties[p.id] }));
     }
     if (b === "get") {
       const i = tickets.find(c), brief = ({ id, identifier, title, status }) => ({ id, identifier, title, status });

@@ -17,7 +17,7 @@ Pour comprendre le code ou contribuer.
 - `push.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
 - `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.
 - `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.
-- `catalog*.mjs` contient la liste fermée des lectures et des actions des rubriques de Multica : une commande figée par ligne, chaque champ contrôlé. `wakeups.mjs` réunit les réveils de tous les tickets, en une lecture avec le jeton, ou ticket par ticket (60 au plus, quatre à la fois) sans lui.
+- `catalog*.mjs` contient la liste fermée des lectures et des actions des rubriques de Multica : une commande figée par ligne, chaque champ contrôlé. `wakeups.mjs` réunit les réveils de tous les tickets, en une lecture avec le jeton, ou ticket par ticket (60 au plus, quatre à la fois) sans lui. `public/ref.js` (le numéro d’un ticket) et `public/typed.js` (le nom à recopier avant une suppression) servent au serveur et à la page.
 - `public/entries.js` dit ce que range chaque entrée, `layouts.js` ce que chaque disposition met devant, `packs.js` et `prepare.js` ce qu’elle propose de créer ; `tips.js` montre les explications, écrites dans `tips-data.js`.
 - `todo.mjs`, `notify.mjs`, `usage.mjs` et `weather.mjs` préparent la liste « À toi de jouer », les notifications, la consommation et la météo.
 - `reminder.mjs`, `garden.mjs` et `verses.mjs` gèrent le rappel de prière, le jardin et la traduction des versets.
