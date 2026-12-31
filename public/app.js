@@ -406,6 +406,7 @@ function renderMain() {
 // ---------- painéis ----------
 const panel = createAgentPanel($("#detail"), {
   getAgent: (id) => data?.agents.find((a) => a.id === id),
+  getAgents: () => data?.agents ?? [],
   onClose: () => select(null),
   onAuthChange: (auth) => {
     const b = $("#auth");

@@ -170,6 +170,7 @@ export const TIPS = {
   connectermultica: t("Lien avec Multica", "Dit si le bureau reçoit les nouvelles en direct ou en relisant Multica de temps en temps."),
   bureau3d: t("Ouvrir le bureau en 3D", "Montre tes agents dans leur bureau. C’est plus lourd que l’accueil."),
   ligne: t("Un élément de la liste", "Clique pour ouvrir sa fiche."),
+  suitehisto: t("Voir plus loin", "Ajoute des lignes plus anciennes en bas de la liste."),
   chercherliste: t("Chercher", "Ne garde que ce qui correspond aux mots que tu tapes."),
   plusfiltres: t("Filtrer et trier", "Réduis la liste ou change son ordre. Le chiffre dit combien de filtres sont actifs."),
   plusactions: t("Autres actions", "Le reste de ce que tu peux faire ici."),
@@ -414,7 +415,7 @@ export const WHERE = [
   // Les tâches planifiées
   ["horaire", '[name="cron"], .trig'], ["sortie", '#sched-detail [name="mode"]'], ["do:schedule-edit", '#sched-detail [data-act="edit"]'], ["do:schedule-delete", '#sched-detail [data-act="delete"]'], ["essai", '[data-act="trigger"]'], ["pause", '[data-act="pause"], [data-act="resume"]'], ["filtretaches", '[data-f="active"], [data-f="paused"]'], ["planifiees", ".arow, .sched"],
   // Les rubriques de Multica et leurs formulaires
-  ["ligne", ".x-row"], ["chercherliste", ".x-search, .b-search, .h-search"], ["plusfiltres", ".x-more, .x-filters"], ["plusactions", ".x-menu > summary"], ["fiche", "[data-sheet]"], ["entableau", "[data-board]"],
+  ["ligne", ".x-row"], ["suitehisto", '#history [data-h="more"]'], ["chercherliste", ".x-search, .b-search, .h-search"], ["plusfiltres", ".x-more, .x-filters"], ["plusactions", ".x-menu > summary"], ["fiche", "[data-sheet]"], ["entableau", "[data-board]"],
   ["fplus", ".x-extra > summary"], ["fnepaslancer", '.x-dlg [name="noStart"]'], ["ftitre", '[name="title"]'], ["fconsignes", '[name="description"], [name="prompt"]'], ["fnom", '[name="name"]'], ["fvalider", '.x-dlg [type="submit"], .cfg [type="submit"], .cfg-copy [type="submit"], .cfg-skills [type="submit"]'],
   ["actualiser", "[data-reload], [data-reload-item]"], ["lire", ".close, [data-close], .feed-close, .sm-close"],
   ["agent", ".agent, .list tr[data-id], .hm-work .hm-row"], ["encours", ".hm-work"], ["activites", ".hm-done"], ["todo", ".hm-todo, #todo"], ["demande", ".hm-ask"], ["recherche", ".hm-search, dialog.palette"], ["bureau3d", ".hm-3d"],

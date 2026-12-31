@@ -185,7 +185,7 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     talk(i).push(say(a, (start - t - stay) / MIN, "C’est fait. J’ai tenu compte de ton message ; dis-moi si un détail te gêne.", { parent_id: null }));
   };
   function write(args) {
-    const [, b, c, d] = args, i = tickets.find(["comment", "label", "property"].includes(b) ? d : b === "batch" ? d : c);
+    const [, b, c, d] = args, i = tickets.find(["comment", "label", "property"].includes(b) ? d : c);
     const touch = (x) => Object.assign(x, { updated_at: iso(now()), last_activity_at: iso(now()) });
     const quiet = args.includes("--no-start");
     if (b === "comment" && c === "add" && i) {
@@ -218,6 +218,16 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       if (r) Object.assign(r, { status: "cancelled", stopped: now(), completed_at: iso(now()) });
       return { id: c };
     }
+    if (b === "batch" && c === "update") {
+      const end = args.findIndex((x, k) => k > 2 && x.startsWith("--")), to = flag(args, "--status");
+      return { results: args.slice(3, end).map((id) => {
+        const x = tickets.find(id);
+        if (!x) return { issue_id: id, outcome: "skipped", message: "Ticket introuvable." };
+        if (to) write(["issue", "status", id, to, ...(quiet ? ["--no-start"] : [])]);
+        write(["issue", "update", id, ...args.slice(end)]);
+        return { issue_id: x.id, identifier: x.identifier, outcome: "updated" };
+      }) };
+    }
     if (!i) return undefined;
     if (b === "status") {
       const from = i.status;
@@ -234,12 +244,11 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       i.properties = { ...i.properties };
       if (c === "unset") delete i.properties[p.id];
       else i.properties[p.id] = p.type === "select" ? p.config.options.find((o) => o.name === v)?.id : v;
-    } else if (b === "update" || b === "batch") {
+    } else if (b === "update") {
       for (const [k, name] of [["title", "--title"], ["priority", "--priority"], ["project_id", "--project"], ["due_date", "--due-date"], ["start_date", "--start-date"]]) if (flag(args, name) !== undefined) note(i, `${k.replace(/_(id|date)$/, (_, x) => (x === "date" ? "_date" : ""))}_changed`, i[k], flag(args, name)), (i[k] = flag(args, name) || null);
       if (flag(args, "--description-file")) i.description = readFileSync(flag(args, "--description-file"), "utf8");
       const pics = attach(args);
       if (pics.length) i.attachments = [...(i.attachments ?? []), ...pics], (i.description = [i.description, ...pics.map((p) => `${p.content_type.startsWith("image/") ? "!" : "!file"}[${p.filename}](${p.markdown_url})`)].join("\n\n"));
-      if (b === "batch") return touch(i), { results: [{ issue_id: i.id, identifier: i.identifier, outcome: "updated" }] };
     } else return undefined;
     return touch(i);
   }
