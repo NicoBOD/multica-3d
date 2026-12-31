@@ -5,6 +5,13 @@ export const fold = (s) => [...String(s ?? "")].map((c) => {
   const f = c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   return f.length === c.length ? f : c;
 }).join("");
+/** Sans accent ni majuscule, d'un seul coup : pour comparer, quand les positions ne servent pas. */
+export const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+/** La recherche de toutes les listes : tous les mots doivent y être. Sans recherche, tout convient. */
+export function finder(q) {
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  return (text) => !words.length || ((t) => words.every((w) => t.includes(w)))(norm(text));
+}
 const wordsOf = (q) => fold(q).split(/\s+/).filter(Boolean);
 
 /** Le texte protégé pour du HTML, avec les mots cherchés entre <mark>. */

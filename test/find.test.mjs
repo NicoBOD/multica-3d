@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFind, flat } from "../find.mjs";
-import { arrange, fold, mark, score } from "../public/find.js";
+import { arrange, finder, fold, mark, score } from "../public/find.js";
 
 const ID = "c0000000-0000-4000-8000-000000000204";
 function world(answers = {}) {
@@ -102,4 +102,12 @@ test("derniers ouverts : le plus récent devant, le titre gardé, ce qui n'exist
   m.set("painel-recents", "{cassé");
   assert.deepEqual(recents(), []);
   delete globalThis.localStorage;
+});
+
+test("une seule recherche pour toutes les listes : sans accent, tous les mots, dans n'importe quel ordre (#298)", () => {
+  assert.equal(finder(" meteo  Resume ")("Résumé de la météo"), true);
+  assert.equal(finder("résumé")("Resume"), true);
+  assert.equal(finder("resume plage")("Résumé de la météo"), false);
+  assert.equal(finder("")(null), true);
+  assert.equal(finder(undefined)("x"), true);
 });

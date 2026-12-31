@@ -1,9 +1,10 @@
 // @mentions : on lit « @Nom » dans la zone de texte, Multica reçoit [@Nom](mention://type/id).
 // Et qui se met au travail, quand un message part ou qu'un statut change.
 // Logique pure, sans page : la liste de suggestions est dans composer.js.
+import { norm } from "./find.js";
 import { isEnded as ended } from "./statuses.js";
 
-export const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+export { norm };
 const LETTER = /[\p{L}\p{N}]/u;
 
 /** Le « @… » que l'on est en train d'écrire, juste avant le curseur ; null sinon. */

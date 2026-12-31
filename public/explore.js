@@ -4,6 +4,7 @@
 import { api } from "./agent-panel.js";
 import { setPlace } from "./extras.js";
 import { face } from "./faces.js";
+import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -174,8 +175,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   /** Les rubriques sans recherche côté serveur filtrent ce qui est déjà affiché. */
   const localRows = () => {
-    const q = section.search ? "" : (filters[section.id]?.q ?? "").trim().toLowerCase();
-    return (list?.rows ?? []).filter((r) => !q || `${r.key ?? ""} ${typeof r.title === "string" ? r.title : r.title?.text} ${(r.sub ?? []).map((v) => (typeof v === "string" ? v : v?.text ?? "")).join(" ")}`.toLowerCase().includes(q));
+    const fits = finder(section.search ? "" : filters[section.id]?.q);
+    return (list?.rows ?? []).filter((r) => fits(`${r.key ?? ""} ${typeof r.title === "string" ? r.title : r.title?.text} ${(r.sub ?? []).map((v) => (typeof v === "string" ? v : v?.text ?? "")).join(" ")}`));
   };
   /** Une tâche planifiée dont le dernier départ a échoué, sans que l'échec soit archivé : le bureau le sait déjà. */
   const failing = (r) => section.sheet === "schedule" && getData()?.schedules?.some((s) => s.id === r.id && s.lastRun?.status === "failed" && !s.lastRun.acked);

@@ -3,8 +3,8 @@
 // le dessin dans board-view.js ; ici, ce qui se passe quand on clique, qu'on tire ou qu'on tape.
 import { api } from "./agent-panel.js";
 import {
-  CARD, DIMS, DUES, LAYOUTS, PRESETS, PRIORITIES, PROJECT_STATES, SORTS, TABLE, ZOOMS, allows, blankFilters, blankState, columnsOf, contextOf, countFilters, dayIn, defaultDir,
-  definitionOf, effectOf, filterOf, flowName, ganttOf, hiddenIn, isDone, lanesOf, lostIn, nameOf, nearLanes, placeIn, progressOf, projectName, restoreState, sameSetup, screenOf, soleProject, sorter, stateOfView, toCsv,
+  CARD, DIMS, DUES, LAYOUTS, PRESETS, PRIORITIES, PROJECT_STATES, SORTS, TABLE, ZOOMS, allows, blankFilters, blankState, columnsOf, contextOf, countFilters, createPending, dayIn, defaultDir,
+  definitionOf, effectOf, filterOf, flowName, ganttOf, hiddenIn, isDone, lanesOf, lostIn, nameOf, nearLanes, orderOf, ownState, placeIn, progressOf, projectName, restoreState, sameSetup, screenOf, soleProject, sorter, stateOfView, toCsv,
 } from "./board-data.js";
 import { createDrag } from "./board-drag.js";
 import { createPicker } from "./board-pick.js";
@@ -29,7 +29,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   let access = UNREAD;
   let error = null, visible = false, timer = null, loading = null, readAt = 0;
   let only = null, asked = 0, onlyAt = 0; // tickets d'une vue dont Multica seul sait faire le tri ; only.failed : pas pu être lus
-  const pend = new Map(); // ticket → ce qu'on vient de changer, en attendant la réponse
+  const pend = createPending(); // ticket → ce qu'on vient de changer, en attendant la réponse
   const picked = new Set(), shown = new Map(), folds = new Map(), shut = new Set();
   let limit = ROWS, focusId = null, stale = false, dirty = 0;
   let last = { tickets: [], masked: [], columns: [], lanes: [] }; // masked : trouvés, mais dans un statut masqué
@@ -67,7 +67,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
 
   const today = () => dayOf(Date.now());
   const say = (s) => ($("[data-say]").textContent = s);
-  const get = (id) => { const t = all.get(id); return t && pend.has(id) ? { ...t, ...pend.get(id) } : t; };
+  const get = (id) => pend.over(all.get(id));
   const view = () => meta?.views.find((v) => v.id === state.view) ?? null;
   const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ ...state, q: "" })); } catch {} };
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -118,7 +118,8 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       // Les tickets d'une vue triée par Multica changent aussi : relus à la demande, sinon une fois par minute.
       const sift = only && view() && (force || ((got.issues.length || only.failed) && Date.now() - onlyAt > 60_000));
       if (sift) await onlyOf(view());
-      if (back || got.full || got.meta || got.issues.length || got.gone.length || sift || force) render();
+      const newDay = last.v && last.v.today !== today(); // « demain » est devenu « aujourd’hui »
+      if (back || got.full || got.meta || got.issues.length || got.gone.length || sift || newDay || force) render();
     } catch (e) {
       const news = error !== e.message;
       error = e.message;
@@ -168,15 +169,14 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     picked.clear();
     input.value = "";
     if (!id) {
-      const { hidden } = state;
-      state = { ...blankState(), hidden };
+      state = ownState(state);
       opened = null;
       return changed();
     }
     const v = meta?.views.find((x) => x.id === id);
     if (!v) return toast("Cette vue n’existe plus dans Multica.", false);
     const got = stateOfView(v, state);
-    state = got.state;
+    state = { ...got.state, mine: ownState(state) };
     opened = structuredClone(got.state);
     if (!got.exact && !(await onlyOf(v))) return;
     changed();
@@ -240,8 +240,8 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       bar.hidden = true;
       return;
     }
-    const list = [...all.keys()].map(get), keepIt = filterOf(ctx, state, { today: today(), dayOf, only });
-    const found = list.filter(keepIt).sort(sorter(ctx, state.group !== "status" && state.sort === "position" && ["board", "list"].includes(state.layout) ? "created_at" : state.sort, state.sort === "position" ? "desc" : state.dir));
+    const order = orderOf(state), list = [...all.keys()].map(get), keepIt = filterOf(ctx, state, { today: today(), dayOf, only });
+    const found = list.filter(keepIt).sort(sorter(ctx, order.sort, order.dir));
     const hide = hiddenIn(state), masked = found.filter((t) => hide.has(t.status)), tickets = masked.length ? found.filter((t) => !hide.has(t.status)) : found;
     const v = { ctx, state, progress: progressOf(ctx, list), today: today(), picked, pending: pend, canAct: access.canAct };
     last = { v, tickets, masked, columns: [], lanes: [] };
@@ -296,9 +296,9 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const kind = l === "swimlane" ? "Couloirs" : l === "board" ? "Colonnes" : "Groupes";
     g.innerHTML = `<span class="muted">${kind}</span><span>${esc(groupName(by))}</span>`;
     named(g, `${kind} : ${groupName(by)}`);
-    const s = $("[data-b=sort]"), manual = state.sort === "position";
+    const s = $("[data-b=sort]");
     s.hidden = l === "gantt";
-    const order = manual && l !== "swimlane" && state.group !== "status" && l !== "table" ? "Création" : sortName(state.sort);
+    const order = sortName(orderOf(state).sort);
     s.innerHTML = `${icon("arrow-up-down")}<span>${esc(order)}</span>`;
     named(s, `Trier par : ${order}`);
     $(".b-zoom").hidden = l !== "gantt";
@@ -543,7 +543,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (effect?.to && !("owner" in set)) next.owner = effect.to;
     if (position !== undefined) next.position = position;
     for (const k of ["owner", "project", "start", "due"]) if (next[k] === null) next[k] = undefined;
-    pend.set(id, { ...pend.get(id), ...next });
+    const settle = pend.add(id, next);
     focusId = id;
     render();
     try {
@@ -555,7 +555,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     } catch (e) {
       toast(`${t.key} n’a pas changé : ${plainly(e)}`, false);
     } finally {
-      pend.delete(id);
+      settle();
       render();
       load({ soon: true });
     }
@@ -564,7 +564,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   /** Le même changement pour tous les tickets choisis, en une commande par lot de 200. */
   async function changeMany(ids, params, text) {
     if (!mayAct()) return;
-    const set = { ...(params.status ? { status: params.status } : {}), ...(params.assignee ? { owner: params.assignee } : {}), ...("project" in params ? { project: params.project || null } : {}) };
+    const set = { ...(params.status ? { status: params.status } : {}), ...(params.assignee ? { owner: params.assignee } : params.unassign ? { owner: null } : {}), ...("project" in params ? { project: params.project || null } : {}) };
     const go = ids.map(get).filter((t) => t && effectOf(ctx, t, set)?.run);
     if (go.length) {
       const got = await confirmRun(`Changer ${plural(ids.length, "ticket")} ?`, `${plural(go.length, "ticket va", "tickets vont")} mettre un agent au travail.`, "Changer");
@@ -856,6 +856,19 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
 
   // ---------- tirer une carte ----------
 
+  /** Ce que veut dire poser une carte ici : c, la colonne ; lane, le couloir visé s'il change. */
+  const setOf = (c, lane) => ({ ...(state.layout === "swimlane" ? { status: c.key } : c.set), ...lane?.set });
+  const moves = (t, set) => (set.status !== undefined && set.status !== t.status) || ["owner", "project"].some((k) => k in set && (set[k] ?? null) !== (t[k] ?? null)) || (set.property && (t.props?.[set.property.id] ?? null) !== set.property.value);
+  /** Toutes les cartes choisies d'un coup, comme depuis la barre du bas. */
+  function dropMany(ids, c, lane) {
+    const set = setOf(c, lane), go = ids.filter((x) => get(x) && moves(get(x), set)), p = set.property;
+    if (!go.length) return toast("Les tickets choisis sont déjà là.");
+    changeMany(go, {
+      ...(set.status ? { status: set.status } : {}), ...("owner" in set ? (set.owner ? { assignee: set.owner } : { unassign: true }) : {}), ...("project" in set ? { project: set.project ?? "" } : {}),
+      ...(p ? (p.value ? { properties: [{ property: p.id, value: c.name }] } : { unsetProperties: [p.id] }) : {}),
+    }, lane?.set ? `${lane.name}, ${c.name}` : c.name);
+  }
+  let held = []; // les tickets qu'emporte la carte tenue
   const drag = createDrag(body, {
     canDrag: (id) => access.canAct ? !pend.has(id) : (mutter(), false),
     begin(id) {
@@ -863,18 +876,19 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       if (!t) return null;
       pick.close(false);
       const lane = state.layout === "swimlane" ? last.lanes.find((l) => l.tickets.some((x) => x.id === id)) : null;
-      const no = new Set();
+      held = picked.has(id) ? [...picked].filter((x) => all.has(x)) : [id];
+      const no = new Set(), group = held.map(get);
       for (const z of body.querySelectorAll("[data-zone]")) {
-        const c = last.columns.find((x) => x.key === z.dataset.zone), other = lane && z.dataset.lane !== lane.key;
-        const status = lane ? c.key : c.set.status, there = other ? last.lanes.find((l) => l.key === z.dataset.lane)?.set : {};
-        const set = { ...(lane ? { status } : c.set), ...there };
-        const why = c.archived ? (status ? "Statut archivé" : "Choix supprimé") : !there ? "Change le parent depuis la fiche" : status && !allows(ctx, t, status, "project" in set ? set.project : t.project) ? "Absent du flux" : "";
-        const e = why ? null : effectOf(ctx, t, set);
+        const c = last.columns.find((x) => x.key === z.dataset.zone), to = lane && last.lanes.find((l) => l.key === z.dataset.lane), other = lane && to !== lane;
+        const there = other ? to?.set : {}, set = setOf(c, other || held.length > 1 ? to : null), { status } = set;
+        const stuck = status && group.find((x) => !allows(ctx, x, status, "project" in set ? set.project : x.project));
+        const why = c.archived ? (status ? "Statut archivé" : "Choix supprimé") : !there ? "Change le parent depuis la fiche" : stuck ? `Absent du flux${held.length > 1 ? ` de ${stuck.key}` : ""}` : "";
+        const e = why || held.length > 1 ? null : effectOf(ctx, t, set);
         z.classList.toggle("no", Boolean(why));
         z.dataset.hint = why || (e?.to ? `${e.run ? "Lance" : "Confie à"} ${nameOf(ctx, e.to)}` : "");
         if (why) no.add(z);
       }
-      return { ordered: manualOrder() || (lane && state.sort === "position"), blocked: (z) => no.has(z) };
+      return { ordered: held.length < 2 && (manualOrder() || (lane && state.sort === "position")), blocked: (z) => no.has(z), label: held.length > 1 ? plural(held.length, "ticket") : "" };
     },
     end() {
       for (const z of body.querySelectorAll("[data-zone]")) z.classList.remove("no"), delete z.dataset.hint;
@@ -883,6 +897,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     drop({ id, zone, index }) {
       const c = last.columns.find((x) => x.key === zone.dataset.zone), t = get(id);
       if (!c || !t) return;
+      if (held.length > 1) return dropMany(held, c, last.lanes.find((l) => l.key === zone.dataset.lane));
       if (state.layout === "swimlane") {
         const lane = last.lanes.find((l) => l.key === zone.dataset.lane), mine = lane.tickets.some((x) => x.id === id);
         const set = { ...(t.status !== c.key ? { status: c.key } : {}), ...(mine ? {} : lane.set ?? {}) };
@@ -1039,8 +1054,9 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     /** Depuis une autre rubrique : le tableau d'un seul projet. */
     openProject: async (id) => {
       if (!meta) await load();
-      const { hidden } = state;
-      state = { ...blankState(), hidden, f: { ...blankFilters(), project: [id] } };
+      state = { ...ownState(state), f: { ...blankFilters(), project: [id] } };
+      input.value = "";
+      picked.clear();
       opened = only = null;
       asked++;
       changed();

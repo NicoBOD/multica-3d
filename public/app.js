@@ -7,6 +7,7 @@ import { createAgentPanel } from "./agent-panel.js";
 import { STARTS, openOffice, setStartMode, startMode, startsLight } from "./office-later.js";
 import { DOZE_KEY, DOZES, dozeOf } from "./pace.js";
 import { api } from "./agent-panel.js";
+import { finder } from "./find.js";
 import { createFeed, createPalette, readHash, setBase, writeHash } from "./extras.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
@@ -332,8 +333,8 @@ function setSide(s) {
 function visible(a, byState = true) {
   if (byState && filter !== "all" && a.state !== filter) return false;
   if (!query) return true;
-  const hay = [a.name, a.machine, a.provider, a.squad, taskLabel(a), ...a.blocked.map((b) => b.identifier)].join(" ").toLowerCase();
-  return hay.includes(query);
+  const hay = [a.name, a.machine, a.provider, a.squad, taskLabel(a), ...a.blocked.map((b) => b.identifier)].join(" ");
+  return finder(query)(hay);
 }
 
 function renderStats() {
@@ -872,7 +873,7 @@ $("#filters").addEventListener("change", (e) => {
   if (view === "3d" && office.mode !== "interior") office.setMode("interior");
 });
 $("#search").addEventListener("input", (e) => {
-  query = e.target.value.trim().toLowerCase();
+  query = e.target.value.trim();
   renderSide();
   applyOfficeFilter();
   if (["2d", "agenda"].includes(view)) renderMain();

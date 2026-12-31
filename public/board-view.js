@@ -133,10 +133,11 @@ export function ganttHtml(v, g, limit) {
   // Un mois à peine entamé au bord gauche n'a pas la place d'écrire son nom.
   const names = heads.filter(([, l], i) => (heads[i + 1]?.[1] ?? wide) - l > 74).map(([d, l]) => `<b style="left:${l}px">${esc(month(d, d.slice(5, 7) === "01" || l === 0))}</b>`);
   const rows = g.rows.slice(0, limit).map((r) => {
-    const { t } = r, a = Math.max(0, x(r.from)), b = Math.min(wide, x(r.to) + w), s = v.ctx.statuses.get(t.status), both = t.start && t.due;
+    // Une date hors du calendrier : une flèche au bord, au lieu d'une barre dessinée très loin.
+    const { t } = r, off = x(r.from) >= wide ? "right" : x(r.to) + w <= 0 ? "left" : "", a = off === "right" ? wide - 20 : Math.max(0, x(r.from)), b = Math.min(wide, x(r.to) + w), s = v.ctx.statuses.get(t.status), both = t.start && t.due;
     const text = `${t.key} ${t.title}, ${both ? `du ${dayText(r.from, v.today)} au ${dayText(r.to, v.today)}` : t.due ? `échéance ${dayText(t.due, v.today)}` : `début ${dayText(t.start, v.today)}`}`;
     return `<li data-id="${t.id}"><button type="button" class="b-open" data-open>${who(t.owner)}<span class="b-key">${esc(t.key)}</span><span class="b-t">${esc(t.title)}</span></button>
-      <span class="g-lane" style="width:${wide}px"><button type="button" class="g-bar${r.late ? " late" : ""}${both ? "" : " point"}${isDone(v.ctx, t.status) ? " done" : ""}" ${v.canAct ? 'data-edit="dates"' : "data-open"} style="left:${a}px;width:${Math.max(10, b - a)}px;--c:${color(s?.color)}" title="${esc(text)}" aria-label="${esc(text)}"></button></span></li>`;
+      <span class="g-lane" style="width:${wide}px"><button type="button" class="g-bar${r.late ? " late" : ""}${off ? " off" : both ? "" : " point"}${isDone(v.ctx, t.status) ? " done" : ""}" ${v.canAct ? 'data-edit="dates"' : "data-open"} style="left:${a}px;width:${Math.max(10, b - a)}px;--c:${color(s?.color)}" title="${esc(text)}" aria-label="${esc(text)}">${off ? icon(`arrow-${off}`) : ""}</button></span></li>`;
   }).join("");
   return `<div class="g-wrap" data-pan style="--day:${w}px"><div class="g-head"><span class="g-corner">${g.rows.length} ticket${g.rows.length > 1 ? "s" : ""} avec une date</span><span class="g-scale" style="width:${wide}px">${names.join("")}${ticks.join("")}</span></div>
     <div class="g-rows"><i class="g-today" style="left:calc(var(--names) + ${x(v.today) + w / 2}px)" title="Aujourd’hui"></i><ul>${rows}</ul></div>${g.rows.length > limit ? `<button type="button" class="b-more" data-end="*">Afficher la suite (${limit} sur ${g.rows.length})</button>` : ""}</div>`;

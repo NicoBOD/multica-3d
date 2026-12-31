@@ -115,6 +115,7 @@ body[data-view="board"] #side { display: none; }
 
 /* ---------- tirer une carte ---------- */
 .b-ghost { position: fixed; left: 0; top: 0; z-index: 90; margin: 0; pointer-events: none; box-shadow: 0 14px 34px rgb(20 28 24 / 0.28); }
+.b-load { position: absolute; top: -10px; right: -8px; padding: 2px 9px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: var(--xs); font-weight: 600; }
 .b-dragging, .b-dragging * { cursor: grabbing !important; }
 .b-dragging .b-cols { scroll-snap-type: none; }
 .b-drop { flex: none; height: 3px; margin: -5.5px 0 -5.5px; border-radius: 2px; background: var(--accent); }
@@ -203,6 +204,8 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .g-bar.done { opacity: 0.55; }
 .g-bar.late { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--bad); }
 .g-bar.point { width: 14px !important; height: 14px; top: 12px; rotate: 45deg; border-radius: 3px; }
+.g-bar.off { display: grid; place-items: center; width: 20px !important; background: var(--panel-2); color: var(--text); }
+.g-bar.off .i { width: 14px; height: 14px; }
 .g-today { position: absolute; top: 0; bottom: 0; z-index: 1; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .g-wrap > .b-more { position: sticky; left: 0; width: auto; padding: 0 14px; }
 .g-note { flex: none; margin: 0; padding: 7px 14px; border-top: 1px solid var(--line); font-size: var(--xs); }

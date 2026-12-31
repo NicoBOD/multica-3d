@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allows, blankFilters, blankState, columnsOf, contextOf, dayIn, definitionOf, effectOf, filterOf, ganttOf, hiddenIn, lanesOf, nearLanes, placeIn, progressOf, lostIn, restoreState, sameSetup, screenOf, sorter, stateOfView, toCsv } from "../public/board-data.js";
-import { cardHtml, propText } from "../public/board-view.js";
+import { allows, blankFilters, blankState, columnsOf, contextOf, createPending, dayIn, definitionOf, effectOf, filterOf, ganttOf, hiddenIn, lanesOf, nearLanes, orderOf, ownState, placeIn, progressOf, lostIn, restoreState, sameSetup, screenOf, sorter, stateOfView, toCsv } from "../public/board-data.js";
+import { cardHtml, ganttHtml, propText } from "../public/board-view.js";
 
 const st = (key, category = key, more = {}) => ({ key, name: key.toUpperCase(), category, parked: key === "backlog", ...more });
 const meta = {
@@ -228,4 +228,50 @@ test("une carte n'a qu'un arrêt de la touche Tab, et seulement si c'est la sien
   const stops = (html) => [...html.matchAll(/<(?:button|article)\b[^>]*>/g)].filter(([x]) => !x.includes('tabindex="-1"')).length;
   assert.equal(stops(cardHtml(v, list[0])), 0);
   assert.equal(stops(cardHtml(v, list[0], { tab: true })), 1);
+});
+
+test("la recherche ignore les accents, comme ailleurs (#298)", () => {
+  const found = (q, title) => filterOf(ctx, { ...blankState(), q }, opts)(t("t1", { title }));
+  assert.equal(found("reseau", "Un réseau de plus"), true);
+  assert.equal(found("RÉSEAU plus", "Un reseau de plus"), true);
+  assert.equal(found("reseau moins", "Un réseau de plus"), false);
+});
+
+test("la réponse à un changement n'efface pas le suivant (#252)", () => {
+  const pend = createPending(), x = t("t1", { project: "p1", priority: "low" });
+  const first = pend.add("t1", { priority: "high" }), second = pend.add("t1", { project: undefined });
+  assert.deepEqual([pend.over(x).priority, pend.over(x).project], ["high", undefined]);
+  first();
+  assert.deepEqual([pend.over(x).priority, pend.over(x).project, pend.has("t1")], ["low", undefined, true], "le second attend toujours");
+  second();
+  assert.equal(pend.has("t1"), false);
+  assert.equal(pend.over(x), x);
+});
+
+test("une vue par responsable garde l'ordre qu'on voyait (#295)", () => {
+  const state = { ...blankState(), group: "assignee" }, set = [t("t1", { created: "2026-12-01T10:00:00Z", position: 1 }), t("t2", { created: "2026-12-20T10:00:00Z", position: 2 })];
+  const shown = (s) => { const o = orderOf(s); return [...set].sort(sorter(ctx, o.sort, o.dir)).map((x) => x.id); };
+  const again = stateOfView({ id: "v", scope: "workspace", ...definitionOf(state) }).state;
+  assert.deepEqual(shown(state), ["t2", "t1"]);
+  assert.deepEqual(shown(again), ["t2", "t1"]);
+  assert.deepEqual(orderOf(blankState()), { sort: "position", dir: "asc" });
+  assert.deepEqual(orderOf({ ...state, layout: "swimlane" }), { sort: "position", dir: "asc" }, "les couloirs ont des colonnes de statut");
+});
+
+test("quitter une vue rend l'affichage personnel, sans ses filtres (#299)", () => {
+  const own = { ...blankState(), layout: "table", cols: ["title", "creator"], sort: "title", ...f({ status: ["todo"] }), q: "photo" };
+  const inView = { ...stateOfView({ id: "v1", scope: "workspace", query: {}, display: { viewMode: "list" } }).state, mine: ownState(own), hidden: ["done"] };
+  const kept = restoreState(JSON.parse(JSON.stringify(inView)));
+  const back = ownState(ownState(kept)); // deux fois : une vue ouverte depuis une autre ne perd rien
+  assert.deepEqual([back.layout, back.cols, back.sort, back.view, back.q, back.f, back.hidden], ["table", ["title", "creator"], "title", null, "", blankFilters(), ["done"]]);
+  assert.equal(sameSetup(inView, { ...inView, mine: null }), true, "l'affichage gardé ne rend pas la vue « modifiée »");
+});
+
+test("une date hors du calendrier reste au bord de sa ligne (#301)", () => {
+  const v = { ctx, state: { ...blankState(), layout: "gantt" }, today: "2026-12-25", canAct: true };
+  const g = ganttOf(ctx, v.state, [t("t1", { start: "2030-01-01" }), t("t2", { due: "2001-01-01" }), t("t3", { start: "2026-12-26", due: "2026-12-28" })], v.today), html = ganttHtml(v, g, 10);
+  const wide = g.days * 13, bars = [...html.matchAll(/class="g-bar([^"]*)"[^>]*left:(-?[\d.]+)px;width:([\d.]+)px/g)].map((m) => [/ off/.test(m[1]), Number(m[2]), Number(m[3])]);
+  assert.equal(bars.length, 3);
+  for (const [, left, width] of bars) assert.ok(left >= 0 && left + width <= wide, `${left} + ${width} sur ${wide}`);
+  assert.deepEqual(bars.map((b) => b[0]), [true, false, true]);
 });
