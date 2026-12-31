@@ -44,7 +44,11 @@ function openStudio() {
 /** Dessine les portraits en attente, quelques-uns à la fois pour ne pas figer la page. */
 async function work() {
   await loading;
-  studio ??= openStudio();
+  try {
+    studio ??= openStudio();
+  } catch {
+    return; // pas de carte graphique : les cadres restent vides, sans nouvel essai
+  }
   const { renderer, scene, camera } = studio;
   for (const [f, agent] of queue.splice(0, 4)) {
     const g = new THREE.Group();

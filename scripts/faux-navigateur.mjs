@@ -119,6 +119,7 @@ export async function install({ store = {}, origins = false } = {}) {
   g.setTimeout = (f, ms, ...a) => later(f, ms, a), g.setInterval = (f, ms, ...a) => later(f, ms, a, Math.max(1, ms)), g.clearTimeout = g.clearInterval = (id) => (timers = timers.filter((t) => t.id !== id));
   Object.assign(g, { window: g, self: g, document: page, innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1, HTMLElement: Element, HTMLCanvasElement: Element, Element, Node: Element, Image: Picture, WebGL2RenderingContext: class {}, Path2D: class {}, ProgressEvent: Event });
   define(g, "localStorage", { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) });
+  define(g, "sessionStorage", { getItem: () => null, setItem: noop, removeItem: noop });
   define(g, "navigator", { userAgent: "Chrome/140", platform: "Linux", language: "fr", maxTouchPoints: 0 });
   define(g, "location", new URL("http://127.0.0.1/"));
   g.addEventListener = bus.addEventListener.bind(bus), g.removeEventListener = bus.removeEventListener.bind(bus), g.dispatchEvent = bus.dispatchEvent.bind(bus);

@@ -46,6 +46,16 @@ test("bureau à la demande : après une panne de réseau, le prochain essai reco
   assert.equal(office.ready, true);
 });
 
+test("sans 3D, le reste de la page démarre : une panne se dit une fois, et la page n'attend jamais la scène", async () => {
+  let failed = [];
+  const office = createStandIn(host, { onFail: (e) => failed.push(e.message) }, async () => { throw new Error("Error creating WebGL context."); });
+  office.update({ n: 1 }), office.setPaused(false), office.goTo("reunion"), office.focus("a");
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(failed, ["Error creating WebGL context."], "un seul message, même avec des gestes en attente");
+  assert.deepEqual([office.ready, office.places(), office.campus.mode], [false, [], "sede"]);
+  assert.doesNotMatch(await read("public/app.js"), /await openOffice/);
+});
+
 test("bureau à la demande : la doublure connaît tout ce que l'application demande au bureau", async () => {
   const office = createStandIn(host, {}, async () => ({})), app = await read("public/app.js");
   const asked = new Set([...app.matchAll(/\boffice\.([a-zA-Z]+)/g)].map((m) => m[1]));

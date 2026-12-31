@@ -467,7 +467,7 @@ const UNIFIED = "Bureau unique";
 const ANNEX_GAP = 26; // distância entre a torre e a Central de Agendamentos
 const POD = 4.6; // espaço de cada quiosque de tarefa agendada
 
-export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {}, onDoze = () => {} }, { rites: given = null } = {}) {
+export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {}, onDoze = () => {}, onLost = () => {} }, { rites: given = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false }) /* la scène est lissée dans sa propre image (voir render.js) */;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
@@ -2185,13 +2185,20 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const drawVerses = () => verses.forEach(drawVerse);
   setInterval(drawVerses, 60_000); // un nouveau verset à minuit
 
-  // Carte graphique réinitialisée (sortie de veille…) : les copies des formes ont été libérées, on recharge
-  // la page. Si l'utilisateur est en train d'écrire, on attend qu'il ait fini.
-  let lost = false;
+  // Carte graphique perdue (sortie de veille, pilote mis à jour, mémoire pleine) : la page le dit. Si elle revient,
+  // les copies des formes ont été libérées : on recharge la page, quand l'utilisateur a fini d'écrire. Une seule
+  // fois de suite : une machine à court de mémoire rechargerait sans fin.
+  let lost = false, again = false;
+  const LOST_KEY = "painel-3d-perdue";
+  renderer.domElement.addEventListener("webglcontextlost", () => {
+    (lost = true), (again = Date.now() - Number(sessionStorage.getItem(LOST_KEY) ?? 0) < 600_000);
+    loop.pause(true), onLost(again);
+  });
   renderer.domElement.addEventListener("webglcontextrestored", () => {
+    if (again) return;
     const busy = () => document.querySelector("dialog[open]") || [...document.querySelectorAll("textarea, form input:not([type=checkbox])")].some((e) => e.checkVisibility() && e.value !== e.defaultValue);
-    const again = () => (busy() ? setTimeout(again, 2000) : location.reload());
-    (lost = true), loop.pause(true), again();
+    const reload = () => (busy() ? setTimeout(reload, 2000) : (sessionStorage.setItem(LOST_KEY, Date.now()), location.reload()));
+    reload();
   });
 
   const raycaster = new THREE.Raycaster();
