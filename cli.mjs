@@ -40,7 +40,7 @@ export function createTurns({ most = 10, quiet = 6 } = {}) {
 }
 const run = (bin, workspace, env, args, { json = true } = {}) =>
   new Promise((resolve, reject) => {
-    const script = /\.m?js$/.test(bin); // un script (les essais) : Windows ne sait pas le lancer seul
+    const script = process.platform === "win32" && /\.m?js$/.test(bin); // un script (les essais) : Windows ne sait pas le lancer seul
     execFile(
       script ? process.execPath : bin,
       [...(script ? [bin] : []), ...(workspace ? ["--workspace-id", workspace] : []), ...(json ? [...args, "--output", "json"] : args)],
