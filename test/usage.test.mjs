@@ -19,6 +19,14 @@ test("coût : tarif du modèle, avec ou sans date, et rien pour un modèle incon
   assert.equal(estimate(PRICES, { ...u, model: "claude-opus-5-6-inconnu" }), null);
 });
 
+test("coût : le contexte 1M, un fournisseur devant le nom ou un point donnent le même tarif (#144)", () => {
+  const cost = (model, prices = PRICES) => estimate(prices, { model, in: 1e6, out: 0, read: 0, write: 0 });
+  for (const name of ["claude-opus-5[1m]", "anthropic/claude-opus-5", "anthropic/claude-opus-5[1m]", "claude-opus-4.8", "claude-opus-5-20260301[1m]", "claude-opus-4-5"]) assert.equal(cost(name), 5, name);
+  assert.equal(cost("claude-sonnet-4.5"), 3);
+  for (const name of ["claude-sonnet-4-5[1m]", "claude-haiku-5-5[1m]", "claude-opus-5[fast]", "autre/claude-opus-9", "", "constructor"]) assert.equal(cost(name), null, name || "sans nom");
+  assert.equal(cost("mon/modele[1m]", { "mon/modele[1m]": { in: 7, out: 0, read: 0, write: 0 } }), 7, "PRICES_FILE garde le dernier mot");
+});
+
 test("consommation : aujourd'hui, ce mois-ci, sans relire ce qui n'a pas changé", async () => {
   const calls = [];
   const list = [{ id: "i1", updated_at: "2026-12-24T09:00:00Z" }, { id: "i2", updated_at: "2026-12-10T09:00:00Z" }];
@@ -101,4 +109,27 @@ test("compte rendu : échanges dans l'ordre, conclusion seulement si le coordina
   assert.match(text, /## Conclusion\n\nOn retient l'avis de Bilal/);
   assert.match(text, /#### Titre/);
   assert.equal(plain("[@Alma](mention://agent/123) bonjour\n\n---\n_Envoyé depuis le panneau Bureau des agents._"), "@Alma bonjour");
+});
+
+test("consommation : les exécutions sans ticket comptent, une seule fois, sans relire les agents (#143, #263)", async () => {
+  const calls = [], chat = (id, input) => ({ id, agent_id: "a", kind: "chat", status: "completed", created_at: "2026-12-24T09:00:00Z", completed_at: "2026-12-24T09:05:00Z", usage: [use("claude-opus-5-6", input, 0)] });
+  let tasks = [chat("r1", 1e6), { ...chat("r2", 2e6), kind: "autopilot" }, { ...chat("r3", 9e6), issue_id: "i1" }, { ...chat("r4", 5e6), completed_at: null, status: "running" }];
+  const multica = async (args) => {
+    calls.push(args.slice(0, 2).join(" "));
+    if (args[0] === "agent") return tasks;
+    return args[1] === "list" ? { issues: [{ id: "i1", updated_at: "2026-12-24T09:05:00Z" }] } : [tasks.find((r) => r.issue_id) ?? { ...chat("r3", 9e6), issue_id: "i1" }];
+  };
+  const today = createToday({ multica, now: () => NOW }), file = join(await mkdtemp(join(tmpdir(), "conso-")), "usage.json");
+  const u = createUsage({ multica, file, prices: PRICES, now: () => NOW, pauseMs: 0, endings: today.endings });
+  await today.refresh(["a"]);
+  await u.refresh(["a"]);
+  assert.deepEqual([u.report().all.month.runs, u.report().agents.a.day.tokens], [3, 12e6]);
+  assert.equal(calls.filter((c) => c === "agent tasks").length, 1, "la lecture du jour ressert");
+  assert.equal(u.successes()["2026-12-24"], 3);
+  tasks = [chat("r9", 1e6)]; // Multica ne rend plus les anciennes
+  await today.refresh(["a"]), await u.refresh(["a"]);
+  assert.equal(u.report().all.month.runs, 4);
+  const again = createUsage({ multica, file, prices: PRICES, now: () => NOW });
+  await again.load();
+  assert.equal(again.report().all.month.tokens, 13e6);
 });

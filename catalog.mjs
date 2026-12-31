@@ -328,7 +328,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       for (const k of lists) kept.delete(k);
       if (family === "wakeup") wakes.forget(params.id);
       else if (family === "agent" || family === "runtime") wakes.forget(); // un agent rangé ne revient plus
-      Promise.resolve(onChange(a.args)).catch(() => {});
+      Promise.resolve(onChange(a.args?.[0])).catch(() => {}); // « issue », « autopilot »… : ce que la commande touche
     };
     if (a.download) return { ok: true, id: null, file: await runDownload(a, params, withTempFile) };
     if (a.batch) {

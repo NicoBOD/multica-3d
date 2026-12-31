@@ -9,7 +9,8 @@ import { execFile } from "node:child_process";
 export function createCli({ bin = "multica", workspace = "", token = "", env = process.env } = {}) {
   const { MULTICA_TOKEN, ...own } = env;
   let borrowed = false;
-  return async (args, options) => {
+  const turn = createTurns();
+  const go = async (args, options) => {
     const lent = borrowed; // ce que cet essai-ci reçoit : d'autres lectures partent en même temps
     try {
       return await run(bin, workspace, lent ? { ...own, MULTICA_TOKEN: token } : own, args, options);
@@ -19,6 +20,23 @@ export function createCli({ bin = "multica", workspace = "", token = "", env = p
       return run(bin, workspace, { ...own, MULTICA_TOKEN: token }, args, options);
     }
   };
+  /** background : la même commande pour les lectures du bureau lui-même, qui passent après ce que demande une personne. */
+  return Object.assign((args, options) => turn(() => go(args, options)), { background: (args, options) => turn(() => go(args, options), true) });
+}
+/**
+ * Chaque commande est un programme : dix au plus à la fois, quel que soit le nombre d'agents. Une lecture de fond
+ * n'en prend que six : il reste toujours de la place pour une action.
+ */
+export function createTurns({ most = 10, quiet = 6 } = {}) {
+  let running = 0;
+  const first = [], later = [];
+  const next = () => {
+    for (let job; (job = running < most ? first.shift() : null) ?? (job = running < quiet ? later.shift() : null); job()) running++;
+  };
+  return (fn, background = false) => new Promise((ok, ko) => {
+    (background ? later : first).push(() => fn().finally(() => (running--, next())).then(ok, ko));
+    next();
+  });
 }
 const run = (bin, workspace, env, args, { json = true } = {}) =>
   new Promise((resolve, reject) => {

@@ -30,6 +30,7 @@ test("traduction : des numéros, jamais de texte", () => {
   assert.deepEqual(translate({ type: "inbox:batch-read", payload: { recipient_id: A } }), { type: "inbox", action: "batch_read" });
   assert.deepEqual(translate({ type: "chat:done", payload: { chat_session_id: S, task_id: R, content: "privé" } }), { type: "chat", action: "done", runId: R, sessionId: S });
   assert.equal(translate({ type: "autopilot:run_done", payload: {} }).inner, true);
+  for (const payload of [{ autopilot_id: I }, { autopilot: { id: I } }]) assert.equal(translate({ type: "autopilot:updated", payload }).scheduleId, I);
   for (const nothing of [null, {}, { type: 4 }, { type: "presence:update" }, { type: "task:usage", payload: { task_id: R } }, { type: "issue:updated", payload: { issue: { id: "<script>" } } }, { type: "chat:done", payload: "x" }]) assert.equal(translate(nothing), null);
 });
 
@@ -153,7 +154,7 @@ test("Node trop ancien : dit simplement, rien ne casse", () => {
 });
 
 test("vrai serveur : un événement fait relire aussitôt, les pages le reçoivent, le jeton reste chez lui", native, async () => {
-  const fake = await fakeMultica(), s = await launch(31734, { MULTICA_TOKEN: TOKEN, MULTICA_URL: fake.url, MULTICA_WORKSPACE_ID: WORKSPACE });
+  const fake = await fakeMultica(), s = await launch(0, { MULTICA_TOKEN: TOKEN, MULTICA_URL: fake.url, MULTICA_WORKSPACE_ID: WORKSPACE });
   try {
     const page = await s.page();
     await until(() => page.got.some((m) => m.data.direct === true));

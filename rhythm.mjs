@@ -15,7 +15,9 @@ const WITHOUT_STREAM = 75_000; // une page sans flux en direct redemande l'état
 export function plan({ watched = true, idle = false, direct = false, boosted = false, failures = 0 } = {}, { fullMs = 30_000, fastMs = 2000, restMs = 60_000 } = {}) {
   if (failures) { // Multica ne répond plus : on réessaie sans le bousculer
     const again = Math.min(15_000, 2000 * 2 ** Math.min(failures, 4));
-    return { light: !watched, full: 15_000, fast: watched ? Math.max(again, Math.min(fastMs, 15_000)) : null };
+    // Sans personne, l'attente double jusqu'au délai de repos : une panne ne fait pas lire davantage qu'un jour normal.
+    const full = watched ? 15_000 : Math.max(15_000, Math.min(restMs, 15_000 * 2 ** Math.min(failures - 1, 6)));
+    return { light: !watched, full, fast: watched ? Math.max(again, Math.min(fastMs, 15_000)) : null };
   }
   if (!watched) return { light: true, full: restMs, fast: boosted ? 1500 : null };
   if (boosted) return { light: false, full: fullMs, fast: 1500 };
