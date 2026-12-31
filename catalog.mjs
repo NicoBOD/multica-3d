@@ -202,7 +202,10 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     if (!r) throw Object.assign(new Error("lecture inconnue"), { status: 404 });
     const params = checkParams(r.params ?? [], input);
     const ask = async (calls) => Object.fromEntries(await Promise.all(Object.keys(calls).map(async (k) => {
-      const p = run(calls[k], params, undefined, r);
+      const p = run(calls[k], params, undefined, r).catch((e) => {
+        if (!r.spare || !String(e.message).includes(`unknown flag: ${r.spare}`)) throw e;
+        return run(calls[k].filter((x) => x !== r.spare), params, undefined, r);
+      });
       return [k.replace("?", ""), await (k.endsWith("?") ? p.catch(() => null) : p)];
     })));
     const all = async () => {

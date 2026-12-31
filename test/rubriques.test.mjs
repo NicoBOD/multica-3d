@@ -61,3 +61,50 @@ test("champs vidés : ce que Multica sait vider se vide d’ici (#81)", async ()
   assert.deepEqual(await sent("issue-describe", { id: ID, revision: 3, description: "" }), ["issue", "update", ID, "--description=", "--description-base-revision=3"]);
   await assert.rejects(sent("issue-describe", { id: ID, revision: 3 }), /à remplir/); // rien d'écrit : pas de commande vide
 });
+
+test("recherche de tickets : les filtres et le tri comptent, et la limite se dit (#67)", async () => {
+  const issue = (n, more) => ({ id: uid(n), identifier: `ABC-${n}`, title: `Ticket ${n}`, status: "todo", priority: "none", ...more });
+  const found = [issue(1, { status: "done" }), issue(2, { status: "done", priority: "urgent" }), issue(3), issue(4, { status: "cancelled" }), issue(5, { assignee_type: "agent", assignee_id: ID, status: "done", priority: "high" })];
+  const { read, calls } = office({ "issue search": { issues: found } }), keys = (v) => v.rows.map((r) => r.key);
+  const done = await read("issues", { q: "a", status: "done", sort: "priority", project: ID });
+  assert.deepEqual(keys(done), ["ABC-2", "ABC-5", "ABC-1"]);
+  assert.match(done.note, /^2 résultats masqués par les filtres, tickets annulés compris\.$/);
+  assert.ok(calls.find((a) => a[1] === "search").includes(`--project=${ID}`));
+  assert.deepEqual(keys(await read("issues", { q: "a", assignee: ID })), ["ABC-5"]);
+  const all = await read("issues", { q: "a", closed: "true" });
+  assert.deepEqual([keys(all).length, all.note], [5, null]);
+  const many = await office({ "issue search": { issues: Array.from({ length: 50 }, (_, k) => issue(k + 1)) } }).read("issues", { q: "a" });
+  assert.match(many.note, /au plus 50 résultats/);
+});
+
+test("rappels : quand ils reviennent, sans « undefined » ni filtre que Multica refuse (#68)", async () => {
+  const { read, calls } = office({ "inbox list": [{ id: ID, issue_id: ID, issue_identifier: "ABC-1", title: "Relire", snoozed_until: "2027-01-02T09:00:00Z", updates: 2 }] });
+  const { rows: [r] } = await read("inbox", { box: "snoozed", kind: "mentioned", since: "1d", project: ID });
+  assert.deepEqual(calls.filter((a) => a[0] === "inbox"), [["inbox", "list", "--snoozed"]]);
+  assert.deepEqual([r.sub, r.badge], [[{ prefix: "retour : ", date: "2027-01-02T09:00:00Z" }, "2 nouveautés depuis"], undefined]);
+  assert.doesNotMatch(JSON.stringify(r), /undefined|Non lu/);
+  assert.deepEqual(r.inline.do.map((d) => d.action), ["comment-add", "inbox-unsnooze", "inbox-discard", "inbox-archive"]);
+  assert.equal(SECTIONS.find((s) => s.id === "reception").filters.filter((f) => f.off).length, 3);
+});
+
+test("commentaires : discussions dépliées, et les plus anciennes à un clic (#82)", async () => {
+  const say = (n, more) => ({ id: uid(n), author_type: "member", author_id: ID, content: `Mot ${n}`, created_at: "2026-01-01", ...more });
+  const old = Array.from({ length: 30 }, (_, k) => say(k + 1)), listed = (o) => o.calls.filter((a) => a[1] === "comment");
+  const full = office({ "issue comment": [...old, say(90, { parent_id: uid(1) })] }), first = await full.read("issue-comments", { id: "ABC-1" });
+  assert.deepEqual(listed(full)[0], ["issue", "comment", "list", "ABC-1", "--recent=30", "--full"]);
+  assert.deepEqual([first.next, first.blocks[0].note], [{ recent: 60 }, "Les 30 discussions les plus récentes."]);
+  assert.equal((await full.read("issue-comments", { id: "ABC-1", recent: "60" })).next, undefined);
+  // Une version qui ne connaît pas « --full » : on lit quand même, et ce qui manque se voit.
+  const before = office({ "issue comment": (a) => (a.includes("--full") ? Object.assign(new Error("exit 1"), { cmd: "multica", stderr: "Error: unknown flag: --full" }) : [say(1, { resolved_at: "2026-01-02", folded_count: 4 })]) });
+  const view = await before.read("issue-comments", { id: "ABC-1" });
+  assert.ok(view.blocks[0].items[0].tags.some((t) => t.tag === "4 réponses repliées par Multica"));
+});
+
+test("exécutions d’un agent : chaque ligne dit sur quoi il a travaillé (#83)", async () => {
+  const run = (n, more) => ({ id: uid(n), agent_id: ID, status: "completed", created_at: "2026-01-01", ...more });
+  const o = office({ "agent tasks": [run(1, { kind: "direct", issue_id: uid(11), trigger_summary: "Corrige le titre" }), run(2, { kind: "direct", issue_id: uid(12) }), run(3, { kind: "doc_comment" }), run(4, { kind: "quick_create" })], "issue list": { issues: [{ id: uid(11), identifier: "ABC-11", title: "Page d’accueil" }] } });
+  const { blocks: [{ items }] } = await o.read("agent-runs", { id: ID });
+  assert.deepEqual(items.map((r) => [r.key, r.title]), [["ABC-11", "Page d’accueil"], [null, "Travail sur un ticket"], [null, "Réponse dans un document"], [null, "Création d’un ticket"]]);
+  assert.deepEqual([items[0].sub[0], items[1].sub[0]], ["demande : Corrige le titre", { section: "tickets", id: uid(12), text: "voir le ticket" }]);
+  assert.equal(o.calls.filter((a) => a[0] === "issue").length, 1);
+});

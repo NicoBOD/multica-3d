@@ -165,8 +165,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const at = listEl.querySelector("[data-at]");
     if (at) at.textContent = readAt ? ` Lu à ${time(readAt)}.` : "";
   }
+  /** « off » : ce filtre ne sert à rien avec le choix fait dans un autre (les rappels de la boîte de réception). */
+  const idle = (x) => Object.entries(x.off ?? {}).some(([k, v]) => filters[section.id]?.[k] === v);
   function countFilters() {
-    const n = (section.filters ?? []).filter((x) => filters[section.id]?.[x.name]).length;
+    for (const x of (section.filters ?? []).filter((y) => y.off)) {
+      const sel = listEl.querySelector(`select[data-filter="${x.name}"]`);
+      if (sel) (sel.disabled = idle(x)), (sel.title = idle(x) ? "Multica ne filtre pas cet affichage" : "");
+    }
+    const n = (section.filters ?? []).filter((x) => filters[section.id]?.[x.name] && !idle(x)).length;
     const b = listEl.querySelector("[data-count]");
     if (b) b.textContent = n ? String(n) : "";
   }
@@ -357,7 +363,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       <div class="x-body" ${section.tabs ? 'role="tabpanel"' : ""}>${
         !body ? `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(3)}</div>`
         : body.error ? `<div class="x-empty"><p class="error">${esc(body.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`
-        : `${!isFirst && body.do?.length ? `<div class="x-actions">${body.do.map((x) => button(x, { small: true, owner: { name: d.name, values: body.values } })).join("")}</div>` : ""}${body.blocks.map(blockHtml).join("")}${body.next ? `<button type="button" data-next>Afficher la suite</button>` : ""}`}
+        : `${!isFirst && body.do?.length ? `<div class="x-actions">${body.do.map((x) => button(x, { small: true, owner: { name: d.name, values: body.values } })).join("")}</div>` : ""}${body.blocks.map(blockHtml).join("")}${body.next ? `<button type="button" data-next>${esc(body.more ?? "Afficher la suite")}</button>` : ""}`}
       </div>`;
   }
   /** Sans droit de lecture, montre quand même ce que la rubrique permet. */
@@ -410,10 +416,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     try {
       const more = await get(currentTab().read, { id: itemId, ...cur.next });
       const last = cur.blocks.at(-1), n = last.items.length;
-      last.items.push(...more.blocks.at(-1).items);
-      cur.next = more.next;
+      if (more.whole) isFirst ? (detail = more) : (tabView = more);
+      else last.items.push(...more.blocks.at(-1).items), (cur.next = more.next);
       renderDetail();
-      const row = detailEl.querySelectorAll(".x-body > .x-block:last-of-type .x-items > li")[n], to = row?.querySelector("button") ?? row;
+      const row = detailEl.querySelectorAll(".x-body > .x-block:last-of-type .x-items > li")[n], to = more.whole ? detailEl.querySelector("[data-next]") : row?.querySelector("button") ?? row;
       if (to === row && row) row.tabIndex = -1;
       if (document.activeElement === document.body) to?.focus({ preventScroll: true });
     } catch (e) {

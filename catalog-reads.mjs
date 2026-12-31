@@ -97,6 +97,7 @@ const POINT = { running: ["En cours", "live"], reported: ["T’a écrit", "ok"],
 const SINCE = [["", "Toutes les dates"], ["1d", "Depuis un jour"], ["1w", "Depuis une semaine"], ["4w", "Depuis quatre semaines"]];
 const id = { name: "id", type: "id", required: true };
 const issueId = { name: "id", type: "issue", required: true };
+const FOUND = 50;
 const ISSUE_FIELDS = "id,identifier,title,status,priority,assignee_type,assignee_id,project_id,updated_at,last_activity_at,due_date";
 
 const issueRow = (i, c) => ({
@@ -108,14 +109,45 @@ const issueRow = (i, c) => ({
   at: i.last_activity_at ?? i.updated_at ?? null,
   open: { section: "tickets", id: i.id },
 });
-const runRow = (r, c) => ({
-  id: r.id,
-  title: r.kind === "chat" ? "Discussion" : r.kind === "autopilot" ? "Tâche planifiée" : "Travail sur un ticket",
-  badge: tag(RUN, r.status),
-  sub: [r.attribution?.initiator?.name ? `demandé par ${c.text(r.attribution.initiator.name, 60)}` : null, r.error || r.failure_reason ? c.text(typeof r.error === "string" && r.error ? r.error : r.failure_reason, 200) : null].filter(Boolean),
-  at: r.created_at,
-  open: { run: { id: r.id, agentId: r.agent_id, kind: r.kind, status: r.status, createdAt: r.created_at, startedAt: r.started_at, completedAt: r.completed_at } },
-});
+/** La recherche de Multica ne connaît que le projet : les autres filtres et le tri se font ici, sur ses 50 réponses. */
+function searched(found, c) {
+  const p = c.params, gone = (i) => !p.closed && [i.status, i.status_category].some((x) => x === "cancelled");
+  const kept = found.filter((i) => (!p.status || i.status === p.status) && (!p.priority || (i.priority ?? "none") === p.priority) && (!p.assignee || i.assignee_id === p.assignee) && !gone(i));
+  const rank = Object.keys(PRIORITY), last = (x) => x ?? "9999";
+  const by = { priority: (a, b) => rank.indexOf(b.priority ?? "none") - rank.indexOf(a.priority ?? "none"), due_date: (a, b) => last(a.due_date).localeCompare(last(b.due_date)), title: (a, b) => a.title.localeCompare(b.title, "fr") }[p.sort];
+  const left = found.length - kept.length;
+  return {
+    rows: (by ? kept.sort(by) : kept).map((i) => issueRow(i, c)), total: null, next: null,
+    note: [found.length >= FOUND ? `Multica rend au plus ${FOUND} résultats : précise ta recherche pour en voir d’autres.` : null, left ? `${plural(left, "résultat")} ${left > 1 ? "masqués" : "masqué"} par les filtres${found.some(gone) ? ", tickets annulés compris" : ""}.` : null].filter(Boolean).join(" ") || null,
+  };
+}
+const RUN_FOR = { chat: "Discussion", autopilot: "Tâche planifiée", doc_comment: "Réponse dans un document", quick_create: "Création d’un ticket" };
+/** `issue` : le ticket, s'il a pu être nommé ; sinon la ligne y mène quand même. */
+const runRow = (r, c, issue) => {
+  const why = c.text(r.trigger_summary, 200);
+  return {
+    id: r.id, key: issue?.identifier ?? null, title: issue ? c.text(issue.title, 200) : RUN_FOR[r.kind] ?? "Travail sur un ticket",
+    badge: tag(RUN, r.status),
+    sub: [why ? `demande : ${why}` : null, r.issue_id ? { section: "tickets", id: r.issue_id, text: "voir le ticket" } : null, r.attribution?.initiator?.name ? `demandé par ${c.text(r.attribution.initiator.name, 60)}` : null, r.error || r.failure_reason ? c.text(typeof r.error === "string" && r.error ? r.error : r.failure_reason, 200) : null].filter(Boolean),
+    at: r.created_at,
+    open: { run: { id: r.id, agentId: r.agent_id, kind: r.kind, status: r.status, createdAt: r.created_at, startedAt: r.started_at, completedAt: r.completed_at } },
+  };
+};
+/** Un message mis de côté : Multica ne rend ni son type, ni son texte, ni s'il est lu, mais quand il revient. */
+function asleep(n, c) {
+  const title = c.text(n.title, 300), key = n.issue_identifier ?? null, news = n.updates ? plural(n.updates, "nouveauté depuis", "nouveautés depuis") : null, w = { id: n.id };
+  return {
+    id: n.id, key, title, sub: [n.snoozed_until ? { prefix: "retour : ", date: n.snoozed_until } : "mis de côté", news].filter(Boolean),
+    inline: {
+      id: n.id, key, title, badge: { tag: "Mis de côté", tone: "muted" },
+      blocks: [
+        facts(["Revient", date(n.snoozed_until)], ["Nouveautés depuis", n.updates || null], ["Ticket", n.issue_id ? { section: "tickets", id: n.issue_id, text: key ?? "Ouvrir" } : null]),
+        { type: "text", label: "Message", text: "", empty: "Multica ne montre pas le texte d’un message mis de côté. Il se lit dans le ticket, ou ici quand il revient." },
+      ],
+      do: [...(n.issue_id ? [{ action: "comment-add", label: "Répondre dans le ticket", with: { id: n.issue_id } }] : []), { action: "inbox-unsnooze", with: w }, { action: "inbox-discard", with: w }, { action: "inbox-archive", with: w }],
+    },
+  };
+}
 const activityRow = (e, c) => ({
   id: e.id,
   key: e.issue_identifier ?? null,
@@ -142,13 +174,14 @@ export const READS = {
     // Pour Multica, « urgent » vaut 0 et « sans priorité » 4 : c'est l'ordre croissant qui met les urgents et les retards devant.
     calls: (p) => ({
       list: p.q
-        ? ["issue", "search", "--limit=50", "--include-closed", opt("--project", "project"), tail("q")]
+        ? ["issue", "search", `--limit=${FOUND}`, "--include-closed", opt("--project", "project"), tail("q")]
         : ["issue", "list", p.count ? opt("--limit", "count") : "--limit=50", `--fields=${ISSUE_FIELDS}`, opt("--status", "status"), opt("--priority", "priority"), opt("--project", "project"), opt("--assignee-id", "assignee"),
           ...(["priority", "due_date", "title"].includes(p.sort) ? [opt("--sort", "sort"), "--direction=asc"] : ["--sort=created_at", "--direction=desc"]), on("--include-closed", "closed"), opt("--offset", "offset")],
     }),
     view: ({ list }, c) => {
       const items = c.rows(list, "issues");
-      return { rows: items.map((i) => issueRow(i, c)), total: list.total ?? null, next: list.has_more && !c.params.q ? { offset: (c.params.offset ?? 0) + items.length } : null };
+      if (c.params.q) return searched(items, c);
+      return { rows: items.map((i) => issueRow(i, c)), total: list.total ?? null, next: list.has_more ? { offset: (c.params.offset ?? 0) + items.length } : null };
     },
   },
   issue: {
@@ -188,24 +221,30 @@ export const READS = {
     }),
   },
   "issue-comments": {
-    params: [issueId],
-    calls: { got: ["issue", "comment", "list", "{id}", "--recent=30"] },
-    view: ({ got }, c) => ({
-      blocks: [{
-        type: "comments", label: "Commentaires", empty: "Aucun commentaire.",
-        items: c.rows(got, "comments").filter((x) => x.type !== "system").map((x) => ({
-          id: x.id, who: c.who(x.author_type, x.author_id), at: x.created_at, reply: Boolean(x.parent_id), text: c.text(x.content, 20_000),
-          tags: [x.pinned_at ? { tag: "Épinglé", tone: "warn" } : null, x.resolved_at ? { tag: "Résolu", tone: "ok" } : null].filter(Boolean),
-          values: { content: c.raw(x.content) },
-          do: [
-            { action: "comment-add", label: "Répondre", with: { id: c.params.id, parent: x.id }, blank: true }, { action: "comment-edit", with: { comment: x.id, revision: x.revision } },
-            { action: x.pinned_at ? "comment-unpin" : "comment-pin", with: { comment: x.id } },
-            ...(x.parent_id ? [] : [{ action: x.resolved_at ? "comment-unresolve" : "comment-resolve", with: { comment: x.id } }]), { action: "comment-delete", with: { comment: x.id } },
-          ],
-        })),
-      }],
-      do: [{ action: "comment-add", with: { id: c.params.id } }],
-    }),
+    params: [issueId, { name: "recent", type: "int", min: 30, max: 500 }],
+    calls: (p) => ({ got: ["issue", "comment", "list", "{id}", p.recent ? opt("--recent", "recent") : "--recent=30", "--full"] }),
+    spare: "--full", // sans elle, Multica replie les discussions résolues ; une version plus ancienne ne la connaît pas
+    view: ({ got }, c) => {
+      const all = c.rows(got, "comments").filter((x) => x.type !== "system"), asked = c.params.recent ?? 30, more = asked < 500 && all.filter((x) => !x.parent_id).length >= asked;
+      return {
+        blocks: [{
+          type: "comments", label: "Commentaires", empty: "Aucun commentaire.", note: more ? `Les ${asked} discussions les plus récentes.` : null,
+          items: all.map((x) => ({
+            id: x.id, who: c.who(x.author_type, x.author_id), at: x.created_at, reply: Boolean(x.parent_id), text: c.text(x.content, 20_000),
+            tags: [x.pinned_at ? { tag: "Épinglé", tone: "warn" } : null, x.resolved_at ? { tag: "Résolu", tone: "ok" } : null, x.folded_count ? { tag: `${plural(x.folded_count, "réponse repliée", "réponses repliées")} par Multica`, tone: "warn" } : null].filter(Boolean),
+            values: { content: c.raw(x.content) },
+            do: [
+              { action: "comment-add", label: "Répondre", with: { id: c.params.id, parent: x.id }, blank: true }, { action: "comment-edit", with: { comment: x.id, revision: x.revision } },
+              { action: x.pinned_at ? "comment-unpin" : "comment-pin", with: { comment: x.id } },
+              ...(x.parent_id ? [] : [{ action: x.resolved_at ? "comment-unresolve" : "comment-resolve", with: { comment: x.id } }]), { action: "comment-delete", with: { comment: x.id } },
+            ],
+          })),
+        }],
+        // La page suivante contient aussi celle-ci : elle la remplace.
+        ...(more ? { next: { recent: Math.min(500, asked + 30) }, more: "Voir les discussions plus anciennes" } : {}), whole: true,
+        do: [{ action: "comment-add", with: { id: c.params.id } }],
+      };
+    },
   },
   "issue-labels": {
     params: [issueId],
@@ -492,7 +531,9 @@ export const READS = {
   "agent-runs": {
     params: [id],
     calls: { got: ["agent", "tasks", "{id}", "--limit=50"] },
-    view: ({ got }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
+    // Une exécution ne donne que l'identifiant de son ticket : une seule lecture nomme ceux que l'agent a reçus.
+    more: ({ got }) => ([got, got?.tasks, got?.runs].find(Array.isArray)?.some((r) => r.issue_id) ? { "known?": ["issue", "list", "--limit=100", "--include-closed", "--fields=id,identifier,title", opt("--assignee-id", "id"), "--sort=created_at", "--direction=desc"] } : {}),
+    view: ({ got, known }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c, c.rows(known, "issues").find((i) => i.id === r.issue_id)), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
   },
   "agent-mcp": {
     params: [id],
@@ -628,10 +669,12 @@ export const READS = {
   // ---------- boîte de réception ----------
   inbox: {
     params: [{ name: "box", type: "enum", options: [["unread", ""], ["snoozed", ""], ["archived", ""]] }, { name: "kind", type: "enum", options: Object.entries(INBOX) }, { name: "since", type: "enum", options: SINCE }, { name: "project", type: "id" }],
-    calls: (p) => ({ list: ["inbox", "list", ...(p.box ? [`--${p.box}`] : []), opt("--type", "kind"), opt("--since", "since"), opt("--project", "project")] }),
+    // Multica refuse tout autre filtre avec les rappels.
+    calls: (p) => ({ list: p.box === "snoozed" ? ["inbox", "list", "--snoozed"] : ["inbox", "list", ...(p.box ? [`--${p.box}`] : []), opt("--type", "kind"), opt("--since", "since"), opt("--project", "project")] }),
     view: ({ list }, c) => ({
       rows: c.rows(list, "items").map((n) => {
         const w = { id: n.id };
+        if (c.params.box === "snoozed") return asleep(n, c);
         const badge = n.read ? null : { tag: "Non lu", tone: "warn" };
         const title = c.text(n.title, 300);
         const from = c.who(n.actor_type, n.actor_id) ?? c.text(n.actor, 80).replace(/^(agent|member|system):/, "");
@@ -645,7 +688,7 @@ export const READS = {
             ],
             do: [
               ...(n.issue_id ? [{ action: "comment-add", label: "Répondre dans le ticket", with: { id: n.issue_id } }] : []), { action: n.read ? "inbox-unread" : "inbox-read", with: w },
-              ...(c.params.box === "snoozed" ? [{ action: "inbox-unsnooze", with: w }, { action: "inbox-discard", with: w }] : [{ action: "inbox-snooze", with: w }]), { action: c.params.box === "archived" ? "inbox-unarchive" : "inbox-archive", with: w },
+              { action: "inbox-snooze", with: w }, { action: c.params.box === "archived" ? "inbox-unarchive" : "inbox-archive", with: w },
             ],
           },
         };
@@ -983,7 +1026,7 @@ export const SECTIONS = [
   { group: "Travail", id: "vues", label: "Vues enregistrées", icon: "bookmark", what: "Des listes de tickets filtrées, gardées sous un nom.", list: "views", create: ["view-create"], tabs: [{ id: "resume", label: "Tickets", read: "view" }] },
   {
     group: "Travail", id: "reception", label: "Boîte de réception", icon: "inbox", what: "Ce que les agents et les membres t’ont adressé.", list: "inbox", create: ["inbox-read-all", "inbox-archive-read", "inbox-archive-done"],
-    filters: [{ name: "box", label: "Affichage", options: [["", "Reçus"], ["unread", "Non lus"], ["snoozed", "Rappels"], ["archived", "Archivés"]] }, { name: "kind", label: "Type", options: [["", "Tous"], ...Object.entries(INBOX)] }, { name: "since", label: "Reçus", options: SINCE }, { name: "project", label: "Projet", ref: "projects", all }],
+    filters: [{ name: "box", label: "Affichage", options: [["", "Reçus"], ["unread", "Non lus"], ["snoozed", "Rappels"], ["archived", "Archivés"]] }, { name: "kind", label: "Type", options: [["", "Tous"], ...Object.entries(INBOX)], off: { box: "snoozed" } }, { name: "since", label: "Reçus", options: SINCE, off: { box: "snoozed" } }, { name: "project", label: "Projet", ref: "projects", all, off: { box: "snoozed" } }],
   },
   { group: "Équipe", id: "agents", label: "Agents", icon: "users", what: "Qui ils sont, ce qu’ils savent faire et ce qu’ils ont fait.", list: "agents", create: ["agent-create"], sheet: "agent", filters: [archived], tabs: [{ id: "resume", label: "Résumé", read: "agent" }, { id: "competences", label: "Compétences", read: "agent-skills" }, { id: "executions", label: "Exécutions", read: "agent-runs" }, { id: "mcp", label: "Serveurs MCP", read: "agent-mcp" }] },
   { group: "Équipe", id: "equipes", label: "Équipes", icon: "users-round", what: "Des agents qui se partagent le travail sous un chef.", list: "squads", create: ["squad-create"], tabs: [{ id: "resume", label: "Résumé", read: "squad" }, { id: "membres", label: "Membres", read: "squad-members" }] },
