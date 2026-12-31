@@ -5,6 +5,7 @@ import { animate, buildPerson, hueOf } from "./avatar.js";
 import { dressOf, isMuslim } from "./muslim.js";
 import { loading, makeRobot } from "./models.js";
 import { toolOf } from "./trade.js";
+import { kept } from "./kept.js";
 
 const SIZE = 112;
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
@@ -12,7 +13,7 @@ const cache = new Map(); // apparence → { key, src }
 const queue = [];
 let studio = null, timer = null, flat = false; // flat : ce navigateur ne sait pas dessiner en 3D
 
-const robots = () => !isMuslim() && localStorage.getItem("painel-avatar") === "robo";
+const robots = () => !isMuslim() && kept("painel-avatar") === "robo";
 const looksLike = (a) => [a.id, a.name, JSON.stringify(a.look ?? {}), isMuslim() ? Object.values(dressOf(a)).join() : robots() ? "robot" : "", toolOf(a)].join("|");
 
 /** Sans 3D : les initiales sur la couleur de l'agent. */

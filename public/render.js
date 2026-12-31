@@ -7,6 +7,7 @@ import { createLadder } from "./ladder.js";
 import { useOrder } from "./order.js";
 import { createShadows } from "./shadows.js";
 import { setLens } from "./tiers.js";
+import { keep, kept } from "./kept.js";
 
 /**
  * compact = couleurs sur quatre octets par point au lieu de huit (voir COMPACT) ; ratio = finesse maximale ; shadow = côté de la carte d'ombres ; every = une ombre toutes les n images
@@ -25,7 +26,7 @@ const COMPACT = { format: THREE.RGBFormat, internalFormat: "R11F_G11F_B10F" }, F
 const KEY = "painel-qualidade";
 /** Réglage enregistré ; « alta » et « leve » sont les noms d'avant. */
 export const levelOf = (v) => (LEVELS[v] ? v : v === "leve" ? "legere" : "belle");
-export const savedLevel = () => levelOf(localStorage.getItem(KEY));
+export const savedLevel = () => levelOf(kept(KEY));
 
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const pass = (uniforms, fragmentShader, extra = {}) => {
@@ -297,7 +298,7 @@ export function createRender(renderer, scene, camera, sun, world) {
     resize: (a, b) => ((w = a), (h = b), size()),
     setLevel(name) {
       setLevel(name);
-      localStorage.setItem(KEY, level);
+      keep(KEY, level);
     },
     get level() {
       return level;

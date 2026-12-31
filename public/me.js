@@ -1,11 +1,12 @@
 // Ton personnage : le corps et la tenue que tu portes quand tu te promènes dans le bureau. Tout reste dans ce
-// navigateur (localStorage, « painel-moi ») : rien n'est envoyé au serveur.
+// navigateur (« painel-moi ») : rien n'est envoyé au serveur.
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { animate, buildPerson } from "./avatar.js";
 import { HAIRS, OUTFITS, SKINS } from "./looks.js";
 import { SOLE } from "./poses.js";
 import { HATS, OUTFITS as ROBES } from "./wardrobe.js";
+import { keep, kept } from "./kept.js";
 
 const KEY = "painel-moi";
 /** Silhouettes : [nom, largeur, hauteur]. */
@@ -35,7 +36,7 @@ let known = null; // lue une fois, puis gardée : la scène la demande à chaque
 export function readMe() {
   if (known) return known;
   try {
-    known = cleanMe(JSON.parse(localStorage.getItem(KEY)));
+    known = cleanMe(JSON.parse(kept(KEY)));
   } catch {
     known = cleanMe(null);
   }
@@ -43,9 +44,7 @@ export function readMe() {
 }
 export function saveMe(change) {
   const next = (known = cleanMe({ ...readMe(), ...change }));
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {}
+  keep(KEY, JSON.stringify(next));
   return next;
 }
 

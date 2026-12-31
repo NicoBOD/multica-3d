@@ -1,6 +1,8 @@
 // Les saisons du décor, d'après la date (hémisphère nord) ou au choix. Des nombres seulement, sans 3D :
 // plants.js, grass.js, land.js et mountains.js en font des feuilles, des fleurs et de la neige. Le climat
 // est celui d'un bord de mer : l'hiver reste doux, la neige est surtout en montagne.
+import { keep, kept } from "./kept.js";
+
 const KEY = "painel-saison";
 
 export const SEASONS = { auto: "Automatique", printemps: "Printemps", ete: "Été", automne: "Automne", hiver: "Hiver" };
@@ -28,18 +30,10 @@ export function seasonLook(choice = "auto", date = new Date()) {
   return look;
 }
 export function savedSeason() {
-  try {
-    const v = localStorage.getItem(KEY);
-    return SEASONS[v] ? v : "auto";
-  } catch {
-    return "auto";
-  }
+  const v = kept(KEY);
+  return SEASONS[v] ? v : "auto";
 }
-export function saveSeason(v) {
-  try {
-    localStorage.setItem(KEY, SEASONS[v] ? v : "auto");
-  } catch { /* navigation privée : le choix ne dure que le temps de la visite */ }
-}
+export const saveSeason = (v) => keep(KEY, SEASONS[v] ? v : "auto");
 
 /**
  * Teinte d'un arbre : ce par quoi multiplier le vert de ses feuilles. h et h2 (0 à 1) sont propres à

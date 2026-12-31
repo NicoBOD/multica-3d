@@ -3,10 +3,10 @@
 import { PRAYER, TZ } from "./locale.js";
 import { BETWEEN, salat } from "./poses.js";
 import { PLACES, PRAYERS, addPlace, defaultPlace, defaultShift, moment, placeNamed, sceneHour } from "./prayer.js";
+import { storage } from "./kept.js";
 
-const store = globalThis.localStorage ?? { getItem: () => null, setItem() {}, removeItem() {} };
-const read = (k) => store.getItem(`painel-priere-${k}`);
-const write = (k, v) => (v == null ? store.removeItem(`painel-priere-${k}`) : store.setItem(`painel-priere-${k}`, String(v)));
+const read = (k) => storage.getItem(`painel-priere-${k}`);
+const write = (k, v) => (v == null ? storage.removeItem(`painel-priere-${k}`) : storage.setItem(`painel-priere-${k}`, String(v)));
 const oneOf = (v, list) => (list.includes(v) ? v : list[0]);
 
 addPlace(PRAYER);

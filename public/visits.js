@@ -1,10 +1,12 @@
 // Les agents viennent te voir : quand ils ont fini, ou quand ils attendent ta réponse.
 // Ici, seulement les règles (qui vient, quand, combien de temps) : la marche est dans office3d.js.
 
+import { keep, kept } from "./kept.js";
+
 export const VISIT_MODES = [["tout", "Toujours"], ["attente", "Quand on m’attend"], ["jamais", "Jamais"]];
 const KEY = "painel-visites";
-export const visitMode = () => (VISIT_MODES.some(([k]) => k === globalThis.localStorage?.getItem(KEY)) ? localStorage.getItem(KEY) : "tout");
-export const setVisitMode = (m) => localStorage.setItem(KEY, m);
+export const visitMode = () => (VISIT_MODES.some(([k]) => k === kept(KEY)) ? kept(KEY) : "tout");
+export const setVisitMode = (m) => keep(KEY, m);
 
 const STAY = 14; // secondes passées devant toi
 const TOGETHER = 3; // visiteurs en même temps

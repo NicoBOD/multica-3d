@@ -11,7 +11,7 @@ import { createRio } from "./rio.js";
 import { SHORE } from "./sea.js";
 import { SQUARE } from "./street.js";
 import { createRender } from "./render.js";
-import { keep, kept } from "./kept.js";
+import { keep, kept, tabKeep, tabKept } from "./kept.js";
 import { createLoop, DOZE_KEY, dozeMs } from "./pace.js";
 import { createGang, createTwins } from "./gang.js";
 import { tidy } from "./reflections.js";
@@ -379,7 +379,7 @@ function buildAvatar(agent) {
   g.userData.ring = ring;
   // Padrão: pessoas. Robôs só se escolhidos no seletor "Avatar" (o modo muslim usa sempre pessoas).
   const hue = new THREE.Color().setHSL(hueOf(agent.name), 0.55, 0.55);
-  const robot = !muslim && localStorage.getItem("painel-avatar") === "robo" ? makeRobot(agent.look?.outfit === "flamengo" ? new THREE.Color(0xc8102e) : hue) : null;
+  const robot = !muslim && kept("painel-avatar") === "robo" ? makeRobot(agent.look?.outfit === "flamengo" ? new THREE.Color(0xc8102e) : hue) : null;
   if (robot) {
     g.add(robot.scene);
     robot.play("Idle", 0);
@@ -452,7 +452,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const rites = given ?? createRites(); // heures de prière et temps forts (mode muslim)
   let rite = isMuslim() ? rites.state() : null; // l'instant présent, relu à chaque image
   let riteSig = "";
-  let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
+  let themeName = THEMES[kept("painel-tema")] ? kept("painel-tema") : "premium";
   THEME = themeOf(themeName);
   const rio = createRio(scene, { hemi, sun, ambient, shown: THEME.city, onReady: settled });
   rio.cityMats.push([lampGlow, 1.1]);
@@ -1975,13 +1975,13 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let lost = false, again = false;
   const LOST_KEY = "painel-3d-perdue";
   renderer.domElement.addEventListener("webglcontextlost", () => {
-    (lost = true), (again = Date.now() - Number(sessionStorage.getItem(LOST_KEY) ?? 0) < 600_000);
+    (lost = true), (again = Date.now() - Number(tabKept(LOST_KEY) ?? 0) < 600_000);
     loop.pause(true), onLost(again);
   });
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     if (again) return;
     const busy = () => document.querySelector("dialog[open]") || [...document.querySelectorAll("textarea, form input:not([type=checkbox])")].some((e) => e.checkVisibility() && e.value !== e.defaultValue);
-    const reload = () => (busy() ? setTimeout(reload, 2000) : (sessionStorage.setItem(LOST_KEY, Date.now()), location.reload()));
+    const reload = () => (busy() ? setTimeout(reload, 2000) : (tabKeep(LOST_KEY, Date.now()), location.reload()));
     reload();
   });
 
@@ -2403,7 +2403,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const clock = new THREE.Clock();
   let last = 0, miniature = false; // effet maquette, au choix dans les réglages
   try {
-    miniature = localStorage.getItem("painel-maquette") === "oui";
+    miniature = kept("painel-maquette") === "oui";
   } catch {}
   const lit = [];
   /** Dessine la scène telle quelle, sans faire avancer le temps. */
@@ -2777,7 +2777,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     setTheme(name) {
       themeName = THEMES[name] ? name : "premium";
       THEME = themeOf(themeName);
-      localStorage.setItem("painel-tema", themeName);
+      keep("painel-tema", themeName);
       rio.show(THEME.city);
       scene.background = THEME.city ? null : new THREE.Color(isMuslim() ? 0xe6dcc6 : 0xdfe3e0);
       host.dataset.theme = themeName;
@@ -2867,7 +2867,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     setMiniature(on) {
       miniature = Boolean(on);
       try {
-        localStorage.setItem("painel-maquette", on ? "oui" : "non");
+        keep("painel-maquette", on ? "oui" : "non");
       } catch {}
       loop.wake();
     },

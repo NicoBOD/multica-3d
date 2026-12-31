@@ -2,24 +2,13 @@
 // pendant la prière et l'appel. Coupés par défaut ; rien ne démarre avant un clic ou une touche, et tout s'arrête
 // vraiment (contexte audio suspendu) quand l'onglet est caché ou que l'on quitte la vue 3D.
 import { RATE, SOUNDS, mix } from "./soundscape.js";
+import { keep, kept } from "./kept.js";
 
 const KEY = "painel-sons", LOUD = "painel-sons-volume";
-const read = (k) => {
-  try {
-    return localStorage.getItem(k);
-  } catch {
-    return null;
-  }
-};
-const write = (k, v) => {
-  try {
-    localStorage.setItem(k, v);
-  } catch {}
-};
-export const soundsOn = () => read(KEY) === "oui";
+export const soundsOn = () => kept(KEY) === "oui";
 /** Volume choisi, de 0 à 100. */
 export const soundsVolume = () => {
-  const n = Number(read(LOUD) ?? 60);
+  const n = Number(kept(LOUD) ?? 60);
   return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 60;
 };
 /** Gain général : une courbe, car l'oreille compte en rapports. */
@@ -127,11 +116,11 @@ export function createSounds({ ears, visible }) {
   return {
     sync,
     set(on) {
-      write(KEY, on ? "oui" : "non");
+      keep(KEY, on ? "oui" : "non");
       wake(), sync();
     },
     setVolume(v) {
-      write(LOUD, String(v));
+      keep(LOUD, String(v));
       if (ctx) main.gain.setTargetAtTime(loudness(v), ctx.currentTime, 0.08);
     },
     /** Pour les essais : ce qui joue en ce moment. */

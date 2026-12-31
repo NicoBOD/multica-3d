@@ -1,5 +1,7 @@
 // Façade et enseigne choisies. Comme l'aménagement, chaque navigateur garde ses choix : rien ne part vers le serveur,
 // l'image de l'enseigne non plus. Le mode normal et le mode muslim ont chacun leur façade.
+import { drop, keep, kept } from "./kept.js";
+
 const KEY = "painel-facade", IMAGE = "painel-enseigne-image";
 // Identifiants connus ; les dessins sont dans facade-styles.js et sign.js (chargés avec le bureau 3D seulement).
 const CLASSIC = ["balcons", "haussmann", "artdeco", "brique", "jardin", "verre", "orchidees"];
@@ -30,37 +32,27 @@ export function cleanFacade(v) {
     sign: { text: cleanText(s.text, TEXT_MAX), line: cleanText(s.line, LINE_MAX), logo: pick(LOGOS, s.logo, PLAIN_SIGN.logo), look: pick(LOOKS, s.look, PLAIN_SIGN.look), color: pick(COLORS, s.color, PLAIN_SIGN.color), where: pick(PLACES, s.where, PLAIN_SIGN.where) },
   };
 }
-const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 function saved() {
-  try { return JSON.parse(read(KEY)); } catch { return null; }
+  try { return JSON.parse(kept(KEY)); } catch { return null; }
 }
 let current = cleanFacade(saved());
 export const facade = () => current;
 /** Change une partie des choix et les garde. sign se change morceau par morceau. */
 export function setFacade(change) {
   current = cleanFacade({ ...current, ...change, sign: { ...current.sign, ...change.sign } });
-  try {
-    localStorage.setItem(KEY, JSON.stringify(current));
-  } catch {
-    // Mémoire du navigateur pleine : le choix vaut jusqu'à la fermeture de la page.
-  }
+  keep(KEY, JSON.stringify(current));
   return current;
 }
 
 const PICTURE = /^data:image\/(png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, HEAVY = 400_000;
 /** Une image n'est acceptée que redessinée par la page (voir shrink), jamais telle qu'elle a été donnée. */
 export const isPicture = (v) => typeof v === "string" && v.length < HEAVY && PICTURE.test(v);
-let picture = isPicture(read(IMAGE)) ? read(IMAGE) : null;
+let picture = isPicture(kept(IMAGE)) ? kept(IMAGE) : null;
 export const signImage = () => picture;
 /** Garde l'image de l'enseigne, ou l'efface (null). Rend faux si le navigateur n'a pas pu la garder. */
 export function setSignImage(v) {
   picture = isPicture(v) ? v : null;
-  try {
-    picture ? localStorage.setItem(IMAGE, picture) : localStorage.removeItem(IMAGE);
-    return true;
-  } catch {
-    return false;
-  }
+  return picture ? keep(IMAGE, picture) : (drop(IMAGE), true);
 }
 export const FILE_MAX = 10 * 1024 * 1024, KINDS = ["image/png", "image/jpeg", "image/webp"];
 /** Pourquoi un fichier est refusé, ou null s'il convient. */

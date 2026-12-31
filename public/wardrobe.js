@@ -1,7 +1,8 @@
 // Garde-robe du mode muslim : quelle tenue porte chaque agent. Les choix seulement ; la couture est
 // dans tailor.js.
+import { keep, kept } from "./kept.js";
+
 const KEY = "painel-muslim-habits";
-const store = globalThis.localStorage ?? { getItem: () => null, setItem() {} };
 
 /** Tenues et coiffes possibles : [clé, nom affiché]. */
 export const OUTFITS = {
@@ -13,7 +14,7 @@ export const HATS = [["kufi", "Kufi"], ["turban", "Turban"], ["nue", "Tête nue"
 const has = (list, k) => list.some(([id]) => id === k);
 function all() {
   try {
-    return JSON.parse(store.getItem(KEY)) ?? {};
+    return JSON.parse(kept(KEY)) ?? {};
   } catch {
     return {};
   }
@@ -26,7 +27,7 @@ export function choiceOf(agentId, wear) {
 export function setClothes(agentId, wear, part, value) {
   const list = all();
   list[agentId] = { ...list[agentId], [wear]: { ...choiceOf(agentId, wear), [part]: value } };
-  store.setItem(KEY, JSON.stringify(list));
+  keep(KEY, JSON.stringify(list));
 }
 
 /** Tirage stable de 0 à 1, propre à l'agent et à la question posée. */

@@ -4,6 +4,7 @@ import { icon } from "./icons.js";
 import { keepFocus } from "./keep-focus.js";
 import { isMuslim } from "./muslim.js";
 import { drawFrame, paintLabels } from "./photo-draw.js";
+import { storage } from "./kept.js";
 
 const KEY = "painel-photo", SECONDS = 10;
 export const FORMATS = {
@@ -37,15 +38,11 @@ const hourText = (h) => `${Math.floor(h) % 24} h ${String(Math.round((h % 1) * 6
 export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, onClose }) {
   let on = false, look = { format: "vertical", hide: true, frame: true, turn: true }, hour = null, take = null;
   try {
-    Object.assign(look, JSON.parse(localStorage.getItem(KEY)));
+    Object.assign(look, JSON.parse(storage.getItem(KEY)));
   } catch {}
   if (!FORMATS[look.format]) look.format = "vertical";
   let types = videoTypes(); // un genre annoncé, mais qui échoue, est retiré
-  const keep = () => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(look));
-    } catch {}
-  };
+  const keep = () => storage.setItem(KEY, JSON.stringify(look));
   const frame = document.createElement("canvas"); // aperçu du cadre, posé sur la scène
   frame.id = "photo-frame", (frame.hidden = true);
   stage.append(frame);

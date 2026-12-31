@@ -12,11 +12,13 @@
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/prayer.css" />
     <script>
+      // Le stockage de ce navigateur peut être interdit : la page s'ouvre alors avec ses réglages d'origine.
+      const kept = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
       // Couleurs du mode choisi avant le premier affichage.
-      if (localStorage.getItem("painel-muslim") === "oui") document.documentElement.dataset.world = "islam";
+      if (kept("painel-muslim") === "oui") document.documentElement.dataset.world = "islam";
       // Petit écran : l'accueil sans 3D, sauf choix contraire dans les réglages (voir office-later.js).
       (() => {
-        const start = localStorage.getItem("painel-accueil"), small = matchMedia("(max-width: 820px), (pointer: coarse) and (max-height: 500px)").matches;
+        const start = kept("painel-accueil"), small = matchMedia("(max-width: 820px), (pointer: coarse) and (max-height: 500px)").matches;
         if (start === "accueil" || (start !== "bureau" && small)) document.documentElement.dataset.start = "accueil";
       })();
     </script>
@@ -118,6 +120,7 @@
         <h2 class="side-title"><span id="side-name">Agents</span> <span id="side-count"></span></h2>
         <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Chercher un agent ou un ticket…" aria-label="Chercher" /></label>
         <div id="filters" role="group" aria-label="Filtrer"></div>
+        <p id="side-found" class="sr-only" role="status"></p>
         <ul id="agent-list"></ul>
         <ul id="schedule-list" hidden></ul>
         <footer class="side-foot"><span id="today"></span><span id="updated">Chargement…</span></footer>

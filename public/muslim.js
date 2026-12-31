@@ -10,6 +10,7 @@ import { quarter } from "./quarters.js";
 import { beardShape, capShape, drapeShape, hairShape, hijabShape } from "./features.js";
 import { placket, sew, turban } from "./tailor.js";
 import { clothesOf } from "./wardrobe.js";
+import { keep, kept } from "./kept.js";
 
 export const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 export const at = (o, x, y, z) => (o.position.set(x, y, z), o);
@@ -44,17 +45,17 @@ export const CREAM = 0xf3ead7;
 
 // ---------------- Réglages ----------------
 
-export const isMuslim = () => localStorage.getItem("painel-muslim") === "oui";
-export const setMuslim = (on) => localStorage.setItem("painel-muslim", on ? "oui" : "non");
+export const isMuslim = () => kept("painel-muslim") === "oui";
+export const setMuslim = (on) => keep("painel-muslim", on ? "oui" : "non");
 /** Répartition : "mixte" (par défaut), "barbe" ou "hijab" pour tout le monde. */
 export const wearMode = () => {
-  const v = localStorage.getItem("painel-muslim-tenue");
+  const v = kept("painel-muslim-tenue");
   return v === "barbe" || v === "hijab" ? v : "mixte";
 };
-export const setWearMode = (v) => localStorage.setItem("painel-muslim-tenue", v);
+export const setWearMode = (v) => keep("painel-muslim-tenue", v);
 function choices() {
   try {
-    return JSON.parse(localStorage.getItem("painel-muslim-agents")) ?? {};
+    return JSON.parse(kept("painel-muslim-agents")) ?? {};
   } catch {
     return {};
   }
@@ -70,7 +71,7 @@ export function wearOf(agent) {
   return (h >>> 3) % 2 ? "barbe" : "hijab";
 }
 export function setWear(agentId, wear) {
-  localStorage.setItem("painel-muslim-agents", JSON.stringify({ ...choices(), [agentId]: wear }));
+  keep("painel-muslim-agents", JSON.stringify({ ...choices(), [agentId]: wear }));
 }
 
 /** Tout ce que porte un agent : { wear, outfit, hat }. */

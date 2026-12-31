@@ -16,7 +16,7 @@ const DONE = "painel-recharge"; // la version pour laquelle on a déjà recharg�
  * mine : l'empreinte de cette page. idle() : affichée, mais sans un geste depuis longtemps. onNews() : une autre version est servie.
  * seen(build) se dit à chaque état reçu du serveur.
  */
-export function createUpdate({ mine, idle, onNews, page = document, store = globalThis.sessionStorage, reload = () => location.reload() }) {
+export function createUpdate({ mine, idle, onNews, page = document, store = null, reload = () => location.reload() }) {
   let told = null;
   return {
     seen(build) {
@@ -24,8 +24,9 @@ export function createUpdate({ mine, idle, onNews, page = document, store = glob
       if (told !== build) (told = build), onNews(build);
       if (!idle() || page.hidden || !untouched(page)) return;
       try {
-        if (store.getItem(DONE) === build) return;
-        store.setItem(DONE, build);
+        const s = store ?? sessionStorage; // interdit par le navigateur, il lève une erreur dès qu'on le nomme
+        if (s.getItem(DONE) === build) return;
+        s.setItem(DONE, build);
       } catch {
         return; // sans mémoire, on ne risque pas une boucle
       }

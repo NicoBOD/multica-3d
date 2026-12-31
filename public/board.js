@@ -13,6 +13,7 @@ import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { LOCALE, TZ, clockAt } from "./locale.js";
 import { activeWork } from "./work.js";
+import { keep, kept } from "./kept.js";
 
 const SAVE = "painel-kanban", STEP = 30, ROWS = 120, EVERY = 12_000;
 const LOT = 200, LOT_DELETE = 100; // tickets par commande : les limites de Multica
@@ -22,7 +23,7 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString(LOCALE)} ${n > 
 export function createBoard(el, { getData, getAuth, login, toast, onIssue, explore, onChanged = () => {}, onViews = () => {} }) {
   let state = blankState(), opened = null; // opened : l'état tel qu'une vue enregistrée l'a posé
   try {
-    state = restoreState(JSON.parse(localStorage.getItem(SAVE)));
+    state = restoreState(JSON.parse(kept(SAVE)));
   } catch {}
   let meta = null, ctx = contextOf(null), all = new Map(), epoch = null, seq = 0, over = false;
   const UNREAD = { canRead: false, canAct: false, reason: "" }; // les droits, tant qu'on ne les a pas lus
@@ -69,7 +70,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const say = (s) => ($("[data-say]").textContent = s);
   const get = (id) => pend.over(all.get(id));
   const view = () => meta?.views.find((v) => v.id === state.view) ?? null;
-  const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ ...state, q: "" })); } catch {} };
+  const save = () => keep(SAVE, JSON.stringify({ ...state, q: "" }));
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   /** Les portraits : le visage 3D d'un agent, les initiales d'une personne, un groupe pour une équipe. */
   function faces(root) {
