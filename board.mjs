@@ -21,6 +21,7 @@ const MAX_OPEN = 4000, MAX_DONE = 1000;
 const FRESH = 8_000, SOON = 1_000, META = 5 * 60_000, FULL = 10 * 60_000;
 const COUNT = 60_000; // recompter les tickets, pour voir ceux qui ont disparu
 const RETRY = 30_000; // une liste (flux, projets…) n'a pas pu être lue : on la redemande bientôt
+const LISTS = new Set(["project", "label", "squad", "view", "workflow", "property", "issue-status"]); // ce que readMeta relit
 const CHECK = 40; // tickets vérifiés un par un avant de les dire supprimés
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -40,6 +41,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
   let seq = 0, readAt = 0, fullAt = 0, countAt = 0, over = null;
   let gap = 0; // écart admis entre le compte de Multica et le nôtre, après une lecture complète
   let meta = null, metaAt = 0, metaSeq = 0;
+  const absent = new Set(); // cherchés sans succès : un projet archivé ne doit pas tout faire relire à chaque fois
   let busy = null;
 
   // ---------- lecture ----------
@@ -142,8 +144,18 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     if (changed) seq = v;
   }
 
-  /** Un ticket rangé dans un statut créé il y a peu : la liste des statuts est à relire. */
-  const strange = (list) => list.some((i) => i?.status && KEY.test(i.status) && !meta.statuses.some((s) => s.key === i.status));
+  /** Ce que ces tickets citent et que nos listes n'ont pas : un statut, un projet, une étiquette, une équipe. */
+  function strangers(list) {
+    const known = new Set([...absent, ...meta.statuses.map((s) => s.key), ...[...meta.projects, ...meta.labels, ...meta.squads].map((x) => x.id)]);
+    const cited = list.flatMap((i) => [KEY.test(i?.status ?? "") && i.status, i?.project_id, i?.assignee_type === "squad" && i.assignee_id, ...(i?.labels ?? []).map((l) => l.id ?? l)]);
+    return [...new Set(cited)].filter((x) => x && !known.has(x));
+  }
+  /** Relit les listes si l'heure est venue (due), ou si un ticket cite quelque chose créé il y a peu. */
+  async function relist(list, due = false) {
+    if (!due && !strangers(list).length) return;
+    await readMeta();
+    for (const x of strangers(list)) absent.add(x);
+  }
 
   /**
    * Des tickets connus manquent dans une lecture complète. Supprimés, ou passés entre deux pages parce
@@ -162,7 +174,8 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
 
   async function readAll(again = false) {
     const start = now();
-    if (!meta || start - metaAt > META || !fullAt) await readMeta();
+    const due = !meta || start - metaAt > META || !fullAt;
+    if (due) await readMeta();
     const keys = (done) => meta.statuses.filter((s) => isFinished(s.category) === done).map((s) => s.key).join(",");
     const [open, done] = await Promise.all([
       pages(["--status", keys(false)], MAX_OPEN),
@@ -172,6 +185,8 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     over = open.over ? "open" : done.over ? "done" : null;
     let lost = [...issues.keys()].filter((id) => !seen.has(id));
     put(list);
+    if (due) for (const x of strangers(list)) absent.add(x); // les listes viennent d'être lues
+    else await relist(list);
     // Au-delà de la limite, un vieux ticket terminé sort simplement de la liste.
     const category = (id) => meta.statuses.find((s) => s.key === issues.get(id).t.status)?.category;
     const old = done.over ? lost.filter((id) => isFinished(category(id))) : [];
@@ -181,7 +196,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
       const got = await reallyGone(lost);
       lost = got.lost;
       put(got.back);
-      if (strange(got.back)) await readMeta();
+      await relist(got.back);
     }
     lost = [...lost, ...old];
     if (lost.length) {
@@ -197,7 +212,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     const start = now();
     const got = await pages(["--include-closed", "--updated-since", iso(readAt - 90_000), "--updated-until", iso(start + 90_000)], 600);
     if (got.over) return readAll();
-    if (start - metaAt > META || strange(got.list)) await readMeta();
+    await relist(got.list, start - metaAt > META);
     const ended = got.list.some((i) => finished(i.status) !== finished(issues.get(i.id)?.t.status ?? i.status));
     put(got.list);
     readAt = start;
@@ -233,7 +248,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
   function refresh(force = false, soon = false) {
     if (!force) {
       if (busy && !soon) return busy;
-      if (fullAt && within(readAt, soon ? SOON : FRESH, now())) return Promise.resolve();
+      if (fullAt && metaAt && within(readAt, soon ? SOON : FRESH, now())) return Promise.resolve();
     }
     const before = busy;
     const job = (async () => {
@@ -382,5 +397,8 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     return false;
   }
 
-  return { handle, refresh, answer, move, plan, viewIds };
+  /** Une commande du bureau vient de passer : si elle touche une liste (projet, vue…), la prochaine lecture la relira. */
+  const heard = (args) => { if (Array.isArray(args) && LISTS.has(args[0])) metaAt = 0; };
+
+  return { handle, refresh, answer, move, plan, viewIds, heard };
 }
