@@ -5,8 +5,12 @@ import test from "node:test";
 import { open } from "../scripts/banc.mjs";
 import { clear, drawn } from "../scripts/faux-navigateur.mjs";
 
-let lost = [];
-const { scene, host, data, run, settle } = await open({ quality: "eco", handlers: { onLost: (again) => lost.push(again) } }), team = data.agents;
+const lost = [], sized = [], media = [];
+const page = () => {
+  globalThis.ResizeObserver = class { constructor(f) { sized.push(f); } observe() {} };
+  globalThis.matchMedia = (q) => { const m = Object.assign(new EventTarget(), { matches: false }); if (/dppx/.test(q)) media.push(m); return m; };
+};
+const { scene, host, data, run, settle } = await open({ quality: "eco", handlers: { onLost: (again) => lost.push(again) }, prepare: page }), team = data.agents;
 const make = document.createElement;
 let canvases = 0;
 document.createElement = (tag) => ((canvases += tag === "canvas" ? 1 : 0), make(tag));
@@ -56,6 +60,36 @@ test("scène en pause : les lectures attendent le retour", () => {
   assert.equal(rebuilt(() => scene.setPaused(false)), true, "une seule fois, avec la dernière lecture");
   assert.deepEqual(homeless(many), []), scene.unfollow();
   assert.equal(rebuilt(() => (scene.setPaused(true), scene.setPaused(false))), false);
+});
+
+const camera = () => { const e = scene.ears(); return [e.x, e.y, e.z].map((v) => Math.round(v)); };
+/** Donne une forme à l'écran, comme le ferait un téléphone que l'on tourne. */
+const shape = (w, h) => ((host.clientWidth = w), (host.clientHeight = h), sized.forEach((f) => f()), run(90));
+
+test("écran tourné : le lieu choisi est recadré, sauf si l'on a bougé", () => {
+  shape(1000, 600), scene.goTo("tout"), run(90);
+  const wide = camera();
+  shape(420, 800);
+  assert.ok(camera()[1] > wide[1] * 1.8, `${camera()} contre ${wide} : on recule`);
+  shape(1000, 600), assert.deepEqual(camera(), wide, "et on revient");
+  shape(1000, 640), assert.deepEqual(camera(), wide, "un petit changement ne fait rien");
+  scene.hold("up", true), run(4), scene.hold("up", false), run(90);
+  const mine = camera();
+  shape(420, 800), assert.deepEqual(camera(), mine, "la vue choisie à la main reste");
+  // Quatre bâtiments sur un écran vertical : assez de recul pour tout voir.
+  scene.setCampus({ mode: "bairro", groupBy: "machine", key: null }), show(team), scene.goTo("tout"), run(90);
+  assert.ok(Math.hypot(...camera()) > 450, String(camera()));
+  scene.setCampus({ mode: "sede", key: null }), shape(1640, 1000);
+});
+
+test("fenêtre glissée sur un écran plus fin : l'image suit", () => {
+  const canvas = host.children[0], before = canvas.width;
+  devicePixelRatio = 0.5;
+  for (const m of media.splice(0)) m.dispatchEvent(new Event("change"));
+  assert.equal(canvas.width, Math.floor(before / 2)), assert.ok(media.length, "on attend le prochain changement");
+  devicePixelRatio = 1;
+  for (const m of media.splice(0)) m.dispatchEvent(new Event("change"));
+  assert.equal(canvas.width, before);
 });
 
 // En dernier : la scène ne redémarre pas après.

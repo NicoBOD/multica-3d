@@ -22,7 +22,7 @@ import { createRoomLight, roomLight } from "./roomlight.js";
 import { FLOOR_MATTER, matter, setMatter } from "./matter.js";
 import { placeTags, remeasure } from "./tags.js";
 import { face } from "./faces.js";
-import { createNavigation } from "./navigate.js";
+import { FAR, createNavigation } from "./navigate.js";
 import { LOCALE, TZ } from "./locale.js";
 import { activeWork, workAttrs, workSummary, workTitle } from "./work.js";
 import { animate, buildPerson, hueOf } from "./avatar.js";
@@ -1566,6 +1566,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     onPlace();
     if (!layout) return;
     const v = cameraFor(m);
+    controls.maxDistance = Math.max(FAR, v.cam.distanceTo(v.target) * 1.1); // un quartier entier sur un écran vertical demande plus de recul
     if (animate) fly(v.target, v.cam);
     else {
       controls.target.copy(v.target);
@@ -2388,11 +2389,23 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const sharp = renderer.getPixelRatio();
     view.resize(...(output ? output.map((v) => v / sharp) : [w, h]));
     css.setSize(w, h);
+    if (Math.abs(camera.aspect - w / h) < 1e-6) return;
+    turned ??= camera.aspect, clearTimeout(waiting_), (waiting_ = setTimeout(reframeView, 250));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
+  let turned = null, waiting_ = 0; // forme de l'écran avant qu'il change, et attente de sa forme finale
+  /** Écran tourné, fenêtre bien plus large ou étroite : on recadre le lieu choisi, si l'on n'a pas bougé depuis. */
+  function reframeView() {
+    const k = camera.aspect / turned;
+    turned = null;
+    if (place && Math.max(k, 1 / k) > 1.2 && !nav.walking && !film && !follow.state && !output) goTo(place);
+  }
   new ResizeObserver(() => (resize(), loop.wake())).observe(host); // la page vide l'image : on redessine tout de suite
   resize();
+  /** Fenêtre glissée sur un écran plus fin ou moins fin, à taille égale : l'image suit. */
+  const followScreen = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (resize(), loop.wake(), followScreen()), { once: true });
+  followScreen();
 
   // Étiquettes : pastille de loin, nom de près, jamais en pile (voir tags.js).
   let lastDeclutter = 0, farAway = -1;

@@ -36,8 +36,9 @@ function office() {
 }
 
 /** Ouvre le bureau comme le fait la page : { scene, host, data, run(images), settle(), spy }. */
-export async function open({ mode = "normal", quality = "belle", hour = 12, origins = false, handlers = {} } = {}) {
+export async function open({ mode = "normal", quality = "belle", hour = 12, origins = false, handlers = {}, prepare = () => {} } = {}) {
   const spy = await install({ store: { "painel-qualidade": quality, ...(mode === "muslim" ? { "painel-muslim": "oui" } : {}) }, origins });
+  prepare();
   const { createOffice } = await import("../public/office3d.js"), { loading } = await import("../public/models.js");
   const host = document.createElement("div"), scene = createOffice(host, { onSelect() {}, ...handlers }), touch = () => dispatchEvent(new Event("wheel"));
   const run = (n) => { for (let i = 0; i < n; i++) touch(), step(); };
