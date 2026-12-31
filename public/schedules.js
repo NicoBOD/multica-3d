@@ -50,6 +50,9 @@ export function hoursOf(occ) {
 }
 const next24 = (s) => (s.status === "active" ? s.triggers.filter((t) => t.cron).flatMap((t) => occurrences(t.cron, t.tz, Date.now(), 24)).sort((a, b) => a - b) : []);
 
+/** Un échec se lit aussi en toutes lettres : un point de couleur ne dirait rien à qui ne la voit pas. */
+const failMark = (s) => (s.lastRun?.status === "failed" && !s.lastRun.acked ? `<span class="fail-mark" title="La dernière exécution a échoué">${icon("circle-alert")} Échec</span> · ` : "");
+
 // ---------- lista lateral ----------
 
 const matches = (s, { agents, query, filter }) => (filter === "all" || s.status === filter) && (!query || [s.title, ownerOf(s, agents), cadence(s)].join(" ").toLowerCase().includes(query));
@@ -63,7 +66,7 @@ export function renderScheduleList(el, { data, query, filter, selectedId }) {
           const who = ownerOf(s, agents);
           return `<li class="sched ${s.id === selectedId ? "selected" : ""} ${s.status}" data-sched="${s.id}">
             <span class="when">${s.status === "paused" ? `${icon("pause")} en pause` : esc(when(s.nextRunAt))}</span>
-            <span class="name">${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}<small>${who ? `${esc(who)} · ` : ""}${esc(cadence(s))}</small></span></li>`;
+            <span class="name">${esc(s.title)}<small>${failMark(s)}${who ? `${esc(who)} · ` : ""}${esc(cadence(s))}</small></span></li>`;
         })
         .join("")
     : `<li class="empty">Aucune tâche trouvée.</li>`;
@@ -113,7 +116,7 @@ export function renderAgenda(el, { data, query = "", filter = "all", selectedId 
       .map((x) => (x.width ? `<i class="band" style="left:${x.left}%;width:${x.width}%" title="Du ${at(x.from)} au ${at(x.to)}"></i>` : `<i style="left:${x.left}%" title="${at(x.from)}"></i>`))
       .join("");
     return `<div class="arow ${s.status} ${s.id === selectedId ? "selected" : ""}" role="row" data-sched="${s.id}">
-      <div class="atitle" role="cell"><b>${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}</b><small>${esc(ownerOf(s, agents) ?? "—")} · ${esc(cadence(s))}</small></div>
+      <div class="atitle" role="cell"><b>${esc(s.title)}</b><small>${failMark(s)}${esc(ownerOf(s, agents) ?? "—")} · ${esc(cadence(s))}</small></div>
       <div class="anext" role="cell">${s.status === "paused" ? `<span class="badge paused">en pause</span>` : esc(when(s.nextRunAt))}</div>
       <div class="atrack" role="cell">${ticks}<span class="sr-only">${hoursOf(occ)}</span></div>
     </div>`;

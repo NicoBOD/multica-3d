@@ -1,7 +1,7 @@
 // Onglet « Façade et enseigne » de l'aménagement : chaque choix se voit aussitôt sur le bâtiment.
 import * as THREE from "three";
 import { dressTower } from "./facade.js";
-import { COLORS, FACADES, LINE_MAX, LOGOS, LOOKS, PLACES, PLAIN_SIGN, TEXT_MAX, facade, setSignImage, shrink, signImage } from "./facade-prefs.js";
+import { COLORS, FACADES, LINE_MAX, LOGOS, LOOKS, PLACES, PLAIN_SIGN, TEXT_MAX, cleanText, facade, setSignImage, shrink, signImage } from "./facade-prefs.js";
 import { STYLES, stylesOf } from "./facade-styles.js";
 import { icon } from "./icons.js";
 import { ownBrand, svgOf } from "./logos.js";
@@ -54,6 +54,9 @@ export function createFacadePanel({ office, say, toast = say }) {
   const chips = (name, list, value) => Object.entries(list).map(([id, label]) => radio(name, id, value === id, `<span>${label}</span>`, label, "fa-chip")).join("");
   /** En mode muslim, ses façades viennent d'abord, puis celles du mode classique, chacune sous son titre. */
   const heading = (list, i) => { const own = (s) => !FACADES.normal.includes(s.id); return isMuslim() && (i === 0 || own(list[i]) !== own(list[i - 1])) ? `<h3>${own(list[i]) ? "Orientales" : "Classiques"}</h3>` : ""; };
+  const MAX = { text: TEXT_MAX, line: LINE_MAX };
+  const left = (id, value) => { const n = Math.max(0, MAX[id] - value.length); return `${n} restant${n > 1 ? "s" : ""}`; };
+  const field = (id, label, hint) => { const v = facade().sign[id]; return `<label class="fa-field"><span>${label}<small id="fa-left-${id}">${left(id, v)}</small></span><input type="text" data-text="${id}" dir="auto" maxlength="${MAX[id]}" aria-describedby="fa-left-${id}" value="${esc(v)}" placeholder="${esc(hint)}" autocomplete="off" spellcheck="false" /></label>`; };
   function draw(into) {
     el = into;
     const { sign } = facade(), list = stylesOf(isMuslim()), views = [["facade", "Ensemble"], ["enseigne", "Enseigne"], ["entree", "Entrée"]];
@@ -62,8 +65,8 @@ export function createFacadePanel({ office, say, toast = say }) {
       <fieldset data-set="style"><legend>Façade<small>${esc(STYLES[style()].note)}</small></legend><div class="fn-styles fa-styles">${list.map((s, i) => `${heading(list, i)}
         <label><input type="radio" name="fa-style" value="${s.id}"${style() === s.id ? " checked" : ""} /><img data-shot="${s.id}" src="${shots.get(s.id) ?? EMPTY}" alt="" width="160" height="100" /><b>${esc(s.label)}</b><span class="sr-only">, ${esc(s.note)}</span></label>`).join("")}</div></fieldset>
       <h3>Enseigne</h3>
-      <label class="fa-field"><span>Texte</span><input type="text" data-text="text" maxlength="${TEXT_MAX * 2}" value="${esc(sign.text)}" placeholder="${esc(BRAND[0])}" autocomplete="off" spellcheck="false" /></label>
-      <label class="fa-field"><span>Petite ligne</span><input type="text" data-text="line" maxlength="${LINE_MAX * 2}" value="${esc(sign.line)}" placeholder="${esc(BRAND[1])}" autocomplete="off" spellcheck="false" /></label>
+      ${field("text", "Texte", BRAND[0])}
+      ${field("line", "Petite ligne", BRAND[1])}
       <fieldset><legend>Logo<small data-logo-name>${LOGOS[sign.logo]}</small></legend><div class="fa-grid" data-logos>${logos()}</div>
         <div class="fa-mine"><button type="button" data-file>${icon("image")} ${signImage() ? "Changer mon image" : "Mettre mon image"}</button><button type="button" data-drop${signImage() ? "" : " hidden"}>${icon("trash-2")} Retirer</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden /></div></fieldset>
       <fieldset><legend>Matière</legend><div class="fa-chips">${chips("look", LOOKS, sign.look)}</div></fieldset>
@@ -87,7 +90,7 @@ export function createFacadePanel({ office, say, toast = say }) {
     clearTimeout(wait);
     if (!el) return;
     const sign = {};
-    for (const i of el.querySelectorAll("[data-text]")) if (i.value !== facade().sign[i.dataset.text]) sign[i.dataset.text] = i.value;
+    for (const i of el.querySelectorAll("[data-text]")) { const id = i.dataset.text, text = cleanText(i.value, MAX[id]); if (text !== facade().sign[id]) sign[id] = text; }
     if (Object.keys(sign).length) office.setFacade({ sign });
   }
   async function take(file) {
@@ -100,7 +103,12 @@ export function createFacadePanel({ office, say, toast = say }) {
   }
   return {
     draw, flush,
-    onInput(e) { if (e.target.dataset.text) clearTimeout(wait), (wait = setTimeout(flush, 220)); },
+    onInput(e) {
+      const id = e.target.dataset.text;
+      if (!id) return;
+      el.querySelector(`#fa-left-${id}`).textContent = left(id, e.target.value);
+      clearTimeout(wait), (wait = setTimeout(flush, 220));
+    },
     onChange(e) {
       const t = e.target, set = t.name?.replace("fa-", "");
       if (t.type === "file") return void (t.files[0] && take(t.files[0]), (t.value = ""));

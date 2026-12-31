@@ -76,6 +76,14 @@ test("calendrier : les prochains temps forts, une fois chacun et dans l'ordre", 
   assert.ok([29, 30].includes(list.find((e) => e.id === "fitr").days - list.find((e) => e.id === "ramadan").days));
 });
 
+test("calendrier : chaque type de jour a son signe et sa ligne dans la légende", async () => {
+  const page = await readFile(new URL("../public/calendar.js", import.meta.url), "utf8"), rules = await readFile(new URL("../public/hijri-calendar.js", import.meta.url), "utf8");
+  const legend = page.match(/const LEGEND = (.*);/)[1], signs = page.match(/const SIGNS = (.*);/)[1];
+  const kinds = new Set([...rules.matchAll(/kind: "(\w+)"/g)].map((m) => m[1]));
+  assert.equal(kinds.size, 5);
+  for (const k of kinds) assert.ok(legend.includes(`["${k}", `), `légende : ${k}`), assert.ok(signs.includes(`${k}: `), `signe : ${k}`);
+});
+
 const DHUHR = prayerTimes(day(2026, 12, 24), rabat).dhuhr, MIN = 60_000;
 test("rappel : seulement dans les minutes choisies, et pour les prières choisies", () => {
   const conf = cleanReminder({ on: true, minutes: 10 });

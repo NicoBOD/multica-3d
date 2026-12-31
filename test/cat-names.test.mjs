@@ -46,3 +46,25 @@ test("écrire demande le droit de le faire ; lire, non", async () => {
   assert.equal(cats.all()["bureau:sede"], "Moka");
   assert.equal((await ask(cats, { id: "bureau:sede", name: "Autre" })).body.name, "Autre");
 });
+
+test("fiche du chat : le nom enregistré ne ferme pas la fiche d'un autre chat, ouverte entre-temps", async () => {
+  const was = [globalThis.document, globalThis.fetch], heard = {}, names = {}, closed = [];
+  const el = { hidden: false, style: {}, elements: { name: { value: "Moka" } }, setAttribute() {}, addEventListener: (t, f) => (heard[t] = f), getBoundingClientRect: () => ({ width: 10, height: 10 }) };
+  Object.assign(globalThis, { document: { createElement: () => el, body: { appendChild() {} }, addEventListener() {} }, innerWidth: 800, innerHeight: 600 });
+  try {
+    await import("./three.mjs");
+    const { createCatCard } = await import("../public/cat-card.js");
+    const card = createCatCard({ getName: (id) => names[id], names: () => names, muslim: () => false, pet() {}, onChoose: (id) => id ?? closed.push(1), mayWrite: () => true, login() {}, toast() {} });
+    let answer;
+    globalThis.fetch = () => new Promise((ok) => (answer = () => ok(new Response(JSON.stringify({ name: "Moka" }), { headers: { "content-type": "application/json" } }))));
+    const save = () => heard.submit({ preventDefault() {} });
+    card.show("a", 1, 1);
+    let done = save();
+    card.show("b", 1, 1), answer(), await done;
+    assert.deepEqual([card.open, names.a, closed.length], [true, "Moka", 0], "la fiche de l'autre chat reste ouverte");
+    done = save(), answer(), await done;
+    assert.equal(card.open, false);
+  } finally {
+    [globalThis.document, globalThis.fetch] = was;
+  }
+});
