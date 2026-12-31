@@ -9,7 +9,7 @@ import { holdFocus } from "./keep-focus.js";
 import { keep, kept } from "./kept.js";
 import { digitOf, handIn } from "./keys.js";
 import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js";
-import { LOCALE, TZ } from "./locale.js";
+import { dateAt } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { ask } from "./pick.js";
 import { canSee, guard } from "./readonly.js";
@@ -35,7 +35,7 @@ export function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
   if (m < 60) return m < 1 ? "à l’instant" : `il y a ${m} min`;
   if (m < 48 * 60) return `il y a ${Math.round(m / 60)} h`;
-  return `le ${new Date(iso).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "long" })}`;
+  return `le ${dateAt(iso, { day: "numeric", month: "long" })}`;
 }
 /** Ce qu'un point dit de lui-même, en une ligne. */
 export const titleOf = (i) => i.issue?.title || i.schedule?.title || i.title || "Message";

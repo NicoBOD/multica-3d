@@ -7,10 +7,11 @@ import { face } from "./faces.js";
 import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, clockAt } from "./locale.js";
+import { when } from "./when.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
-import { nextOf } from "./later.js";
+import { fromField, nextOf, toField } from "./later.js";
 import { isCut, sameName, toCopy } from "./typed.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
@@ -23,27 +24,9 @@ const DRAFTS = { "issue-create": ["title", "description"], "comment-add": ["cont
 const draftKeyOf = (d, f) => (d.action === "comment-add" ? ["ticket", d.with?.id, d.with?.parent].filter(Boolean).join(":") : ["nouveau", d.with?.parent, f].filter(Boolean).join(":"));
 const NEW_SCHEDULE = { label: "Nouvelle tâche planifiée", icon: "plus", tone: "primary", fields: [] };
 
-const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-const dayOf = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: TZ });
-function when(iso) {
-  if (!iso || Number.isNaN(Date.parse(iso))) return "";
-  const today = dayOf(Date.now());
-  if (dayOf(iso) === today) return `aujourd’hui à ${time(iso)}`;
-  if (dayOf(iso) === dayOf(Date.now() - 86_400_000)) return `hier à ${time(iso)}`;
-  const year = dayOf(iso).slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" };
-  return `${new Date(iso).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "short", ...year })} à ${time(iso)}`;
-}
 const path = (...parts) => parts.filter(Boolean).map(encodeURIComponent).join("/");
 /** Heure affichée ↔ instant exact : le champ de date du navigateur ne connaît pas le fuseau du bureau. */
-const wall = (ms) => new Date(ms).toLocaleString("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(" ", "T");
-const toWall = (iso) => (iso && !Number.isNaN(Date.parse(iso)) ? wall(Date.parse(iso)) : "");
-function fromWall(v) {
-  if (!v) return "";
-  const want = Date.parse(`${v}:00Z`);
-  let ms = want;
-  for (let k = 0; k < 2; k++) ms += want - Date.parse(`${wall(ms)}:00Z`);
-  return new Date(ms).toISOString();
-}
+const toWall = (iso) => (iso && !Number.isNaN(Date.parse(iso)) ? toField(Date.parse(iso)) : "");
 const plainDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
 export function createExplore(el, { getData, getAuth, login, toast, onAgent, onSchedule, onIssue, onRun, onNewSchedule, onChanged, onBoard, onBoardView, onChat = () => {}, onSection = () => {} }) {
@@ -165,7 +148,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   function tellAge() {
     const at = listEl.querySelector("[data-at]");
-    if (at) at.textContent = readAt ? ` Lu à ${time(readAt)}.` : "";
+    if (at) at.textContent = readAt ? ` Lu à ${clockAt(readAt)}.` : "";
   }
   /** « off » : ce filtre ne sert à rien avec le choix fait dans un autre (les rappels de la boîte de réception). */
   const idle = (x) => Object.entries(x.off ?? {}).some(([k, v]) => filters[section.id]?.[k] === v);
@@ -602,7 +585,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     }
     const x = form.elements[f.name];
     if (f.type === "bool") return x.checked;
-    if (f.type === "moment") return x.value && x.value === toWall(x.dataset.at) ? x.dataset.at : fromWall(x.value); // pas touché : l'instant exact, secondes comprises
+    if (f.type === "moment") return x.value && x.value === toWall(x.dataset.at) ? x.dataset.at : (fromField(x.value) ?? ""); // pas touché : l'instant exact, secondes comprises
     return lines(f) ? x.value.split("\n").map((l) => l.trim()).filter(Boolean) : chosen(x);
   }
   const isBlank = (v) => v === false || v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);

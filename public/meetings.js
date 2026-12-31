@@ -12,7 +12,7 @@ import { ask, pickOpen } from "./pick.js";
 import { isOff, offNote } from "./work.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
-import { LOCALE, TZ } from "./locale.js";
+import { dateAt } from "./locale.js";
 import { failed } from "./sender.js";
 
 const esc = (s) =>
@@ -205,7 +205,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
           </div>`).join("") : `<p class="muted">Aucune réunion ouverte. Crées-en une dans « Nouvelle réunion ».</p>`}
         ${done.length ? `<h3>Réunions passées</h3>${done.map((m) => `
           <div class="meet-card">
-            <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(new Date(m.createdAt).toLocaleDateString(LOCALE, { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }))} · ${m.status === "expired" ? "sans nouvelles depuis deux jours" : esc(statusLabel(m.status))}</small></div>
+            <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(dateAt(m.createdAt, { day: "numeric", month: "long", year: "numeric" }))} · ${m.status === "expired" ? "sans nouvelles depuis deux jours" : esc(statusLabel(m.status))}</small></div>
             ${see(m)}
           </div>`).join("")}` : ""}
       </div>`), ".close");

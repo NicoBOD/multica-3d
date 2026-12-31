@@ -4,13 +4,13 @@ import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
-import { LOCALE, TZ } from "./locale.js";
+import { dateAt } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { put, syncRows } from "./reread.js";
 import { offNote } from "./work.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const at = (d, o) => d.toLocaleString(LOCALE, { timeZone: TZ, ...o });
+const at = dateAt;
 /** L'heure pour aujourd'hui, « jeu. 14:05 » cette semaine, la date ensuite. */
 export function when(iso, now = Date.now()) {
   const d = new Date(iso);

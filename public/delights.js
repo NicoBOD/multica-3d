@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { flag, keep, kept } from "./kept.js";
-import { TZ } from "./locale.js";
+import { dayAt } from "./locale.js";
 import { OFFSET, moodOf, noteEnds, pulse } from "./moods.js";
 import { createCourier } from "./courier.js";
 import { createKeepsakes } from "./keepsakes.js";
@@ -137,7 +137,7 @@ export function createDelights(ctx) {
 
   // ---------- surprise du jour ----------
   const scenes = createScenes(ctx, { cats, courier, stickers }), SEEN = "painel-surprise-vue";
-  const today = () => new Date().toLocaleDateString("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  const today = () => dayAt(Date.now());
   const stamp = () => `${today()}|${ctx.muslim()}`;
   let play = null, lastPlayed = null, dueAt = 25; // la première, un peu après l'ouverture de la page
   /** Joue une scène ({ id, text }). show = y emmener la caméra. */

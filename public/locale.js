@@ -30,3 +30,26 @@ export function tzOffset(tz, t) {
   offsets.set(key, off);
   return off;
 }
+
+/** La date dont les champs UTC sont ceux de la pendule du bureau. */
+export const localAt = (at, tz = TZ) => {
+  const t = new Date(at).getTime();
+  return new Date(t + tzOffset(tz, t));
+};
+/**
+ * Une date écrite à l'heure du bureau, avec les options de toLocaleString. Toutes les heures affichées passent par ici :
+ * écrites par le navigateur, elles seraient fausses d'une heure quand il ne connaît pas un changement récent.
+ */
+export const dateAt = (at, options, tz = TZ) => localAt(at, tz).toLocaleString(LOCALE, { timeZone: "UTC", ...options });
+/** « 09:05 » */
+export const clockAt = (at, tz = TZ) => dateAt(at, { hour: "2-digit", minute: "2-digit" }, tz);
+/** Le jour, « 2026-12-31 » ; vide pour une date illisible. */
+export const dayAt = (at, tz = TZ) => {
+  const d = localAt(at, tz);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+};
+/** L'heure en nombre : 18.5 pour 18 h 30. */
+export const hourAt = (at = Date.now(), tz = TZ) => {
+  const d = localAt(at, tz);
+  return d.getUTCHours() + d.getUTCMinutes() / 60;
+};

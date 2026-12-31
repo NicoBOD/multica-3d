@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildDay, midnightOf, peakOf, shapeOf, skipQuiet, snapshotAt } from "../public/replay.js";
+import { buildDay, hourMarks, midnightOf, peakOf, shapeOf, skipQuiet, snapshotAt } from "../public/replay.js";
 
 const tz = "Europe/Paris";
 const live = { agents: [{ id: "a", name: "A", state: "idle", work: [] }, { id: "b", name: "B", state: "working", work: [{ id: "x" }] }, { id: "c", name: "C", state: "offline", work: [] }], schedules: [], meetings: [{ id: "m" }] };
@@ -60,4 +60,12 @@ test("une journée vide, ou en cours, ne plante pas", () => {
   const open = buildDay({ date: "2026-06-10", tz, runs: [{ id: "r", agent: "a", start: "2026-06-10T07:00:00Z", end: null, status: "running" }], now: at("2026-06-10T07:40:00Z") });
   assert.equal(open.runs[0].b, at("2026-06-10T07:40:00Z"));
   assert.equal(open.runs[0].ended, false);
+});
+test("jour de changement d'heure : le repère de midi est là où il est midi (#223)", () => {
+  const noon = (date) => {
+    const d = buildDay({ date, tz, runs: [], now: at("2026-12-31T00:00:00Z") }), t = at(`${date}T12:00:00Z`) - (date === "2026-10-25" ? 1 : 2) * 3_600_000; // 12 h à Paris : l'hiver revient le 25 octobre
+    return [hourMarks(d)[4][1], ((t - d.from) / (d.to - d.from)) * 100];
+  };
+  for (const date of ["2026-10-25", "2026-03-29", "2026-06-10"]) assert.equal(...noon(date));
+  assert.deepEqual([hourMarks(null)[4], hourMarks(null)[8]], [[12, 50], [24, 100]]);
 });

@@ -11,7 +11,7 @@ import { finder } from "./find.js";
 import { createFeed, createPalette, readHash, setBase, writeHash } from "./extras.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt } from "./locale.js";
 import { createVerse, loadFrench } from "./verse.js";
 import { createGardenCard } from "./garden-card.js";
 import { setStatuses } from "./statuses.js";
@@ -142,7 +142,7 @@ let liveData = null; // la dernière vraie lecture (pendant une journée revue, 
 // ---------- relógio do Rio e hora da cena ----------
 function tickClock() {
   const h = office.hour;
-  const now = new Date().toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+  const now = clockAt(Date.now());
   $("#clock-mode").options[0].textContent = `En direct (${now})`;
 }
 $("#clock-mode").addEventListener("change", (e) => {
@@ -324,7 +324,7 @@ function renderStats() {
   const worked = data.agents.filter((a) => a.today?.runs);
   const runs = worked.reduce((t, a) => t + a.today.runs, 0);
   $("#today").textContent = worked.length ? `${data.replay ? "À cette heure" : "Aujourd’hui"} : ${runs} exécution${runs > 1 ? "s" : ""}${data.replay ? ` terminée${runs > 1 ? "s" : ""}` : ""} par ${worked.length} agent${worked.length > 1 ? "s" : ""}` : data.replay ? "Rien de terminé à cette heure" : "Rien d’exécuté aujourd’hui";
-  $("#updated").textContent = `Mis à jour à ${new Date(data.updatedAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}`;
+  $("#updated").textContent = `Mis à jour à ${clockAt(data.updatedAt)}`;
 }
 
 function renderFilters() {

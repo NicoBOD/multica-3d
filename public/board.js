@@ -11,7 +11,7 @@ import { createPicker } from "./board-pick.js";
 import { bars, cardHtml, cellText, chipText, colName, columnHead, dot, esc, ganttHtml, plainDay, priorityName, rowHtml, tableHead, tableRow, who } from "./board-view.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, TZ, clockAt } from "./locale.js";
 import { activeWork } from "./work.js";
 
 const SAVE = "painel-kanban", STEP = 30, ROWS = 120, EVERY = 12_000;
@@ -317,7 +317,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       only ? `<span class="b-chip fixed" title="Multica fait ce tri : les filtres de cette vue ne se modifient pas ici">Filtres de la vue <b>${esc(view()?.name ?? "")}</b>${only.over ? ` (${only.size.toLocaleString(LOCALE)} premiers tickets)` : ""}</span>` : "",
     ].join("");
     const limits = { open: " (il y en a trop : une partie n’est pas affichée)", done: " (sans les plus anciens terminés)" }[over] ?? "";
-    const late = error ? `<span class="b-late" role="status">${icon("triangle-alert")}Multica ne répond pas. Tickets lus à ${new Date(readAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}.</span>` : "";
+    const late = error ? `<span class="b-late" role="status">${icon("triangle-alert")}Multica ne répond pas. Tickets lus à ${clockAt(readAt)}.</span>` : "";
     const some = countFilters(f) || state.q;
     put(chips, `${late}<span class="b-count">${some || only || !state.subs ? `${n.toLocaleString(LOCALE)} sur ${plural(total, "ticket")}` : plural(total, "ticket")}${limits}${last.masked.length ? `, dont ${maskedText()}` : ""}</span>${last.masked.length ? SHOW : ""}${list}
       ${some ? `<button type="button" class="b-link" data-clear>Effacer les filtres</button>` : ""}

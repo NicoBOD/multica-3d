@@ -5,14 +5,13 @@ import { face } from "./faces.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { arrange, mark, score } from "./find.js";
-import { LOCALE, TZ } from "./locale.js";
+import { clockAt } from "./locale.js";
 import { named, opened, openedPlace, recents } from "./recent.js";
 import { statusClass, statusLabel } from "./statuses.js";
 import { createEndings } from "./visits.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const hm = (d = new Date()) => d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 
 // ---------- feed ao vivo ----------
 
@@ -47,7 +46,7 @@ export function createFeed(el, { onAgent, onSchedule, toast, onUnread = () => {}
 
   function render() {
     list.innerHTML = events.length
-      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}<span>${esc(e.text)}</span></li>`).join("")
+      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${clockAt(e.at)}</span>${icon(e.icon)}<span>${esc(e.text)}</span></li>`).join("")
       : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`;
   }
 

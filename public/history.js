@@ -7,7 +7,8 @@ import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
-import { LOCALE, TZ as ZONE } from "./locale.js";
+import { LOCALE, clockAt, dateAt, dayAt } from "./locale.js";
+import { lasted, shift, todayIs } from "./when.js";
 import { keepFocus } from "./keep-focus.js";
 import { norm } from "./mentions.js";
 import { confirmStatus } from "./starters.js";
@@ -15,20 +16,15 @@ import { isOpenStatus, statusClass, statusLabel, statusOptions } from "./statuse
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TZ = { timeZone: ZONE };
-const hm = (d) => new Date(d).toLocaleTimeString(LOCALE, { ...TZ, hour: "2-digit", minute: "2-digit" });
-const dayKey = (d) => new Date(d).toLocaleDateString(LOCALE, { ...TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const hm = (d) => clockAt(d);
+const dayKey = (d) => dateAt(d, { year: "numeric", month: "2-digit", day: "2-digit" });
 function dayLabel(d) {
-  const k = dayKey(d);
-  if (k === dayKey(Date.now())) return "Aujourd’hui";
-  if (k === dayKey(Date.now() - 86400_000)) return "Hier";
-  return new Date(d).toLocaleDateString(LOCALE, { ...TZ, weekday: "long", day: "2-digit", month: "long" });
+  const k = dayAt(d);
+  if (k === todayIs()) return "Aujourd’hui";
+  if (k === shift(todayIs(), -1)) return "Hier";
+  return dateAt(d, { weekday: "long", day: "2-digit", month: "long" });
 }
-function dur(a, b) {
-  if (!a || !b) return "";
-  const s = Math.max(0, (new Date(b) - new Date(a)) / 1000);
-  return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
-}
+const dur = (a, b) => (a && b ? lasted(a, b) : "");
 const RUN_ST = {
   completed: [icon("circle-check"), "ok", "Terminée"],
   succeeded: [icon("circle-check"), "ok", "Terminée"],

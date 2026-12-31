@@ -5,7 +5,7 @@ import { closeOutside } from "./dismiss.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { keepFocus } from "./keep-focus.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, clockAt } from "./locale.js";
 import { canSee } from "./readonly.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -71,7 +71,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
   /** Les nombres arrivent après l'ouverture : le bouton utilisé garde la main. */
   const render = () => keepFocus(dlg, draw, ".close");
   function draw() {
-    const head = `<header><h2>Consommation${data ? ` de ${monthName()}` : ""}</h2><button type="button" class="close" data-u="close" aria-label="Fermer">${icon("x")}</button></header>`;
+    const head = `<header><h2>Consommation${data ? ` : ${monthName()}` : ""}</h2><button type="button" class="close" data-u="close" aria-label="Fermer">${icon("x")}</button></header>`;
     if (!data) {
       dlg.innerHTML = `${head}<p class="${error ? "error" : "muted"}">${error ? esc(error) : "Lecture en cours…"}</p>`;
       return;
@@ -97,7 +97,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
       }).join("")}</tbody></table></div>
       <h3>Par modèle</h3><ul class="u-models">${Object.entries(data.models).sort((a, b) => b[1].tokens - a[1].tokens).map(([k, t]) => `<li><span>${esc(k)}</span><span class="num">${short(t.tokens)}</span><span class="num">${costOf(t) ?? "tarif inconnu"}</span></li>`).join("")}</ul>` : ""}
       <ul class="u-notes">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>
-      ${data.readAt ? `<p class="muted small">Lu à ${new Date(data.readAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}, puis toutes les 10 minutes.</p>` : ""}`;
+      ${data.readAt ? `<p class="muted small">Lu à ${clockAt(data.readAt)}, puis toutes les 10 minutes.</p>` : ""}`;
   }
 
   const tell = (e) => {

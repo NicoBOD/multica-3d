@@ -4,7 +4,7 @@
 import { icon } from "./icons.js";
 import { HAIRS, HAIR_NAMES, OUTFITS, SKINS, SKIN_NAMES, hex } from "./looks.js";
 import { TOOLS, guessTool, isTool } from "./trade.js";
-import { LOCALE, TZ } from "./locale.js";
+import { LOCALE, dateAt } from "./locale.js";
 import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
@@ -17,7 +17,7 @@ const RARE = { none: "Aucun", ultra: "Ultra" };
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const when = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const when = (iso) => (iso ? dateAt(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const THINKING = [["", "Valeur du runtime"], ["off", "Désactivé"], ["minimal", "Minimal"], ["low", "Faible"], ["medium", "Moyen"], ["high", "Élevé"], ["xhigh", "Très élevé"], ["max", "Maximum"]];
 
 /** Markdown mínimo e seguro: escapa tudo e só então aplica negrito, código e quebras. */

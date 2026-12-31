@@ -4,7 +4,7 @@ import { api } from "./agent-panel.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { layout } from "./layouts.js";
-import { LOCALE, TZ } from "./locale.js";
+import { dateAt, hourAt } from "./locale.js";
 import { canSee } from "./readonly.js";
 import { dropDraft, keepDraft } from "./drafts.js";
 import { bindDraft } from "./sender.js";
@@ -68,9 +68,9 @@ export function createHome(el, { getData, getAuth, login, onTodo, onRetry, onAge
   }
   function draw() {
     if (!shown) return;
-    const now = new Date(), hour = Number(now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit" })), d = getData();
+    const hour = hourAt(), d = getData();
     put(".hm-hello h2", muslim() ? "Salam aleykoum" : hour >= 18 || hour < 5 ? "Bonsoir" : "Bonjour");
-    put(".hm-hello p", now.toLocaleDateString(LOCALE, { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()));
+    put(".hm-hello p", dateAt(Date.now(), { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()));
     drawLayout();
     if (!d) return put(".hm-todo", `<p class="muted">En attente du bureau…</p>`);
     drawTodo(), drawWork(), drawDone();
