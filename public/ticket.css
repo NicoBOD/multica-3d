@@ -63,8 +63,8 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 .tk-props .late { color: var(--bad); }
 .tk-labels { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .tk-label { display: inline-flex; align-items: center; gap: 5px; }
-.tk-label i, .tk-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); }
-.tk-dot.live { background: var(--idle); } .tk-dot.warn { background: #c08a1e; } .tk-dot.bad { background: var(--blocked); } .tk-dot.ok { background: var(--working); }
+.tk-label i, .tk-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.tk-label i { background: var(--line-2); }
 .tk-prio { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .tk-prio i { width: 3px; height: 5px; border-radius: 1px; background: var(--line-2); }
 .tk-prio i:nth-child(2) { height: 8px; } .tk-prio i:nth-child(3) { height: 12px; }
@@ -242,7 +242,7 @@ dialog.tk-view { width: 100vw; height: 100dvh; max-width: none; max-height: none
 .tk-foot { position: relative; padding: 10px 344px 14px 24px; border-top: 1px solid var(--line); background: var(--panel); }
 .tk-new { position: absolute; left: calc((100% - 320px) / 2); bottom: calc(100% + 10px); z-index: 4; transform: translateX(-50%); border-radius: 18px; border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); }
 .tk-new:hover { background: var(--accent-hover); }
-.tk-write { position: relative; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); }
+.tk-write { position: relative; border: 1px solid var(--field); border-radius: 12px; background: var(--panel); }
 .tk-write:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tk-write textarea { display: block; width: 100%; min-height: 60px; padding: 11px 14px 6px; border: 0; background: transparent; font-size: var(--md); resize: none; outline: 0; }
 .busy .tk-write textarea { opacity: 0.7; }

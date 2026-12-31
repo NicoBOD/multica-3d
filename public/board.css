@@ -90,7 +90,7 @@ body[data-view="board"] #side { display: none; }
 .b-card:is(:hover, :focus-within, .picked) .b-tools, .choosing .b-tools { opacity: 1; }
 .b-tools .icon-btn { width: 26px; min-height: 24px; padding: 0; border-color: transparent; background: transparent; }
 .b-tools .icon-btn:hover { background: var(--soft); }
-.b-check { flex: none; display: grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); }
+.b-check { flex: none; display: grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 1px solid var(--field); border-radius: 5px; background: var(--panel); }
 .b-check::before { content: ""; position: absolute; width: 30px; height: 30px; }
 .b-check .i { width: 13px; height: 13px; }
 .b-check[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -191,7 +191,7 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .g-scale { flex: none; position: relative; height: 46px; font-size: var(--xs); font-variant-numeric: tabular-nums; }
 .g-scale b { position: absolute; top: 5px; padding-left: 6px; border-left: 1px solid var(--line-2); font-weight: 600; white-space: nowrap; }
 .g-scale span { position: absolute; bottom: 4px; width: var(--day); min-width: 20px; padding-left: 4px; color: var(--muted); }
-.g-scale span.we { opacity: 0.6; }
+.g-scale span:not(.we) { color: var(--text); }
 .g-rows { position: relative; width: max-content; min-height: calc(100% - 46px); }
 .g-rows ul { list-style: none; margin: 0; padding: 0; }
 .g-rows li { display: flex; height: 38px; border-bottom: 1px solid var(--line); }
@@ -241,7 +241,7 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .b-opts button.danger .i { color: inherit; }
 .b-lab { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .b-lab small { margin-left: 7px; color: var(--muted); font-size: var(--xs); }
-.b-tick { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid var(--line-2); border-radius: 5px; }
+.b-tick { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid var(--field); border-radius: 5px; }
 [aria-checked="true"] > .b-tick { background: var(--accent); border-color: var(--accent); }
 [aria-checked="true"] > .b-tick .i { width: 12px; height: 12px; color: var(--on-accent); }
 .b-opts p { margin: 8px 9px; }

@@ -13,7 +13,7 @@
 @media (pointer: coarse) { .hm-layout button, .hm-ideas button { min-height: 40px; } .hm-ideas button { border-radius: 20px; } }
 /* Au téléphone, les demandes prêtes défilent sur une ligne : « À toi de jouer » reste visible. */
 @container home (max-width: 560px) { .hm-ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; } .hm-ideas button { flex: none; white-space: nowrap; } }
-.hm-search { justify-content: flex-start; align-self: center; min-height: 46px; padding: 0 14px; border-color: var(--line-2); border-radius: 23px; background: var(--panel); color: var(--muted); font-size: var(--md); font-weight: 400; }
+.hm-search { justify-content: flex-start; align-self: center; min-height: 46px; padding: 0 14px; border-color: var(--field); border-radius: 23px; background: var(--panel); color: var(--muted); font-size: var(--md); font-weight: 400; }
 .hm-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hm-ask { padding: 14px; border-radius: 14px; background: var(--panel); }
 .hm-ask label { display: block; margin-bottom: 8px; font-size: var(--md); font-weight: 600; }

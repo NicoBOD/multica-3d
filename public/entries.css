@@ -47,7 +47,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .ask-bar button { flex: none; border-color: #2b2208; background: transparent; color: inherit; }
 .ask-bar button:hover { background: rgb(43 34 8 / 0.12); }
 .asking, .asking :is(button, summary, label, input, select, textarea, a, canvas) { cursor: help !important; }
-.asking [data-tip]:hover, .tip-lit { outline: 2px solid #c8921f; outline-offset: 1px; }
+.asking [data-tip]:hover, .tip-lit { outline: 2px solid var(--amber); outline-offset: 1px; }
 
 /* ---------- place qui manque ---------- */
 @media (max-width: 1480px) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
@@ -80,3 +80,27 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
   #new-menu { position: fixed; inset: auto 0 var(--tabs); width: auto; max-width: none; max-height: 76dvh; padding: 12px 10px 14px; border-radius: 16px 16px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) { .tip.on { animation: none; } }
+
+/* Thèmes de contraste de Windows : les fonds de couleur disparaissent. Les couleurs du système les remplacent,
+   avec un contour là où un fond ou une ombre portait seul l'information. Dernière feuille : elle passe après les autres. */
+@media (forced-colors: active) {
+  :root { --accent: Highlight !important; --accent-hover: Highlight !important; --on-accent: HighlightText !important; --field: ButtonText !important; --line-2: GrayText !important; --st-todo: GrayText !important; --st-done: CanvasText !important; }
+  /* texte sur la couleur principale : sans cela, le navigateur glisse un cache sous chaque mot */
+  :is(button.primary, a.btn, .count-badge, .x-more b, .mult, .b-check, .b-tick, .b-load, .tk-new, .ch-msg.mine, .pr-pill.now, .pr-see, .pr-times .current, .party-banner, .zone-label.building, .fa-chip input:checked + span),
+  :is(.h-chips, .pr-shows, .cal-grid, .fn-row, #places) button:is([aria-pressed="true"], [aria-expanded="true"]:not([data-side-toggle])), .tk-toggle[aria-pressed="true"] { forced-color-adjust: none; }
+  .count-badge { background: Highlight; color: HighlightText; }
+  :is(.settings-pop, .menu, .drawer, .tk, dialog, .feed, .spot-menu, .toast, .tip, .deck, .pr-panel, .b-sel, #chat, #lost, #places, #nav-pad, #nav-help, #furnish, #photo, #garden, #follow-bar, .hm > section, .hm-ask) { border: 1px solid CanvasText; }
+  .switch { border: 1px solid ButtonText; background: ButtonFace; forced-color-adjust: none; }
+  .switch::after { left: 2px; top: 2px; background: ButtonText; }
+  .switch:checked { border-color: Highlight; background: Highlight; }
+  .switch:checked::after { background: HighlightText; }
+  /* ce qui est ouvert, choisi ou coché */
+  :is(button, summary, a, .x-row, .chip-ag):is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [aria-selected="true"]),
+  :is(.agent, .sched, .arow, .list tr, .h-row).selected, .h-row.sel, li:is(.sel, .on, .at)[role="option"], :is(.b-card, .b-line).picked { outline: 3px solid Highlight; outline-offset: -3px; }
+  :focus-visible { outline: 2px dashed CanvasText !important; outline-offset: 2px !important; }
+  /* la couleur est l'information : on la garde, cernée */
+  :is(.dot, .p-dot, .tk-dot, .b-dot, .tk-label i, .x-swatch, .x-legend i, .b-run i, .tk-pulse, .dotpick, .look i, .fa-ink i, .g-bar) { outline: 1px solid CanvasText; forced-color-adjust: none; }
+  .g-bar.late { outline: 3px double CanvasText; }
+  :is(.x-track, .x-stack, .u-part, .atrack, .td-lead progress, .rp-line) { outline: 1px solid GrayText; }
+  :is(.x-track, .u-part, .atrack, .u-bars, .rp-bins, .rp-line, .x-stack, .b-prio, .tk-prio) i, .b-ring, .g-today, .rp-head, .b-drop, .td-lead progress { forced-color-adjust: none; }
+}

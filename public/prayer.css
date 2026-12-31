@@ -72,8 +72,8 @@
 :is(.cal-grid button, .cal-legend span, .cal-next span).blanc { background: var(--soft); }
 :is(.cal-grid button, .cal-legend span, .cal-next span).jeune { background: var(--warn-soft); }
 :is(.cal-grid button, .cal-legend span, .cal-next span).ramadan { background: color-mix(in srgb, var(--working) 26%, var(--panel)); }
-:is(.cal-grid button, .cal-legend span, .cal-next span).fete { border-color: var(--idle); background: var(--idle); color: var(--text); }
-.cal-grid .fete small { color: inherit; }
+:is(.cal-grid button, .cal-legend span, .cal-next span).fete { border-color: var(--idle); background: var(--idle); color: var(--on-accent); }
+.cal-grid :is(.fete, .ramadan) small { color: inherit; }
 .cal-grid button.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .cal-grid button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .cal-grid button[aria-pressed="true"] small { color: inherit; }

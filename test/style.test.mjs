@@ -1,0 +1,63 @@
+// Les feuilles de style : contrastes, animations, couleurs forcées, tailles.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { contrast, loginCss, sheets, varsOf } from "./couleurs.mjs";
+
+const base = varsOf(sheets["styles.css"], ":root"), SETS = { normal: base, muslim: { ...base, ...varsOf(sheets["styles.css"], ':root[data-world="islam"]') } };
+const all = Object.values(sheets).join("\n");
+
+/** [couleur, fonds où elle sert, contraste demandé] : 4,5 pour un texte, 3 pour un contour ou une pastille. */
+const PAIRS = [
+  ["text", ["bg", "panel", "panel-2", "soft"], 4.5],
+  ["muted", ["bg", "panel", "panel-2", "soft"], 4.5],
+  ["accent", ["bg", "panel", "panel-2", "soft"], 4.5],
+  ["on-accent", ["accent", "accent-hover"], 4.5],
+  ["bar-text", ["bar", "bar-2"], 4.5],
+  ["bar-muted", ["bar", "bar-2"], 4.5],
+  ["bar", ["bar-text", "bar-muted"], 4.5],
+  ["working", ["panel", "panel-2", "ok-soft"], 4.5],
+  ["bad", ["panel", "panel-2", "bad-soft"], 4.5],
+  ["warn", ["panel", "warn-soft"], 4.5],
+  ["field", ["bg", "panel", "panel-2"], 3],
+  ["idle", ["bg", "panel", "panel-2", "soft"], 3],
+  ["blocked", ["bg", "panel", "panel-2", "soft"], 3],
+];
+for (const [name, set] of Object.entries(SETS)) test(`les couleurs se lisent, mode ${name}`, () => {
+  const low = PAIRS.flatMap(([front, backs, min]) => backs.map((back) => [front, back, contrast(set[front], set[back]), min])).filter(([, , got, min]) => got < min);
+  assert.deepEqual(low.map(([front, back, got, min]) => `--${front} sur --${back} : ${got.toFixed(2)} au lieu de ${min}`), []);
+});
+
+test("les champs et les interrupteurs prennent la couleur de contour prévue pour eux", () => {
+  assert.match(sheets["styles.css"], /input, textarea, select \{[^}]*var\(--field\)/);
+  assert.match(sheets["styles.css"], /\.switch \{[^}]*background: var\(--field\)/);
+  const [, border, back] = loginCss.match(/input \{[^}]*border: 1px solid (#\w{6}); background: (#\w{6})/);
+  assert.ok(contrast(border, back) >= 3);
+});
+
+test("un statut a la même couleur partout : une variable par famille, une seule règle", () => {
+  for (const [cls, name] of [["live", "live"], ["warn", "review"], ["bad", "blocked"], ["ok", "done"]]) {
+    const rule = all.match(new RegExp(`:is\\(\\.p-dot, \\.tk-dot, \\.x-stack i, \\.x-legend i\\)\\.${cls} \\{ background: (.*?); \\}`));
+    assert.equal(rule?.[1], `var(--st-${name})`);
+    assert.doesNotMatch(all, new RegExp(`(^|[\\s,}])\\.(p-dot|tk-dot|x-stack|x-legend)[ .]+${cls}\\b`, "m"));
+  }
+  const { "st-live": live, "st-done": done, "st-review": review } = base;
+  assert.equal(new Set([live, done, review]).size, 3);
+});
+
+test("au clavier, le cadre se voit dans les panneaux clairs posés sur la barre sombre", () => {
+  const bar = sheets["styles.css"].indexOf(".topbar :focus-visible"), inside = sheets["styles.css"].indexOf(".topbar :is(.settings-pop, .menu) :focus-visible { outline-color: var(--accent); }");
+  assert.ok(bar > 0 && inside > bar);
+});
+
+test("« moins d'animations » arrête les boucles au lieu de les accélérer", () => {
+  const block = sheets["styles.css"].match(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, ::before, ::after \{([^}]*)\}/)[1];
+  assert.match(block, /animation-iteration-count: 1 !important/);
+  assert.match(all, /animation: [^;}]*\binfinite\b/); // il reste des boucles : la règle sert
+});
+
+test("couleurs forcées : l'interrupteur, les pastilles et ce qui est ouvert gardent une forme", () => {
+  const block = all.split("@media (forced-colors: active) {")[1];
+  assert.match(block, /\.switch \{ border: 1px solid ButtonText/);
+  assert.match(block, /\.dot, .*forced-color-adjust: none/);
+  assert.match(block, /aria-current.*outline: 3px solid Highlight|outline: 3px solid Highlight/);
+});

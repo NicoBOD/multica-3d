@@ -104,9 +104,6 @@ button.x-small { min-height: 28px; padding: 2px 9px; font-size: var(--xs); }
 .x-num { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .x-stack { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--soft); }
 .x-stack i { flex: 1 1 0; }
-.x-stack i, .x-legend i { background: var(--line-2); }
-.x-stack .ok, .x-legend .ok { background: var(--accent); }
-.x-stack .live, .x-legend .live { background: var(--idle); }
 .x-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 8px; color: var(--muted); font-size: var(--xs); }
 .x-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
 
