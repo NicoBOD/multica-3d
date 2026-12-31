@@ -29,7 +29,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /** here() = la clé de l'écran affiché, pour ce qui n'a pas d'explication à lui. */
 export function createTips({ button, here, load = () => import("./tips-data.js") }) {
-  let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, watch = null, closedAt = 0, asking = false;
+  let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, watch = null, closedAt = 0, asking = false, tabbed = false; // tabbed : la touche Tab vient de servir
   const ready = () => (data ? Promise.resolve(data) : load().then((m) => (data = m)));
 
   /** Une fenêtre ouverte éteint tout ce qui est dehors : la bulle et le bandeau y entrent avec elle. */
@@ -118,9 +118,13 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     if (!el || e.buttons) return void (shown && !shown.el.contains(e.target) && (timer = setTimeout(hide, 120))); // le temps d'atteindre la bulle
     timer = setTimeout(() => (shown && !shown.el.contains(el) && hide(), offer(el, () => over === el && el.isConnected)), shown || Date.now() - closedAt < WARM ? 90 : WAIT);
   }, { passive: true });
-  document.addEventListener("pointerdown", (e) => asking || bubble?.contains(e.target) || ((over = e.target.closest?.(ACTS)), hide()), { capture: true, passive: true });
+  document.addEventListener("pointerdown", (e) => ((tabbed = false), asking) || bubble?.contains(e.target) || ((over = e.target.closest?.(ACTS)), hide()), { capture: true, passive: true });
+  // Le focus que la page donne elle-même (une fenêtre qui s'ouvre) n'est pas une demande d'explication.
+  document.addEventListener("keydown", (e) => (tabbed = e.key === "Tab"), { capture: true, passive: true });
   document.addEventListener("focusin", (e) => {
-    if (asking || !e.target.matches?.(":focus-visible") || e.target.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=range])")) return;
+    const asked = tabbed;
+    tabbed = false;
+    if (!asked || asking || e.target.matches?.('[tabindex="-1"]') || !e.target.matches?.(":focus-visible") || e.target.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=range])")) return;
     hide();
     offer(e.target, () => document.activeElement === e.target);
   });

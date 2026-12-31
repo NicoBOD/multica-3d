@@ -6,6 +6,8 @@
 import { inFrench, questionOf } from "./answers.mjs";
 import { ID } from "./catalog-json.mjs";
 import { ANSWERED, createAside, readUntil } from "./aside.mjs";
+import { within } from "./rhythm.mjs";
+import { readJson as readFileJson, writeJson } from "./store.mjs";
 
 const CLOSED = new Set(["done", "cancelled", "completed", "closed"]);
 /** Statuts personnalisés qui attendent une personne. WAITING_STATUSES (clés séparées par des virgules) remplace cette règle. */
@@ -17,6 +19,7 @@ const SAYS = {
   priority_changed: "a changé la priorité", start_date_changed: "a changé la date de début", due_date_changed: "a changé l’échéance", doc_mentioned: "te cite dans un document", doc_comment: "a commenté un document", reaction_added: "a réagi à ton commentaire",
   task_failed: "Une exécution a échoué", question_follow_up: "attend toujours ta réponse", children_done: "Tous les sous-tickets sont terminés", blockers_done: "Plus rien ne bloque ce ticket", issue_snoozed: "Un rappel que tu as demandé", autopilot_paused: "Une tâche planifiée s’est mise en pause",
 };
+const LOOKUPS = 40, TOGETHER = 4; // tickets sans responsable dont on cherche l'agent : par lecture, et en même temps
 const MESSAGES = 40; // au plus, les plus récents : une boîte jamais vidée ne noie pas la liste
 /** Ce qui mérite de prévenir ou de se déplacer : on attend une réponse, pas une simple relecture. */
 export const URGENT = new Set(["question", "decision", "blocked", "failed"]);
@@ -26,10 +29,12 @@ export function readWaiting(value) {
   return keys.length ? new Set(keys) : null;
 }
 
-export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses = { list: () => [] }, waiting = null, now = () => Date.now(), everyMs = 20_000, tz = "Europe/Paris", aside = createAside({ now }), ack = null, linked = () => false, onChange = () => {} }) {
+export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses = { list: () => [] }, waiting = null, now = () => Date.now(), everyMs = 20_000, tz = "Europe/Paris", aside = createAside({ now }), ack = null, linked = () => false, onChange = () => {}, onList = () => {}, whyOf = () => null, file = null }) {
   let items = [];
   let readAt = -Infinity;
-  let known = null; // clés de la lecture précédente : null tant que rien n'a été lu
+  let known = null; // clés de la lecture précédente, gardées dans file : null tant que rien n'a jamais été lu
+  let turns = 0, shown = 0; // numéro de la dernière lecture lancée, et de celle que montre la liste
+  let kept = "", filling = null;
   let lastAsked = []; // derniers messages lus, gardés si la boîte de réception ne répond pas
   let asleep = null, asleepAt = -Infinity; // tickets mis en attente dans Multica : ticket → { until, item }
   const said = new Map(); // ticket → { at, last } : dernier commentaire, pour ne pas le relire à chaque clic
@@ -41,7 +46,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
 
   async function issueOf(id) {
     const hit = issues.get(id);
-    if (hit && now() - hit.at < 3 * 60_000) return hit.issue;
+    if (hit && within(hit.at, 3 * 60_000, now())) return hit.issue;
     const issue = await multica(["issue", "get", id]);
     issues.set(id, { at: now(), issue });
     return issue;
@@ -55,6 +60,30 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     const id = runs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.agent_id ?? null;
     agentOf.set(issue.id, { at: issue.updated_at, id });
     return id;
+  }
+  /** Complète les agents de ces points, quelques-uns à la fois. */
+  async function fill(some) {
+    let found = 0;
+    const next = async () => {
+      for (let x; (x = some.shift()); ) if ((x.it.agentId = await lastAgent(x.raw).catch(() => null))) found++;
+    };
+    await Promise.all(Array.from({ length: TOGETHER }, next));
+    return found;
+  }
+  /** Ce qui a été annoncé, et les agents trouvés : après un redémarrage, ni répétition, ni oubli, ni nouvelle recherche. */
+  function remember(here) {
+    if (!file) return;
+    const data = { known: [...known].sort(), agents: Object.fromEntries([...agentOf].filter(([id]) => here.has(id))) }, text = JSON.stringify(data);
+    if (text === kept) return;
+    kept = text;
+    writeJson(file, data, { mode: 0o600 }).catch((e) => ((kept = ""), console.error(`à toi de jouer : ${e.message}`)));
+  }
+  async function load() {
+    await aside.load();
+    const raw = file ? await readFileJson(file) : null;
+    if (!Array.isArray(raw?.known)) return;
+    known = new Set(raw.known.filter((k) => typeof k === "string"));
+    for (const [id, a] of Object.entries(raw.agents ?? {})) if (ID.test(id) && a && (a.id === null || ID.test(a.id))) agentOf.set(id, { at: a.at, id: a.id });
   }
 
   /** Tickets dans ces statuts, page par page (500 au plus). */
@@ -71,7 +100,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
   const rows = (r, ...keys) => (Array.isArray(r) ? r : (keys.map((k) => r?.[k]).find(Array.isArray) ?? []));
   /** Ce que Multica garde en attente : relu toutes les deux minutes, et après chaque report. */
   async function readAsleep() {
-    if (now() - asleepAt < 120_000) return;
+    if (within(asleepAt, 120_000, now())) return;
     const at = now(), got = await multica(["inbox", "list", "--snoozed"]).catch(() => null);
     if (!got) return;
     asleepAt = at;
@@ -81,15 +110,15 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
 
   /** Relit Multica (au plus toutes les 20 s). Renvoie les nouveautés urgentes depuis la dernière lecture. */
   async function refresh({ schedules = [], isAcked = () => false, force = false } = {}) {
-    if (!force && now() - readAt < everyMs) return [];
-    readAt = now();
+    if (!force && within(readAt, everyMs, now())) return [];
+    const from = (readAt = now()), turn = ++turns;
     // Les relectures, souvent nombreuses, sont lues à part : elles ne poussent jamais un blocage hors de la liste.
     const urgentKeys = [...new Set(["blocked", ...waitingKeys()])].filter((k) => k !== "in_review");
     const [inbox, urgent, review] = await Promise.all([
       multica(["inbox", "list", "--unread"]).catch(() => null),
       listed(urgentKeys), listed(["in_review"]), readAsleep(),
     ]);
-    if (inbox) lastAsked = Array.isArray(inbox) ? inbox : (inbox.items ?? inbox.notifications ?? []);
+    const box = inbox ? (Array.isArray(inbox) ? inbox : (inbox.items ?? inbox.notifications ?? [])) : lastAsked;
     const byIssue = new Map();
     for (const i of [...urgent, ...review]) {
       const kind = i.status === "blocked" ? "blocked" : i.status === "in_review" ? "review" : "decision";
@@ -100,7 +129,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
       });
     }
     // Les questions, de la plus récente à la plus ancienne : une seule par ticket, et seulement s'il est encore ouvert.
-    const unread = lastAsked.filter((n) => !n.read)
+    const unread = box.filter((n) => !n.read)
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     const asked = unread.filter((n) => (n.type ?? "agent_question") === "agent_question");
     for (const n of asked) {
@@ -137,20 +166,31 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
       });
     }
     const next = [...byIssue.values()];
+    const missing = [];
     for (const it of next) {
-      if (!it.agentId && it.raw) it.agentId = await lastAgent(it.raw).catch(() => null);
+      const { raw } = it, hit = raw && agentOf.get(raw.id);
       delete it.raw;
+      if (it.agentId || !raw) continue;
+      if (hit?.at === raw.updated_at) it.agentId = hit.id;
+      else missing.push({ it, raw });
     }
     for (const s of schedules) {
       if (s.lastRun?.status !== "failed" || isAcked(s.lastRun.id)) continue;
-      next.push({ key: `failed:${s.lastRun.id}`, kind: "failed", at: s.lastRun.at, label: null, issue: null, agentId: s.agentId, schedule: { id: s.id, title: s.title }, runId: s.lastRun.id });
+      next.push({ key: `failed:${s.lastRun.id}`, kind: "failed", at: s.lastRun.at, label: null, issue: null, agentId: s.agentId, schedule: { id: s.id, title: s.title }, runId: s.lastRun.id, text: clean(whyOf(s.lastRun.id)).slice(0, 600) });
     }
     next.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || String(b.at).localeCompare(String(a.at)));
-    items = next;
-    aside.tidy(new Set(next.flatMap((i) => [i.key, i.over])), asleep, asleepAt);
+    if (turn < shown) return []; // une lecture partie après celle-ci a déjà répondu : elle a raison
+    shown = turn, lastAsked = box, items = next;
+    aside.tidy(new Set(next.flatMap((i) => [i.key, i.over])), asleep, asleepAt, from);
     // Un ticket reparti puis revenu s'annonce de nouveau, un point remis à plus tard aussi, le moment venu.
     const now_ = active(), fresh = known ? now_.filter((i) => !known.has(i.key) && URGENT.has(i.kind)) : [];
     known = new Set(now_.flatMap((i) => (i.over ? [i.key, i.over] : [i.key])));
+    // La liste se montre sans attendre les agents qui manquent : ceux des demandes d'abord, ceux des relectures ensuite.
+    const lost = missing.filter((x) => now_.includes(x.it)), first = lost.filter((x) => URGENT.has(x.it.kind)).slice(0, LOOKUPS), rest = lost.filter((x) => !URGENT.has(x.it.kind)).slice(0, LOOKUPS - first.length);
+    const here = new Set([...urgent, ...review].map((i) => i.id));
+    if (first.length) onList(), await fill(first);
+    if (rest.length) filling ??= fill(rest).then((n) => ((filling = null), remember(here), n && onList()));
+    remember(here);
     return fresh;
   }
 
@@ -228,7 +268,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
   /** Le dernier commentaire d'un ticket : de quoi répondre sans ouvrir la fiche. */
   async function last(id) {
     const hit = said.get(id);
-    if (hit && now() - hit.at < 60_000) return hit.last;
+    if (hit && within(hit.at, 60_000, now())) return hit.last;
     const all = rows(await multica(["issue", "comment", "list", id, "--compact"]), "comments").filter((c) => c.type !== "system" && c.content);
     const c = all.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1);
     const last = c ? { at: c.created_at, agentId: c.author_type === "agent" ? c.author_id : null, text: clean(c.content).slice(0, 6000) } : null;
@@ -240,7 +280,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
   /** Les choix d'une question d'agent, s'il y en a : de quoi répondre en un clic. null : un simple texte. */
   async function choices(issueId, comment) {
     const hit = said.get(comment);
-    if (hit && now() - hit.at < 60_000) return hit.last;
+    if (hit && within(hit.at, 60_000, now())) return hit.last;
     const c = rows(await multica(["issue", "comment", "list", issueId, `--thread=${comment}`]), "comments").find((x) => x.id === comment), ask = questionOf(c, clean);
     const last = ask ? { ...ask, text: clean(c.question.text ?? "").slice(0, 6000) } : null;
     said.set(comment, { at: now(), last });
@@ -277,5 +317,5 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     return send(res, 200, { ...list(), done: { act, ...done } }), true;
   }
 
-  return { refresh, summary, handle, items: active, load: aside.load, saved: aside.saved };
+  return { refresh, summary, handle, items: active, load, saved: aside.saved };
 }

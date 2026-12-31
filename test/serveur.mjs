@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILES = ["LOOK_FILE", "MEETING_FILE", "ACK_FILE", "NOTIFY_FILE", "REMINDER_FILE", "USAGE_FILE", "GARDEN_FILE", "FEATS_FILE", "CAT_FILE", "TRANSLATION_FILE", "SESSION_FILE"];
+const FILES = ["LOOK_FILE", "MEETING_FILE", "ACK_FILE", "NOTIFY_FILE", "REMINDER_FILE", "USAGE_FILE", "GARDEN_FILE", "FEATS_FILE", "CAT_FILE", "TRANSLATION_FILE", "SESSION_FILE", "TODO_FILE", "SEEN_FILE", "PUSH_FILE"];
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 export async function launch(port, env = {}, { root = here("../") } = {}) {

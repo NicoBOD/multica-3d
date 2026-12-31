@@ -44,8 +44,11 @@ export function createReminder({ file, notifier, city = null, tz = "Europe/Paris
       if (path !== "/api/reminder" || !["GET", "POST"].includes(req.method)) return false;
       if (req.method === "POST") {
         if (!notifier.enabled) return send(res, 409, { error: "Notifications de l’ordinateur non activées sur ce serveur (DESKTOP_NOTIFY)." }), true;
-        conf = take({ ...conf, ...(await readJson(req)) });
-        await save();
+        const was = conf, next = (conf = take({ ...conf, ...(await readJson(req)) }));
+        await save().catch((e) => {
+          if (conf === next) conf = was; // la page revient à l'ancien réglage : le rappel aussi
+          throw e;
+        });
       }
       return send(res, 200, view()), true;
     },

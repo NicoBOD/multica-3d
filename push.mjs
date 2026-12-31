@@ -12,12 +12,15 @@ import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { dirname } from "node:path";
 import { describe } from "./notify.mjs";
+import { within } from "./rhythm.mjs";
 import { readJson as readFileJson } from "./store.mjs";
 
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
 const raw = (s) => Buffer.from(String(s ?? ""), "base64url");
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const MAX = 20, GAP = 20_000; // appareils au plus ; temps mini entre deux envois (les points suivants partent ensemble)
+const LIFE = 12 * 3600; // secondes : au-delà, une demande n'est plus une nouvelle, ni pour le service ni pour nos nouveaux essais
+const AGAIN = [30_000, 60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000]; // attente avant chaque nouvel essai ; la dernière se répète
 
 // ---------- chiffrement (RFC 8291 et 8188) ----------
 
@@ -111,14 +114,17 @@ const idOf = (endpoint) => createHash("sha256").update(endpoint).digest("base64u
 /**
  * reason = pourquoi c'est indisponible (démonstration, pas de mot de passe), ou null.
  * subject = contact donné au service de notification (PUSH_CONTACT) : jamais l'adresse du bureau.
+ * still(point) = attend-il encore ? Un message en retard ne parle pas de ce qui est réglé.
  */
-export function createPush({ file = null, reason = null, subject = "https://github.com/NicoBOD/multica-3d", send = post, now = () => Date.now(), pause = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()) }) {
-  let keys = null, subs = [], writing = Promise.resolve();
+export function createPush({ file = null, reason = null, subject = "https://github.com/NicoBOD/multica-3d", send = post, now = () => Date.now(), pause = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()), later = (fn, ms) => setTimeout(fn, ms).unref?.(), still = () => true }) {
+  let keys = null, subs = [], parted = [], writing = Promise.resolve(); // parted : appareils que leur service ne connaît plus, { endpoint, detail } ; leur nouvelle adresse peut encore arriver
   let waiting = [], timer = null, lastAt = -Infinity;
+  const owed = new Map(); // appareil → [{ item, at }] : ce qui n'a pas pu partir
+  let tries = 0, planned = false;
 
   function save() {
     if (!file) return;
-    const text = JSON.stringify({ keys, subs });
+    const text = JSON.stringify({ keys, subs, ...(parted.length ? { parted } : {}) });
     writing = writing.catch(() => {}).then(async () => {
       await mkdir(dirname(file), { recursive: true });
       const next = `${file}.${process.pid}.tmp`;
@@ -129,10 +135,10 @@ export function createPush({ file = null, reason = null, subject = "https://gith
     return writing;
   }
 
-  /** fresh = premier message d'un nouvel abonnement : le service peut ne pas le connaître encore. */
+  /** Rend vrai si c'est parti, faux si c'est refusé, null si la panne est passagère. fresh = premier message d'un nouvel abonnement : le service peut ne pas le connaître encore. */
   async function sendTo(sub, message, again = true, fresh = false) {
     const body = encrypt(JSON.stringify(message), sub.keys);
-    const headers = { "content-type": "application/octet-stream", "content-encoding": "aes128gcm", ttl: "43200", urgency: "high", topic: "attente", authorization: vapid(sub.endpoint, keys, { subject, now: now() }) };
+    const headers = { "content-type": "application/octet-stream", "content-encoding": "aes128gcm", ttl: String(LIFE), urgency: "high", topic: "attente", authorization: vapid(sub.endpoint, keys, { subject, now: now() }) };
     const host = new URL(sub.endpoint).hostname; // l'adresse complète est un secret : jamais dans le journal
     try {
       const { status, wait } = await send(sub.endpoint, headers, body);
@@ -142,17 +148,34 @@ export function createPush({ file = null, reason = null, subject = "https://gith
         if (fresh) console.error(`notification du téléphone : ${host} refuse ce nouvel abonnement (${status})`);
         // L'appareil s'est désabonné : on l'oublie.
         subs = subs.filter((s) => s.endpoint !== sub.endpoint);
+        if (!fresh) parted = [...parted.filter((s) => s.endpoint !== sub.endpoint), { endpoint: sub.endpoint, detail: sub.detail }].slice(-MAX);
         await save();
         return false;
       }
       if (again && !fresh && (status === 429 || status >= 500)) return await pause(Math.min(60, wait || 15) * 1000), sendTo(sub, message, false);
       console.error(`notification du téléphone : ${host} a répondu ${status}`);
+      return status === 429 || status >= 500 ? null : false;
     } catch (e) {
       console.error(`notification du téléphone : ${host}, ${e.code ?? e.message}`);
+      return e.code === "EPRIVATE" ? false : null;
     }
+  }
+  /** Envoie ces points à un appareil, avec ceux qui n'avaient pas pu partir. Réseau coupé : ils attendent le prochain essai. */
+  async function deliver(sub, items, nameOf) {
+    const old = (owed.get(sub.endpoint) ?? []).filter((x) => within(x.at, LIFE * 1000, now()) && still(x.item)), all = [...old, ...items.map((item) => ({ item, at: now() }))];
+    owed.delete(sub.endpoint);
+    if (!all.length) return true;
+    const ok = await sendTo(sub, messageFor(all.map((x) => x.item), nameOf, sub.detail));
+    if (ok) tries = 0;
+    if (ok !== null) return ok;
+    owed.set(sub.endpoint, [...all, ...(owed.get(sub.endpoint) ?? [])]);
+    if (!planned) (planned = true), later(() => retry(nameOf), AGAIN[Math.min(tries++, AGAIN.length - 1)]);
     return false;
   }
-  const everyone = (make) => Promise.all(subs.map((s) => sendTo(s, make(s))));
+  function retry(nameOf) {
+    planned = false;
+    return Promise.all(subs.filter((s) => owed.has(s.endpoint)).map((s) => deliver(s, [], nameOf)));
+  }
 
   /** Le message : sans nom ni ticket, sauf si la personne l'a demandé pour cet appareil. Jamais le texte d'une question. */
   function messageFor(items, nameOf, detail) {
@@ -171,7 +194,9 @@ export function createPush({ file = null, reason = null, subject = "https://gith
           return false;
         }
       }).slice(-MAX);
+      parted = (Array.isArray(x?.parted) ? x.parted : []).filter((s) => typeof s?.endpoint === "string").slice(-MAX);
     },
+    saved: () => writing.catch(() => {}),
     get count() {
       return subs.length;
     },
@@ -180,11 +205,11 @@ export function createPush({ file = null, reason = null, subject = "https://gith
       if (reason || !subs.length) return (waiting = []), null;
       waiting.push(...items);
       if (!waiting.length || timer) return null;
-      const left = lastAt + GAP - now();
+      const left = within(lastAt, GAP, now()) ? lastAt + GAP - now() : 0;
       if (left > 0) return (timer = setTimeout(() => ((timer = null), this.tell([], nameOf)), left)), timer.unref?.(), null;
       lastAt = now();
       const some = waiting.splice(0);
-      return everyone((s) => messageFor(some, nameOf, s.detail));
+      return Promise.all(subs.map((s) => deliver(s, some, nameOf)));
     },
     async handle(req, res, path, url, { send: reply, readJson }) {
       if (path !== "/api/push" || !["GET", "POST"].includes(req.method)) return false;
@@ -212,16 +237,28 @@ export function createPush({ file = null, reason = null, subject = "https://gith
         await save();
         // Le premier message confirme que tout marche ; il n'a rien à dire de plus.
         const hello = { title: "Les notifications sont activées", body: "Tu seras prévenu ici quand un agent t’attend.", url: "/", tag: "essai" };
-        const sent = known ? null : await sendTo(next, hello, true, true);
+        const sent = known ? null : (await sendTo(next, hello, true, true)) === true;
         return reply(res, 200, { ...view(idOf(next.endpoint)), sent }), true;
       }
+      // Le navigateur a changé l'adresse de l'abonnement (public/sw.js) : même appareil, même réglage, rien à lui dire.
+      if (act === "move") {
+        if (!keys) throw bad("Clé manquante : recommence l’activation.", 409);
+        const to = checkEndpoint(sub?.endpoint), was = [...subs, ...parted].find((s) => s.endpoint === endpoint) ?? subs.find((s) => s.endpoint === to), next = { endpoint: to, keys: checkKeys(sub?.keys), detail: Boolean(was?.detail), at: new Date(now()).toISOString() };
+        // Coupé d'ici ou d'ailleurs entre-temps : il ne se réabonne pas tout seul. Le navigateur peut aussi ne pas dire l'ancienne adresse.
+        if (endpoint && !was) throw bad("Le bureau ne connaît plus cet appareil.", 409);
+        if (!subs.includes(was) && subs.length >= MAX) throw bad(`${MAX} appareils au maximum : coupe d’abord les anciens.`, 409);
+        if (was && owed.has(endpoint)) owed.set(next.endpoint, owed.get(endpoint)), owed.delete(endpoint);
+        subs = [...subs.filter((s) => s !== was && s.endpoint !== next.endpoint), next], parted = parted.filter((s) => s !== was);
+        await save();
+        return reply(res, 200, view(idOf(next.endpoint))), true;
+      }
       if (act === "off") {
-        subs = subs.filter((s) => s.endpoint !== endpoint);
+        subs = subs.filter((s) => s.endpoint !== endpoint), parted = parted.filter((s) => s.endpoint !== endpoint);
         await save();
         return reply(res, 200, view()), true;
       }
       if (act === "clear") {
-        subs = [];
+        subs = [], parted = [];
         await save();
         return reply(res, 200, view()), true;
       }
