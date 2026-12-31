@@ -45,3 +45,19 @@ test("tickets : une relecture peut demander jusqu’à cent lignes d’un coup (
   assert.ok(calls.find((a) => a[1] === "list" && a.includes("--fields=id,identifier,title,status,priority,assignee_type,assignee_id,project_id,updated_at,last_activity_at,due_date")).includes("--limit=100"));
   await assert.rejects(read("issues", { count: "101" }), { status: 400 });
 });
+
+test("champs vidés : ce que Multica sait vider se vide d’ici (#81)", async () => {
+  const sent = async (name, params) => {
+    const { act, calls } = office();
+    await act(name, params);
+    return calls.at(-1);
+  };
+  assert.deepEqual(await sent("squad-edit", { id: ID, description: "", instructions: "" }), ["squad", "update", ID, "--description=", "--instructions="]);
+  assert.deepEqual(await sent("squad-edit", { id: ID, instructions: "Suivre" }), ["squad", "update", ID, "--instructions-file=/tmp/fichier-6"]);
+  assert.deepEqual(await sent("schedule-edit", { id: ID, template: "" }), ["autopilot", "update", ID, "--issue-title-template="]);
+  assert.deepEqual(await sent("schedule-trigger-edit", { id: ID, trigger: ID, kind: "schedule", label: "" }), ["autopilot", "trigger-update", ID, ID, "--label="]);
+  assert.deepEqual(await sent("skill-edit", { id: ID, revision: 2, description: "" }), ["skill", "update", ID, "--base-revision=2", "--description="]);
+  assert.deepEqual(await sent("workspace-edit", { description: "", context: "" }), ["workspace", "update", "--description=", "--context="]);
+  assert.deepEqual(await sent("issue-describe", { id: ID, revision: 3, description: "" }), ["issue", "update", ID, "--description=", "--description-base-revision=3"]);
+  await assert.rejects(sent("issue-describe", { id: ID, revision: 3 }), /à remplir/); // rien d'écrit : pas de commande vide
+});

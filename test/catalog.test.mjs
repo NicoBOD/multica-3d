@@ -483,7 +483,7 @@ test("réveil : enregistrer sans rien changer ne perd rien", async () => {
 
 test("champs : espaces, chemins, horaires et numéros de ligne", async () => {
   await assert.rejects(commandOf("agent-edit", { id: ID, name: "  " }), /Rien à modifier/);
-  await assert.rejects(commandOf("workspace-edit", { context: " \n " }), /Rien à modifier/);
+  assert.deepEqual((await commandOf("workspace-edit", { context: " \n " })).args, ["workspace", "update", "--context="]); // des espaces comptent comme vide, et ce champ se vide
   await assert.rejects(commandOf("label-create", { name: "\u0000", color: "#000000" }), /Nom : à remplir\.$/);
   assert.deepEqual((await commandOf("agent-edit", { id: ID, description: "  " })).args.slice(3), ["--description="]);
   assert.deepEqual((await commandOf("agent-edit", { id: ID, description: "Une\nDeux" })).args.slice(3), ["--description=Une\nDeux"]);

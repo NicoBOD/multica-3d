@@ -751,7 +751,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         const v = now[f.name];
         const changed = moved.has(f.name) || (a.diff && f.only && moved.has(f.only.field) && !isBlank(v));
         if (f.required && isBlank(v) && (!a.diff || changed || !f.only || moved.has(f.only.field))) throw new Error(`${f.label} : à remplir.`);
-        if (a.diff ? !changed : isBlank(v)) continue;
+        if (a.diff ? !changed : isBlank(v) && !(f.clearable && moved.has(f.name))) continue;
         if (f.type === "text" || f.type === "long") fits(f.label, v, f.max ?? (f.type === "text" ? 200 : 100_000)); // comme le serveur
         if (f.cols) v.forEach((row, k) => f.cols.forEach((c) => fits(`${f.label}, ligne ${k + 1}, ${c.label}`, row[c.name], c.max)));
         if (a.diff && isBlank(v) && v !== false && !f.clearable) throw new Error(`${f.label} : ce champ ne peut pas être vidé.`);

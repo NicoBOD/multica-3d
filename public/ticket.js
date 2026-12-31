@@ -444,7 +444,6 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       if (what === "quit") f.value === was && !tray.files.length ? (store(), end()) : ask(e.target.closest("button"), { text: f.value === was ? "Fermer sans joindre le fichier ?" : "Abandonner tes changements ?", choices: [{ label: "Continuer à écrire", run: () => f.focus() }, { label: "Abandonner", tone: "danger", run: () => ((f.value = was), store(), end()) }] });
       if (what !== "save" || save.disabled) return;
       const sent = f.value, text = sent.trim();
-      if (!text && was.trim()) return void ((err.hidden = false), (err.textContent = "Multica ne sait pas vider une description d’ici : laisse au moins un mot."));
       (save.disabled = true), (err.hidden = true);
       const old = was, wrote = text !== was.trim(), here = () => box.isConnected; // on a pu changer de ticket pendant l'envoi
       const back = () => (old.trim() ? undo.offer("Description enregistrée.", () => editor.once(() => act("issue-describe", { id: i.id, description: old }), "Description d’avant remise.")) : toast("Description enregistrée."));
