@@ -4,7 +4,7 @@ import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
 import { subscribeDevice } from "./subscribe.js";
 
-const APP = "painel-appli", HIDE = "painel-installer";
+const APP = "painel-appli", HIDE = "painel-installer", MOVED = "/abonnement-deplace";
 const secure = window.isSecureContext && "serviceWorker" in navigator;
 const touch = matchMedia("(pointer: coarse)").matches;
 export const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -73,12 +73,24 @@ export function createPhone({ app, push, detail, getAuth, toast, onOpen, onChang
   const able = secure && "PushManager" in window && "Notification" in window;
   const current = async () => (able ? ((await (await worker())?.pushManager.getSubscription()) ?? null) : null);
 
+  /** Le service worker n'a pas pu donner la nouvelle adresse de l'abonnement (session finie, voir sw.js) : la page s'en charge. Vrai si c'est réglé. */
+  async function moved(sub) {
+    const left = await (await caches.match(MOVED))?.text();
+    if (left === undefined) return true;
+    try {
+      server = await api("/api/push", { act: "move", endpoint: left, sub: sub.toJSON() });
+    } catch (e) {
+      if (e.status !== 409) return false; // on réessaiera
+    }
+    for (const k of await caches.keys()) await (await caches.open(k)).delete(MOVED);
+    return true;
+  }
   async function sync() {
     if (getAuth()?.auth) {
       const sub = await current().catch(() => null);
       server = await api(`/api/push${sub ? `?id=${await idOf(sub.endpoint)}` : ""}`).catch(() => server);
       // Le bureau a oublié cet appareil (coupé d'ailleurs, clé changée) : le navigateur aussi.
-      if (sub && server?.available && !server.on) await sub.unsubscribe().catch(() => {}), (server = { ...server, on: false });
+      if (sub && server?.available && !server.on && (await moved(sub).catch(() => true)) && !server.on) await sub.unsubscribe().catch(() => {}), (server = { ...server, on: false });
     } else server = null;
     show();
   }

@@ -157,3 +157,55 @@ test("abonnement refusé deux fois : oublié, et le journal dit par qui et avec 
   assert.deepEqual([said.sent, said.on, push.count, s.got.length], [false, false, 0, 2]);
   assert.deepEqual(log, ["notification du téléphone : push.exemple.org refuse ce nouvel abonnement (410)"]);
 });
+
+test("réseau coupé : la demande attend et repart, sauf ce qui est réglé entre-temps ou trop vieux (#168)", async () => {
+  const error = console.error, plans = [], got = [];
+  console.error = () => {};
+  let t = 1_800_000_000_000, down = true, open = new Set(["a", "b", "c"]);
+  const send = async () => {
+    if (down) throw Object.assign(new Error("coupé"), { code: "ENETUNREACH" });
+    return got.push(1), { status: 201 };
+  };
+  const push = createPush({ send, now: () => t, later: (fn, ms) => plans.push([fn, ms]), still: (i) => open.has(i.key) }), call = caller(push);
+  await call("POST", { act: "key" });
+  down = false, await call("POST", { act: "on", sub: phone(A).sub }), down = true, (got.length = 0);
+  assert.deepEqual(await push.tell([{ key: "a", kind: "blocked" }], () => null), [false]);
+  t += 60_000, await push.tell([{ key: "b", kind: "question" }], () => null);
+  assert.equal(plans.length, 1, "un seul nouvel essai prévu à la fois");
+  await plans[0][0]();
+  assert.deepEqual(plans.map(([, ms]) => ms), [30_000, 60_000], "de plus en plus espacés");
+  down = false, open.delete("a");
+  await plans[1][0]();
+  assert.deepEqual([got.length, plans.length], [1, 2], "parti une fois, plus rien à prévoir");
+  // Tout est réglé, ou douze heures ont passé : rien ne part.
+  for (const late of [() => open.clear(), () => (open = new Set(["c"]), (t += 13 * 3600_000))]) {
+    open = new Set(["c"]), down = true, (t += 60_000);
+    await push.tell([{ key: "c", kind: "blocked" }], () => null);
+    down = false, late();
+    await plans.at(-1)[0]();
+    assert.equal(got.length, 1);
+  }
+  console.error = error;
+});
+
+test("adresse changée par le navigateur : même appareil, même réglage, aucun message (#280)", async () => {
+  const error = console.error, B = `${A}-2`, C = `${A}-3`;
+  let status = 201, sent = 0;
+  console.error = () => {};
+  const push = createPush({ send: async () => (sent++, { status }), pause: async () => {} }), call = caller(push);
+  await call("POST", { act: "key" });
+  await call("POST", { act: "on", sub: phone(A).sub, detail: true });
+  const got = await call("POST", { act: "move", endpoint: A, sub: phone(B).sub });
+  assert.deepEqual([got.on, got.detail, push.count, sent], [true, true, 1, 1]);
+  // Le service a déjà refusé l'ancienne adresse : l'appareil n'est pas perdu pour autant.
+  status = 410, await push.tell([{ kind: "blocked" }], () => null);
+  assert.equal(push.count, 0);
+  assert.equal((await call("POST", { act: "move", endpoint: B, sub: phone(C).sub })).detail, true);
+  // Coupé par la personne : il ne revient pas tout seul.
+  await call("POST", { act: "clear" });
+  await assert.rejects(call("POST", { act: "move", endpoint: C, sub: phone(A).sub }), { status: 409 });
+  // Le navigateur n'a pas dit l'ancienne adresse : prévenu quand même, sans détail.
+  assert.deepEqual(await call("POST", { act: "move", endpoint: "", sub: phone(A).sub }).then((x) => [x.on, x.detail]), [true, false]);
+  await assert.rejects(call("POST", { act: "move", endpoint: "", sub: { ...phone(A).sub, endpoint: "https://10.0.0.1/x" } }), { status: 400 });
+  console.error = error;
+});

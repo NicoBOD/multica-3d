@@ -3,13 +3,24 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-/** Écrit à côté, puis remplace. mode : 0o600 pour ce que toi seul dois lire. */
-export async function writeJson(file, data, { mode = 0o644 } = {}) {
-  await mkdir(dirname(file), { recursive: true });
-  const next = `${file}.${process.pid}.tmp`;
-  await writeFile(next, JSON.stringify(data), { mode });
-  await rename(next, file);
+const lines = new Map(); // fichier → dernière écriture demandée
+
+/** Écrit à côté, puis remplace. Les écritures d'un même fichier passent l'une après l'autre. mode : 0o600 pour ce que toi seul dois lire. */
+export function writeJson(file, data, { mode = 0o644 } = {}) {
+  const text = JSON.stringify(data);
+  const job = (lines.get(file) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    await mkdir(dirname(file), { recursive: true });
+    const next = `${file}.${process.pid}.tmp`;
+    await writeFile(next, text, { mode });
+    await rename(next, file);
+  });
+  lines.set(file, job);
+  const free = () => lines.get(file) === job && lines.delete(file);
+  job.then(free, free);
+  return job;
 }
+/** Attend que tout ce qui est en route soit écrit, réussi ou non. */
+export const written = () => Promise.allSettled([...lines.values()]);
 
 /** Lit le fichier, ou null s'il n'existe pas encore. Illisible : il est mis de côté, jamais écrasé. */
 export async function readJson(file) {

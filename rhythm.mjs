@@ -1,6 +1,9 @@
 // Rythme des lectures de Multica : chaque lecture lance un programme, alors on lit souvent quand
 // quelqu'un regarde, et presque plus quand il n'y a personne.
 
+/** Moins de `ms` depuis `at` ? Une date à venir compte comme vieille : l'horloge de l'ordinateur a reculé. */
+export const within = (at, ms, now = Date.now()) => now >= at && now - at < ms;
+
 const IDLE_MS = 10_000; // une page est ouverte, mais personne n'y touche depuis longtemps
 const WITHOUT_STREAM = 75_000; // une page sans flux en direct redemande l'état ; au-delà, elle est partie
 
@@ -27,7 +30,7 @@ export function plan({ watched = true, idle = false, direct = false, boosted = f
 export function createPresence({ now = () => Date.now() } = {}) {
   const pages = new Map(); // page → 0 cachée, 1 affichée sans personne, 2 quelqu'un est là
   let seenAt = -Infinity;
-  const level = () => (now() - seenAt < WITHOUT_STREAM ? 2 : Math.max(0, ...pages.values()));
+  const level = () => (within(seenAt, WITHOUT_STREAM, now()) ? 2 : Math.max(0, ...pages.values()));
   /** Rend « vrai » si l'attention remonte (première page, ou premier geste après une absence) : il faut tout relire. */
   const arrive = (note) => {
     const before = level();
