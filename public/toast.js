@@ -34,7 +34,8 @@ export function createToast(page = document) {
     if (room !== page.body) watch.observe(room, { childList: true }); // une fenêtre qui se redessine les effacerait
   }
   const watch = new MutationObserver(() => settle());
-  for (const type of ["toggle", "close"]) page.addEventListener(type, () => shown.length && settle(), true);
+  // Sans message non plus, elle ne reste pas dans une fenêtre fermée : rouverte, la fenêtre passerait devant.
+  for (const type of ["toggle", "close"]) page.addEventListener(type, () => settle(shown.length || box.parentElement !== page.body), true);
 
   /**
    * action = { label, run, key } ajoute un bouton et sa touche ; ms = durée ; news : une annonce, que personne n'a demandée.

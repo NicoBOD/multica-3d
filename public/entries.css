@@ -92,7 +92,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 @media (max-width: 50rem) { .brand { position: absolute; } .brand img { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
 @media (max-width: 41.25rem) { .topbar { gap: 1px; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 1px; } }
 /* Encore plus serré (petite fenêtre, ou grande police) : les outils gardent leur nom pour les lecteurs d'écran seulement. */
-@media (min-width: 561px) and (max-width: 40rem) { .topbar { gap: 0; padding-inline: 6px; } .topbar :is(.views, .drop) { gap: 0; } :is(.topbar > button, .drop > button, .settings > summary, .views button) { min-width: 36px; padding-inline: 4px !important; } :is(.topbar > button, .drop > button, .settings > summary) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (min-width: 561px) and (max-width: 35rem) { .topbar { gap: 0; padding-inline: 6px; } .topbar :is(.views, .drop) { gap: 0; } :is(.topbar > button, .drop > button, .settings > summary, .views button) { min-width: 36px; padding-inline: 4px !important; } :is(.topbar > button, .drop > button, .settings > summary) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 560px) {
   /* Les outils en haut, les entrées en bas, sous le pouce. */
   .topbar { justify-content: space-between; height: auto; padding: max(4px, env(safe-area-inset-top)) 2px 4px; }

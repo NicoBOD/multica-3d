@@ -43,6 +43,10 @@ test("messages : ils entrent dans la fenêtre ouverte, et en sortent quand elle 
   page.open = [], heard.close();
   assert.equal(box.parentElement, page.body);
   assert.deepEqual(texts(), ["Avant.", "Message non envoyé."]);
+  page.open = [dlg], heard.toggle();
+  for (const x of [...box.children]) x.heard.click?.({ stopPropagation() {} });
+  page.open = [], heard.close();
+  assert.equal(box.parentElement, page.body, "vide aussi, elle quitte la fenêtre fermée : rouverte, celle-ci la couvrirait");
 });
 
 test("messages : une rafale d'annonces ne chasse ni un échec, ni un « Annuler », ni la réponse à un geste (#148)", (t) => {
