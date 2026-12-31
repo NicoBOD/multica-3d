@@ -559,9 +559,10 @@ export const READS = {
   "agent-runs": {
     params: [id],
     calls: { got: ["agent", "tasks", "{id}", "--limit=50"] },
-    // Une exécution ne donne que l'identifiant de son ticket : une seule lecture nomme ceux que l'agent a reçus.
-    more: ({ got }) => ([got, got?.tasks, got?.runs].find(Array.isArray)?.some((r) => r.issue_id) ? { "known?": ["issue", "list", "--limit=100", "--include-closed", "--fields=id,identifier,title", opt("--assignee-id", "id"), "--sort=created_at", "--direction=desc"] } : {}),
-    view: ({ got, known }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c, c.rows(known, "issues").find((i) => i.id === r.issue_id)), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
+    // Une exécution ne donne que l'identifiant de son ticket. Deux lectures les nomment presque tous : les tickets
+    // confiés à l'agent, et les derniers créés, où d'autres l'ont mentionné.
+    more: ({ got }) => ([got, got?.tasks, got?.runs].find(Array.isArray)?.some((r) => r.issue_id) ? Object.fromEntries([["mine?", [opt("--assignee-id", "id")]], ["last?", []]].map(([k, more]) => [k, ["issue", "list", "--limit=100", "--include-closed", "--fields=id,identifier,title", ...more, "--sort=created_at", "--direction=desc"]])) : {}),
+    view: ({ got, mine, last }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c, [...c.rows(mine, "issues"), ...c.rows(last, "issues")].find((i) => i.id === r.issue_id)), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
   },
   "agent-mcp": {
     params: [id],

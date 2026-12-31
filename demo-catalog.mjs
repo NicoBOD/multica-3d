@@ -78,6 +78,11 @@ export function createDemoCatalog({ agents, issues }) {
 
   const inbox = [["agent_question", "Deux chiffres diffèrent selon les sources : 12 % ou 14 % de visiteurs en plus. Lequel je publie ?\n\nJe conseille 12 % : c’est celui de l’office du tourisme.", 3], ["new_comment", "Le rapport est prêt, je l’ai joint au ticket.", 6], ["task_failed", "L’outil n’a pas répondu à temps.", 5], ["mentioned", "@Camille, peux-tu valider le titre ?", 7]].map(([type, summary, n], i) => ({ id: uid(950 + i, "9"), type, title: issues[n].title, summary, issue_id: issues[n].id, issue_identifier: issues[n].identifier, ...(i ? {} : { comment_id: ASKED }), actor_type: "agent", actor_id: agents[n].id, actor: agents[n].name, read: i > 1, created_at: ago(i * 5 + 1) }));
 
+  /** « 1d » ou une date : Multica rend toujours une date. */
+  const untilOf = (v) => {
+    const hours = { "30m": 0.5, "3h": 3, "1d": 24, "1w": 168 }[v];
+    return hours ? ago(-hours) : v;
+  };
   const wasRead = new Map(inbox.map((n) => [n.id, n.read]));
   const wakeUp = () => inbox.filter((n) => n.touched && (Date.now() - n.touched > 15 * 60_000 || Date.parse(n.until ?? NaN) <= Date.now())).forEach((n) => Object.assign(n, { box: undefined, until: undefined, touched: 0, read: wasRead.get(n.id) }));
 
@@ -156,7 +161,7 @@ export function createDemoCatalog({ agents, issues }) {
         if (!hits.length) return undefined;
         for (const n of hits) {
           if (b === "read" || b === "unread") n.read = b === "read";
-          else Object.assign(n, { box: { archive: "archived", snooze: "snoozed" }[b], until: flag(args, "--until") });
+          else Object.assign(n, { box: { archive: "archived", snooze: "snoozed" }[b], until: untilOf(flag(args, "--until")) });
           n.touched = Date.now();
         }
         return { action: b, count: hits.length };

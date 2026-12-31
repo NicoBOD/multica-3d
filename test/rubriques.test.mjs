@@ -106,11 +106,11 @@ test("commentaires : discussions dépliées, et les plus anciennes à un clic (#
 
 test("exécutions d’un agent : chaque ligne dit sur quoi il a travaillé (#83)", async () => {
   const run = (n, more) => ({ id: uid(n), agent_id: ID, status: "completed", created_at: "2026-01-01", ...more });
-  const o = office({ "agent tasks": [run(1, { kind: "direct", issue_id: uid(11), trigger_summary: "Corrige le titre" }), run(2, { kind: "direct", issue_id: uid(12) }), run(3, { kind: "doc_comment" }), run(4, { kind: "quick_create" })], "issue list": { issues: [{ id: uid(11), identifier: "ABC-11", title: "Page d’accueil" }] } });
+  const o = office({ "agent tasks": [run(1, { kind: "direct", issue_id: uid(11), trigger_summary: "Corrige le titre" }), run(2, { kind: "direct", issue_id: uid(12) }), run(3, { kind: "doc_comment" }), run(4, { kind: "quick_create" })], "issue list": (a) => ({ issues: a.includes(`--assignee-id=${ID}`) ? [] : [{ id: uid(11), identifier: "ABC-11", title: "Page d’accueil" }] }) });
   const { blocks: [{ items }] } = await o.read("agent-runs", { id: ID });
   assert.deepEqual(items.map((r) => [r.key, r.title]), [["ABC-11", "Page d’accueil"], [null, "Travail sur un ticket"], [null, "Réponse dans un document"], [null, "Création d’un ticket"]]);
   assert.deepEqual([items[0].sub[0], items[1].sub[0]], ["demande : Corrige le titre", { section: "tickets", id: uid(12), text: "voir le ticket" }]);
-  assert.equal(o.calls.filter((a) => a[0] === "issue").length, 1);
+  assert.equal(o.calls.filter((a) => a[0] === "issue").length, 2); // et non une lecture par ligne
 });
 
 test("numéro de ticket : tous les préfixes que Multica accepte (#85)", async () => {
