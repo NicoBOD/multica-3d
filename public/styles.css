@@ -95,6 +95,8 @@ button.primary:hover { background: var(--accent-hover); border-color: var(--acce
 button.danger { color: var(--bad); }
 button.danger:hover { background: var(--bad-soft); border-color: var(--bad); }
 button.wide { width: 100%; }
+/* Le nom d'une ligne cliquable : un vrai bouton pour le clavier et les lecteurs d'écran, sans en avoir l'air. */
+button.bare, button.bare:hover { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; white-space: inherit; }
 .icon-btn, .close { width: 32px; padding: 0; background: transparent; border-color: transparent; }
 input, textarea, select { background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; font-size: var(--sm); min-height: 32px; }
 input[type="checkbox"] { min-height: 0; padding: 0; width: 16px; height: 16px; margin: 0; flex: none; }
@@ -208,6 +210,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .agent:hover, .sched:hover { background: var(--panel-2); }
 .agent.selected, .sched.selected { background: var(--soft); }
 .agent .name, .sched .name { flex: 1; min-width: 0; }
+.agent button.bare { display: block; max-width: 100%; }
 .agent .name b { display: block; font-weight: 600; font-size: var(--sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent small, .sched small { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--xs); overflow: hidden; white-space: nowrap; }
 .agent small span { overflow: hidden; text-overflow: ellipsis; }

@@ -5,12 +5,15 @@ import { face } from "./faces.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { arrange, mark, score } from "./find.js";
+import { keepFocus } from "./keep-focus.js";
+import { put } from "./reread.js";
 import { LOCALE, TZ } from "./locale.js";
 import { named, opened, recents } from "./recent.js";
 import { statusClass, statusLabel } from "./statuses.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const redraw = (box, html) => keepFocus(box, () => put(box, html));
 const hm = (d = new Date()) => d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 
 // ---------- feed ao vivo ----------
@@ -18,7 +21,7 @@ const hm = (d = new Date()) => d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour
 export function createFeed(el, { onAgent, onSchedule, toast }) {
   let prev = null;
   const events = [];
-  let unread = 0;
+  let unread = 0, count = 0;
   el.innerHTML = `<div class="feed-head"><b>En direct</b><span class="muted small">depuis l’ouverture de la page</span><button type="button" class="feed-close icon-btn" aria-label="Fermer">${icon("x")}</button></div><ul class="feed-list"></ul>`;
   const list = el.querySelector(".feed-list");
   el.querySelector(".feed-close").onclick = () => (el.hidden = true);
@@ -30,16 +33,16 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 
   let quiet = false; // après une journée revue : on note, sans tout annoncer d'un coup
   function push(ev, notify) {
-    events.unshift({ ...ev, at: new Date() });
+    events.unshift({ ...ev, at: new Date(), n: ++count });
     events.length = Math.min(events.length, 60);
     unread++;
     if (notify && !quiet) toast(ev.text, ev.kind !== "bad");
   }
 
   function render() {
-    list.innerHTML = events.length
-      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}<span>${esc(e.text)}</span></li>`).join("")
-      : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`;
+    redraw(list, events.length
+      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}${e.a || e.s ? `<button type="button" class="bare" data-at="${e.n}">${esc(e.text)}</button>` : `<span>${esc(e.text)}</span>`}</li>`).join("")
+      : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`);
   }
 
   return {

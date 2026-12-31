@@ -162,10 +162,11 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       return `<span class="chip-ag ${i === 0 ? "lead" : ""}">${i === 0 ? `${icon("star")} ` : ""}${name}${offNote(byId(id))}
             ${i ? `<button type="button" data-lead="${id}" title="Nommer coordinateur" aria-label="Nommer ${name} coordinateur">${icon("star")}</button>` : ""}<button type="button" data-rm="${id}" title="Retirer" aria-label="Retirer ${name}">${icon("x")}</button></span>`;
     }).join("") : `<small class="muted">Clique sur les agents ci-dessous (ou utilise « Proposer »).</small>`), ...instead, ".meet-chosen [data-rm]", '[data-x="suggest"]');
-    for (const li of dlg.querySelectorAll("[data-pick]")) {
+    for (const li of dlg.querySelectorAll("li[data-pick]")) {
       const on = picked.includes(li.dataset.pick);
       if (on !== li.classList.contains("on")) li.querySelector(".ck").innerHTML = icon(on ? "check" : "plus");
       li.classList.toggle("on", on), li.classList.toggle("off", full && !on);
+      li.querySelector("[role=checkbox]").setAttribute("aria-checked", String(on));
     }
     dlg.querySelector("[type=submit]").disabled = picked.length < 2;
   }
@@ -176,7 +177,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       .filter((a) => !q || norm(a.name).includes(q) || norm(a.description).includes(q))
       .map((a) => `<li class="${a.state}" data-pick="${a.id}">
         <span class="dot ${a.state}"></span>${face(a)}
-        <span class="nm">${esc(a.name)}<small>${esc(a.machine)} · ${esc(a.provider)}${isOff(a) ? " · hors ligne" : a.state === "working" ? " · au travail" : ""}</small></span>
+        <span class="nm"><button type="button" class="bare" role="checkbox" aria-checked="false" data-pick="${a.id}">${esc(a.name)}</button><small>${esc(a.machine)} · ${esc(a.provider)}${isOff(a) ? " · hors ligne" : a.state === "working" ? " · au travail" : ""}</small></span>
         <span class="ck">${icon("plus")}</span></li>`)
       .join("");
   }

@@ -33,6 +33,7 @@ import { createPresence } from "./presence.js";
 import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
 import { holdFocus, keepFocus } from "./keep-focus.js";
+import { put } from "./reread.js";
 import { ENTRIES, MAKE, TOOLS, commands, entryOf, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
 import { LAYOUTS, layout, setLayout } from "./layouts.js";
@@ -161,7 +162,12 @@ $("#lost").addEventListener("click", (e) => {
   if (act) location.reload();
 });
 /** Ce qui ne marche qu'en 3D : attend que le bureau soit là s'il n'est pas encore chargé. */
-const in3d = (run) => (...a) => (office.ready === false ? (setView("3d"), void office.load().then(() => run(...a), () => {})) : run(...a));
+const in3d = (run) => (...a) => {
+  if (office.ready !== false) return run(...a);
+  const back = holdFocus();
+  setView("3d"), back(); // le bouton d'où l'on vient a disparu avec son écran
+  office.load().then(() => run(...a), () => {});
+};
 let unified = false;
 let garden = null; // fiche du jardin (mode muslim), créée plus bas
 let prayer = null; // heures de prière (mode muslim), créé plus bas
@@ -364,6 +370,9 @@ function visible(a, byState = true) {
   return finder(query)(hay);
 }
 
+/** N'écrit que ce qui a changé, et la main reste où elle était : une lecture passe toutes les quelques secondes. */
+const redraw = (box, html) => keepFocus(box, () => put(box, html));
+
 function renderStats() {
   const worked = data.agents.filter((a) => a.today?.runs);
   const runs = worked.reduce((t, a) => t + a.today.runs, 0);
@@ -379,13 +388,13 @@ function renderFilters() {
       ? k === "all" ? data.agents.length : data.agents.filter((a) => a.state === k).length
       : k === "all" ? data.schedules.length : data.schedules.filter((s) => s.status === k).length;
   const opts = agents ? [["all", "Tous"], ...Object.entries(STATES).map(([k, v]) => [k, v.label])] : SCHED_FILTERS;
-  $("#filters").innerHTML =
+  redraw($("#filters"),
     `<div class="segmented">${opts
       .map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${cur === k}" title="${k === "all" ? (agents ? "Tous les agents" : "Toutes les tâches") : `${l} : ${cnt(k)}. Un clic ne montre que ${agents ? "ces agents" : "ces tâches"}`}." aria-label="${l} : ${cnt(k)}">${agents && k !== "all" ? `<i class="dot ${k}"></i>` : l} ${cnt(k)}</button>`)
       .join("")}</div>` +
     (agents
       ? `<label class="check-line" title="Réunit les agents filtrés dans un seul open space"><input type="checkbox" data-unified ${unified ? "checked" : ""} /> Tous les agents dans un même open space</label>`
-      : `<button type="button" class="primary wide" data-new-sched>${icon("plus")} Nouvelle tâche planifiée</button>`);
+      : `<button type="button" class="primary wide" data-new-sched>${icon("plus")} Nouvelle tâche planifiée</button>`));
 }
 
 /** Ligne d'un agent : son visage, son nom, ce qu'il fait. */
@@ -398,7 +407,7 @@ function agentRow(a) {
   const t = a.today;
   return `<li class="agent ${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
     ${face(a, a.state)}
-    <span class="name"><b>${esc(a.name)}</b>${sub}</span>
+    <span class="name"><button type="button" class="bare" data-at="${a.id}"><b>${esc(a.name)}</b></button>${sub}</span>
     ${t?.runs ? `<span class="today-chip ${t.failed ? "bad" : ""}" title="Aujourd’hui : ${t.runs} exécution${t.runs > 1 ? "s" : ""}, ${t.failed} en échec">${t.runs}</span>` : ""}</li>`;
 }
 
@@ -407,16 +416,16 @@ function renderSide() {
   $("#side-count").textContent = side === "agents" ? data.agents.length : data.schedules.length;
   renderFilters();
   if (side === "schedules") {
-    schedUi.renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id });
+    keepFocus($("#schedule-list"), () => schedUi.renderScheduleList($("#schedule-list"), { data, query, filter: schedFilter, selectedId: sched.id }));
     return;
   }
   // Par état, ceux qui travaillent en premier : c'est ce qu'on vient voir.
   const groups = Object.entries(STATES)
     .map(([k, v]) => ({ k, label: v.group, agents: data.agents.filter((a) => a.state === k && visible(a)) }))
     .filter((g) => g.agents.length);
-  $("#agent-list").innerHTML = groups.length
+  redraw($("#agent-list"), groups.length
     ? groups.map((g) => `<li class="group"><i class="dot ${g.k}"></i>${g.label}<span class="count">${g.agents.length}</span></li>${g.agents.map(agentRow).join("")}`).join("")
-    : `<li class="empty">Aucun agent trouvé.</li>`;
+    : `<li class="empty">Aucun agent trouvé.</li>`);
 }
 
 /** Colonnes de consommation de la vue Liste, quand elle est connue. */
@@ -432,16 +441,16 @@ function renderMain() {
       .map((m) => ({ m, agents: data.agents.filter((a) => a.machine === m.name && visible(a)) }))
       .filter((g) => g.agents.length);
     const row = (a) => `<tr class="${a.id === selectedId ? "selected" : ""}" data-id="${a.id}">
-        <td><span class="who">${face(a)}<b>${esc(a.name)}</b></span></td>
+        <td><span class="who">${face(a)}<button type="button" class="bare" data-at="${a.id}"><b>${esc(a.name)}</b></button></span></td>
         <td><span class="state"><i class="dot ${a.state}"></i>${STATES[a.state].label}</span></td>
         <td>${esc(taskLabel(a) || "—")}</td>
         <td>${esc(a.squad ?? "—")}${a.leader ? " (chef)" : ""}</td>
         <td class="num">${a.today?.runs ?? 0}</td>${usageCells(a.id)}</tr>`;
-    $("#grid2d").innerHTML = `<table class="list"><thead><tr><th>Agent</th><th>État</th><th>Travail en cours</th><th>Équipe</th><th class="num">Aujourd’hui</th>${usage?.ready ? `<th class="num">Jetons du mois</th><th class="num"><button type="button" class="link" data-usage title="Voir la consommation de tous les agents">Tarif public</button></th>` : ""}</tr></thead>${groups
+    redraw($("#grid2d"), `<table class="list"><thead><tr><th>Agent</th><th>État</th><th>Travail en cours</th><th>Équipe</th><th class="num">Aujourd’hui</th>${usage?.ready ? `<th class="num">Jetons du mois</th><th class="num"><button type="button" class="link" data-usage title="Voir la consommation de tous les agents">Tarif public</button></th>` : ""}</tr></thead>${groups
       .map(({ m, agents }) => `<tbody><tr class="machine"><th colspan="${usage?.ready ? 7 : 5}"><i class="dot ${m.online ? "working" : "offline"}"></i>${esc(m.name)} <small>${agents.length} agent${agents.length > 1 ? "s" : ""}${m.online ? "" : ", machine éteinte"}</small></th></tr>${agents.map(row).join("")}</tbody>`)
-      .join("")}</table>${groups.length ? "" : `<div class="a-none"><p>Aucun agent ne correspond.</p><button type="button" data-unsearch>${icon("x")} Tout afficher</button></div>`}`;
+      .join("")}</table>${groups.length ? "" : `<div class="a-none"><p>Aucun agent ne correspond.</p><button type="button" data-unsearch>${icon("x")} Tout afficher</button></div>`}`);
   } else if (view === "agenda") {
-    schedUi.renderAgenda($("#agenda"), { data, query, filter: schedFilter, selectedId: sched.id });
+    keepFocus($("#agenda"), () => schedUi.renderAgenda($("#agenda"), { data, query, filter: schedFilter, selectedId: sched.id }));
   }
 }
 
