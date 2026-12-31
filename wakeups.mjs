@@ -5,7 +5,7 @@
 // quelqu'un ouvre la page. Rien ne se relit tout seul.
 
 export const MOST = 60;
-const AT_ONCE = 4, KEEP = 20_000, PAGE = 100;
+const AT_ONCE = 4, KEEP = 50_000, PAGE = 100;
 const OVER = new Set(["done", "closed", "cancelled"]);
 
 /** « ended » : terminé de lui-même ou ticket fermé, plus rien à en faire. */
@@ -16,7 +16,7 @@ export function scopeOf(w) {
 
 /** link() rend la liaison ({ api }) ou null. */
 export function createWakeups({ multica, link = () => null, rows, now = () => Date.now() }) {
-  const kept = new Map(); // ticket → { at, list }
+  const kept = new Map(); // ticket → { at, key, list }
 
   async function direct(api, stopped, mine) {
     const page = (scope) => api("GET", `/api/issue-wakeups?scope=${scope}&limit=${PAGE}`);
@@ -47,7 +47,7 @@ export function createWakeups({ multica, link = () => null, rows, now = () => Da
             unread++;
             continue;
           }
-          kept.set(i.id, (hit = { at: now(), list }));
+          kept.set(i.id, (hit = { at: now(), key: i.identifier, list }));
         }
         for (const w of hit.list) items.push({ ...w, issue_id: i.id, issue_identifier: i.identifier, issue_title: i.title });
       }
@@ -59,7 +59,8 @@ export function createWakeups({ multica, link = () => null, rows, now = () => Da
   }
 
   return {
-    async all({ stopped = false, mine = false } = {}) {
+    async all({ stopped = false, mine = false, fresh = false } = {}) {
+      if (fresh) kept.clear();
       const api = link()?.api;
       if (api) {
         try {
@@ -68,7 +69,10 @@ export function createWakeups({ multica, link = () => null, rows, now = () => Da
       }
       return sweep(stopped);
     },
-    /** Une action vient de changer un réveil : on relira. */
-    forget: () => kept.clear(),
+    /** Une action vient de changer les réveils de ce ticket (identifiant ou numéro), ou d'on ne sait lesquels : on relira. */
+    forget(ref = null) {
+      if (ref === null) return kept.clear();
+      for (const [id, v] of kept) if (id === ref || v.key === ref) kept.delete(id);
+    },
   };
 }

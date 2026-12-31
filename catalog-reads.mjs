@@ -59,8 +59,9 @@ function wakeWhat(w) {
 const STOPPED = { max_fires: "arrêté par Multica : nombre de réveils atteint", loop: "arrêté par Multica : il tournait en boucle", rate: "arrêté par Multica : trop de réveils en une heure" };
 /** Une page de réveils : à venir, ou arrêtés. */
 const wakeups = (stopped) => ({
+  params: [{ name: "fresh", type: "bool" }], // « Actualiser » relit tous les tickets, même ceux lus à l'instant
   calls: {},
-  gather: (c) => c.wakeups.all({ stopped, mine: c.canAct }),
+  gather: (c) => c.wakeups.all({ stopped, mine: c.canAct, fresh: c.params.fresh }),
   view: (got, c) => {
     const timed = (w) => w.next_fire_at && w.kind !== "event" && !w.condition;
     const row = (w) => {
@@ -1037,7 +1038,7 @@ export const SECTIONS = [
   { group: "Automatismes", id: "flux", label: "Flux de travail", icon: "workflow", what: "Les étapes d’un ticket et qui prend le relais.", list: "workflows", create: ["workflow-create"], tabs: [{ id: "resume", label: "Étapes", read: "workflow" }] },
   {
     group: "Automatismes", id: "reveils", label: "Réveils", icon: "hourglass", what: "Les agents qui vont revenir d’eux-mêmes sur un ticket.",
-    pages: [{ id: "avenir", label: "À venir", icon: "alarm-clock", read: "wakeups-active" }, { id: "arretes", label: "Arrêtés", icon: "pause", read: "wakeups-stopped" }],
+    pages: [{ id: "avenir", label: "À venir", icon: "alarm-clock", read: "wakeups-active", fresh: true }, { id: "arretes", label: "Arrêtés", icon: "pause", read: "wakeups-stopped", fresh: true }],
   },
   { group: "Contenu", id: "documents", label: "Documents", icon: "file-text", what: "Les textes partagés avec les agents.", list: "docs", search: "Chercher dans les documents…", create: ["doc-create", "folder-create"], filters: [{ name: "scope", label: "Visibles par", options: [["", "Tous"], ["workspace", "Tout l’espace de travail"], ["private", "Moi seulement"]] }], tabs: [{ id: "resume", label: "Contenu", read: "doc" }, { id: "historique", label: "Historique", read: "doc-history" }, { id: "commentaires", label: "Commentaires", read: "doc-comments" }] },
   { group: "Contenu", id: "depots", label: "Dépôts", icon: "git-branch", what: "Le code que les agents peuvent récupérer.", list: "repos", create: ["repo-add"] },

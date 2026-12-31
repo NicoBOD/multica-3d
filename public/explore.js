@@ -394,8 +394,9 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         return { error: e.message };
       }
     };
-    const params = itemId ? { id: itemId } : {};
     const t = currentTab();
+    const params = itemId ? { id: itemId } : loadItem.fresh && t?.fresh ? { fresh: 1 } : {};
+    loadItem.fresh = false;
     await Promise.all([
       detail && !again ? null : read(first.read, params).then((v) => {
         if (mine !== loadItem.n) return;
@@ -925,11 +926,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if ("reload" in s) {
       options.clear();
       fillFilters();
-      loadItem.stale = true;
+      loadItem.stale = loadItem.fresh = true;
       return section.pages ? loadItem() : loadList({ keep: true });
     }
     if ("reloadItem" in s) {
-      loadItem.stale = true;
+      loadItem.stale = loadItem.fresh = true;
       return section.tabs || section.pages ? loadItem() : loadList({ keep: true });
     }
     if ("clear" in s) {

@@ -57,6 +57,13 @@ function quiet(e, args) {
   return e;
 }
 
+/** Les listes de noms et de choix que change une famille d'actions : seules celles-là sont à relire. Absente d'ici : toutes. */
+export const TOUCHES = {
+  issue: [], issues: [], comment: [], wakeup: [], inbox: [], schedule: [], doc: [], view: [], repo: [], workspace: [],
+  agent: ["agents"], squad: ["squads"], member: ["members"], profile: ["members"], project: ["projects"], label: ["labels", "skillLabels"], status: ["statuses"], workflow: ["workflows"], skill: ["skills"],
+  runtime: ["runtimes", "agents"], property: ["properties"], mcp: ["mcp"], quick: ["quickActions"], folder: ["folders"],
+};
+
 export function createCatalog({ multica: cli, clean, footer = "", onChange = () => {}, files: joined = null, link = () => null, ttlMs = 30_000, now = () => Date.now(), appUrl = process.env.DEMO === "1" ? async () => null : readAppUrl }) {
   const multica = async (args, options) => {
     try {
@@ -115,28 +122,30 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     quickActions: async () => rows(await lookup("quickActions", ["quick-action", "list"]), "quick_actions", "actions"),
   };
 
-  /** Traduit les identifiants en noms ; une liste illisible laisse simplement le nom générique. */
-  async function names() {
-    const [agents, squads, members, projects, runtimes] = await Promise.all(
-      ["agents", "squads", "members", "projects", "runtimes"].map((k) => LISTS[k]().catch(() => [])),
-    );
-    const map = (list, name) => new Map(list.map((x) => [x.id, clean(name(x))]));
-    const people = new Map(members.flatMap((m) => [[m.user_id, clean(m.name)], [m.id, clean(m.name)]]));
-    const of = { agent: map(agents, (a) => a.name), squad: map(squads, (s) => s.name), member: people, user: people };
-    const project = map(projects, (p) => p.title);
-    const runtime = map(runtimes, (r) => r.custom_name || r.name);
+  /**
+   * Traduit les identifiants en noms ; une liste illisible laisse simplement le nom générique. `lists` : celles déjà
+   * lues ; `used` retient celles que la page demande : une rubrique qui ne montre personne ne lit pas les membres.
+   */
+  const NAMED = { agents: (a) => a.name, squads: (s) => s.name, members: (m) => m.name, projects: (p) => p.title, runtimes: (r) => r.custom_name || r.name };
+  function names(lists, used) {
+    const find = (kind, id) => {
+      used.add(kind);
+      const x = lists.get(kind)?.find((y) => y.id === id || (kind === "members" && y.user_id === id));
+      return x && clean(NAMED[kind](x));
+    };
     return {
       /** { agent, text } pour un agent (cliquable), { text } pour les autres. */
       who(type, id) {
         if (!id) return null;
-        const text = of[type]?.get(id);
+        const kind = { agent: "agents", squad: "squads", member: "members", user: "members" }[type], text = kind && find(kind, id);
         if (type === "agent") return { agent: id, text: text ?? "agent retiré" };
         return { text: text ?? { squad: "équipe", system: "Multica" }[type] ?? "membre" };
       },
-      project: (id) => (id ? { section: "projets", id, text: project.get(id) ?? "projet" } : null),
-      runtime: (id) => (id ? { section: "machines", id, text: runtime.get(id) ?? "machine retirée" } : null),
+      project: (id) => (id ? { section: "projets", id, text: find("projects", id) ?? "projet" } : null),
+      runtime: (id) => (id ? { section: "machines", id, text: find("runtimes", id) ?? "machine retirée" } : null),
     };
   }
+  const wanted = new Map(); // lecture → listes de noms qu'elle a demandées la fois d'avant
 
   // ---------- choix des listes déroulantes ----------
 
@@ -209,13 +218,14 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       return [k.replace("?", ""), await (k.endsWith("?") ? p.catch(() => null) : p)];
     })));
     const all = async () => {
-      if (r.gather) return r.gather({ wakeups: wakes, canAct });
+      if (r.gather) return r.gather({ wakeups: wakes, canAct, params });
       const first = await ask(typeof r.calls === "function" ? r.calls(params) : r.calls);
       return r.more ? { ...first, ...(await ask(r.more(first))) } : first;
     };
-    const [who, res] = await Promise.all([names(), all()]);
-    const view = r.view(res, {
-      ...who,
+    const lists = new Map(), fetchNames = (kinds) => Promise.all([...kinds].filter((k) => !lists.has(k)).map(async (k) => lists.set(k, await LISTS[k]().catch(() => []))));
+    const [res] = await Promise.all([all(), fetchNames(wanted.get(name) ?? [])]);
+    const used = new Set(), draw = () => r.view(res, {
+      ...names(lists, used),
       params,
       rows,
       clean,
@@ -228,6 +238,10 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       canAct,
       linked: Boolean(link()), // les discussions sont activées
     });
+    let view = draw();
+    // Un premier dessin dit de quels noms la page a besoin ; les suivants les trouvent.
+    if ([...used].some((k) => !lists.has(k))) await fetchNames(used), (view = draw());
+    wanted.set(name, used);
     return canAct ? view : withoutValues(view);
   }
 
@@ -308,8 +322,10 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     if (now?.ask) return { ok: false, ask: now.ask };
     Object.assign(params, now);
     const done = () => {
-      kept.clear();
-      wakes.forget();
+      const [family] = name.split("-"), lists = Object.hasOwn(TOUCHES, family) ? TOUCHES[family] : [...kept.keys()];
+      for (const k of lists) kept.delete(k);
+      if (family === "wakeup") wakes.forget(params.id);
+      else if (family === "agent" || family === "runtime") wakes.forget(); // un agent rangé ne revient plus
       Promise.resolve(onChange()).catch(() => {});
     };
     if (a.download) return { ok: true, id: null, file: await runDownload(a, params, withTempFile) };

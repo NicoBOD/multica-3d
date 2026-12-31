@@ -1,7 +1,8 @@
 // Les rubriques de Multica : tris, recherche, noms affichés et nombre de commandes lancées.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCatalog } from "../catalog.mjs";
+import { TOUCHES, createCatalog } from "../catalog.mjs";
+import { ACTIONS } from "../catalog-actions.mjs";
 import { checkField } from "../catalog-fields.mjs";
 import { SECTIONS } from "../catalog-reads.mjs";
 import { createDemoCli } from "../demo.mjs";
@@ -120,4 +121,22 @@ test("numéro de ticket : tous les préfixes que Multica accepte (#85)", async (
   const { act, calls } = office();
   await act("issue-create", { title: "T", parent: "3D-12" });
   assert.ok(calls.at(-1).includes("--parent=3D-12"));
+});
+
+test("noms : une rubrique ne lit que les listes dont elle montre un nom (#78)", async () => {
+  const names = { "agent list": [{ id: ID, name: "Alix" }], "workspace member": [{ id: uid(2), user_id: uid(3), name: "Camille" }], "project list": [{ id: ID, title: "Site" }], "runtime list": [{ id: ID, name: "PC" }] };
+  const o = office({ ...names, "label list": [{ id: ID, name: "Web" }], "repo list": [], "issue list": { issues: [{ id: ID, identifier: "ABC-1", title: "T", status: "todo", assignee_type: "agent", assignee_id: ID, project_id: ID }] } });
+  const run = async (fn) => ((o.calls.length = 0), await fn(), o.calls.map((a) => a.slice(0, 2).join(" ")));
+  assert.deepEqual(await run(() => o.read("labels", {})), ["label list"]);
+  assert.deepEqual(await run(() => o.read("repos", {})), ["repo list"]);
+  assert.deepEqual(await run(async () => {
+    const { rows: [r] } = await o.read("issues", {});
+    assert.deepEqual(r.sub, [{ agent: ID, text: "Alix" }, { section: "projets", id: ID, text: "Site" }]);
+  }), ["issue list", "agent list", "project list"]);
+  // Marquer un message comme lu ne fait relire aucun nom ; archiver un agent, seulement les agents.
+  await o.act("inbox-read", { id: ID });
+  assert.deepEqual(await run(() => o.read("issues", {})), ["issue list"]);
+  await o.act("agent-archive", { id: ID });
+  assert.deepEqual((await run(() => o.read("issues", {}))).sort(), ["agent list", "issue list"]);
+  for (const k of Object.keys(ACTIONS)) assert.ok(TOUCHES[k.split("-")[0]], `${k} : quelles listes change-t-il ?`);
 });
