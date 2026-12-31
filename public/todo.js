@@ -418,7 +418,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   function open(key = null, { answer = false } = {}) {
     if (el.hidden) handled = 0;
     el.hidden = false, menu = false;
-    wish = key ?? back, back = null;
+    wish = key, back = null;
     onOpen();
     render();
     if (!answer) return box.focus({ preventScroll: true }), load();
@@ -435,7 +435,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
 
   return {
     open, close, load, reload,
-    toggle: () => (el.hidden ? open() : close()),
+    toggle: () => (el.hidden ? open(back) : close()),
     get isOpen() {
       return !el.hidden;
     },

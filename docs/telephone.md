@@ -16,3 +16,5 @@ L’icône sur l’écran d’accueil et les notifications demandent une adresse
 4. **Activez les notifications, depuis le téléphone** : Réglages ⚙️, « Me prévenir », « Prévenir cet appareil », puis autorisez. Ce bouton abonne l’appareil sur lequel vous touchez : le faire sur l’ordinateur ne prévient pas le téléphone. Sur iPhone, ouvrez d’abord le bureau par son icône.
 
 Un message « Les notifications sont activées » arrive aussitôt. S’il est refusé, fermez le navigateur, rouvrez-le et réessayez ; le journal du serveur donne le service et le code (`notification du téléphone : … refuse ce nouvel abonnement`).
+
+Si le réseau du serveur coupe, la notification repart à son retour, pendant douze heures au plus et seulement si le point attend encore. Ce qui est arrivé pendant un arrêt du bureau s’annonce au démarrage suivant.
