@@ -38,3 +38,10 @@ test("tickets : les urgents et les échéances les plus proches d’abord (#23)"
   const rank = (r) => ["urgent", "high", "medium", "low"].indexOf(r.sub.find((x) => x?.priority)?.priority ?? "none"), at = rows.map(rank).map((n) => (n < 0 ? 9 : n));
   assert.deepEqual(at, [...at].sort((a, b) => a - b));
 });
+
+test("tickets : une relecture peut demander jusqu’à cent lignes d’un coup (#77)", async () => {
+  const { read, calls } = office({ "issue list": { issues: [{ id: ID, identifier: "ABC-1", title: "T", status: "todo" }], has_more: true } });
+  assert.deepEqual((await read("issues", { count: "100", offset: "100" })).next, { offset: 101 });
+  assert.ok(calls.find((a) => a[1] === "list" && a.includes("--fields=id,identifier,title,status,priority,assignee_type,assignee_id,project_id,updated_at,last_activity_at,due_date")).includes("--limit=100"));
+  await assert.rejects(read("issues", { count: "101" }), { status: 400 });
+});

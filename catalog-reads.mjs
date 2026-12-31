@@ -137,12 +137,13 @@ export const READS = {
     params: [
       { name: "q", type: "text", max: 200 }, { name: "status", type: "slug" }, { name: "priority", type: "enum", options: Object.entries(PRIORITY) }, { name: "project", type: "id" }, { name: "assignee", type: "id" },
       { name: "sort", type: "enum", options: [["updated", ""], ["created_at", ""], ["priority", ""], ["due_date", ""], ["title", ""]] }, { name: "closed", type: "bool" }, { name: "offset", type: "int", max: 100_000 },
+      { name: "count", type: "int", min: 1, max: 100 }, // une relecture rend d'un coup ce qui était déjà chargé
     ],
     // Pour Multica, « urgent » vaut 0 et « sans priorité » 4 : c'est l'ordre croissant qui met les urgents et les retards devant.
     calls: (p) => ({
       list: p.q
         ? ["issue", "search", "--limit=50", "--include-closed", opt("--project", "project"), tail("q")]
-        : ["issue", "list", "--limit=50", `--fields=${ISSUE_FIELDS}`, opt("--status", "status"), opt("--priority", "priority"), opt("--project", "project"), opt("--assignee-id", "assignee"),
+        : ["issue", "list", p.count ? opt("--limit", "count") : "--limit=50", `--fields=${ISSUE_FIELDS}`, opt("--status", "status"), opt("--priority", "priority"), opt("--project", "project"), opt("--assignee-id", "assignee"),
           ...(["priority", "due_date", "title"].includes(p.sort) ? [opt("--sort", "sort"), "--direction=asc"] : ["--sort=created_at", "--direction=desc"]), on("--include-closed", "closed"), opt("--offset", "offset")],
     }),
     view: ({ list }, c) => {

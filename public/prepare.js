@@ -28,8 +28,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
       ${pack.need ? `<p class="prep-need">${icon("circle-alert")}<span>${esc(pack.need)}</span></p>` : ""}
       ${Object.keys(GROUPS).map((k) => [k, rows.filter((r) => r.kind === k)]).filter(([, list]) => list.length).map(([k, list]) => `<fieldset><legend>${GROUPS[k]}<small class="muted">${HINT[k]}</small></legend><ul>${list.map(line).join("")}</ul></fieldset>`).join("")}
       <label><span>Agent qui s’en charge</span><select name="agent"><option value="">Choisir…</option>${agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${offNote(a)}</option>`).join("")}</select><small class="muted">Obligatoire pour une tâche planifiée. Sans choix, une action rapide s’adresse au responsable du ticket.</small></label>
-      <p class="error" role="alert" hidden></p>
-      <footer><button type="button" data-close>Fermer</button><button type="submit" class="primary" disabled>${icon("plus")} <span>Créer</span></button></footer></form>`;
+      <footer><p class="error" role="alert" hidden></p><button type="button" data-close>Fermer</button><button type="submit" class="primary" disabled>${icon("plus")} <span>Créer</span></button></footer></form>`;
   }
   const $ = (s) => dlg.querySelector(s), li = (r) => $(`[data-row="${r.key}"]`);
   const picked = () => rows.filter((r) => li(r).querySelector("input").checked && !r.done);
@@ -52,7 +51,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
     await act("workflow-create", { name: flow.label, description: flow.about, steps });
   }
   async function submit() {
-    const list = picked(), agent = $("select").value, err = $("form > .error"), empty = list.find((r) => r.blank && !li(r).querySelector(".prep-blank input").value.trim());
+    const list = picked(), agent = $("select").value, err = $("footer > .error"), empty = list.find((r) => r.blank && !li(r).querySelector(".prep-blank input").value.trim());
     err.hidden = true;
     if (busy || !list.length) return;
     if (empty) return void ((err.hidden = false), (err.textContent = `« ${empty.m.label} » : écris ${empty.blank}.`), li(empty).querySelector(".prep-blank input").focus());

@@ -164,7 +164,9 @@ dialog.x-dlg { width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: 
 .x-confirm { display: flex; gap: 10px; padding: 10px 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); }
 .x-confirm.bad { background: var(--bad-soft); color: var(--bad); }
 .x-confirm .i { flex: none; margin-top: 1px; }
-.x-dlg footer { position: sticky; bottom: -1px; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 2px; background: var(--panel); }
+.x-dlg footer { position: sticky; bottom: -1px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 0 2px; background: var(--panel); }
+.x-dlg footer p { flex: 1 1 100%; max-height: 7.5em; overflow-y: auto; } /* toujours visible, même quand le formulaire dépasse l'écran */
+.x-dlg [aria-busy="true"], #multica [aria-busy="true"] { opacity: 0.55; cursor: progress; }
 /* Une question de plus avant d'enregistrer ou de fermer, à la place des boutons. */
 .x-ask { position: sticky; bottom: 0; display: grid; gap: 12px; padding: 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); }
 .x-ask p { display: flex; gap: 10px; }
