@@ -74,6 +74,7 @@ test("toute réponse interdit de deviner le type, et la page refuse les cadres",
     const page = await s.text("/");
     assert.match(page.headers["content-security-policy"], /script-src 'self' 'sha256-/), assert.equal(page.headers["x-frame-options"], "DENY");
     assert.match(page.body.toString(), /<title>Bureau des agents · Chez &#34;Nico&#34;<\/title>/);
+    assert.match(page.body.toString(), /<h1>Chez &#34;Nico&#34;<\/h1>/); // le nom affiché en haut suit le réglage, lui aussi (#104)
     assert.match((await s.text("/looks.js")).body.toString(), /"Polo Chez \\"Nico\\""/);
   } finally {
     await s.stop();

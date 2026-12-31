@@ -86,8 +86,11 @@ export function guardedHosts({ allowed, host, open, publicUrl }) {
   const own = URL.canParse(publicUrl ?? "") ? new URL(publicUrl).hostname : null;
   return { has: (name) => LOOPBACK.includes(name) || name === own || /^\d{1,3}(\.\d{1,3}){3}$|^\[[\da-f:.]+\]$|^[\w-]+$|\.(localhost|local|lan|internal|home\.arpa|ts\.net)$|\.(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]+$/.test(name) };
 }
-/** Demande passée par un relais, d'après ses en-têtes. Leur absence ne prouve rien : un relais peut n'en poser aucun. */
-export const relayed = (req) => ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded", "via", "cf-connecting-ip", "tailscale-user-login"].some((h) => req.headers[h]);
+/**
+ * Demande passée par un relais, d'après ses en-têtes ou son HTTP/1.0 : aucun navigateur ne le parle plus, nginx réglé
+ * au plus court, si. L'absence de ces signes ne prouve rien : un relais peut n'en laisser aucun.
+ */
+export const relayed = (req) => req.httpVersion === "1.0" || ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded", "via", "cf-connecting-ip", "tailscale-user-login"].some((h) => req.headers[h]);
 
 /** Un réglage oui/non. Une valeur inconnue est signalée, et vaut non. */
 export function readYes(value, name) {

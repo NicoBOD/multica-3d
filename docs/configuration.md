@@ -75,7 +75,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 - Sans mot de passe, toute personne qui atteint l’adresse voit les noms des agents, les titres des tickets et des extraits de leur travail.
 - Par défaut, il n’écoute que sur la machine locale (`127.0.0.1`). Pour l’ouvrir plus largement, placez-le derrière HTTPS (exemple dans `deploy/Caddyfile.example`) et ajoutez `COOKIE_SECURE=1`.
 - Sans mot de passe, un bureau local n’accepte que `localhost`, une adresse en chiffres, un nom sans point ou de réseau local (`.local`, `.lan`, `.internal`, `.home.arpa`), un nom inventé comme `multica.3d`, un nom Tailscale (`….ts.net`) et celui de `PUBLIC_URL`. Un site malveillant ne peut donc pas lire le bureau en faisant pointer son nom vers votre machine. Derrière un relais avec votre propre nom de domaine, ajoutez ce nom à `ALLOWED_HOSTS` : la page « Adresse non autorisée » le rappelle.
-- **N’utilisez jamais `OPEN_READ` derrière un relais ou un tunnel.** Le bureau refuse les demandes qui portent l’en-tête d’un relais (`X-Forwarded-For`, `Via`…), mais certains relais n’en ajoutent aucun : leurs visiteurs passent alors pour cet ordinateur, et lisent tout. Pour un accès à distance, mettez un mot de passe.
+- **N’utilisez jamais `OPEN_READ` derrière un relais ou un tunnel.** Le bureau refuse les demandes qui portent l’en-tête d’un relais (`X-Forwarded-For`, `Via`…) ou qui arrivent en HTTP/1.0, comme derrière un nginx réglé au plus court, mais certains relais ne laissent aucun signe : leurs visiteurs passent alors pour cet ordinateur, et lisent tout. Pour un accès à distance, mettez un mot de passe.
 
 ## Réglages
 
@@ -107,7 +107,7 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 | `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
 | `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
-| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : titre de l’onglet, icône du téléphone, enseigne, polo et photos (le titre « Bureau des agents » ne change pas). Logo : adresse d’une image |
+| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : en haut de la page et sur la page de connexion (sans ce réglage, « Bureau des agents »), titre de l’onglet, icône du téléphone, enseigne, polo et photos. Logo : adresse d’une image |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `TALK_FILE` | `data/talks.json` | Ticket de conversation de chaque agent, gardé sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
