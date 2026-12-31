@@ -1039,7 +1039,7 @@ addEventListener("load", () => setTimeout(phone.start, 1500));
 if (document.readyState === "complete") setTimeout(phone.start, 1500);
 
 syncPlaces();
-refresh();
+const firstRead = refresh();
 connectLive();
 
 
@@ -1504,7 +1504,9 @@ createBack({
 // Tout est prêt : l'écran d'ouverture peut s'afficher.
 // Ces modes lisent la scène dès leur ouverture : ils la font venir d'abord.
 for (const [o, names] of [[photo, ["open", "toggle"]], [furnish, ["show", "toggle"]], [replay, ["open"]], [film, ["open"]]]) for (const k of names) o[k] = in3d(o[k].bind(o));
-if (view === "3d") document.body.dataset.view = "3d", bar.sync("3d"), syncPad(), firstHelp(), office.setPaused(false);
+if (view === "3d") document.body.dataset.view = "3d", bar.sync("3d"), syncPad(), firstHelp();
+// Construire la scène occupe la machine un moment : la liste s'affiche d'abord, si Multica répond vite.
+if (view === "3d") Promise.race([firstRead, new Promise((r) => setTimeout(r, 400))]).then(() => requestAnimationFrame(() => setTimeout(() => view === "3d" && office.setPaused(false))));
 if (view === "home") setView("home");
 document.documentElement.dataset.ready = "oui"; // voir le petit script à la fin d'index.html
 if ($("#error").dataset.start) $("#error").hidden = true, delete $("#error").dataset.start;
