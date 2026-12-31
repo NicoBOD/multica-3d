@@ -41,7 +41,7 @@ export function visitor(req, relays = new Set()) {
 
 /** onLogout : prévient que des pages ouvertes n'ont plus de session. file : les sessions fermées, gardées d'un démarrage à l'autre. */
 export function createLogin({ env = process.env, port = "", file = null, onLogout = () => {}, now = () => Date.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  const given = String(env.ADMIN_PASSWORD_HASH ?? "").trim(), stored = readHash(given);
+  const given = String(env.ADMIN_PASSWORD_HASH ?? ""), stored = readHash(given);
   if (given && !stored) console.error("ADMIN_PASSWORD_HASH est abîmée : toute connexion est refusée. Refais-la avec « npm run hash -- 'ton mot de passe' » et copie-la entière, entre apostrophes simples (le signe $ disparaît entre guillemets).");
   const hours = readHours(env.SESSION_HOURS), secure = readYes(env.COOKIE_SECURE, "COOKIE_SECURE");
   const relays = new Set(String(env.TRUSTED_PROXY ?? "").split(",").map((s) => s.trim()).filter(Boolean));
@@ -93,7 +93,7 @@ export function createLogin({ env = process.env, port = "", file = null, onLogou
   async function attempt(req, password) {
     if (!stored) return { status: 503, error: "Le mot de passe de ce bureau est mal réglé. Le journal du serveur dit comment le corriger." };
     const who = visitor(req, relays);
-    for (const [k, f] of failures) if (now() - f.at > LOCK) failures.delete(k);
+    for (const [k, f] of failures) if (Math.abs(now() - f.at) > LOCK) failures.delete(k); // abs : une horloge reculée bloquerait pour des heures
     const f = failures.get(who) ?? { count: 0, at: 0, until: 0 };
     if (f.until > now()) return { status: 429, error: `Trop de tentatives. Réessaie dans ${minutes(f.until - now())}.`, after: Math.ceil((f.until - now()) / 1000) };
     if (waiting >= LINE) return { status: 429, error: "Trop de tentatives en même temps. Réessaie dans quelques secondes.", after: 5 };

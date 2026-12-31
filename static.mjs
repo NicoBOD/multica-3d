@@ -40,7 +40,7 @@ export const SAFE_HEADERS = { "x-content-type-options": "nosniff", "referrer-pol
 export function pageHeaders(html, { logo = "" } = {}) {
   const own = [...String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter(([, attrs]) => !/\bsrc=/.test(attrs))
     .map(([, , code]) => `'sha256-${createHash("sha256").update(code.replace(/\r\n?/g, "\n")).digest("base64")}'`); // le navigateur lit les fins de ligne ainsi
-  const from = /^https?:/.test(logo) && URL.canParse(logo) ? ` ${new URL(logo).origin}` : "";
+  const at = /^(https?:)?\/\//i.exec(logo) && URL.canParse(logo, "http://x") ? new URL(logo, "http://x") : null, from = at ? ` ${/^h/i.test(logo) ? at.origin : at.host}` : ""; // « //site/logo.svg » suit le protocole de la page
   const policy = { "default-src": "'self'", "script-src": ["'self'", ...own].join(" "), "style-src": "'self' 'unsafe-inline'", "img-src": `'self' data: blob:${from}`, "media-src": "'self' blob:",
     "connect-src": "'self' blob: data:", "object-src": "'none'", "base-uri": "'none'", "form-action": "'self'", "frame-ancestors": "'none'" };
   return { "content-security-policy": Object.entries(policy).map((d) => d.join(" ")).join("; "), "x-frame-options": "DENY" };

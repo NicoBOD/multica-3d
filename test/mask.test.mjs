@@ -36,7 +36,7 @@ test("les clés et les jetons courants sont masqués", () => {
 const NAMED = {
   "password: \"avec des espaces\"": "password: \"[secret]\"", "Mot de passe : azerty": "Mot de passe : [secret]", "**Mot de passe :** azerty12": "**Mot de passe :** [secret]", "mot de passe : « soleil 12 »": "mot de passe : «[secret]»",
   "password=12345678": "password=[secret]", "senha: segredo1": "senha: [secret]", "{\"client_secret\":\"soleil\"}": "{\"client_secret\":\"[secret]\"}", "{\\\"token\\\":\\\"abc123def\\\"}": "{\\\"token\\\":\\\"[secret]\\\"}",
-  "APP_SECRET=soleil": "APP_SECRET=[secret]", "token: abc123": "token: [secret]", [`SESSION_SECRET=${SHA256}`]: "SESSION_SECRET=[secret]", "api_key = 'k1k2k3'": "api_key = '[secret]'",
+  "APP_SECRET=soleil": "APP_SECRET=[secret]", "client_secret=soleilvert": "client_secret=[secret]", "JWT_SECRET: soleil": "JWT_SECRET: [secret]", "?access_token=abcdefgh&page=2": "?access_token=[secret]", "token: abc123": "token: [secret]", [`SESSION_SECRET=${SHA256}`]: "SESSION_SECRET=[secret]", "api_key = 'k1k2k3'": "api_key = '[secret]'",
   "Authorization: Basic dXRpbDptb3Q=": "Authorization: Basic [secret]", "-H 'Authorization: Bearer abc.def-123456'": "-H 'Authorization: Bearer [secret]'", "bearer abcdef123456": "bearer [secret]",
   "postgres://bob:soleil@base:5432/x": "postgres://bob:[secret]@base:5432/x", "https://hooks.slack.com/services/T0123/B0123/abcDEFghi": "https://hooks.slack.com/services/[secret]",
 };

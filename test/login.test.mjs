@@ -30,6 +30,7 @@ test("une empreinte abîmée ferme la porte au lieu de l'ouvrir", async () => {
   assert.equal(login.enabled, true, "le site reste derrière la page de connexion");
   assert.match(said, /ADMIN_PASSWORD_HASH est abîmée/);
   assert.equal((await login.attempt(from("10.0.0.1"), GOOD)).status, 503);
+  assert.equal(quiet(() => createLogin({ env: { ADMIN_PASSWORD_HASH: " " } }))[0].enabled, true, "des espaces : fermé aussi, comme avant");
 });
 
 test("le mot de passe vide n'ouvre jamais, même avec son empreinte", async () => {
@@ -103,6 +104,13 @@ test("cinq erreurs bloquent une adresse, même en changeant l'en-tête ou en env
   clock += 60_000;
   assert.equal((await a.attempt(from("192.168.1.9"), GOOD)).ok, true);
 
+  // Machine sans pile d'horloge : l'heure recule d'un jour, l'attente ne dure pas un jour.
+  clock = 1_800_000_000_000;
+  for (let n = 0; n < 5; n++) await a.attempt(from("192.168.1.9"), "faux");
+  assert.equal((await a.attempt(from("192.168.1.9"), GOOD)).status, 429);
+  clock -= 24 * 3600_000;
+  assert.equal((await a.attempt(from("192.168.1.9"), GOOD)).ok, true);
+
   const b = make(), rush = await Promise.all(Array.from({ length: 40 }, () => b.attempt(from("192.168.1.9"), "faux")));
   assert.deepEqual([rush.filter((r) => r.status === 401).length, rush.filter((r) => r.status === 429).length], [5, 35]);
 });
@@ -118,8 +126,8 @@ test("des adresses inventées en masse ralentissent les essais, sans interdire l
 
 test("sans réglage, un bureau local sans mot de passe refuse un nom de domaine inconnu", () => {
   const hosts = guardedHosts({ allowed: null, host: "127.0.0.1", open: true, publicUrl: "https://bureau.exemple.test/x" });
-  for (const ok of ["localhost:3050", "127.0.0.1:3050", "[::1]:3050", "192.168.1.4:3050", "poste.tail1234.ts.net", "bureau.exemple.test", "bureau", "poste.local:3050"]) assert.equal(hostAllowed(ok, hosts), true, ok);
-  for (const no of ["piege.example", "127.0.0.1.piege.example", "ts.net.piege.example", "localhost.piege.example", "1.2.3.4.5", "", undefined]) assert.equal(hostAllowed(no, hosts), false, String(no));
+  for (const ok of ["localhost:3050", "127.0.0.1:3050", "[::1]:3050", "192.168.1.4:3050", "poste.tail1234.ts.net", "bureau.exemple.test", "bureau", "poste.local:3050", "bureau.lan", "bureau.home.arpa", "multica.3d"]) assert.equal(hostAllowed(ok, hosts), true, ok);
+  for (const no of ["piege.example", "127.0.0.1.piege.example", "ts.net.piege.example", "localhost.piege.example", "lan.piege.example", "multica.3d.piege.example", "piege.xn--p1ai", "1.2.3.4.5", "", undefined]) assert.equal(hostAllowed(no, hosts), false, String(no));
   assert.equal(guardedHosts({ allowed: null, host: "127.0.0.1", open: false }), null, "avec un mot de passe, ou en démonstration");
   assert.equal(guardedHosts({ allowed: null, host: "0.0.0.0", open: true }), null);
   const named = new Set(["a.test"]);

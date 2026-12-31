@@ -42,14 +42,14 @@ export const ALLOWED_HOSTS = readHosts(process.env.ALLOWED_HOSTS);
 export const isLoopback = (host) => /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i.test(String(host ?? ""));
 /**
  * Sans ALLOWED_HOSTS, un bureau local, réel et sans mot de passe n'accepte que les noms qu'un site malveillant ne peut pas
- * faire pointer vers lui : cet ordinateur, une adresse IP en chiffres, un nom sans point ou en .local, un nom Tailscale,
- * et celui de PUBLIC_URL.
+ * faire pointer vers lui : cet ordinateur, une adresse IP en chiffres, un nom sans point ou de réseau local (.local, .lan…), un nom Tailscale,
+ * celui de PUBLIC_URL, et une fin qui mêle lettres et chiffres (multica.3d) : Internet n'en a pas, elle vient du fichier hosts.
  * Avec un mot de passe, un tel site ne verrait que la page de connexion : tous les noms passent, comme avant.
  */
 export function guardedHosts({ allowed, host, open, publicUrl }) {
   if (allowed || !open || !isLoopback(host)) return allowed;
   const own = URL.canParse(publicUrl ?? "") ? new URL(publicUrl).hostname : null;
-  return { has: (name) => LOOPBACK.includes(name) || name === own || /^\d{1,3}(\.\d{1,3}){3}$|^\[[\da-f:.]+\]$|^[\w-]+$|\.(localhost|local|ts\.net)$/.test(name) };
+  return { has: (name) => LOOPBACK.includes(name) || name === own || /^\d{1,3}(\.\d{1,3}){3}$|^\[[\da-f:.]+\]$|^[\w-]+$|\.(localhost|local|lan|internal|home\.arpa|ts\.net)$|\.(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]+$/.test(name) };
 }
 /** Demande passée par un relais, d'après ses en-têtes. Leur absence ne prouve rien : un relais peut n'en poser aucun. */
 export const relayed = (req) => ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded", "via", "cf-connecting-ip", "tailscale-user-login"].some((h) => req.headers[h]);

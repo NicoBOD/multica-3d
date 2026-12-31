@@ -40,7 +40,12 @@ const LONG = /\b[A-Za-z0-9+/]{40,}={0,2}/g;
 // Après « mot de passe : », ce qui n'en est pas un : un type, un mot d'explication, une variable, du code.
 const WORDS = /^(?:string|str|text|null|undefined|none|true|false|empty|hidden|required|optional|missing|(?:in)?valid|(?:in)?correct|wrong|expired|obligatoire|requis|facultati(?:f|ve)|optionnel|manquante?|vide|aucune?|oublié|incorrecte?|(?:in)?valide|expirée?|changer|modifier|vérifier|saisir|choisir|demander)$/i;
 const CODE = /^(?:\$[A-Z_][A-Z0-9_]*$|\$?\{|%\w+%$|<|\[secret|\*+$|\.{3}|…|(?:process\.env|import\.meta|os\.environ|env|req|request|body|params|options|opts|config|this|self|form|document|await|new)\b[.[(?])/;
-const bare = (v) => v.replace(/^[\\"'`«\s]+|[\\"'`»\s;.)\]]+$/g, "");
+/** Sans les guillemets et la ponctuation autour. La fin se cherche à reculons : une expression la chercherait depuis chaque signe. */
+function bare(v) {
+  let end = v.length;
+  while (end && /[\\"'`»\s;.)\]]/.test(v[end - 1])) end--;
+  return v.slice(0, end).replace(/^[\\"'`«\s]+/, "");
+}
 
 /** Des lettres et des chiffres mélangés, comme dans une clé tirée au hasard ; un mot ou un chemin change rarement de genre. */
 function random(s, enough = 0.42) {
@@ -60,8 +65,8 @@ function named(all, key, sep, value) {
   const v = bare(value), pass = /^(?:pass|senha|mdp|mot)/i.test(key), quoted = /^\\?["'`«]/.test(value);
   if (!v || WORDS.test(v) || CODE.test(v)) return all;
   if (/^\d+$/.test(v)) return pass || v.length > 7 ? `${key}${sep}${HIDDEN}` : all; // max_token = 4096
-  // GITHUB_TOKEN=…, "secret": "…" : une affectation, quelle que soit la valeur. Sinon, elle doit ressembler à une clé.
-  const given = pass ? !/\n/.test(sep) || quoted : quoted ? !/\s/.test(v) : key === key.toUpperCase() && /^=$/.test(sep);
+  // client_secret=…, JWT_SECRET: …, "secret": "…" : une affectation, quelle que soit la valeur. Sinon, elle doit ressembler à une clé.
+  const given = pass ? !/\n/.test(sep) || quoted : quoted ? !/\s/.test(v) : sep === "=" || (key === key.toUpperCase() && /^(?:: ?| = )$/.test(sep));
   if (!given && !tokenish(v)) return all;
   const [open, close] = quoted ? [/^\\?["'`«]/.exec(value)[0], /\\?["'`»]$/.exec(value)?.[0] ?? ""] : ["", ""];
   return `${key}${sep}${open}${HIDDEN}${close}`;

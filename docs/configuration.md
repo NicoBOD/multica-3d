@@ -60,7 +60,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 - Le bureau agit **avec le compte Multica connecté sur la machine**. Toute personne qui a le mot de passe agit donc en votre nom.
 - Sans mot de passe, toute personne qui atteint l’adresse voit les noms des agents, les titres des tickets et des extraits de leur travail.
 - Par défaut, il n’écoute que sur la machine locale (`127.0.0.1`). Pour l’ouvrir plus largement, placez-le derrière HTTPS (exemple dans `deploy/Caddyfile.example`) et ajoutez `COOKIE_SECURE=1`.
-- Sans mot de passe, un bureau local n’accepte que `localhost`, une adresse en chiffres, un nom sans point ou en `.local`, un nom Tailscale (`….ts.net`) et celui de `PUBLIC_URL`. Un site malveillant ne peut donc pas lire le bureau en faisant pointer son nom vers votre machine. Derrière un relais avec votre propre nom de domaine, ajoutez ce nom à `ALLOWED_HOSTS` : la page « Adresse non autorisée » le rappelle.
+- Sans mot de passe, un bureau local n’accepte que `localhost`, une adresse en chiffres, un nom sans point ou de réseau local (`.local`, `.lan`, `.internal`, `.home.arpa`), un nom inventé comme `multica.3d`, un nom Tailscale (`….ts.net`) et celui de `PUBLIC_URL`. Un site malveillant ne peut donc pas lire le bureau en faisant pointer son nom vers votre machine. Derrière un relais avec votre propre nom de domaine, ajoutez ce nom à `ALLOWED_HOSTS` : la page « Adresse non autorisée » le rappelle.
 - **N’utilisez jamais `OPEN_READ` derrière un relais ou un tunnel.** Le bureau refuse les demandes qui portent l’en-tête d’un relais (`X-Forwarded-For`, `Via`…), mais certains relais n’en ajoutent aucun : leurs visiteurs passent alors pour cet ordinateur, et lisent tout. Pour un accès à distance, mettez un mot de passe.
 
 ## Réglages

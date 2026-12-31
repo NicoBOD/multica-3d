@@ -114,4 +114,5 @@ test("chaque page annonce sa politique : ses scripts par leur empreinte, aucun c
     assert.equal(pageHeaders(html.replaceAll("\n", "\r\n"))["content-security-policy"], policy, "un fichier aux fins de ligne Windows garde les mêmes empreintes");
   }
   assert.match(pageHeaders("", { logo: "https://exemple.test/a/logo.png" })["content-security-policy"], /img-src 'self' data: blob: https:\/\/exemple\.test;/);
+  assert.match(pageHeaders("", { logo: "//exemple.test/logo.png" })["content-security-policy"], /img-src 'self' data: blob: exemple\.test;/);
 });
