@@ -6,12 +6,15 @@ import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
+import { digitOf, handIn } from "./keys.js";
 import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { ask } from "./pick.js";
 import { canSee, guard } from "./readonly.js";
 import { restScene } from "./rest-scene.js";
+import { UNDO_MS } from "./undo.js";
+import { WAITS, isOff } from "./work.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const KINDS = {
@@ -41,9 +44,10 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   let items = null, later = []; // dernière réponse de /api/todo
   let error = "";
   let sig = "", known = null; // résumé et points de la lecture précédente
-  let current = null, menu = false, showLater = false, wanted = false; // wanted : on lit la liste même panneau fermé (page d'accueil)
+  let current = null, wish = null, menu = false, showLater = false, wanted = false; // wish : le point demandé, pas encore dans la liste reçue ; wanted : on lit la liste même panneau fermé (page d'accueil)
+  let back = null; // le point quitté pour ouvrir sa tâche ou son agent : on y revient en rouvrant la liste
   let handled = 0; // points réglés depuis l'ouverture : la barre avance
-  let undo = null; // { key, ready } : la dernière mise de côté, tant qu'elle s'annule
+  let undo = null; // { key, name, ready, until } : la dernière action, si elle s'annule, et tant que son message est là
   let loading = 0, hush = () => {}; // hush : retire le dernier message
   const quietly = new Set(); // points que tu viens de faire revenir : pas d'annonce
   const busy = new Set(); // points en route vers le serveur : déjà partis de la liste
@@ -83,8 +87,10 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     } catch (e) {
       if (mine === loading) error = e.message;
     }
-    if (mine === loading) render();
+    if (mine === loading) render(), error || (wish = null);
   }
+  /** « Réessayer » : le message d'erreur laisse la place à la lecture. */
+  const reload = () => ((error = ""), render(), void load());
   /** Les choix d'une question ne changent pas : les garder évite de redessiner la carte sous le doigt. */
   const forget = () => [...lasts].forEach(([k, v]) => v?.ask || lasts.delete(k));
   /** Ce que l'agent a dit en dernier, quand le point lui-même n'a pas de texte. */
@@ -106,8 +112,11 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     const i = (items ?? []).find((x) => x.comment === id), got = i && lasts.get(i.key);
     return got?.ask ? { ...got, i, name: agentOf(i.agentId)?.name ?? "L’agent" } : null;
   }
+  /** Une question à choix qui attend encore : l'agent ne reprendra pas tant qu'elle n'a pas sa réponse. */
+  const isOpen = (said) => said.ask?.ask.state === "open";
   function textOf(i) {
     const last = lasts.get(i.key);
+    if (i.kind === "failed") return i.text ? { text: i.text, plain: true, note: "Raison de l’échec" } : { text: "Multica n’a pas donné la raison de l’échec.", plain: true };
     if (last?.ask) return { text: last.ask.text, ask: last };
     if (i.text) return { text: i.text, ...(i.comment && last === "…" ? { soon: true } : {}) }; // soon : des choix arrivent peut-être, la zone de réponse attend
     if (last === "…") return { wait: true };
@@ -140,20 +149,22 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     box.innerHTML = `<article class="td-item ${i.kind}" aria-label="${esc(`${whoOf(i)} : ${titleOf(i)}`)}">
       <header>${picture(i)}<span class="td-who">${a ? `<button type="button" data-td="agent" title="Voir l’agent">${esc(a.name)}</button>` : `<b>${esc(whoOf(i))}</b>`}<small>${esc(does)}${i.kind === "decision" && i.label && !/décision/i.test(i.label) ? ` (${esc(i.label)})` : ""}, ${ago(i.at)}</small></span></header>
       ${about}
-      ${said.wait ? `<p class="muted td-wait">Lecture du dernier commentaire…</p>` : said.text ? `${said.note ? `<p class="td-from">${said.note}</p>` : ""}<div class="td-text ${full.has(i.key) ? "full" : ""}">${markdown(said.text)}</div><button type="button" class="td-more" data-td="more" hidden>${full.has(i.key) ? "Réduire" : "Tout lire"}</button>` : ""}
+      ${said.wait ? `<p class="muted td-wait">Lecture du dernier commentaire…</p>` : said.text ? `${said.note ? `<p class="td-from">${said.note}</p>` : ""}<div class="td-text ${full.has(i.key) ? "full" : ""}">${said.plain ? `<p>${esc(said.text)}</p>` : markdown(said.text)}</div><button type="button" class="td-more" data-td="more" hidden>${full.has(i.key) ? "Réduire" : "Tout lire"}</button>` : ""}
       ${said.ask ? choices.questionHtml(said.ask.ask, { id: i.comment, can: act, linked: said.ask.linked, name: a?.name, keys: true }) : ""}
-      ${i.issue && !said.soon && said.ask?.ask.state !== "open" ? `<div class="td-reply"><textarea rows="1" placeholder="Ta réponse${a ? ` à ${esc(a.name)}` : ""}…" aria-label="Ta réponse${a ? ` à ${esc(a.name)}` : ""}" enterkeyhint="enter">${esc(draftOf(draftKey(i)))}</textarea>
+      ${i.issue && !said.soon && !isOpen(said) ? `<div class="td-reply"><textarea rows="1" placeholder="Ta réponse${a ? ` à ${esc(a.name)}` : ""}…" aria-label="Ta réponse${a ? ` à ${esc(a.name)}` : ""}" enterkeyhint="enter">${esc(draftOf(draftKey(i)))}</textarea>
         <div class="td-send"><span class="td-quick">${["question", "decision"].includes(i.kind) ? QUICK.map((q) => `<button type="button" data-td="quick">${q}</button>`).join("") : ""}</span><button type="button" class="primary" data-td="send" title="Envoyer (Ctrl+Entrée)">${icon("send")} Envoyer</button></div></div>` : ""}
-      <footer><button type="button" data-td="done" title="${i.inbox?.length ? "Le message est archivé dans Multica" : "Le point quitte la liste"}${i.issue ? " ; le ticket garde son statut" : ""} (E)">${icon("check")} C’est réglé</button>
+      <footer>${i.schedule ? `<button type="button" class="primary" data-td="rerun" title="La tâche repart tout de suite, et l’échec est rangé">${icon("repeat-2")} Relancer</button>` : ""}
+        ${isOpen(said) ? "" : `<button type="button" data-td="done"${said.soon ? " disabled" : ""} title="${i.inbox?.length ? "Le message est archivé dans Multica" : "Le point quitte la liste"}${i.issue ? " ; le ticket garde son statut" : ""} (E)">${icon("check")} C’est réglé</button>`}
         <button type="button" data-td="later" aria-expanded="${menu}" title="Le remontrer plus tard (H)">${icon("clock")} Plus tard</button>
         ${i.kind === "review" ? `<button type="button" data-td="approve" title="Le ticket passe à « Terminé » dans Multica">${icon("circle-check")} Terminer le ticket</button>` : ""}
-        ${i.schedule ? `<button type="button" data-td="schedule">${icon("eye")} Voir la tâche</button>` : ""}</footer>
+        ${i.schedule ? `<button type="button" data-td="schedule">${icon("eye")} Voir la tâche</button>` : ""}
+        ${isOpen(said) ? `<button type="button" data-td="done" title="Sans répondre : l’agent attendra toujours (E)">${icon("x")} Retirer de la liste</button>` : ""}</footer>
       ${menu ? laterMenu() : ""}</article>`;
     if (said.ask) cards.sync();
     const t = box.querySelector(".td-text"), area = box.querySelector(".td-reply textarea");
     if (t && (full.has(i.key) || t.scrollHeight > t.clientHeight + 6)) t.nextElementSibling.hidden = false;
     if (area) grow(area);
-    if (eager && !said.soon) (eager = false), handOver();
+    if (eager && !wish && !said.soon) (eager = false), handOver();
   }
   /** La zone de réponse suit le texte ; « Envoyer » apparaît dès qu'il y a quelque chose à envoyer. */
   function grow(t) {
@@ -177,6 +188,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       lead.innerHTML = `<p>${n ? `${n} point${n > 1 ? "s" : ""} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend."} Connecte-toi pour les lire et répondre.</p><button type="button" class="primary" data-td="login">${icon("lock")} Connexion</button>`;
       return void (box.innerHTML = rows.innerHTML = shown = "");
     }
+    if (wish && all.some((i) => i.key === wish)) (current = wish), (wish = null);
     if (current && !all.some((i) => i.key === current)) current = null;
     current ??= all[0]?.key ?? null;
     const urgent = all.filter((i) => URGENT.has(i.kind)).length, n = all.length, put = putAside();
@@ -192,7 +204,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
 
   // ---------- gestes ----------
   function go(key, { focus = false } = {}) {
-    current = key, menu = false;
+    current = key, wish = null, menu = false;
     render();
     if (key) rows.querySelector(".td-row.on")?.scrollIntoView({ block: "nearest" });
     if (focus) box.focus({ preventScroll: true });
@@ -204,17 +216,18 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   };
   /** Sort le point tout de suite, ouvre le suivant, puis prévient le serveur. En cas d'échec, le point revient. */
   async function leave(i, send, says, { undoable = true, stay = false } = {}) {
-    const next = stay ? current : nextOf(list(), i.key), mine = { key: i.key };
+    const next = stay ? current : nextOf(list(), i.key), mine = { key: i.key, name: i.issue?.identifier || `« ${titleOf(i).slice(0, 60)} »` };
     busy.add(i.key), handled++;
     count();
     stay ? render() : go(next, { focus: true }); // déjà passé à un autre point : on ne l'en sort pas
-    if (undoable) undo = mine;
+    undo = undoable ? mine : null; // une réponse envoyée ne s'annule pas : Z ne doit pas défaire l'action d'avant
     mine.ready = send().then(
       (r) => {
         if (r?.items) loading++, take(r);
         mine.done = r?.done ?? {};
         hush(); // un seul « Annuler » à la fois : le dernier
-        hush = toast(says(mine.done), true, undoable ? { action: { label: "Annuler", run: () => revert(mine) } } : {});
+        hush = toast(says(mine.done), true, undoable ? { action: { label: "Annuler", run: () => revert(mine) }, ms: UNDO_MS } : {});
+        mine.until = Date.now() + UNDO_MS;
         return true;
       },
       (e) => {
@@ -228,8 +241,8 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     busy.delete(i.key);
     count(), render(), onChanged();
   }
-  async function revert(mine = undo) {
-    if (!mine) return;
+  async function revert(mine = undo?.until < Date.now() ? null : undo) {
+    if (!mine) return void toast("Rien à annuler.");
     if (undo === mine) undo = null;
     hush();
     if (!(await mine.ready)) return;
@@ -240,7 +253,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       handled = Math.max(0, handled - 1);
       if (!el.hidden) go(find(mine.key)?.key ?? current, { focus: true });
       else render();
-      toast("Annulé : le point est revenu.");
+      toast(`Annulé : ${mine.name} est revenu.`);
       count(), onChanged();
     } catch (e) {
       toast(`Impossible d’annuler : ${e.message}`, false);
@@ -287,6 +300,20 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     const { i } = askOf(id);
     leave(i, async () => (await api(`/api/answer/${encodeURIComponent(id)}/close`, {}), api("/api/todo/act", { key: i.key, act: "answered" }).catch(() => null)), () => "Question fermée.", { undoable: false });
   } }] });
+  function done(i, b = box.querySelector('[data-td="done"]')) {
+    const said = textOf(i);
+    if (said.soon) return; // des choix arrivent peut-être
+    if (!isOpen(said)) return leave(i, send(i, "done"), (d) => `Réglé${d.where === "multica" ? ", et archivé dans Multica" : ""}.${d.stays ? " Le ticket garde son statut." : ""}`);
+    ask(b, { text: "L’agent attend toujours ta réponse.", hint: "Retirée de la liste, la question reste ouverte dans son ticket, et plus rien ne te la rappellera.", choices: [
+      { label: "Retirer de la liste", run: () => leave(i, send(i, "done"), () => `Retiré de la liste. La question reste ouverte dans ${i.issue.identifier}.`) },
+      ...(said.ask.linked ? [{ label: "Fermer la question", tone: "danger", run: () => shut(i.comment, b) }] : []),
+    ] });
+  }
+  /** Relance la tâche planifiée ; son échec est alors compris, donc rangé. */
+  const rerun = (i) => leave(i, async () => {
+    await api(`/api/schedules/${i.schedule.id}/trigger`, {});
+    return api("/api/todo/act", { key: i.key, act: "done" }).catch(() => null);
+  }, () => (isOff(agentOf(i.agentId)) ? `« ${i.schedule.title} » est relancée. ${WAITS}` : `« ${i.schedule.title} » est relancée.`), { undoable: false });
   function approve(i) {
     const url = `/api/issues/${i.issue.id}/status`;
     leave(i, async () => {
@@ -299,7 +326,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   function run(act, i, b) {
     if (act === "close") return close();
     if (act === "login") return login();
-    if (act === "reload") return void load();
+    if (act === "reload") return reload();
     if (act === "toggle-later") return (showLater = !showLater), render();
     if (act === "pick") return go(b.dataset.key, { focus: matchMedia("(hover: hover)").matches });
     if (act === "now") {
@@ -309,6 +336,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       return void api("/api/todo/act", { key, act: "back" }).then((r) => (loading++, take(r), count(), onChanged(), toast("Remis dans la liste.")), (e) => toast(`Impossible : ${e.message}`, false)).then(render);
     }
     if (!i) return;
+    if (["agent", "schedule"].includes(act)) back = i.key;
     if (act === "agent") return onAgent(i.agentId);
     if (act === "open") return onIssue(i.issue.id);
     if (act === "schedule") return onSchedule(i.schedule.id);
@@ -327,13 +355,14 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       return box.querySelector('[data-td="send"]').focus({ preventScroll: true });
     }
     if (act === "send") return reply(i);
-    if (act === "done") return leave(i, send(i, "done"), (d) => `Réglé${d.where === "multica" ? ", et archivé dans Multica" : ""}.${d.stays ? " Le ticket garde son statut." : ""}`);
+    if (act === "done") return done(i, b);
+    if (act === "rerun") return rerun(i);
     if (act === "approve") return approve(i);
   }
 
   el.addEventListener("input", (e) => {
     const i = e.target.matches(".td-reply textarea") && find(current);
-    if (i) keepDraft(draftKey(i), e.target.value), grow(e.target);
+    if (i) keepDraft(draftKey(i), e.target.value), grow(e.target), (wish = null);
   });
   el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-td]");
@@ -343,7 +372,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   addEventListener("keydown", (e) => {
     if (el.hidden || covered() || e.altKey || document.querySelector("dialog[open]")) return;
     const at = document.activeElement, field = /^(TEXTAREA|INPUT|SELECT)$/.test(at?.tagName ?? ""), stop = () => (e.preventDefault(), e.stopPropagation());
-    if (field && !el.contains(at)) return;
+    if (!handIn(el, at)) return;
     if (e.key === "Escape" && (field || menu)) {
       stop();
       if (menu) (menu = false), renderCard(true);
@@ -355,15 +384,17 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       return;
     }
     if (e.ctrlKey || e.metaKey) return;
-    const k = e.key.toLowerCase(), i = find(current), press = (act) => i && (stop(), run(act, i));
+    const k = e.key.toLowerCase(), i = find(current), n = digitOf(e), press = (act) => i && (stop(), run(act, i));
     if (k === "j" || k === "arrowdown") return stop(), step(1);
     if (k === "k" || k === "arrowup") return stop(), step(-1);
+    // Une touche gardée enfoncée fait défiler les points ; elle n'agit qu'une fois.
+    if (e.repeat && (n || ["e", "h", "r", "z", "enter"].includes(k))) return stop();
     if (k === "z") {
       const held = box.querySelector('[data-qa="undo"]'); // une réponse pas encore partie : c'est elle qu'on retient
       return stop(), held ? held.click() : revert();
     }
-    if (menu && /^[1-9]$/.test(k)) return stop(), box.querySelectorAll('[data-td="until"]')[k - 1]?.click();
-    const nth = /^[1-9]$/.test(k) && box.querySelectorAll(".q-card button.q-opt")[k - 1];
+    if (menu && n) return stop(), box.querySelectorAll('[data-td="until"]')[n - 1]?.click();
+    const nth = n && box.querySelectorAll(".q-card button.q-opt")[n - 1];
     if (nth) return stop(), nth.click();
     if (k === "e") return press("done");
     if (k === "h") return press("later");
@@ -372,7 +403,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       if (t?.closest("details")) t.closest("details").open = true;
       return i?.issue ? (stop(), t?.focus()) : undefined;
     }
-    if (k === "enter" && (at === box || !el.contains(at) || at === document.body)) return press(i?.issue ? "open" : i?.schedule ? "schedule" : "agent");
+    if (k === "enter" && (at === box || !el.contains(at))) return press(i?.issue ? "open" : i?.schedule ? "schedule" : "agent");
   }, true);
   // En direct : un message arrivé sur le point ouvert s'affiche sans attendre la prochaine lecture.
   let soon = null;
@@ -387,21 +418,23 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   function open(key = null, { answer = false } = {}) {
     if (el.hidden) handled = 0;
     el.hidden = false, menu = false;
-    if (key) current = key;
+    wish = key ?? back, back = null;
     onOpen();
     render();
     if (!answer) return box.focus({ preventScroll: true }), load();
-    eager = !box.querySelector(".q-opt, .td-reply textarea");
+    eager = Boolean(wish) || !box.querySelector(".q-opt, .td-reply textarea");
     eager ? box.focus({ preventScroll: true }) : handOver();
     load();
   }
   function close() {
-    el.hidden = true, menu = false, current = null;
+    el.hidden = true, menu = false, current = wish = null;
   }
-  setInterval(() => (count(), local.size && render()), 60_000); // un point remis à plus tard revient tout seul
+  // Un point remis à plus tard revient tout seul, et une lecture ratée se retente.
+  setInterval(() => (count(), error ? again() : local.size && render()), 60_000);
+  const again = () => (!el.hidden || wanted) && load();
 
   return {
-    open, close, load,
+    open, close, load, reload,
     toggle: () => (el.hidden ? open() : close()),
     get isOpen() {
       return !el.hidden;
@@ -425,11 +458,17 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
       if (next !== sig) {
         sig = next;
         forget();
-        if (!el.hidden || wanted) load();
-      } else render();
+        again();
+      } else error ? again() : render();
     },
-    authChanged: () => (!el.hidden || wanted) && load(),
+    authChanged: again,
   };
+}
+
+/** Le texte d'une notification du navigateur. Elle remplace la précédente : elle dit aussi combien de points attendent en tout. */
+export function noticeOf(items, nameOf, total = 0) {
+  const one = items.length === 1 ? items[0] : null, all = total > items.length ? ` ${total} points t’attendent en tout.` : "";
+  return { title: one ? `${nameOf(one.agentId) ?? "Un agent"} ${saysOf(one.kind)}` : `${items.length} points t’attendent`, body: (one?.ref ? `Ticket ${one.ref}.` : "Ouvre le bureau pour répondre.") + all };
 }
 
 /**
@@ -469,6 +508,7 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
       toast(on ? "Notifications activées." : "Notifications coupées.");
     } catch (e) {
       toast(`Réglage impossible : ${e.message}`, false);
+      if (server.available) return sync(); // l'ordinateur n'y arrive pas : le navigateur peut prendre le relais
     }
     show();
   });
@@ -476,12 +516,12 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
     sync,
     pushed: false, // cet appareil reçoit déjà les notifications du bureau (phone.js) : pas deux fois la même
     /** Nouveaux points : le navigateur prévient seulement si l'ordinateur ne le fait pas déjà et que la page n'est pas devant. */
-    tell(items, nameOf) {
-      if (server.available || this.pushed || !browserOn() || document.visibilityState === "visible") return;
-      const one = items.length === 1 ? items[0] : null;
-      const n = new Notification(one ? `${nameOf(one.agentId) ?? "Un agent"} ${saysOf(one.kind)}` : `${items.length} points t’attendent`, {
-        body: one?.ref ? `Ticket ${one.ref}` : "Ouvre le bureau pour répondre.", icon: "/brand/logo.svg", tag: "multica-3d",
-      });
+    async tell(items, nameOf, total) {
+      if (this.pushed || document.visibilityState === "visible") return;
+      if (server.available) await sync(); // l'ordinateur a pu échouer depuis : c'est alors au navigateur de prévenir
+      if (server.available || !browserOn()) return;
+      const { title, body } = noticeOf(items, nameOf, total);
+      const n = new Notification(title, { body, icon: "/brand/logo.svg", tag: "multica-3d", renotify: true });
       n.onclick = () => (window.focus(), onOpen(), n.close());
     },
   };

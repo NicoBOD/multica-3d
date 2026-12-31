@@ -36,6 +36,7 @@ import { createMenu } from "./menu.js";
 import { pick } from "./pick.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
+import { digitOf } from "./keys.js";
 import { later, lazy, only, preload } from "./lazy.js";
 
 const STATES = {
@@ -588,8 +589,8 @@ const todo = createTodoPanel($("#todo"), {
   onNew: (items) => {
     const [i] = items;
     toast(items.length > 1 ? `${items.length} nouveaux points t’attendent.` : `${nameOf(i.agentId) ?? "Un ticket"} ${saysOf(i.kind)}${i.ref ? ` (${i.ref})` : ""}.`);
-    notices.tell(items, nameOf);
-    for (const n of items) office.visit({ agentId: n.agentId, kind: n.kind, ref: n.ref });
+    notices.tell(items, nameOf, data?.todo?.urgent);
+    for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
   },
   onCount: (n) => {
     $("#todo-count").hidden = !n;
@@ -634,7 +635,7 @@ setInterval(() => stopped || usage.load(), 60_000);
 const mural = createMural({
   getData: () => data,
   onAgent: showAgent,
-  onTodo: () => todo.open(),
+  onTodo: (key) => todo.open(key),
   onIssue: (id) => (canSee(panel.auth) ? issueDrawer.open(id) : panel.login()),
   onProject: (id) => (canSee(panel.auth) ? setView("multica", `projets/${id}`) : panel.login()),
 });
@@ -705,7 +706,7 @@ function openReplay(date) {
 // ---------- agents qui viennent te voir, agent suivi ----------
 /** Clic sur un visiteur : le ticket terminé, ou ce qui attend ta réponse. */
 function openVisit(v) {
-  if (["question", "decision", "blocked", "failed"].includes(v.kind)) return todo.open();
+  if (["question", "decision", "blocked", "failed"].includes(v.kind)) return todo.open(v.key);
   if (v.issue?.id && canSee(panel.auth)) return issueDrawer.open(v.issue.id);
   select(v.agentId);
 }
@@ -988,6 +989,7 @@ home = createHome($("#home"), {
   getAuth: () => panel.auth,
   login: () => panel.login(),
   onTodo: (key, how) => todo.open(key, how),
+  onRetry: () => todo.reload(),
   onAgent: (id) => select(id),
   onIssue: (id) => issueDrawer.open(id),
   onRun: (r) => issueDrawer.openRun(r),
@@ -1358,7 +1360,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === "v" && view === "3d") return office.walk(!office.walking);
   if (k === "y" && office.walking) return office.setBehind(!office.behind);
-  const entry = ENTRIES.filter((x) => !x.aside)[Number(k) - 1];
+  const entry = ENTRIES.filter((x) => !x.aside)[digitOf(e) - 1];
   if (entry) return bar.go(entry.id);
   if (k === "n") return e.preventDefault(), $("#new-btn").focus(), make.open();
   if (k === "k") return setView("board");
