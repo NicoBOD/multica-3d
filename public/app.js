@@ -10,7 +10,7 @@ import { api } from "./agent-panel.js";
 import { finder } from "./find.js";
 import { canBack, changed, during, instead, openPlace, openTicket, startAddress } from "./address.js";
 import { createFeed, createPalette } from "./extras.js";
-import { canSee, guard } from "./readonly.js";
+import { canSee, guard, lockedNote, notReady } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
 import { clockAt } from "./locale.js";
 import { createVerse, loadFrench } from "./verse.js";
@@ -831,7 +831,7 @@ $("#auth").addEventListener("click", async () => {
   const me = await api("/api/me").catch((e) => void toast(`${e.message}${panel.auth.auth ? " Tu es toujours connecté." : ""}`, false));
   if (!me) return;
   if (!me.auth) return panel.login();
-  ask($("#auth"), { text: "Se déconnecter du panneau ?", hint: "Il faudra le mot de passe pour revenir.", choices: [{ label: "Se déconnecter", tone: "primary", run: async () => {
+  ask($("#auth"), { text: "Se déconnecter du bureau ?", hint: "Il faudra le mot de passe pour revenir.", choices: [{ label: "Se déconnecter", tone: "primary", run: async () => {
     await panel.logout();
     forget();
     location.reload();
@@ -1118,9 +1118,9 @@ function renderCampusOptions() {
   const html =
     `<option value="sede">Siège · tous (${data.agents.length})</option>` +
     `<option value="bairro:machine">Quartier · un bâtiment par machine</option>` +
-    `<option value="bairro:runtime">Quartier · un bâtiment par runtime</option>` +
-    `<optgroup label="Seulement le bâtiment de la machine">${machines.map((m) => `<option value="um:machine:${esc(m)}">${esc(m)} (${count((a) => a.machine === m)})</option>`).join("")}</optgroup>` +
-    `<optgroup label="Seulement le bâtiment du runtime">${runtimes.map((r) => `<option value="um:runtime:${esc(r)}">${esc(r.replace(/^(.*) · (.*)$/, "$2 · $1"))} (${count((a) => `${a.machine} · ${a.provider}` === r)})</option>`).join("")}</optgroup>`;
+    `<option value="bairro:runtime">Quartier · un bâtiment par outil d’IA</option>` +
+    `<optgroup label="Seulement le bâtiment d’une machine">${machines.map((m) => `<option value="um:machine:${esc(m)}">${esc(m)} (${count((a) => a.machine === m)})</option>`).join("")}</optgroup>` +
+    `<optgroup label="Seulement le bâtiment d’un outil d’IA">${runtimes.map((r) => `<option value="um:runtime:${esc(r)}">${esc(r.replace(/^(.*) · (.*)$/, "$2 · $1"))} (${count((a) => `${a.machine} · ${a.provider}` === r)})</option>`).join("")}</optgroup>`;
   if (sel.dataset.html !== html) {
     sel.innerHTML = html;
     sel.dataset.html = html;
@@ -1188,7 +1188,7 @@ function syncReminder(conf = prayer?.reminder) {
   $("#remind-row").hidden = isMuslim() || !conf?.server || !conf.on;
   $("#remind").checked = Boolean(conf?.on);
   $("#remind").disabled = Boolean(conf?.locked);
-  $("#remind-note").textContent = conf?.locked ? "Connecte-toi pour changer ce réglage" : `Notification ${conf?.minutes} minutes avant`;
+  $("#remind-note").textContent = conf?.locked ? lockedNote(panel.auth) : `Notification ${conf?.minutes} minutes avant`;
 }
 $("#remind").addEventListener("change", () => prayer.stopReminder());
 function switchMuslim(on) {
@@ -1356,7 +1356,7 @@ const palette = createPalette({
     return [
       { key: "sede", name: "Siège · tous" },
       { key: "bairro:machine", name: "Quartier par machine" },
-      { key: "bairro:runtime", name: "Quartier par runtime" },
+      { key: "bairro:runtime", name: "Quartier par outil d’IA" },
       ...machines.map((m) => ({ key: `um:machine:${m}`, name: `Bâtiment de ${m}` })),
     ];
   },
@@ -1370,6 +1370,7 @@ const palette = createPalette({
   search: (q) => api(`/api/find?q=${encodeURIComponent(q)}`),
   names: (list) => api(`/api/find/names?${["issue", "doc", "project"].map((k) => `${k}s=${list.filter((x) => x.kind === k).map((x) => x.id).join(",")}`).join("&")}`),
   canSearch: () => canSee(panel.auth),
+  canLogin: () => !notReady(panel.auth),
   login: () => panel.login(),
   getMore: () => {
     const all = explore.commands((place) => setView("multica", place)), seen = new Set(MAKE.map((m) => m.label));
@@ -1543,7 +1544,7 @@ const spotMenu = document.createElement("div");
 spotMenu.className = "spot-menu";
 spotMenu.hidden = true;
 document.body.appendChild(spotMenu);
-const STATE_TXT = { working: "au travail", idle: "en salle de pause (disponible)", blocked: "bloqué", offline: "offline" };
+const STATE_TXT = { working: "au travail", idle: "disponible", blocked: "bloqué", offline: "hors ligne" };
 
 function openSpotMenu({ agentId, x, y }) {
   if (!data) return;
@@ -1559,17 +1560,17 @@ function openSpotMenu({ agentId, x, y }) {
       ? `<div class="sm-title">${face(owner)}<b>${esc(owner.name)}</b></div>
          <div class="sm-sub">${esc(owner.machine)} · ${esc(owner.provider)} · ${STATE_TXT[owner.state]}</div>
          <div class="sm-actions">
-           <button type="button" class="primary" data-sm="new" data-id="${owner.id}">${icon("plus")} Nouvelle tâche</button>
-           <button type="button" data-sm="chat" data-id="${owner.id}">${icon("message-circle")} Discuter</button>
-           <button type="button" data-sm="activity" data-id="${owner.id}">${icon("history")} Activité</button>
+           <button type="button" class="primary" data-sm="new" data-id="${owner.id}" title="Écris un ticket pour lui : il s’y met dès l’envoi.">${icon("plus")} Nouveau ticket</button>
+           <button type="button" data-sm="chat" data-id="${owner.id}" title="Pose-lui une question, sans créer de ticket.">${icon("message-circle")} Discuter</button>
+           <button type="button" data-sm="activity" data-id="${owner.id}" title="Ouvre sa fiche, avec ses dernières exécutions.">${icon("history")} Activité</button>
          </div>
          <div class="sm-sep">ou lancer un autre agent ici</div>`
       : `<div class="sm-title"><b>Lancer un agent</b></div><div class="sm-sub">Choisis qui va travailler et sur quoi.</div>`}
     <select class="sm-pick" aria-label="Agent">${opts}</select>
     <div class="sm-actions">
-      <button type="button" class="primary" data-sm="new">${icon("plus")} Nouvelle tâche</button>
-      <button type="button" data-sm="chat">${icon("message-circle")} Discuter</button>
-      <button type="button" data-sm="activity">${icon("user")} Voir l’agent</button>
+      <button type="button" class="primary" data-sm="new" title="Écris un ticket pour l’agent choisi : il s’y met dès l’envoi.">${icon("plus")} Nouveau ticket</button>
+      <button type="button" data-sm="chat" title="Pose une question à l’agent choisi, sans créer de ticket.">${icon("message-circle")} Discuter</button>
+      <button type="button" data-sm="activity" title="Ouvre la fiche de l’agent choisi.">${icon("user")} Voir l’agent</button>
     </div>`;
   spotMenu.hidden = false;
   const r = spotMenu.getBoundingClientRect();

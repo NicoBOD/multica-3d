@@ -553,6 +553,7 @@ dl.facts { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; margin
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; }
 dl.facts a { color: var(--accent); }
+.guide { color: var(--accent); text-underline-offset: 3px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 16px 0 12px; border-bottom: 1px solid var(--line); }
 .tabs button { min-height: max(34px, var(--tap)); font-size: var(--xs); }
 .steps { max-height: 340px; overflow-y: auto; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }

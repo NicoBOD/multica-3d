@@ -41,6 +41,22 @@ test("explications : rien à télécharger avant le premier besoin, et peu ensui
   assert.ok(brotliCompressSync(await read("tips-data.js")).length < 14_500);
 });
 
+test("explications : un champ de formulaire ne reçoit jamais le texte d'un autre (#199)", async () => {
+  const { openWindow } = await import("./petit-dom.mjs"), page = openWindow(), wrong = [];
+  // Le nom de l'explication, et ce que le champ dit de lui-même : la première doit parler de la même chose.
+  const SAME = {
+    statut: /^Statut$/, "do:project-status": /^Statut$/, responsable: /^Responsable$/, priorite: /^Priorité$/, projet: /^Projet$/, echeance: /^Échéance$/, fparent: /parent$/, fdans: /^(Dans|Dossier)$/, "do:issue-block": /^Attendre/, proprietes: /^Propriétés/,
+    fconsignes: /^Consigne/, fdescription: /^Description$/, "do:issue-describe": /^Description$/, instructions: /^Consignes$/, fcoordination: /coordination/, fetape: /étape/, ftitre: /^Titre/, fnom: /^Nom/, fchef: /^Agent chef$/, sortie: /^À chaque fois$/, horaire: /^Horaire/, machine: /Machine/, modele: /^(Modèle|Réflexion)$/,
+    enmemetemps: /^En même temps$/, quiappelle: /l’appeler$/, fnepaslancer: /^Ne pas lancer/, mcp: /MCP/i, "do:profile-edit": /^Présentation$/,
+  };
+  for (const [action, a] of Object.entries(ACTIONS)) for (const f of a.fields.filter((x) => !x.fixed && x.label)) {
+    page.body.innerHTML = `<dialog class="x-dlg"><form data-for="${action}"><label><textarea name="${f.name}"></textarea></label></form></dialog>`;
+    const t = tipOf(page.querySelector("textarea"), { TIPS, WHERE });
+    if (t && !SAME[t.key]?.test(f.label.replace(/ \(.*/, ""))) wrong.push(`${action}, « ${f.label} » : ${t.key}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 /** Un élément de poche. */
 const node = (o = {}, parent = null) => ({ dataset: {}, title: null, parentElement: parent, getAttribute(k) { return k === "title" ? this.title : null; }, matches(s) { return (o.is ?? []).some((x) => s.split(", ").includes(x)); }, ...o });
 const DATA = { TIPS: { a: { name: "A", text: "Texte a." }, b: { name: "B", text: "Texte b." } }, WHERE: [["b", ".b"]] };

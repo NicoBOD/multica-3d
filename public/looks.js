@@ -11,7 +11,7 @@ export const OUTFITS = {
   chef: { label: "Veste de chef", pants: 0x2b2b2b },
   esporte: { label: "Sweat de sport", pants: 0x4b5563 },
   verao: { label: "Chemise à fleurs (été)", pants: 0xd6c7a1 },
-  flamengo: { label: "Maillot du Flamengo", pants: 0x111111 },
+  flamengo: { label: "Maillot rayé", pants: 0x111111 },
 };
 export const SKINS = [0xf1c9a5, 0xffdbac, 0xe0ac69, 0xd9a066, 0xc68642, 0x8d5524];
 export const SKIN_NAMES = ["Peau claire", "Peau très claire", "Peau dorée", "Peau hâlée", "Peau mate", "Peau foncée"]; // dans l'ordre de SKINS

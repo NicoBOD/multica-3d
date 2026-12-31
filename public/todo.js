@@ -12,7 +12,8 @@ import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js
 import { dateAt } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { ask } from "./pick.js";
-import { canSee, guard } from "./readonly.js";
+import { guideLink } from "./guide.js";
+import { canSee, guard, lockedNote, notReady, setupHtml } from "./readonly.js";
 import { restScene } from "./rest-scene.js";
 import { UNDO_MS } from "./undo.js";
 import { WAITS, isOff } from "./work.js";
@@ -189,7 +190,9 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     keysHelp.hidden = !seen || !all.length || !canAct();
     if (!seen) {
       const n = summary().length;
-      lead.innerHTML = `<p>${n ? `${n} point${n > 1 ? "s" : ""} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend."} Connecte-toi pour les lire et répondre.</p><button type="button" class="primary" data-td="login">${icon("lock")} Connexion</button>`;
+      const waits = n ? `${n} point${n > 1 ? "s" : ""} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend.";
+      lead.innerHTML = notReady(getAuth()) ? setupHtml(`${waits} Ce bureau ne montre pas encore les tickets.`)
+        : `<p>${waits}${n ? ` Connecte-toi pour ${n > 1 ? "les" : "le"} lire et y répondre.` : ""}</p><button type="button" class="primary" data-td="login">${icon("lock")} Se connecter</button>`;
       return void (box.innerHTML = rows.innerHTML = shown = "");
     }
     if (wish && all.some((i) => i.key === wish)) (current = wish), (wish = null);
@@ -498,9 +501,9 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
     row.hidden = !server.available && matchMedia("(pointer: coarse)").matches;
     input.checked = server.available ? server.on : browserOn();
     input.disabled = server.available ? locked : !inBrowser || Notification.permission === "denied";
-    note.textContent = locked ? "Connecte-toi pour changer ce réglage"
+    note.innerHTML = locked ? lockedNote(getAuth())
       : server.available ? "Quand un agent t’attend, même onglet caché"
-      : !inBrowser ? "À activer sur le serveur (voir docs/configuration.md)"
+      : !inBrowser ? `Ce navigateur ne sait pas le faire. Il faut l’activer sur le serveur : ${guideLink("reglages", "réglage DESKTOP_NOTIFY")}`
       : Notification.permission === "denied" ? "Bloquées par le navigateur"
       : "Quand un agent t’attend, tant que cette page est ouverte";
   }

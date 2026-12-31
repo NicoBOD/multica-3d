@@ -26,7 +26,7 @@ import { MIN_PASSWORD, createLogin, hashPassword } from "./login.mjs";
 import { mask } from "./mask.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, guardedHosts, hostAllowed, isLoopback, relayed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
-import { desktopNotify, readOpenRead, readProfile, readRelease, readSeconds, readYes, rhythmOf } from "./config.mjs";
+import { DOCS, desktopNotify, readOpenRead, readProfile, readRelease, readSeconds, readYes, rhythmOf } from "./config.mjs";
 import { createAside } from "./aside.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
@@ -44,6 +44,7 @@ import { addPlace } from "./public/prayer.js";
 import { createPresence, plan, within } from "./rhythm.mjs";
 import { readJson, writeJson, written } from "./store.mjs";
 import { createHealth, readVersion } from "./health.mjs";
+import { GUIDE, guideUrl } from "./public/guide.js";
 import { SAFE_HEADERS, TYPES, createStatic, openStream, pageHeaders, rebrand, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
@@ -87,9 +88,9 @@ const BRAND_NAME = process.env.BRAND_NAME ?? "";
 const BRAND_LOGO = process.env.BRAND_LOGO ?? "";
 function brand(body, file) {
   if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', () => JSON.stringify(TIMEZONE)).replace("PRAYER = null", () => `PRAYER = ${JSON.stringify(PRAYER)}`), "utf8");
-  if (!BRAND_NAME && !BRAND_LOGO) return body;
+  if (!BRAND_NAME && !BRAND_LOGO && DOCS === GUIDE) return body;
   if (file.endsWith(".webmanifest")) return Buffer.from(manifest(body.toString("utf8"), { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8");
-  return /\.(html|js)$/.test(file) ? Buffer.from(rebrand(body.toString("utf8"), file, { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8") : body;
+  return /\.(html|js)$/.test(file) ? Buffer.from(rebrand(body.toString("utf8"), file, { name: BRAND_NAME, logo: BRAND_LOGO, docs: DOCS }), "utf8") : body;
 }
 const page = (html) => pageHeaders(html, { logo: BRAND_LOGO });
 const LOGIN_PAGE = fileURLToPath(new URL("./login.html", import.meta.url));
@@ -454,7 +455,7 @@ await notifier.load();
 // Le téléphone, par le service de notification de son navigateur : seulement pour les appareils qui l'ont activé.
 const push = createPush({
   file: dataFile("push.json", "PUSH_FILE"), subject: process.env.PUSH_CONTACT || undefined,
-  reason: !PHONE_APP ? "Coupées sur ce serveur (PHONE_APP=0)." : DEMO ? "Pas dans la démonstration." : !process.env.ADMIN_PASSWORD_HASH ? "Il faut d’abord un mot de passe administrateur (voir le README)." : null,
+  reason: !PHONE_APP ? "Coupées sur ce serveur (PHONE_APP=0)." : DEMO ? "Pas dans la démonstration." : !process.env.ADMIN_PASSWORD_HASH ? "Il faut d’abord un mot de passe administrateur." : null,
   still: (item) => todo.items().some((i) => i.key === item.key),
 });
 await push.load();
@@ -471,7 +472,7 @@ const day = {
   async handle(_req, res, path, url, { send }) {
     if (path !== "/api/day") return false;
     const date = url.searchParams.get("date") ?? today.dayOf(Date.now());
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: "Date invalide." }), true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: "Ce jour n’existe pas. Choisis-en un autre." }), true;
     const out = today.dayRuns(date);
     const ids = [...new Set(out.runs.map((r) => r.issue).filter(Boolean))].slice(0, 400), names = {};
     // Les tickets du jour en quelques pages, plutôt qu'un appel par ticket. Un titre déjà connu et absent de la liste n'a pas changé : il ressert.
@@ -632,7 +633,7 @@ async function connect() {
     if (got.again) setTimeout(connect, 60_000).unref();
     return;
   }
-  if (exposed(got.url)) console.error("MULTICA_URL commence par http:// : le jeton circule en clair sur le réseau. Préfère une adresse https://.");
+  if (exposed(got.url)) console.error("MULTICA_URL commence par http:// : le jeton d’accès circule en clair sur le réseau. Préfère une adresse https://.");
   line = got;
   createDirect({ ...got, onEvent: heard, onState: setLink }).start();
   broadcast();
@@ -920,7 +921,7 @@ async function answer(req, res) {
   for (const [k, v] of Object.entries(SAFE_HEADERS)) res.setHeader(k, v);
   if (!hostAllowed(req.headers.host, HOSTS)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-    return res.end("Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages (docs/configuration.md), puis redémarre-le.");
+    return res.end(`Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages, puis redémarre-le. Voir ${encodeURI(guideUrl("reglages", DOCS))}`);
   }
   lastVisit = Date.now();
   if (!URL.canParse(req.url, "http://x")) return res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("Adresse illisible.");

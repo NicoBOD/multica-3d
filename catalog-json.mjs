@@ -13,17 +13,17 @@ export const block = (v) => String(v).replace(/\r\n?/g, "\n").replace(/[\u0000-\
 
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const text = (v, max, what) => {
-  if (typeof v !== "string") throw bad(`${what} : texte attendu`);
+  if (typeof v !== "string") throw bad(`${what} : écris du texte`);
   if (v.length > max) throw bad(`${what} : ${max} caractères au maximum`);
   return v;
 };
 function rowsOf(v, max, what = "liste") {
-  if (!Array.isArray(v) || !v.every(isObject)) throw bad(`${what} invalide`);
+  if (!Array.isArray(v) || !v.every(isObject)) throw bad(`${what} : recommence la saisie, elle n’est pas arrivée en entier`);
   if (v.length > max) throw bad(`${max} lignes au maximum`);
   return v;
 }
 function onlyKeys(o, keys, what) {
-  for (const k of Object.keys(o)) if (!keys.includes(k)) throw bad(`${what} : « ${oneLine(k).slice(0, 40)} » n’est pas prévu`);
+  for (const k of Object.keys(o)) if (!keys.includes(k)) throw bad(`${what} : « ${oneLine(k).slice(0, 40)} » n’est pas prévu : recharge la page`);
 }
 
 /** Un JSON quelconque mais borné : profondeur, longueur des textes, nombre d'éléments. */
@@ -67,25 +67,32 @@ const DISPLAY = {
   swimlaneGrouping: one("parent", "project", "assignee"), ganttZoom: one("day", "week", "month"), ganttShowCompleted: bool,
 };
 
+const VIEW = "Cette vue n’a pas pu être enregistrée. Recharge le tableau, puis recommence.";
+/** Le nom de chaque filtre à l'écran, pour dire lequel est refusé. */
+const FILTER = {
+  statusFilters: "Statut", priorityFilters: "Priorité", assigneeFilters: "Responsable", includeNoAssignee: "Responsable", creatorFilters: "Créateur", projectFilters: "Projet", includeNoProject: "Projet", projectStatusFilters: "État du projet", labelFilters: "Étiquettes",
+  relationFilters: "Lien avec moi", dueDateFilters: "Échéance", negatedFilters: "Filtre « sauf »", propertyFilters: "Propriétés", advancedFilter: "Filtre avancé", dateFilter: "Dates", viewMode: "Présentation", grouping: "Regrouper", sortBy: "Trier", sortDirection: "Trier", tableColumns: "Colonnes de la grille",
+};
+
 /** { query?, display?, revision? } → le fichier attendu par « view create|update --definition-file ». */
 export function definition(v) {
-  if (!isObject(v)) throw bad("définition invalide");
-  onlyKeys(v, ["query", "display", "revision"], "définition");
-  if (!v.query && !v.display) throw bad("définition vide");
+  if (!isObject(v)) throw bad(VIEW);
+  onlyKeys(v, ["query", "display", "revision"], "vue");
+  if (!v.query && !v.display) throw bad(VIEW);
   const out = { definition_version: 1 };
   if (v.revision !== undefined && v.revision !== null) {
-    if (!Number.isInteger(v.revision) || v.revision < 1) throw bad("révision invalide");
+    if (!Number.isInteger(v.revision) || v.revision < 1) throw bad(VIEW);
     out.revision = v.revision;
   }
   for (const [part, rules] of [["query", QUERY], ["display", DISPLAY]]) {
     if (v[part] === undefined || v[part] === null) continue;
-    if (!isObject(v[part])) throw bad(`${part} : objet attendu`);
-    onlyKeys(v[part], Object.keys(rules), part);
-    for (const [k, x] of Object.entries(v[part])) if (!rules[k](x)) throw bad(`${part}.${k} : valeur invalide`);
+    if (!isObject(v[part])) throw bad(VIEW);
+    onlyKeys(v[part], Object.keys(rules), "vue");
+    for (const [k, x] of Object.entries(v[part])) if (!rules[k](x)) throw bad(`${FILTER[k] ?? "Un réglage de l’affichage"} : Multica ne peut pas garder ce choix. Change-le, puis enregistre la vue.`);
     out[part] = v[part];
   }
   const json = JSON.stringify(out);
-  if (json.length > 60_000) throw bad("définition trop longue");
+  if (json.length > 60_000) throw bad("Cette vue a trop de filtres pour être gardée : retires-en quelques-uns.");
   return json;
 }
 
@@ -96,7 +103,7 @@ function handler(v) {
   if (v === undefined || v === null || v === "") return { type: "none" };
   if (HANDLERS.includes(v)) return { type: v };
   const m = ACTOR.exec(typeof v === "string" ? v : "");
-  if (!m) throw bad("personne ou agent inconnu");
+  if (!m) throw bad("choisis une personne ou un agent de la liste");
   return { type: m[1].toLowerCase(), id: m[2] };
 }
 
@@ -114,10 +121,10 @@ export function steps(v) {
     if (words) step.instructions = words;
     for (const [from, to] of [["next", "next_status_key"], ["back", "back_status_key"]]) {
       if (s[from] === undefined || s[from] === "" || s[from] === null) continue;
-      if (!slug(s[from])) throw bad(`${what} : statut inconnu`);
+      if (!slug(s[from])) throw bad(`${what} : ce statut n’existe plus, choisis-en un autre`);
       step[to] = s[from];
     }
-    if (s.route !== undefined && !bool(s.route)) throw bad(`${what} : valeur invalide`);
+    if (s.route !== undefined && !bool(s.route)) throw bad(`${what} : recoche la case`);
     if (s.route) {
       if (!["agent", "squad"].includes(step.handler.type)) throw bad(`${what} : seuls un agent ou une équipe peuvent choisir la suite`);
       delete step.next_status_key;
@@ -137,15 +144,15 @@ export function steps(v) {
 // ---------- débuts de conversation, options de la commande, réglages de la machine ----------
 
 export function starters(v) {
-  return JSON.stringify(rowsOf(v, 3, "débuts de conversation").map((s) => {
-    onlyKeys(s, ["label", "prompt"], "début de conversation");
+  return JSON.stringify(rowsOf(v, 3, "débuts de discussion").map((s) => {
+    onlyKeys(s, ["label", "prompt"], "début de discussion");
     const label = oneLine(text(s.label ?? "", 80, "titre")), prompt = block(text(s.prompt ?? "", 4000, "message")).trim();
     if (!label || !prompt) throw bad("il faut un titre et un message");
     return { label, prompt };
   }));
 }
 export function args(v) {
-  if (!Array.isArray(v) || v.length > 50) throw bad("liste invalide");
+  if (!Array.isArray(v) || v.length > 50) throw bad("écris une option par ligne, 50 au plus");
   return JSON.stringify(v.map((x) => oneLine(text(x, 2000, "argument"))));
 }
 export function config(v) {
@@ -154,12 +161,12 @@ export function config(v) {
     try {
       o = JSON.parse(v);
     } catch {
-      throw bad("ce n’est pas du JSON valide");
+      throw bad("ce JSON est mal écrit : vérifie les accolades, les guillemets et les virgules");
     }
   }
   if (!isObject(o) || !bounded(o)) throw bad("un objet JSON est attendu, par exemple {\"cle\": \"valeur\"}");
   const json = JSON.stringify(o);
-  if (json.length > 20_000) throw bad("trop long");
+  if (json.length > 20_000) throw bad("20 000 caractères au maximum");
   return json;
 }
 
@@ -179,7 +186,7 @@ export function filters(v) {
       out.conditions = rowsOf(f.conditions, 20, "conditions").map((c) => {
         onlyKeys(c, ["path", "op", "value", "values", "ignore_case"], "condition");
         const ok = typeof c.path === "string" && c.path.length <= 200 && OPS.includes(c.op) && (c.value === undefined || plain(c.value)) && (c.values === undefined || (Array.isArray(c.values) && c.values.length <= 50 && c.values.every(plain))) && (c.ignore_case === undefined || bool(c.ignore_case));
-        if (!ok) throw bad("condition invalide");
+        if (!ok) throw bad("ce filtre a des conditions que le bureau ne sait pas garder : change-les dans Multica");
         return c;
       });
     }

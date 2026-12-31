@@ -155,7 +155,7 @@ test("suppression définitive : confirmation et nom exact, vérifiés par le ser
   const { multica, calls } = fakeCli({ "label get": { id: ID, name: "Site web" } });
   const c = createCatalog({ multica, clean });
   const go = (body) => c.act("label-delete", { params: { id: ID }, ...body }, withTempFile);
-  await assert.rejects(go({}), /Confirmation manquante/);
+  await assert.rejects(go({}), /Il faut confirmer/);
   await assert.rejects(go({ confirmed: true }), /nom tapé ne correspond pas/);
   await assert.rejects(go({ confirmed: true, typedName: "site" }), /nom tapé ne correspond pas/);
   assert.ok(!calls.some((a) => a[1] === "delete"));
@@ -518,7 +518,7 @@ test("ticket : parent prérempli par son numéro, réglage inconnu laissé vide"
 
 test("ticket : si la seconde commande échoue, le message dit ce qui est déjà fait", async () => {
   const failed = { "issue update": Object.assign(new Error("exit 1"), { stderr: "title too long" }) };
-  await assert.rejects(commandOf("issue-edit", { id: ID, project: "", due: "", title: "Neuf" }, failed), /« Projet » et « Échéance » : c’est vidé\. Le reste n’a pas été enregistré : title too long/);
+  await assert.rejects(commandOf("issue-edit", { id: ID, project: "", due: "", title: "Neuf" }, failed), /« Projet » et « Échéance » : c’est vidé\. Le reste n’a pas été enregistré\. Multica a refusé : Title too long\./);
   await assert.rejects(commandOf("issue-edit", { id: ID, title: "Neuf" }, failed), { stderr: "title too long" });
 });
 
@@ -540,7 +540,8 @@ test("journal et réponses : jamais la ligne de commande, qui peut contenir un s
         const cookie = (await call("POST", "/api/login", { body: { password: "essai-de-test" } })).headers["set-cookie"].split(";")[0];
         const r = await call("POST", path, { headers: { cookie, "x-painel": "1" }, body });
         assert.equal(r.status, 500);
-        assert.match(r.body.error, stderr ? /refusé/ : /commande a échoué \(code 1\)/i);
+        assert.match(r.body.error, stderr ? /refusé/ : /^Multica a refusé sans dire pourquoi\. Réessaie/);
+        if (!stderr) assert.match(log.at(-1), /commande a échoué \(code 1\)/i, "le code reste dans le journal");
         assert.ok(!r.body.error.includes(S), path);
         assert.ok(log.at(-1).includes(path));
       }

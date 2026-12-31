@@ -27,9 +27,9 @@ export function message({ lostAt = null, health = null, seen = null, news = fals
   return null;
 }
 /** Une ligne pour les réglages : la version de Multica, comment le bureau suit ce qui s'y passe, et sa propre version. */
-export function status({ health = null, link = null, pollSeconds = 30, release = null }) {
+export function status({ health = null, link = null, pollSeconds = 30, fastSeconds = null, release = null }) {
   const who = health?.version ? `Multica ${health.version}` : "Multica";
-  const how = link?.state === "on" ? "suivi en direct" : `relu toutes les ${pollSeconds} secondes`;
+  const how = link?.state === "on" ? "suivi en direct" : `${fastSeconds ? `l’état des agents est relu toutes les ${fastSeconds} secondes, le reste ` : "relu "}toutes les ${pollSeconds} secondes`;
   const why = ["refused", "off"].includes(link?.state) && link.note ? ` En direct : non. ${link.note}` : link?.state === "waiting" ? " Le direct est coupé, nouvel essai bientôt." : "";
   return `${who}, ${how}.${why}${health?.warning ? ` ${health.warning}` : ""}${release ? ` Bureau en version ${release}.` : ""}`;
 }

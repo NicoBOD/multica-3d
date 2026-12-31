@@ -53,3 +53,6 @@ export const hourAt = (at = Date.now(), tz = TZ) => {
   const d = localAt(at, tz);
   return d.getUTCHours() + d.getUTCMinutes() / 60;
 };
+
+/** « 1 ticket », « 2 tickets », « 1 200 tickets ». */
+export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString(LOCALE)} ${n > 1 ? many : one}`;

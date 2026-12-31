@@ -5,6 +5,7 @@
 
 import { inFrench, questionOf } from "./answers.mjs";
 import { ID } from "./catalog-json.mjs";
+import { OLD_PAGE } from "./health.mjs";
 import { ANSWERED, createAside, readUntil } from "./aside.mjs";
 import { within } from "./rhythm.mjs";
 import { readJson as readFileJson, writeJson } from "./store.mjs";
@@ -305,7 +306,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     }
     if (path !== "/api/todo/act" || req.method !== "POST") return false;
     const { key, act, until } = await readJson(req);
-    if (typeof key !== "string" || key.length > 200) throw bad("Point inconnu.");
+    if (typeof key !== "string" || key.length > 200) throw bad("Ce point n’est plus dans la liste.");
     if (act === "back") {
       await back(key);
       onChange();
@@ -320,7 +321,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
       done = await snooze(item, at);
     } else if (act === "done") done = await finish(item);
     else if (act === "answered") done = await answered(item), said.delete(item.issue?.id), said.delete(item.comment);
-    else throw bad("Action inconnue.");
+    else throw bad(OLD_PAGE);
     onChange();
     return send(res, 200, { ...list(), done: { act, ...done } }), true;
   }

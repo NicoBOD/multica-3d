@@ -3,6 +3,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import * as json from "./catalog-json.mjs";
 import { ACTOR, ID, SLUG, bad, block, oneLine } from "./catalog-json.mjs";
+import { GONE } from "./health.mjs";
 import { cronOk } from "./public/cron.js";
 import { REF } from "./public/ref.js";
 
@@ -54,24 +55,24 @@ const fits = (re, msg) => (v) => {
 };
 
 const TYPES = {
-  id: fits(ID, "identifiant invalide"),
+  id: fits(ID, "ce choix n’existe plus, actualise la page"),
   issue: (v) => {
     const s = oneLine(v);
     if (ID.test(s)) return s;
     if (REF.test(s)) return s.toUpperCase();
-    throw bad("ticket invalide (exemple : ABC-123)");
+    throw bad("écris le numéro d’un ticket, par exemple ABC-123");
   },
   slug: fits(SLUG, "seulement des lettres sans accent, des chiffres, « - » ou « _ », sans espace"),
   upload: fits(/^[0-9a-f]{32}$/, "fichier inconnu, ajoute-le de nouveau"),
   mark: fits(/^[0-9a-f]{24}$/, "fiche périmée, actualise-la"),
-  event: fits(/^[a-z][a-z_]*(\.[a-z_]+)+$/, "événement inconnu"),
+  event: fits(/^[a-z][a-z_]*(\.[a-z_]+)+$/, "choisis un événement de la liste"),
   folder: (v) => (v === "root" ? v : TYPES.id(v)),
   workflow: (v) => (v === "default" ? v : TYPES.id(v)),
   handler: (v) => (["none", "project_lead", "creator"].includes(v) ? v : TYPES.id(v)),
   limit: fits(/^(none|[1-9]\d{0,2})$/, "indique un nombre de 1 à 999, ou laisse vide pour aucune limite"),
-  day: fits(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "date invalide"),
-  color: fits(/^#[0-9a-f]{6}$/i, "couleur invalide"),
-  email: fits(/^[a-z0-9][\w.%+-]*@[a-z0-9.-]+\.[a-z]{2,}$/i, "adresse e-mail invalide"),
+  day: fits(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "choisis une date dans le calendrier"),
+  color: fits(/^#[0-9a-f]{6}$/i, "choisis une couleur, par exemple #2f7d50"),
+  email: fits(/^[a-z0-9][\w.%+-]*@[a-z0-9.-]+\.[a-z]{2,}$/i, "écris une adresse e-mail entière, par exemple nom@exemple.fr"),
   // « 2 h », « 30 min », « 1h30 », « 7 jours » → « 2h », « 30m », « 1h30m », « 168h », la seule écriture que la commande connaît.
   delay: (v) => {
     const [all, week, day, hour, rest, min, sec] = /^(?:(\d{1,3})(?:semaines?|sem))?(?:(\d{1,4})(?:jours?|j))?(?:(\d{1,5})(?:heures?|h)(?:(\d{1,2})$)?)?(?:(\d{1,5})(?:minutes?|min|mn|m))?(?:(\d{1,5})(?:secondes?|sec|s))?$/.exec(oneLine(v).toLowerCase().replace(/\s+/g, "")) ?? [];
@@ -94,23 +95,23 @@ const TYPES = {
   folderPath: fits(/^(?!.*(^|[\\/])\.\.([\\/]|$))(\/|[A-Za-z]:[\\/])[^,]{1,400}$/, "indique le chemin complet du dossier, par exemple /home/moi/projet"),
   // Un responsable : son identifiant, avec ou sans « agent: » devant (le tableau connaît le type).
   person: (v) => TYPES.id(oneLine(v).replace(/^(agent|squad|member):/i, "")),
-  key: fits(/^[a-z0-9][\w.:-]{0,127}$/i, "identifiant invalide"),
+  key: fits(/^[a-z0-9][\w.:-]{0,127}$/i, "écris un nom sans espace ni accent"),
   zone: fits(/^[A-Za-z][A-Za-z0-9_+-]{0,30}(\/[A-Za-z0-9_+-]{1,30}){0,2}$/, "fuseau horaire invalide (exemple : Europe/Paris)"),
   window: (v) => {
     const [, from, to] = /^((?:[01]\d|2[0-3]):[0-5]\d)\s*-\s*((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(oneLine(v).trim()) ?? [];
     if (!from || from === to) throw bad("plage invalide (exemple : 23:00-08:00)");
     return `${from}-${to}`;
   },
-  actor: fits(ACTOR, "personne ou agent inconnu"),
+  actor: fits(ACTOR, "choisis une personne ou un agent de la liste"),
   moment: (v) => {
     const s = oneLine(v);
-    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,9})?)?(Z|[+-]\d\d:\d\d)$/.test(s) || Number.isNaN(Date.parse(s))) throw bad("date et heure invalides");
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,9})?)?(Z|[+-]\d\d:\d\d)$/.test(s) || Number.isNaN(Date.parse(s))) throw bad("choisis une date et une heure");
     return new Date(s).toISOString().replace(/\.\d+Z$/, "Z");
   },
-  emoji: fits(/^(?=.*(\p{Extended_Pictographic}|\p{Regional_Indicator}))[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u{e0020}-\u{e007f}]{1,16}$/u, "un seul emoji est attendu"),
+  emoji: fits(/^(?=.*(\p{Extended_Pictographic}|\p{Regional_Indicator}))[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u{e0020}-\u{e007f}]{1,16}$/u, "mets un seul emoji"),
   float: (v) => {
     const n = typeof v === "number" ? v : /^-?\d+([.,]\d+)?$/.test(oneLine(v)) ? Number(oneLine(v).replace(",", ".")) : NaN;
-    if (!Number.isFinite(n) || Math.abs(n) > 1e9) throw bad("nombre invalide");
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) throw bad("écris un nombre, par exemple 12 ou 3,5");
     return n;
   },
   // Champs composés : voir catalog-json.mjs.
@@ -121,10 +122,10 @@ const TYPES = {
     try {
       u = new URL(s);
     } catch {
-      throw bad("adresse invalide");
+      throw bad("écris une adresse entière, qui commence par https://");
     }
-    if (!/^https?:$/.test(u.protocol) || /\s/.test(s) || s.length > 500) throw bad("adresse invalide : elle doit commencer par https://");
-    if (u.username || u.password) throw bad("adresse refusée : elle contient un identifiant ou un mot de passe");
+    if (!/^https?:$/.test(u.protocol) || /\s/.test(s) || s.length > 500) throw bad("écris une adresse entière, qui commence par https://");
+    if (u.username || u.password) throw bad("retire l’identifiant ou le mot de passe de cette adresse");
     return s;
   },
   repo: (v) => (/^git@[\w.-]+:[\w./-]+$/.test(oneLine(v)) ? oneLine(v) : TYPES.url(v)),
@@ -136,7 +137,7 @@ const TYPES = {
   bool: (v) => {
     if (typeof v === "boolean") return v;
     if (["1", "true", "0", "false"].includes(String(v))) return ["1", "true"].includes(String(v));
-    throw bad("valeur invalide");
+    throw bad("réponds par oui ou par non");
   },
 };
 /** Types admis sans protection dans la commande : aucun ne peut commencer par un tiret. */
@@ -161,7 +162,7 @@ function valueOf(f, value) {
     return f.list ? [] : (EMPTY[f.type] ?? "");
   }
   if (f.list) {
-    if (!Array.isArray(value)) throw bad("liste invalide");
+    if (!Array.isArray(value)) throw bad("choisis dans la liste");
     if (value.length > (f.many ?? 50)) throw bad(`${f.many ?? 50} ${f.lines ? "lignes" : "éléments"} au maximum`);
     return [...new Set(value.map((v, k) => {
       try {
@@ -172,7 +173,7 @@ function valueOf(f, value) {
     }))];
   }
   if (f.type === "text" || f.type === "long") {
-    if (typeof value !== "string") throw bad("texte attendu");
+    if (typeof value !== "string") throw bad("écris du texte");
     const s = f.type === "text" ? oneLine(value) : block(value);
     const max = f.max ?? (f.type === "text" ? 200 : 100_000);
     if (!s.trim()) return valueOf(f, ""); // il n'y avait que des caractères de contrôle
@@ -180,12 +181,12 @@ function valueOf(f, value) {
     return s;
   }
   if (f.type === "enum") {
-    if (!f.options.some(([k]) => k === value)) throw bad("choix inconnu");
+    if (!f.options.some(([k]) => k === value)) throw bad("choisis une valeur de la liste");
     return value;
   }
   if (f.type === "int") {
     const n = Number(value);
-    if (!Number.isInteger(n) || n < (f.min ?? 0) || n > (f.max ?? 1e9)) throw bad(`nombre invalide (de ${f.min ?? 0} à ${f.max ?? 1e9})`);
+    if (!Number.isInteger(n) || n < (f.min ?? 0) || n > (f.max ?? 1e9)) throw bad(`écris un nombre entier${f.max ? ` de ${f.min ?? 0} à ${f.max}` : ""}`);
     return n;
   }
   return TYPES[f.type](value);
@@ -193,7 +194,7 @@ function valueOf(f, value) {
 /** Contrôle tous les champs et refuse ceux qui ne sont pas prévus. */
 export function checkParams(fields, input) {
   const known = new Set(fields.map((f) => f.name));
-  for (const k of Object.keys(input ?? {})) if (!known.has(k)) throw bad(`champ inattendu : ${oneLine(k).slice(0, 40)}`);
+  for (const k of Object.keys(input ?? {})) if (!known.has(k)) throw bad(`Cette page est trop ancienne : recharge-la (champ inattendu : ${oneLine(k).slice(0, 40)}).`);
   const out = {};
   for (const f of fields) {
     // `only` : le champ n'existe que pour certains choix d'un champ placé avant lui.
@@ -219,8 +220,8 @@ export function buildArgs(template, params, files = new Map()) {
       const m = /^\{(\w+)(\.\.\.)?\}$/.exec(t);
       const v = m && params[m[1]];
       if (!m) args.push(t);
-      else if (isEmpty(v)) throw bad(`${m[1]} : à remplir.`);
-      else if (m[2] ? !Array.isArray(v) : Array.isArray(v)) throw bad(`${m[1]} : valeur invalide.`);
+      else if (isEmpty(v)) throw bad(GONE);
+      else if (m[2] ? !Array.isArray(v) : Array.isArray(v)) throw bad(GONE);
       else args.push(...(m[2] ? v : [v]).map(String));
       continue;
     }
@@ -241,7 +242,7 @@ export function buildArgs(template, params, files = new Map()) {
     else if (t.bare) args.push(...(v ? [t.flag] : []));
     else if (t.byType) {
       const [, type, id] = ACTOR.exec(v) ?? [];
-      if (!t.byType[type]) throw bad("choix impossible ici");
+      if (!t.byType[type]) throw bad("Ce choix n’est pas possible ici : prends-en un autre.");
       args.push(`${t.byType[type]}=${id}`);
     } else if (t.many) args.push(...v.map((x) => `${t.flag}=${x}`));
     else if (t.joined) args.push(`${t.flag}=${v.join(",")}`);

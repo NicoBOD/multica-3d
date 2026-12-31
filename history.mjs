@@ -100,7 +100,7 @@ export function createHistory({ multica, redact, getSnapshot, today, calm = () =
     }, fresh);
   }
 
-  const notReady = () => Object.assign(new Error("Le panneau charge encore les données de Multica. Réessaie dans quelques secondes."), { status: 503 });
+  const notReady = () => Object.assign(new Error("Le bureau charge encore les données de Multica. Réessaie dans quelques secondes."), { status: 503 });
 
   /**
    * Les exécutions de tous les agents. Ce sont celles du compteur du jour (today.mjs, 200 par agent) :

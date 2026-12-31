@@ -161,3 +161,36 @@ test("créer un ticket : un refus garde ce qui est écrit, puis il part", async 
   await until(async () => (await json("/api/board?force=1")).issues.some((i) => i.title === wanted));
   assert.deepEqual(wrong, []);
 });
+
+test("chaque bouton affiché a son explication : historique, agent, tâche planifiée, ticket (#325)", async () => {
+  const { TIPS, WHERE } = await import("../public/tips-data.js"), { tipOf } = await import("../public/tips.js"), mute = new Set();
+  const away = (x) => Boolean(x && (x.hidden || away(x.parentElement)));
+  const look = (root) => {
+    const all = $$(`${root} button, ${root} summary, ${root} [type=checkbox]`).filter((b) => !away(b) && !b.matches("[type=checkbox][disabled]")); // une case cochée dans un texte ne se touche pas
+    assert.ok(all.length > 3, root);
+    for (const b of all) if (!tipOf(b, { TIPS, WHERE })) mute.add(`${root} : ${flat(b) || b.getAttribute("aria-label") || b.className}`);
+  };
+  const at = (hash) => ((globalThis.location.hash = hash), globalThis.dispatchEvent(new Event("popstate")));
+  $('[data-entry="accueil"]').click(), $('[data-page="history"]').click();
+  for (const tab of ["runs", "chats", "schedules", "issues"]) {
+    $(`#history [data-tab="${tab}"]`).click();
+    await until(() => $("#history .h-row") && !/Lecture de Multica/.test(text("#history")));
+    look("#history");
+  }
+  const office = await json("/api/office");
+  at(`#a=${office.agents[0].id}`);
+  for (const tab of ["activity", "chat", "issues", "new", "look", "config"]) {
+    (await until(() => $(`#detail [data-tab="${tab}"]`))).click();
+    await until(() => !/Chargement/.test(text("#detail .tab-body")) && $("#detail .tab-body button"));
+    look("#detail");
+  }
+  assert.equal(tipOf($('#detail [data-tab="config"]'), { TIPS, WHERE }).text, "Son nom, ses consignes, sa machine et ses compétences.", "#199 : pas le texte d'un autre écran");
+  at(`#s=${office.schedules[0].id}`);
+  (await until(() => $('#sched-detail [data-act="edit"]'))).click();
+  await until(() => $("#sched-detail .trig-add"));
+  look("#sched-detail");
+  goTo((await json("/api/board")).issues.find((i) => i.title === "Refaire la page d’accueil").id);
+  await until(() => /Refaire la page/.test(text("#issue-detail .tk-title")));
+  look("#issue-detail");
+  assert.deepEqual([...mute], []);
+});

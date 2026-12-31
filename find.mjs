@@ -1,6 +1,7 @@
 // Recherche rapide (Ctrl+K) : tickets, documents et projets d'un seul coup. Multica cherche dans les
 // titres, les descriptions, les commentaires et le texte des documents ; ici, on réunit et on nettoie.
 import { ID, bad } from "./catalog-json.mjs";
+import { OLD_PAGE } from "./health.mjs";
 import { isGone } from "./meetings.mjs";
 
 const LIMIT = { issues: 12, docs: 6, projects: 5 };
@@ -78,7 +79,7 @@ export function createFind({ multica, clean = (t) => String(t ?? ""), now = () =
     if (path !== "/api/find/names") return false;
     const ids = (name) => [...new Set((url.searchParams.get(name) ?? "").split(",").filter(Boolean))];
     const want = { issues: ids("issues"), docs: ids("docs"), projects: ids("projects") };
-    for (const l of Object.values(want)) if (l.length > 12 || l.some((id) => !ID.test(id))) throw bad("Identifiant invalide.");
+    for (const l of Object.values(want)) if (l.length > 12 || l.some((id) => !ID.test(id))) throw bad(OLD_PAGE);
     return send(res, 200, await once(`n:${JSON.stringify(want)}`, () => names(want))), true;
   }
   return { handle };

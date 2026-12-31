@@ -179,7 +179,7 @@ test("créer une tâche planifiée : l'horaire est contrôlé avant, et un refus
   const out = await call("/api/schedules", { ...task, cron: "0 9 * * *" });
   assert.equal(out.status, 200);
   assert.equal(out.body.id, ID);
-  assert.match(out.body.missing, /créée, mais pas son horaire : Error: schedule rejected/);
+  assert.match(out.body.missing, /créée, mais pas son horaire\. Multica a refusé : Schedule rejected\./);
 });
 
 test("lancer une tâche en pause : le refus de Multica se lit en français", async () => {

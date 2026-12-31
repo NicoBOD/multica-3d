@@ -123,7 +123,7 @@ Cliquez sur un ticket, où que vous soyez : sa fiche s’ouvre avec la descripti
 - **Appliquer ce qu’un agent propose** : terminer le ticket, changer sa priorité, le confier à un autre, le marquer comme doublon ou résoudre la discussion. Ces boutons sous son message marchent sans jeton.
 - **Joindre** : collez, glissez ou choisissez jusqu’à 5 fichiers de 10 Mo. Les images s’affichent dans la fiche, les autres fichiers se téléchargent.
 - **Actions rapides** : vos demandes fréquentes en boutons sous le titre, les plus utilisées d’abord. Avant l’envoi, la fiche nomme l’agent et montre la demande. Rien d’enregistré encore ? « Créer une action rapide » propose quatre modèles.
-- **Faire revenir** un agent dans une heure, demain à 9 h, régulièrement, ou quand les sous-tickets sont finis ou que la pull request avance.
+- **« Réveil »** fait revenir un agent dans une heure, demain à 9 h, régulièrement, ou quand les sous-tickets sont finis ou que la pull request avance.
 - **« Plus »** range les gestes rares, avec une phrase pour chacun : doublon, attente, abonnés, questions, jetons, données techniques.
 - **Suivre un agent** : l’onglet « En direct » montre ses étapes. « Glisser une consigne » lui transmet un message sans l’arrêter.
 - **Partager** : « Copier le lien » donne l’adresse du ticket, par exemple `#t=ABC-123`.
@@ -214,7 +214,7 @@ Le bouton **« Aménager »** de la barre du bas (ou la touche P) ouvre la fenê
 
 - **La place des pièces** : faites glisser une pièce sur le plan pour la changer de rang ou de côté. Au clavier, les flèches font la même chose. Les salles de réunion se déplacent ensemble.
 - **Le sol et les séparations**, en mode muslim : quatre styles pour chacun, à combiner comme vous voulez.
-- **« Disposition d’origine »** remet les pièces à leur place de départ.
+- **« Place d’origine »** remet les pièces à leur place de départ.
 
 ![La fenêtre « Aménagement », à côté du bureau](amenagement.jpg)
 

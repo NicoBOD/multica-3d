@@ -1842,7 +1842,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       x.fillStyle = ink.dim;
       x.font = `${34 * u}px system-ui, sans-serif`;
       x.fillText("Clique sur cet écran pour réunir", 40 * u, 220 * u);
-      x.fillText("plusieurs agents sur une tâche.", 40 * u, 270 * u);
+      x.fillText("plusieurs agents sur un sujet.", 40 * u, 270 * u);
     } else if (many) {
       x.fillStyle = ink.head;
       x.font = `bold ${50 * u}px system-ui, sans-serif`;

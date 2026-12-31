@@ -8,6 +8,7 @@ import {
 } from "./board-data.js";
 import { createDrag } from "./board-drag.js";
 import { createPicker } from "./board-pick.js";
+import { setupHtml } from "./readonly.js";
 import { bars, cardHtml, cellText, chipText, colName, columnHead, dot, esc, ganttHtml, plainDay, priorityName, rowHtml, tableHead, tableRow, who } from "./board-view.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
@@ -267,7 +268,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   function door() {
     return getAuth().enabled
       ? `<div class="x-empty"><p>Connecte-toi pour voir les tickets de Multica.</p><button type="button" class="primary" data-login>${icon("lock")} Se connecter</button></div>`
-      : `<div class="x-empty"><p>Ce bureau ne montre pas encore les tickets.</p><p>Définis un mot de passe administrateur pour les lire et agir. Pour seulement les lire sur cet ordinateur, ajoute <code>OPEN_READ=1</code> dans les réglages. Le README explique les deux.</p></div>`;
+      : `<div class="x-empty">${setupHtml("Ce bureau ne montre pas encore les tickets.")}</div>`;
   }
   /** Redessiner ne doit pas faire perdre sa place à qui navigue au clavier. */
   const MARKS = ["more", "pick", "open", "edit", "shut", "sortby", "chip", "unchip", "clear", "save", "saveas", "csv", "add", "colmenu", "unfold", "openid", "grow", "unhide"];

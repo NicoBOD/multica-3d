@@ -11,6 +11,7 @@ import { lookup as dnsLookup } from "node:dns";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { dirname } from "node:path";
+import { OLD_PAGE } from "./health.mjs";
 import { describe } from "./notify.mjs";
 import { within } from "./rhythm.mjs";
 import { readJson as readFileJson } from "./store.mjs";
@@ -68,7 +69,7 @@ export function checkEndpoint(value) {
   try {
     u = new URL(String(value ?? ""));
   } catch {
-    throw bad("Abonnement invalide.");
+    throw bad("Cet appareil n’a pas pu être ajouté. Recharge la page, puis réessaie.");
   }
   const host = u.hostname.toLowerCase();
   if (u.protocol !== "https:" || u.port || u.username || u.password || u.href.length > 2048) throw bad("Abonnement refusé : adresse non sécurisée.");
@@ -83,7 +84,7 @@ export function checkKeys({ p256dh, auth } = {}) {
     const e = createECDH("prime256v1");
     e.generateKeys(), e.computeSecret(key); // refuse un point hors de la courbe
   } catch {
-    throw bad("Abonnement invalide.");
+    throw bad("Cet appareil n’a pas pu être ajouté. Recharge la page, puis réessaie.");
   }
   return { p256dh: b64(key), auth: b64(secret) };
 }
@@ -262,7 +263,7 @@ export function createPush({ file = null, reason = null, subject = "https://gith
         await save();
         return reply(res, 200, view()), true;
       }
-      throw bad("Action inconnue.");
+      throw bad(OLD_PAGE);
     },
   };
 }

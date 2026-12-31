@@ -11,6 +11,7 @@ import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
 import { refusedIn, sendKey, withExtras } from "./cli.mjs";
 import { hostAllowed, readHosts, relayed } from "./config.mjs";
+import { GONE, OLD_PAGE, explain } from "./health.mjs";
 import { createLogin } from "./login.mjs";
 import { mask } from "./mask.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
@@ -30,10 +31,16 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
     const chunks = [];
     for await (const c of req) {
       size += c.length;
-      if (size > 256 * 1024) throw Object.assign(new Error("requête trop volumineuse"), { status: 413 });
+      if (size > 256 * 1024) throw Object.assign(new Error("C’est trop long pour partir en une fois. Raccourcis ton texte, ou joins un fichier."), { status: 413 });
       chunks.push(c);
     }
-    return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+    if (!chunks.length) return {};
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {}
+    if (!body || typeof body !== "object") throw Object.assign(new Error("Cette demande est illisible. Recharge la page, puis réessaie."), { status: 400 });
+    return body;
   }
 
   /** Roda a CLI com um arquivo temporário (descrição/comentário) e apaga depois. */
@@ -149,7 +156,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       if (path === "/api/me") return send(res, 200, demo ? { enabled: true, auth: true, demo: true } : { enabled: passwordHash, auth: sessionOk(req), read: openReader(req) }), true;
 
       if (path === "/api/login" && req.method === "POST") {
-        if (!passwordHash) return send(res, 403, { error: "Connexion non configurée sur le serveur." }), true;
+        if (!passwordHash) return send(res, 403, { error: "Ce bureau n’a pas encore de mot de passe. Sur son ordinateur, lance « node server.mjs --hash-password » et suis le guide." }), true;
         const tried = await login.attempt(req, (await readJson(req))?.password);
         if (!tried.ok) return send(res, tried.status, { error: tried.error }, tried.after ? { "retry-after": tried.after } : {}), true;
         return send(res, 200, { auth: true }, { "set-cookie": login.open(req) }), true;
@@ -164,25 +171,25 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       const access = { canRead: session || openReader(req), canAct: session, reason: passwordHash ? "Connecte-toi pour agir" : READ_ONLY };
       // Les menus de la vue « Multica » ne contiennent aucune donnée : ils s'affichent toujours.
       if (!session && !reader && !(req.method === "GET" && path === "/api/catalog")) return send(res, 401, { error: openReader(req) ? `${READ_ONLY}.` : "Connecte-toi." }), true;
-      if (req.method !== "GET" && req.headers["x-painel"] !== "1") return send(res, 403, { error: "Requête refusée." }), true;
+      if (req.method !== "GET" && req.headers["x-painel"] !== "1") return send(res, 403, { error: OLD_PAGE }), true;
 
       let m;
       if ((m = /^\/api\/agents\/([^/]+)\/activity$/.exec(path)) && req.method === "GET") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         return send(res, 200, await activity(m[1])), true;
       }
       if ((m = /^\/api\/runs\/([^/]+)\/messages$/.exec(path)) && req.method === "GET") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         return send(res, 200, await messages(m[1])), true;
       }
       if ((m = /^\/api\/schedules\/([^/]+)$/.exec(path)) && req.method === "GET") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         return send(res, 200, await schedule(m[1], access)), true;
       }
       if ((m = /^\/api\/schedules\/([^/]+)\/trigger$/.exec(path)) && req.method === "POST") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         await multica(["autopilot", "trigger", m[1]]).catch((e) => {
-          throw /not active/i.test(`${e.stderr ?? ""} ${e.message}`) ? Object.assign(new Error("cette tâche est en pause. Reprends-la d’abord."), { status: 409 }) : e;
+          throw /not active/i.test(`${e.stderr ?? ""} ${e.message}`) ? Object.assign(new Error("Cette tâche est en pause. Reprends-la d’abord."), { status: 409 }) : e;
         });
         onScheduleStart(m[1]);
         onTouched();
@@ -190,7 +197,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       }
       if ((m = /^\/api\/schedules\/([^/]+)\/status$/.exec(path)) && req.method === "POST") {
         const { status } = await readJson(req);
-        if (!ID.test(m[1]) || !["active", "paused"].includes(status)) return send(res, 400, { error: "statut invalide" }), true;
+        if (!ID.test(m[1]) || !["active", "paused"].includes(status)) return send(res, 400, { error: "Ce changement n’est plus possible. Actualise la page." }), true;
         await multica(["autopilot", "update", m[1], "--status", status]);
         onTouched();
         return send(res, 200, { ok: true }), true;
@@ -222,27 +229,27 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
         return send(res, 200, { ok: true, ...(refused ? { refused } : {}) }), true;
       }
       if ((m = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path)) && req.method === "POST") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         await multica(["issue", "cancel-task", m[1]]);
         onTouched("run");
         return send(res, 200, { ok: true }), true;
       }
       // Cette exécution-là, par l'agent qui l'a faite ; « rerun » d'un ticket relance son responsable du moment.
       if ((m = /^\/api\/runs\/([^/]+)\/rerun$/.exec(path)) && req.method === "POST") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         await multica(["issue", "rerun-task", m[1]]);
         onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/rerun$/.exec(path)) && req.method === "POST") {
-        if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
+        if (!ID.test(m[1])) return send(res, 400, { error: GONE }), true;
         await multica(["issue", "rerun", m[1]]);
         onTouched();
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/status$/.exec(path)) && req.method === "POST") {
         const { status, noStart } = await readJson(req);
-        if (!ID.test(m[1]) || !statuses.has(status)) return send(res, 400, { error: "statut invalide" }), true;
+        if (!ID.test(m[1]) || !statuses.has(status)) return send(res, 400, { error: "Ce changement n’est plus possible. Actualise la page." }), true;
         await multica(["issue", "status", m[1], status, ...(noStart === true ? ["--no-start"] : [])]);
         onTouched();
         return send(res, 200, { ok: true }), true;
@@ -253,12 +260,13 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       if (manage && (await manage.handle(req, res, path, url, { readJson, send }))) return true;
       if (await catalog.handle(req, res, path, url, { readJson, send, withTempFile, access })) return true;
       if (await admin(req, res, path, { masked: reader })) return true;
-      return send(res, 404, { error: "route inconnue" }), true;
+      return send(res, 404, { error: OLD_PAGE }), true;
     } catch (e) {
-      if (e.cmd !== undefined) e.message = e.stderr?.trim() || `la commande a échoué (code ${e.code ?? "inconnu"})`; // jamais la ligne de commande : un réglage secret peut s'y trouver
-      console.error(`[${new Date().toISOString()}] ${req.method} ${path}: ${clean(e.message).slice(0, 500)}`);
-      const detail = clean(String(e.stderr || e.message)).split("\n").filter(Boolean).slice(-2).join(" ");
-      return send(res, e.status ?? 500, { error: `Échec : ${detail || "erreur dans Multica"}` }), true;
+      // Jamais la ligne de commande, que Node met dans le message : un réglage secret peut s'y trouver.
+      const raw = e.cmd === undefined ? e.message : e.stderr?.trim() || `la commande a échoué (code ${e.code ?? "inconnu"}${e.killed ? ", délai dépassé" : ""})`;
+      console.error(`[${new Date().toISOString()}] ${req.method} ${path}: ${clean(raw).slice(0, 500)}`);
+      const { status, error } = explain(e, { clean, wrote: req.method !== "GET" });
+      return send(res, status, { error }), true;
     }
   };
 }

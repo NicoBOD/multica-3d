@@ -108,6 +108,7 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 | `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs`. L’écriture du cache y est comptée au tarif de 5 minutes, car Multica ne dit pas sa durée : si vos agents gardent le cache une heure, indiquez pour `write` deux fois le prix d’entrée |
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : en haut de la page et sur la page de connexion (sans ce réglage, « Bureau des agents »), titre de l’onglet, icône du téléphone, enseigne, polo et photos. Logo : adresse d’une image |
+| `DOCS_URL` | le guide sur GitHub | Dossier où mènent les liens « Voir comment faire » et « Guide du bureau » : l’adresse qui contient `configuration.md` et `telephone.md`, pour une copie du projet |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `TALK_FILE` | `data/talks.json` | Ticket de conversation de chaque agent, gardé sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |

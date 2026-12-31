@@ -28,7 +28,7 @@ export function createWeather({ get = fetch, now = () => Date.now(), ttlMs = 30 
     async handle(req, res, path, url, { send }) {
       if (path !== "/api/weather" || req.method !== "GET") return false;
       const lat = Number(url.searchParams.get("lat") ?? NaN), lon = Number(url.searchParams.get("lon") ?? NaN);
-      if (!url.searchParams.get("lat") || !url.searchParams.get("lon") || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return send(res, 400, { error: "Coordonnées invalides." }), true;
+      if (!url.searchParams.get("lat") || !url.searchParams.get("lon") || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return send(res, 400, { error: "Cette ville n’a pas de position connue. Choisis-en une autre." }), true;
       if (demo) return send(res, 200, { sky: "pluie", temp: 17, wind: 12, at: new Date(now()).toISOString(), demo: true }), true;
       try {
         send(res, 200, await at(Math.round(lat * 10) / 10, Math.round(lon * 10) / 10));
