@@ -41,7 +41,7 @@ const tag = (ctx, l) => { const x = ctx.labels.get(l); return x ? `<span class="
 
 // ---------- carte ----------
 
-/** v : { ctx, state, progress, today, picked, pending, canAct }. */
+/** v : { ctx, state, progress, today, picked, pending, canAct }. Les deux boutons sont hors de la touche Tab : X et M font pareil. */
 export function cardHtml(v, t, { group = v.state.group, tab = false } = {}) {
   const { ctx, state, today } = v, show = state.card, on = v.picked.has(t.id), runner = ctx.running.get(t.id), done = isDone(ctx, t.status);
   const p = show.childProgress ? v.progress.get(t.id) : null, late = t.due && t.due < today && !done;
@@ -59,7 +59,7 @@ export function cardHtml(v, t, { group = v.state.group, tab = false } = {}) {
   const owner = show.assignee && group !== "assignee" ? `<span class="b-owner">${t.owner ? `${who(t.owner)}<span>${esc(nameOf(ctx, t.owner))}</span>` : `<span class="muted">Personne</span>`}</span>` : "";
   return `<article class="b-card${on ? " picked" : ""}${v.pending.has(t.id) ? " pending" : ""}${done ? " done" : ""}" data-id="${t.id}" tabindex="${tab ? 0 : -1}" aria-label="${esc(`${t.key} ${t.title}`)}">
     <header>${show.priority ? bars(t.priority) : ""}<span class="b-key">${esc(t.key)}</span>${runner ? `<span class="b-run" title="${esc(nameOf(ctx, `agent:${runner}`))} y travaille en ce moment"><i></i>Au travail</span>` : ""}
-      <span class="b-tools"><button type="button" class="b-check" data-pick aria-pressed="${on}" aria-label="Choisir ${esc(t.key)}">${on ? icon("check") : ""}</button><button type="button" class="icon-btn" data-more aria-label="Actions sur ${esc(t.key)}" aria-haspopup="menu">${icon("ellipsis")}</button></span></header>
+      <span class="b-tools"><button type="button" class="b-check" tabindex="-1" data-pick aria-pressed="${on}" aria-label="Choisir ${esc(t.key)}">${on ? icon("check") : ""}</button><button type="button" class="icon-btn" tabindex="-1" data-more aria-label="Actions sur ${esc(t.key)}" aria-haspopup="menu">${icon("ellipsis")}</button></span></header>
     <p>${esc(t.title)}</p>${tags ? `<div class="b-tags">${tags}</div>` : ""}${owner || facts ? `<footer>${owner}${facts ? `<span class="b-facts">${facts}</span>` : ""}</footer>` : ""}
   </article>`;
 }

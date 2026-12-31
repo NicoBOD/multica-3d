@@ -95,6 +95,9 @@ export function screenOf({ access, meta, error }) {
   return !access ? "wait" : !access.canRead ? "door" : meta ? "board" : "wait";
 }
 
+/** Les statuts masqués qui comptent ici : aucun quand on filtre par statut, ni quand les colonnes sont autre chose. */
+export const hiddenIn = (state) => new Set((state.layout === "swimlane" || (["board", "list"].includes(state.layout) && state.group === "status")) && !state.f.status.length ? state.hidden : []);
+
 // ---------- filtres ----------
 
 export const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -219,6 +222,17 @@ export function lanesOf(ctx, state, tickets, all) {
   }
   return [...rows].map(([k, list]) => ({ key: k, name: k ? all.get(k)?.title ?? "Ticket parent" : "Sans ticket parent", ref: k ? all.get(k)?.key : null, open: k || null, set: null, tickets: list }))
     .sort((a, b) => (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.name.localeCompare(b.name, "fr"));
+}
+
+/** Les premiers couloirs, jusqu'à limit cartes dessinées : la suite vient quand on approche du bas. */
+export function nearLanes(lanes, columns, { limit, closed, size }) {
+  const near = [];
+  for (let left = limit, i = 0; i < lanes.length && left > 0; i++) {
+    const l = lanes[i], cells = closed(l) ? null : columns.map((c) => ({ c, list: l.tickets.filter((t) => t.status === c.key), size: size(l, c) }));
+    near.push({ key: l.key, l, closed: !cells, cells: cells ?? [] });
+    left -= (cells ?? []).reduce((n, x) => n + Math.min(x.size, x.list.length), 3); // un couloir presque vide coûte aussi
+  }
+  return near;
 }
 
 /** Avancée des sous-tickets : parent → { done, total }. */

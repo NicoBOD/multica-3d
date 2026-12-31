@@ -4,7 +4,7 @@
 import { api } from "./agent-panel.js";
 import {
   CARD, DIMS, DUES, LAYOUTS, PRESETS, PRIORITIES, PROJECT_STATES, SORTS, TABLE, ZOOMS, allows, blankFilters, blankState, columnsOf, contextOf, countFilters, dayIn, defaultDir,
-  definitionOf, effectOf, filterOf, flowName, ganttOf, isDone, lanesOf, lostIn, nameOf, placeIn, progressOf, projectName, restoreState, sameSetup, screenOf, soleProject, sorter, stateOfView, toCsv,
+  definitionOf, effectOf, filterOf, flowName, ganttOf, hiddenIn, isDone, lanesOf, lostIn, nameOf, nearLanes, placeIn, progressOf, projectName, restoreState, sameSetup, screenOf, soleProject, sorter, stateOfView, toCsv,
 } from "./board-data.js";
 import { createDrag } from "./board-drag.js";
 import { createPicker } from "./board-pick.js";
@@ -32,7 +32,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const pend = new Map(); // ticket → ce qu'on vient de changer, en attendant la réponse
   const picked = new Set(), shown = new Map(), folds = new Map(), shut = new Set();
   let limit = ROWS, focusId = null, stale = false, dirty = 0;
-  let last = { tickets: [], columns: [], lanes: [] };
+  let last = { tickets: [], masked: [], columns: [], lanes: [] }; // masked : trouvés, mais dans un statut masqué
 
   el.innerHTML = `<header class="b-bar">
       <div class="b-row">
@@ -40,11 +40,11 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
         <label class="b-search">${icon("search")}<input type="search" placeholder="Chercher un ticket…" aria-label="Chercher un ticket" autocomplete="off" /></label>
         <div class="segmented b-layouts" role="group" aria-label="Disposition">${LAYOUTS.map(([k, l, i]) => `<button type="button" data-layout="${k}" title="${l}">${icon(i)}<span>${l}</span></button>`).join("")}</div>
         <span class="b-gap"></span>
-        <button type="button" data-b="filter" aria-haspopup="menu">${icon("list-filter")}<span>Filtrer</span></button>
+        <button type="button" data-b="filter" aria-haspopup="menu" title="Filtrer" aria-label="Filtrer">${icon("list-filter")}<span>Filtrer</span></button>
         <button type="button" data-b="group" aria-haspopup="menu"></button>
         <div class="segmented b-zoom" role="group" aria-label="Échelle du planning">${ZOOMS.map(([k, l]) => `<button type="button" data-zoom="${k}">${l}</button>`).join("")}</div>
         <button type="button" data-b="sort" aria-haspopup="menu"></button>
-        <button type="button" data-b="show" aria-haspopup="menu">${icon("sliders-horizontal")}<span>Affichage</span></button>
+        <button type="button" data-b="show" aria-haspopup="menu" title="Affichage" aria-label="Affichage">${icon("sliders-horizontal")}<span>Affichage</span></button>
         <button type="button" class="icon-btn" data-b="reload" title="Relire tous les tickets dans Multica" aria-label="Actualiser">${icon("refresh-cw")}</button>
         <button type="button" class="primary" data-b="new">${icon("plus")}<span>Nouveau ticket</span></button>
       </div>
@@ -241,9 +241,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       return;
     }
     const list = [...all.keys()].map(get), keepIt = filterOf(ctx, state, { today: today(), dayOf, only });
-    const tickets = list.filter(keepIt).sort(sorter(ctx, state.group !== "status" && state.sort === "position" && ["board", "list"].includes(state.layout) ? "created_at" : state.sort, state.sort === "position" ? "desc" : state.dir));
+    const found = list.filter(keepIt).sort(sorter(ctx, state.group !== "status" && state.sort === "position" && ["board", "list"].includes(state.layout) ? "created_at" : state.sort, state.sort === "position" ? "desc" : state.dir));
+    const hide = hiddenIn(state), masked = found.filter((t) => hide.has(t.status)), tickets = masked.length ? found.filter((t) => !hide.has(t.status)) : found;
     const v = { ctx, state, progress: progressOf(ctx, list), today: today(), picked, pending: pend, canAct: access.canAct };
-    last = { v, tickets, columns: [], lanes: [] };
+    last = { v, tickets, masked, columns: [], lanes: [] };
     if (only?.failed) {
       body.dataset.layout = "none";
       wipe(failed(`La vue « ${view()?.name ?? ""} » n’a pas pu être lue. ${only.failed}`));
@@ -253,7 +254,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (body.dataset.layout !== state.layout) wipe(), body.scrollTo(0, 0);
     body.dataset.layout = state.layout;
     ({ board: drawBoard, swimlane: drawLanes, list: drawList, table: drawTable, gantt: drawGantt })[state.layout](v, tickets);
-    drawChips(tickets.length, list.length);
+    drawChips(found.length, list.length);
     drawSelection();
     faces(body);
     watchEnds();
@@ -267,7 +268,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
       : `<div class="x-empty"><p>Ce bureau ne montre pas encore les tickets.</p><p>Définis un mot de passe administrateur pour les lire et agir. Pour seulement les lire sur cet ordinateur, ajoute <code>OPEN_READ=1</code> dans les réglages. Le README explique les deux.</p></div>`;
   }
   /** Redessiner ne doit pas faire perdre sa place à qui navigue au clavier. */
-  const MARKS = ["more", "pick", "open", "edit", "shut", "sortby", "chip", "unchip", "clear", "save", "saveas", "csv", "add", "colmenu", "unfold", "openid", "grow"];
+  const MARKS = ["more", "pick", "open", "edit", "shut", "sortby", "chip", "unchip", "clear", "save", "saveas", "csv", "add", "colmenu", "unfold", "openid", "grow", "unhide"];
   const twin = (node) => {
     const id = node.closest("[data-id]")?.dataset.id, zone = node.closest("[data-zone]")?.dataset.zone;
     const mark = node.matches("[data-id]") ? "" : MARKS.filter((k) => k in node.dataset).map((k) => `[data-${k}${node.dataset[k] ? `="${CSS.escape(node.dataset[k])}"` : ""}]`)[0];
@@ -284,16 +285,22 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
 
   const groupName = (g) => ({ status: "Statut", assignee: "Responsable", project: "Projet", parent: "Ticket parent", none: "Aucun" })[g] ?? ctx.props.get(g.slice(9))?.name ?? "Propriété";
   const sortName = (s) => SORTS.find(([k]) => k === s)?.[1] ?? (s.startsWith("property:") ? ctx.props.get(s.slice(9))?.name : TABLE.find(([k]) => k === s)?.[1]) ?? "Ordre";
+  /** Le nom d'un bouton dont le texte se cache quand la place manque. */
+  const named = (b, text) => ((b.title = text), b.setAttribute("aria-label", text));
   function drawBar() {
     const v = view(), l = state.layout;
     $("[data-b=view]").innerHTML = `${icon("layers")}<span>${esc(v?.name ?? "Tous les tickets")}</span>${icon("chevron-down")}`;
     for (const b of el.querySelectorAll("[data-layout]")) if (b.tagName === "BUTTON") b.setAttribute("aria-pressed", String(b.dataset.layout === l));
     const g = $("[data-b=group]"), by = l === "swimlane" ? state.lanes : l === "table" ? state.tableGroup : state.group;
     g.hidden = l === "gantt";
-    g.innerHTML = `<span class="muted">${l === "swimlane" ? "Couloirs" : l === "board" ? "Colonnes" : "Groupes"}</span><span>${esc(groupName(by))}</span>`;
+    const kind = l === "swimlane" ? "Couloirs" : l === "board" ? "Colonnes" : "Groupes";
+    g.innerHTML = `<span class="muted">${kind}</span><span>${esc(groupName(by))}</span>`;
+    named(g, `${kind} : ${groupName(by)}`);
     const s = $("[data-b=sort]"), manual = state.sort === "position";
     s.hidden = l === "gantt";
-    s.innerHTML = `${icon("arrow-up-down")}<span>${esc(manual && l !== "swimlane" && state.group !== "status" && l !== "table" ? "Création" : sortName(state.sort))}</span>`;
+    const order = manual && l !== "swimlane" && state.group !== "status" && l !== "table" ? "Création" : sortName(state.sort);
+    s.innerHTML = `${icon("arrow-up-down")}<span>${esc(order)}</span>`;
+    named(s, `Trier par : ${order}`);
     $(".b-zoom").hidden = l !== "gantt";
     for (const b of el.querySelectorAll("[data-zoom]")) b.setAttribute("aria-pressed", String(b.dataset.zoom === state.zoom));
     const make = $("[data-b=new]");
@@ -312,7 +319,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     const limits = { open: " (il y en a trop : une partie n’est pas affichée)", done: " (sans les plus anciens terminés)" }[over] ?? "";
     const late = error ? `<span class="b-late" role="status">${icon("triangle-alert")}Multica ne répond pas. Tickets lus à ${new Date(readAt).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}.</span>` : "";
     const some = countFilters(f) || state.q;
-    put(chips, `${late}<span class="b-count">${some || only || !state.subs ? `${n.toLocaleString(LOCALE)} sur ${plural(total, "ticket")}` : plural(total, "ticket")}${limits}</span>${list}
+    put(chips, `${late}<span class="b-count">${some || only || !state.subs ? `${n.toLocaleString(LOCALE)} sur ${plural(total, "ticket")}` : plural(total, "ticket")}${limits}${last.masked.length ? `, dont ${maskedText()}` : ""}</span>${last.masked.length ? SHOW : ""}${list}
       ${some ? `<button type="button" class="b-link" data-clear>Effacer les filtres</button>` : ""}
       ${access.canAct && modified() ? `<button type="button" class="b-link" data-save>Enregistrer dans « ${esc(view().name)} »</button>` : ""}
       ${access.canAct && meta && (some || modified()) ? `<button type="button" class="b-link" data-saveas>Enregistrer comme vue</button>` : ""}
@@ -356,7 +363,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   const manualOrder = () => state.sort === "position" && state.group === "status";
   const isFolded = (c, some) => folds.get(`${state.group}:${c.key}`) ?? (state.group === "status" && !c.tickets.length && some);
   function boardColumns(tickets, group = state.group) {
-    const hide = group === "status" && !state.f.status.length ? new Set(state.hidden) : new Set();
+    const hide = hiddenIn(state);
     return columnsOf(ctx, state, tickets, group).filter((c) => !hide.has(c.key));
   }
   function drawBoard(v, tickets) {
@@ -381,26 +388,36 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
   }
 
   function drawLanes(v, tickets) {
-    const columns = boardColumns(tickets, "status").filter((c) => c.tickets.length || soleProject(state)), lanes = lanesOf(ctx, state, tickets, all);
+    const columns = boardColumns(tickets, "status"), lanes = lanesOf(ctx, state, tickets, all);
     last.columns = columns;
     last.lanes = lanes;
     let grid = body.querySelector(".b-lanes");
-    if (!grid) wipe(`<div class="b-lanes" data-pan><div class="b-lhead"></div><div class="b-lrows"></div></div>`), (grid = body.firstChild);
-    grid.style.setProperty("--n", columns.length);
+    if (!grid) wipe(`<div class="b-lanes" data-pan><div class="b-lhead"></div><div class="b-lrows"></div><div></div></div>`), (grid = body.firstChild);
+    // Une colonne vide reste là pour y poser une carte, mais étroite.
+    grid.style.setProperty("--cols", columns.map((c) => (c.tickets.length ? "var(--col)" : "132px")).join(" "));
     put(grid.children[0], columns.map((c) => `<h3>${dot(c.color)}<span>${esc(c.name)}</span><b>${c.tickets.length}</b></h3>`).join(""));
-    keyed(grid.children[1], lanes, () => Object.assign(document.createElement("section"), { className: "b-lane" }));
-    lanes.forEach((l, i) => {
-      const n = grid.children[1].children[i], closed = shut.has(`lane:${l.key}`);
+    const near = nearLanes(lanes, columns, { limit, closed: (l) => shut.has(`lane:${l.key}`), size: (l, c) => shown.get(`${l.key}|${c.key}`) ?? 6 });
+    const cards = near.flatMap((x) => x.cells.flatMap(({ list, size }) => list.slice(0, size)));
+    if (!cards.some((t) => t.id === focusId)) focusId = cards[0]?.id ?? null;
+    keyed(grid.children[1], near, () => Object.assign(document.createElement("section"), { className: "b-lane" }));
+    near.forEach(({ l, closed, cells }, i) => {
+      const n = grid.children[1].children[i];
       put(n, `<header><button type="button" data-shut="lane:${esc(l.key)}" aria-expanded="${!closed}">${icon(closed ? "chevron-right" : "chevron-down")}${l.owner !== undefined ? who(l.owner) : ""}${l.ref ? `<span class="b-key">${esc(l.ref)}</span>` : ""}<b>${esc(l.name)}</b><span class="muted">${l.tickets.length}</span></button>${l.open ? `<button type="button" class="b-link" data-openid="${l.open}">Ouvrir</button>` : ""}</header>
-        ${closed ? "" : `<div class="b-cells">${columns.map((c) => {
-          const list = l.tickets.filter((t) => t.status === c.key), size = shown.get(`${l.key}|${c.key}`) ?? 6;
-          return `<div class="b-cellbox" data-zone="${esc(c.key)}" data-lane="${esc(l.key)}" aria-label="${esc(`${l.name}, ${c.name}`)}"><div class="b-cards">${list.slice(0, size).map((t) => cardHtml(v, t, { group: state.lanes, tab: true })).join("")}</div>${list.length > size ? `<button type="button" class="b-more" data-grow="${esc(`${l.key}|${c.key}`)}">${list.length - size} de plus</button>` : ""}</div>`;
+        ${closed ? "" : `<div class="b-cells">${cells.map(({ c, list, size }) => {
+          return `<div class="b-cellbox" data-zone="${esc(c.key)}" data-lane="${esc(l.key)}" aria-label="${esc(`${l.name}, ${c.name}`)}"><div class="b-cards">${list.slice(0, size).map((t) => cardHtml(v, t, { group: state.lanes, tab: t.id === focusId })).join("")}</div>${list.length > size ? `<button type="button" class="b-more" data-grow="${esc(`${l.key}|${c.key}`)}">${list.length - size} de plus</button>` : ""}</div>`;
         }).join("")}</div>`}`);
     });
+    put(grid.children[2], near.length < lanes.length ? `<button type="button" class="b-more" data-end="*">Afficher la suite (${near.length} couloirs sur ${lanes.length})</button>` : "");
     if (!lanes.length) wipe(nothing());
   }
 
-  const nothing = () => `<div class="x-empty"><p>Aucun ticket ne correspond.</p>${countFilters(state.f) || state.q ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
+  const SHOW = `<button type="button" class="b-link" data-unhide title="Montrer aussi les tickets de ces statuts">Montrer</button>`;
+  /** « 2 dans un statut masqué (Annulé) » */
+  function maskedText() {
+    const names = [...new Set(last.masked.map((t) => statusName(t.status)))];
+    return `${last.masked.length.toLocaleString(LOCALE)} dans ${names.length > 1 ? "des statuts masqués" : "un statut masqué"} (${esc(names.join(", "))})`;
+  }
+  const nothing = () => `<div class="x-empty"><p>${last.masked.length ? `Aucun ticket à montrer ici, mais ${maskedText()}.</p><button type="button" data-unhide>Montrer</button>` : "Aucun ticket ne correspond.</p>"}${countFilters(state.f) || state.q ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
   function drawList(v, tickets) {
     const groups = boardColumns(tickets).filter((c) => c.tickets.length);
     last.columns = groups;
@@ -469,7 +486,7 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     el.classList.toggle("choosing", picked.size > 0);
     if (!picked.size) return;
     const off = access.canAct ? "" : ` disabled title="${esc(access.reason)}"`, seen = new Set(last.tickets.map((t) => t.id)), out = [...picked].filter((id) => !seen.has(id)).length;
-    const b = (k, i, l, cls = "") => `<button type="button" data-many="${k}" class="${cls}" aria-haspopup="menu"${off}>${icon(i)}<span>${l}</span></button>`;
+    const b = (k, i, l, cls = "") => `<button type="button" data-many="${k}" class="${cls}" aria-haspopup="menu" aria-label="${l}"${off || ` title="${l}"`}>${icon(i)}<span>${l}</span></button>`;
     put(bar, `<b>${plural(picked.size, "ticket choisi", "tickets choisis")}${out ? `, dont ${out} masqué${out > 1 ? "s" : ""} par les filtres` : ""}</b>${out && out < picked.size ? `<button type="button" class="b-link" data-seen>Garder les visibles</button>` : ""}${b("status", "circle-dot", "Statut")}${b("owner", "user", "Responsable")}${b("priority", "trending-up", "Priorité")}${b("project", "folder", "Projet")}${b("labels", "tag", "Étiquettes")}${b("dates", "calendar-days", "Échéance")}${b("delete", "trash-2", "Supprimer", "danger")}<button type="button" class="icon-btn" data-unpick aria-label="Ne plus rien choisir" title="Ne plus rien choisir">${icon("x")}</button>`);
   }
 
@@ -913,6 +930,10 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (s.chip) return s.chip === "date" || !toggles.some(([k]) => k === s.chip) ? editFilter(b, s.chip) : unchip(s.chip);
     if (s.unchip) return unchip(s.unchip);
     if ("clear" in s) return clearFilters();
+    if ("unhide" in s) {
+      const found = new Set(last.masked.map((t) => t.status));
+      return (state.hidden = state.hidden.filter((k) => !found.has(k))), changed();
+    }
     if ("save" in s) return saveView(false);
     if ("saveas" in s) return saveView(true);
     if ("login" in s) return login();
@@ -953,15 +974,20 @@ export function createBoard(el, { getData, getAuth, login, toast, onIssue, explo
     if (!k.startsWith("Arrow")) return;
     e.preventDefault();
     const zone = card.closest("[data-zone]"), list = [...zone.querySelectorAll(".b-card")], i = list.indexOf(card);
-    if (k === "ArrowDown") return go(list[i + 1]);
-    if (k === "ArrowUp") return go(list[i - 1]);
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      const way = k === "ArrowDown" ? 1 : -1;
+      if (list[i + way] || zone.dataset.lane === undefined) return go(list[i + way]);
+      // Au bout d'une case, la même colonne du couloir voisin.
+      const column = [...body.querySelectorAll(`[data-zone="${CSS.escape(zone.dataset.zone)}"]`)].filter((z) => z === zone || z.querySelector(".b-card"));
+      return go([...(column[column.indexOf(zone) + way]?.querySelectorAll(".b-card") ?? [])].at(way > 0 ? 0 : -1));
+    }
     const zones = [...body.querySelectorAll(zone.dataset.lane !== undefined ? `[data-lane="${CSS.escape(zone.dataset.lane)}"]` : "[data-zone]")].filter((z) => z.querySelector(".b-card"));
     const z = zones[zones.indexOf(zone) + (k === "ArrowRight" ? 1 : -1)], cards = z?.querySelectorAll(".b-card");
     go(cards?.[Math.min(i, cards.length - 1)]);
   });
   body.addEventListener("focusin", (e) => {
     const card = e.target.closest?.(".b-card");
-    if (!card || state.layout !== "board") return;
+    if (!card) return;
     for (const c of body.querySelectorAll('.b-card[tabindex="0"]')) if (c !== card) c.tabIndex = -1;
     card.tabIndex = 0;
     focusId = card.dataset.id;

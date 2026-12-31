@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allows, blankFilters, blankState, columnsOf, contextOf, dayIn, definitionOf, effectOf, filterOf, ganttOf, lanesOf, placeIn, progressOf, lostIn, restoreState, sameSetup, screenOf, sorter, stateOfView, toCsv } from "../public/board-data.js";
-import { propText } from "../public/board-view.js";
+import { allows, blankFilters, blankState, columnsOf, contextOf, dayIn, definitionOf, effectOf, filterOf, ganttOf, hiddenIn, lanesOf, nearLanes, placeIn, progressOf, lostIn, restoreState, sameSetup, screenOf, sorter, stateOfView, toCsv } from "../public/board-data.js";
+import { cardHtml, propText } from "../public/board-view.js";
 
 const st = (key, category = key, more = {}) => ({ key, name: key.toUpperCase(), category, parked: key === "backlog", ...more });
 const meta = {
@@ -200,4 +200,32 @@ test("une propriété « personne » donne le nom de la personne (#188)", () => 
   assert.equal(propText(c, "r", "m1"), "Camille", "l'identifiant seul aussi");
   assert.equal(propText(c, "rs", ["member:m1", "agent:ag"]), "Camille, Rédacteur");
   assert.equal(propText(c, "r", "member:parti"), "Ancien membre");
+});
+
+test("les statuts masqués ne comptent que là où ils cachent vraiment des tickets (#177)", () => {
+  const on = (more) => [...hiddenIn({ ...blankState(), ...more })];
+  assert.deepEqual(on({}), ["cancelled"]);
+  assert.deepEqual(on({ layout: "list" }), ["cancelled"]);
+  assert.deepEqual(on({ layout: "swimlane", group: "assignee" }), ["cancelled"], "les couloirs ont toujours des colonnes de statut");
+  assert.deepEqual(on({ group: "assignee" }), []);
+  assert.deepEqual(on({ layout: "table" }), []);
+  assert.deepEqual(on({ layout: "gantt" }), []);
+  assert.deepEqual(on(f({ status: ["cancelled"] })), [], "filtrer par statut le montre");
+});
+
+test("les couloirs d'un gros espace se dessinent par morceaux (#180)", () => {
+  const many = Array.from({ length: 2000 }, (_, n) => t(`t${n}`, { parent: `p${n % 400}`, status: n % 2 ? "todo" : "done" })), state = { ...blankState(), layout: "swimlane", lanes: "parent" };
+  const lanes = lanesOf(ctx, state, many, new Map()), columns = columnsOf(ctx, state, many, "status");
+  const near = (limit, closed = () => false) => nearLanes(lanes, columns, { limit, closed, size: () => 6 });
+  assert.equal(lanes.length, 400);
+  assert.equal(near(120).length, 15, "cinq cartes et trois de frais par couloir");
+  assert.equal(near(1e9).length, 400, "la suite vient en entier");
+  assert.deepEqual([near(9, () => true).length, near(9, () => true)[0].cells], [3, []], "replié, un couloir ne dessine rien");
+});
+
+test("une carte n'a qu'un arrêt de la touche Tab, et seulement si c'est la sienne (#179)", () => {
+  const v = { ctx, state: blankState(), progress: new Map(), today: "2026-12-25", picked: new Set(), pending: new Map(), canAct: true };
+  const stops = (html) => [...html.matchAll(/<(?:button|article)\b[^>]*>/g)].filter(([x]) => !x.includes('tabindex="-1"')).length;
+  assert.equal(stops(cardHtml(v, list[0])), 0);
+  assert.equal(stops(cardHtml(v, list[0], { tab: true })), 1);
 });
