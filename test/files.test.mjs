@@ -121,10 +121,22 @@ test("sans droit d'agir : on voit les images, on n'envoie rien et on ne téléch
 });
 
 test("au démarrage, les restes d'un arrêt brutal s'en vont, le reste du dossier ne bouge pas", async () => {
-  const dir = box(), old = join(dir, "painel-fichier-abc123"), fresh = join(dir, "painel-fichier-def456"), other = join(dir, "painel-autre");
-  for (const d of [old, fresh, other]) mkdirSync(d);
-  for (const d of [old, other]) utimesSync(d, 1, 1);
+  const dir = box(), old = join(dir, "painel-fichier-abc123"), text = join(dir, "painel-Ab12Cd"), fresh = join(dir, "painel-fichier-def456"), other = join(dir, "painel-autre");
+  for (const d of [old, text, fresh, other]) mkdirSync(d);
+  for (const d of [old, text, other]) utimesSync(d, 1, 1);
   createFiles({ multica: async () => {}, dir });
-  for (let k = 0; k < 40 && existsSync(old); k++) await new Promise((r) => setTimeout(r, 10));
+  for (let k = 0; k < 40 && (existsSync(old) || existsSync(text)); k++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(existsSync(text), false, "le texte d'une demande coupée non plus ne reste pas (#129)");
   assert.deepEqual([existsSync(old), existsSync(fresh), existsSync(other)], [false, true, true]);
+});
+
+test("les images lues quittent la mémoire au bout d'une demi-heure, même si personne n'en ouvre d'autre (#260)", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let at = 1_000_000;
+  const f = createFiles({ now: () => at, dir: box(), multica: async (args) => writeFileSync(join(args.find((a) => a.startsWith("--output-dir=")).slice(13), "a.png"), Buffer.alloc(1000)) });
+  await f.read("abcd0000-0000-4000-8000-000000000001");
+  at += 20 * 60_000, t.mock.timers.tick(60_000);
+  assert.equal(f.kept, 1);
+  at += 11 * 60_000, t.mock.timers.tick(60_000);
+  assert.equal(f.kept, 0);
 });

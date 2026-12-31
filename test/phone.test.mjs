@@ -74,7 +74,7 @@ test("accueil : les dernières fins, une fois par ticket, la plus récente d'abo
 // ---------- service worker ----------
 async function worker(pushManager = {}) {
   const on = {}, store = new Map(), shown = [], w = { net: async () => new Response("") , store, shown };
-  const cache = { put: async (k, r) => void store.set(k, r), match: async (k) => store.get(k)?.clone() };
+  const cache = { put: async (k, r) => void store.set(k, r), match: async (k) => store.get(k)?.clone(), keys: async () => [...store.keys()].map((k) => ({ url: `https://b.test${k}` })), delete: async (r) => store.delete(new URL(r.url).pathname) };
   const self = { addEventListener: (k, f) => (on[k] = f), skipWaiting() {}, registration: { showNotification: async (...a) => void shown.push(a), pushManager } };
   vm.runInNewContext(await read("public/sw.js"), { self, caches: { open: async () => cache, keys: async () => [] }, clients: {}, location: { origin: "https://b.test" }, URL, Response, setTimeout: () => 0, fetch: (...a) => w.net(...a), Promise });
   w.get = async (path, { mode = "cors", method = "GET", headers = {}, origin = "https://b.test" } = {}) => {
@@ -97,8 +97,8 @@ async function worker(pushManager = {}) {
   };
   return w;
 }
-const page = (text, type = "text/html", status = 200) => {
-  const r = new Response(text, { status, headers: { "content-type": type } });
+const page = (text, type = "text/html", status = 200, headers = {}) => {
+  const r = new Response(text, { status, headers: { "content-type": type, ...headers } });
   Object.defineProperty(r, "type", { value: "basic" });
   const clone = r.clone.bind(r);
   r.clone = () => Object.defineProperty(clone(), "type", { value: "basic" });
@@ -142,6 +142,23 @@ test("service worker : la page de connexion n'est jamais gardée à la place du 
   w.net = async () => page("refusé", "text/plain", 401);
   await w.get("/app.js");
   assert.deepEqual([...w.store.keys()], ["/"], "un refus ne se garde pas");
+});
+
+test("service worker : un fichier à empreinte vient de la copie, et une nouvelle page efface ceux de l'ancienne version (#106)", async () => {
+  const w = await worker(), nav = { mode: "navigate" }, html = (v) => `<script src="/v-${v}/vendor/x"></script><script type="module" src="/v-${v}/app.js"></script>`, A = "aaaaaaaaaa", B = "bbbbbbbbbb";
+  w.net = async () => page(html(A));
+  await w.get("/", nav);
+  w.net = async () => page("code A", "text/javascript", 200, { "cache-control": "private, max-age=31536000, immutable" });
+  await w.get(`/v-${A}/app.js`), await w.get("/pas-de-version.js");
+  let asked = 0;
+  w.net = async () => (asked++, page("autre", "text/javascript"));
+  assert.deepEqual([await w.get(`/v-${A}/app.js`), asked], ["code A", 0], "rien n'est redemandé");
+  w.net = async () => page("code B", "text/javascript", 200, { "cache-control": "private, no-cache" });
+  assert.equal(await w.get(`/v-${A}/tard.js`), "code B");
+  assert.ok(!w.store.has(`/v-${A}/tard.js`), "le code d'une autre version ne se garde pas sous cette adresse");
+  w.net = async () => page(html(B));
+  assert.equal(await w.get("/", nav), html(B));
+  assert.deepEqual([...w.store.keys()], ["/", "/pas-de-version.js"]);
 });
 
 test("service worker : un message illisible ou une adresse d'ailleurs donnent la notification neutre", async () => {

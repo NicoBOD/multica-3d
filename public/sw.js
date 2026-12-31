@@ -1,7 +1,8 @@
 // Service worker : l'application s'ouvre même sans réseau, et reçoit les notifications.
 //
 // Prudent exprès : le réseau passe toujours en premier, la copie ne sert que s'il ne répond pas. Une nouvelle
-// version du bureau est donc prise dès qu'il est joignable. Rien de ce que dit /api n'est gardé, ni la page
+// version du bureau est donc prise dès qu'il est joignable. Seul un fichier dont l'adresse porte l'empreinte
+// (/v-1a2b3c4d5e/app.js) vient de la copie d'abord : il ne change jamais. Rien de ce que dit /api n'est gardé, ni la page
 // de connexion, ni les modèles 3D. PHONE_APP=0 sur le serveur le remplace par une version qui s'efface.
 const CACHE = "bureau-coquille-1";
 const LATE = 8000; // réseau très lent : au-delà, la copie si elle existe
@@ -14,18 +15,29 @@ function ours(req) {
   const u = new URL(req.url);
   return req.method === "GET" && u.origin === location.origin && !req.headers.has("range") && !/^\/(api|models)\//.test(u.pathname) && u.pathname !== "/sw.js";
 }
+const PINNED = /^\/v-[0-9a-f]{10}\//;
 const keyOf = (req) => (req.mode === "navigate" ? "/" : new URL(req.url).pathname);
 
 async function keep(req, res) {
   if (!res.ok || res.type !== "basic" || res.redirected) return;
   const html = (res.headers.get("content-type") ?? "").includes("text/html");
   if (req.mode === "navigate" ? !html : html) return;
+  // Ancienne page, bureau déjà mis à jour : l'adresse est celle de l'ancienne version, pas le contenu. Gardé, il reviendrait au prochain retour en arrière.
+  if (PINNED.test(keyOf(req)) && !/immutable/.test(res.headers.get("cache-control") ?? "")) return;
   // La page de connexion se sert à la même adresse que le bureau : on ne garde que le bureau.
-  if (html && !(await res.clone().text()).includes('src="/app.js"')) return;
-  await (await caches.open(CACHE)).put(keyOf(req), res);
+  const text = html ? await res.clone().text() : "";
+  if (html && !/src="[^"]*\/app\.js"/.test(text)) return;
+  const cache = await caches.open(CACHE);
+  await cache.put(keyOf(req), res);
+  // Une nouvelle page : les fichiers de l'ancienne version ne serviront plus.
+  if (html) for (const old of await cache.keys()) if (PINNED.test(new URL(old.url).pathname) && !text.includes(new URL(old.url).pathname.split("/")[1])) await cache.delete(old);
 }
 async function answer(e) {
   const req = e.request, copy = () => caches.open(CACHE).then((c) => c.match(keyOf(req)));
+  if (PINNED.test(new URL(req.url).pathname)) {
+    const kept = await copy();
+    if (kept) return kept;
+  }
   const net = fetch(req).then((res) => (e.waitUntil(keep(req, res.clone()).catch(() => {})), res));
   net.catch(() => {});
   try {

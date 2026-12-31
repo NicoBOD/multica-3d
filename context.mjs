@@ -65,6 +65,18 @@ function pickAbout(texts) {
 }
 
 const safe = (m) => ({ ...m, content: mask(m.content) });
+/** Ce qu'il faut garder d'un message pour le résumer de nouveau : pas les sorties d'outils ni les fichiers écrits. */
+const slim = ({ seq, type, content, tool, input }) => ({ seq, type, ...(type === "text" ? { content: String(content ?? "").slice(0, 8000) } : { tool, input: Object.fromEntries(["description", "file_path", "path", "query", "pattern", "url", "command"].filter((k) => input?.[k] != null).map((k) => [k, String(input[k]).slice(0, 4000)])) }) });
+/**
+ * Le résumé d'une exécution qui avance : `fresh` = les messages arrivés depuis `before.last`. kept et last servent à la
+ * fois suivante, pour ne jamais relire l'exécution depuis le début.
+ */
+export function advance(before, fresh) {
+  const got = (Array.isArray(fresh) ? fresh : []).slice().sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)), last = before?.last ?? 0;
+  const list = [...(last ? before.kept : []), ...got.filter((m) => (m.seq ?? Infinity) > last && ["text", "tool_use"].includes(m.type)).map(slim)];
+  const starts = list.filter((m) => m.type === "text" && plain(m.content)).slice(0, 6);
+  return { ...summarize(list), kept: list.filter((m, i) => starts.includes(m) || i === list.length - 1), last: Math.max(last, got.at(-1)?.seq ?? 0) };
+}
 /**
  * Resumo a partir das mensagens cruas de `issue run-messages`.
  * Retorna { about, now }, já mascarados (strings vazias se não houver nada útil).

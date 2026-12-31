@@ -70,3 +70,6 @@ export function lastDone(runs, max = 6) {
   return runs.filter((r) => r.end && (DONE.has(r.status) || FAILED.has(r.status))).sort((a, b) => b.end.localeCompare(a.end))
     .filter((r) => !r.issue || (!seen.has(r.issue) && seen.add(r.issue))).slice(0, max);
 }
+
+/** Une exécution dont on ne montre que la fin. */
+export const cutNote = (n) => (n > 1 ? `${n} étapes plus anciennes ne sont pas montrées ici. Elles restent dans Multica.` : "Une étape plus ancienne n’est pas montrée ici. Elle reste dans Multica.");

@@ -83,7 +83,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
     const notes = [
       m.unmetered ? `${plural(m.unmetered, "exécution")} sans mesure, non comptée${m.unmetered > 1 ? "s" : ""}.` : "",
       unknown.length ? `Tarif inconnu, absent du montant : ${unknown.map(([k, t]) => `${esc(k)} (${short(t.tokens)})`).join(", ")}.` : "",
-      "Les conversations sans ticket ne sont pas mesurées par Multica.",
+      "Les discussions et les tâches planifiées sans ticket comptent aussi. Multica n’en donne que les plus récentes : le début du mois peut manquer.",
     ].filter(Boolean);
     dlg.innerHTML = `${head}
       <p class="u-lead"><b>${short(m.tokens)} jetons</b> pour ${plural(m.runs, "exécution")}${costOf(m) ? `, soit environ <b>${costOf(m)}</b> au tarif public` : ""}.${all.day.runs ? ` Aujourd’hui : ${short(all.day.tokens)} jetons${costOf(all.day) ? `, environ ${costOf(all.day)}` : ""}.` : ""}</p>

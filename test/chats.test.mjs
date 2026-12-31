@@ -112,7 +112,7 @@ test("vrai serveur : connexion obligatoire, puis la discussion passe par l'API a
     if (method === "GET" && path === "/api/chat/sessions") return reply(200, [session()]), true;
     return false;
   };
-  const fake = await fakeMultica({ routes }), s = await launch(31735, { MULTICA_TOKEN: TOKEN, MULTICA_URL: fake.url, MULTICA_WORKSPACE_ID: WORKSPACE, ADMIN_PASSWORD_HASH: hashPassword("essai") });
+  const fake = await fakeMultica({ routes }), s = await launch(0, { MULTICA_TOKEN: TOKEN, MULTICA_URL: fake.url, MULTICA_WORKSPACE_ID: WORKSPACE, ADMIN_PASSWORD_HASH: hashPassword("essai") });
   try {
     assert.equal((await s.json("/api/chat")).status, 401);
     const headers = { "x-painel": "1", "content-type": "application/json" };

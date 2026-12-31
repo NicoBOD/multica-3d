@@ -25,7 +25,7 @@ export function translate(event) {
   if (family === "comment" || family === "reaction") return issueId ? tidy({ type: "comment", action, issueId, commentId: id(p.comment?.id) ?? id(p.comment_id) }) : null;
   if (family === "inbox" || family === "issue_unread") return tidy({ type: "inbox", action, issueId });
   if (family === "chat") return run.sessionId ? tidy({ type: "chat", action, ...run }) : null;
-  if (["autopilot", "agent", "project", "squad", "issue_status"].includes(family)) return tidy({ type: family, action, inner: true, agentId: id(p.agent_id) ?? id(p.agent?.id) });
+  if (["autopilot", "agent", "project", "squad", "issue_status"].includes(family)) return tidy({ type: family, action, inner: true, agentId: id(p.agent_id) ?? id(p.agent?.id), scheduleId: id(p.autopilot_id) ?? id(p.autopilot?.id) });
   return null;
 }
 

@@ -17,8 +17,12 @@ Environment=MULTICA_WORKSPACE_ID=<id-de-l-espace-de-travail>
 # En option, pour suivre et discuter en direct : MULTICA_TOKEN, MULTICA_URL (fichier en chmod 600)
 EnvironmentFile=/etc/<service>.env
 ExecStart=/usr/bin/env node server.mjs
+# Avec IDLE_EXIT_MINUTES, écris « on-failure » : « always » rallumerait le bureau cinq secondes après chaque arrêt voulu.
 Restart=always
 RestartSec=5
+# À l’arrêt, le bureau seul est prévenu : il laisse finir l’action en cours (dix secondes au plus) avant de s’éteindre.
+KillMode=mixed
+TimeoutStopSec=30
 # Sur une machine partagée : le bureau passe après le reste.
 MemoryMax=512M
 CPUQuota=25%
