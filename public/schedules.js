@@ -577,5 +577,10 @@ ${esc(detail.raw.description)}</textarea></label>
     get id() {
       return id;
     },
+    /** « Modifier » est ouvert, avec des changements pas encore enregistrés. */
+    get dirty() {
+      const f = editing && el.querySelector(".sched-edit");
+      return Boolean(f) && (Object.entries(valuesOf(f)).some(([k, v]) => v !== start[k]) || [...el.querySelectorAll("form.trig")].some((x) => JSON.stringify(trigOf(x)) !== x.dataset.was));
+    },
   };
 }

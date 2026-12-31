@@ -1,12 +1,12 @@
 // Funções de apoio: feed ao vivo (o que mudou entre atualizações), busca
-// rápida (Ctrl+K), links diretos (#a=, #s=, #p=) e atalhos de teclado.
+// rápida (Ctrl+K). O endereço da página está em address.js.
 
 import { face } from "./faces.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { arrange, mark, score } from "./find.js";
 import { LOCALE, TZ } from "./locale.js";
-import { named, opened, openedPlace, recents } from "./recent.js";
+import { named, opened, recents } from "./recent.js";
 import { statusClass, statusLabel } from "./statuses.js";
 
 const esc = (s) =>
@@ -224,41 +224,4 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
       learn();
     },
   };
-}
-
-// ---------- links diretos ----------
-
-export function readHash() {
-  const h = new URLSearchParams(location.hash.slice(1));
-  // #t ou #t=1 : « À toi de jouer » ; #t=question:… : ce point ; #t=ABC-123 : ce ticket.
-  const t = h.has("t") ? h.get("t") || "1" : null, point = t === "1" || t?.includes(":");
-  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m"), todo: point ? t : null, ticket: point ? null : t };
-}
-
-let ticket = null, last = {}; // la fiche ticket ouverte s'ajoute à l'adresse de la vue où l'on est
-export function setTicket(id) {
-  if (ticket === id) return;
-  ticket = id;
-  writeHash(last);
-}
-let place = ""; // rubrique ouverte dans la vue « Multica » : tickets/<id>/<onglet>
-export function setPlace(next) {
-  place = next;
-  openedPlace(next);
-  writeHash({ view: "multica" });
-}
-
-let base = "3d"; // vue d'ouverture sur cet écran : elle ne s'écrit pas dans l'adresse
-export const setBase = (v) => (base = v);
-export function writeHash(state) {
-  last = state;
-  const h = new URLSearchParams();
-  if (state.agent) h.set("a", state.agent);
-  if (state.sched) h.set("s", state.sched);
-  if (state.building) h.set("p", state.building);
-  if (state.view && state.view !== base) h.set("v", state.view);
-  if (state.view === "multica" && place) h.set("m", place);
-  if (ticket) h.set("t", ticket);
-  const next = h.toString() ? `#${h}` : " ";
-  if (location.hash !== next.trim()) history.replaceState(null, "", next === " " ? location.pathname + location.search : next);
 }

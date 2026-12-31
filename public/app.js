@@ -8,7 +8,8 @@ import { STARTS, openOffice, setStartMode, startMode, startsLight } from "./offi
 import { DOZE_KEY, DOZES, dozeOf } from "./pace.js";
 import { api } from "./agent-panel.js";
 import { finder } from "./find.js";
-import { createFeed, createPalette, readHash, setBase, writeHash } from "./extras.js";
+import { canBack, changed, during, instead, openPlace, openTicket, startAddress } from "./address.js";
+import { createFeed, createPalette } from "./extras.js";
 import { canSee, guard } from "./readonly.js";
 import { activeWork, workAttrs, workIcon, workSummary, workTitle } from "./work.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -31,11 +32,11 @@ import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
 import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
-import { ENTRIES, MAKE, pageOf } from "./entries.js";
+import { ENTRIES, MAKE, entryOf, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
 import { LAYOUTS, layout, setLayout } from "./layouts.js";
 import { createMenu } from "./menu.js";
-import { ask, pick } from "./pick.js";
+import { ask, pick, pickOpen } from "./pick.js";
 import { createUndo } from "./undo.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
@@ -56,7 +57,7 @@ const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 let data = null;
-let selectedId = null;
+let selectedId = null, schedId = null; // la fiche ouverte : un agent, ou une tâche planifiée
 let stopped = false; // le serveur s'est éteint (mode à la demande) : la page ne le rallume pas toute seule
 /** Lectures faites toutes seules (météo, réunion filmée) : elles se taisent quand le bureau est arrêté. */
 const quietApi = (...a) => (stopped ? Promise.reject(new Error("le bureau est arrêté")) : api(...a));
@@ -64,7 +65,8 @@ let side = "agents";
 let filter = "all";
 let schedFilter = "all";
 let query = "";
-let view = startsLight() ? "home" : "3d"; // téléphone : l'accueil sans 3D
+const base = startsLight() ? "home" : "3d"; // téléphone : l'accueil sans 3D
+let view = base;
 fillIcons();
 
 function taskLabel(agent) {
@@ -104,11 +106,10 @@ function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}
 }
 
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
-const nop = () => {}, shut = { close: nop, active: false };
+const nop = () => {}, off = { close: nop, active: false };
 const onError = () => toast(update.old ? "Le bureau a été mis à jour : recharge la page pour ouvrir cet écran." : "Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
-setBase(view);
 const office = openOffice($("#scene"), {
   onSelect: (id) => select(id, true),
   onWork: (w) => openWork(w),
@@ -130,7 +131,7 @@ const office = openOffice($("#scene"), {
   onDoze: (on) => ($("#doze").hidden = !on),
   onFail: (e) => {
     // Le reste du bureau se passe de la 3D : on ouvre l'accueil.
-    if (view === "3d") setView("home");
+    if (view === "3d") instead(), setView("home");
     toast(/webgl/i.test(e?.message) ? "Ce navigateur n’arrive pas à afficher la 3D : l’accélération graphique est peut-être coupée. Le reste du bureau marche." : "Le bureau 3D n’a pas pu se charger. Vérifie le réseau. Le reste du bureau marche.", false, { action: { label: "Réessayer", run: () => setView("3d") }, ms: 20_000 });
   },
   onLost: (again) => ($("#lost").hidden = false, $("#lost [data-lost=light]").hidden = !again || office.quality === "eco"),
@@ -287,8 +288,10 @@ function applyOfficeFilter() {
 // ---------- visões ----------
 function setView(v, place) {
   if (v !== "3d") replay?.close(), film?.close(), furnish?.close(), photo?.close(), office.unfollow();
+  const moved = v !== view;
   view = v;
   document.body.dataset.view = v;
+  if (moved) leaveSheets(place);
   // La liste de gauche suit l'écran : les tâches planifiées dans l'agenda, les agents ailleurs.
   if (side !== (v === "agenda" ? "schedules" : "agents")) setSide(v === "agenda" ? "schedules" : "agents");
   $("#scene").hidden = v !== "3d";
@@ -307,12 +310,18 @@ function setView(v, place) {
   $("#board").hidden = v !== "board";
   v === "board" ? board.show() : board?.hide();
   $("#multica").hidden = v !== "multica";
-  if (v === "multica") explore.show(place);
-  else if (hashApplied) writeHash({ agent: selectedId, building: office.campus.mode !== "sede" ? campusValue() : null, view });
+  const come = v === "multica" ? during(explore.show(place)) : changed();
   if (v === "history") historyView.load();
   bar?.sync(pageOf(v, place ?? section)), nameToggle();
   syncPlaces();
   renderMain();
+  return come;
+}
+/** Une fiche ne suit pas d'une page à l'autre : elle s'y mélangerait. Sauf si la page montre le même élément, ou si l'on y écrit. */
+function leaveSheets(to) {
+  to ??= "";
+  if (selectedId && !to.startsWith(`agents/${selectedId}`)) select(null);
+  if (sched.id && !to.startsWith(`planifiees/${sched.id}`) && !sched.dirty) selectSchedule(null);
 }
 /** « board » ou « multica/projets » : une page des entrées (voir entries.js). */
 function openPage(page) {
@@ -544,7 +553,8 @@ const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer
 
 function createSchedule() {
   if (!panel.auth.auth) return panel.login();
-  selectedId = null;
+  selectedId = schedId = null;
+  changed();
   office.setSelected(null);
   panel.show(null);
   sched.create();
@@ -688,7 +698,7 @@ replay = lazy(() => import("./replay.js"), (m) => m.createReplay($("#replay"), {
     if (liveData) apply(liveData);
     if (view === "3d") office.goTo("tout");
   },
-}), shut, { onError });
+}), off, { onError });
 // ---------- réunion filmée ----------
 film = lazy(() => import("./film.js"), (m) => m.createFilm($("#film"), {
   api: quietApi,
@@ -705,7 +715,7 @@ film = lazy(() => import("./film.js"), (m) => m.createFilm($("#film"), {
   },
   onClose: () => view === "3d" && office.goTo("reunion"),
   onMinutes: (id) => meetings.minutes(id),
-}), shut, { onError });
+}), off, { onError });
 /** Joue une petite scène dans l'espace de travail ; non = ce qu'on dit si elle ne peut pas se jouer maintenant. */
 function showScene(play, non) {
   if (office.ready === false) return in3d(showScene)(play, non);
@@ -807,7 +817,7 @@ $("#auth").addEventListener("click", async () => {
 
 function select(id, fly = false) {
   selectedId = id;
-  writeHash({ agent: id, building: office.campus.mode !== "sede" ? campusValue() : null, view });
+  changed();
   if (id) selectSchedule(null), todo.close(), photo?.close();
   office.setSelected(id);
   panel.show(id);
@@ -819,7 +829,8 @@ function select(id, fly = false) {
 const notSeen = () => toast("Cet agent n’est pas visible dans le bureau (filtre en cours ?).", false, { action: query || filter !== "all" ? { label: "Tout afficher", run: () => (setSide("agents"), unsearch()) } : null });
 
 function selectSchedule(id) {
-  writeHash({ sched: id, view });
+  schedId = id;
+  changed();
   if (id) {
     selectedId = null;
     office.setSelected(null);
@@ -1091,15 +1102,15 @@ function renderCampusOptions() {
   }
   sel.value = campusValue();
 }
-function setCampusValue(v) {
+function setCampusValue(v, show = true) {
   const [mode, groupBy, ...rest] = v.split(":");
   if (mode === "sede") office.setCampus({ mode: "sede", key: null });
   else if (mode === "bairro") office.setCampus({ mode: "bairro", groupBy, key: null });
   else office.setCampus({ mode: "um", groupBy, key: rest.join(":") });
   furnish?.sync();
-  if (view !== "3d") setView("3d");
+  if (view !== "3d" && show) setView("3d");
   if (office.mode === "facade" && mode === "um") office.setMode("interior");
-  writeHash({ building: mode === "sede" ? null : v, view });
+  changed();
 }
 $("#campus").addEventListener("change", (e) => setCampusValue(e.target.value));
 
@@ -1200,7 +1211,7 @@ photo = lazy(() => import("./photo.js"), (m) => m.createPhoto($("#photo"), {
     $(".settings").open = false;
   },
   onClose: () => syncPlaces(),
-}), { ...shut, sync: nop }, { onError });
+}), { ...off, sync: nop }, { onError });
 const verse = createVerse({ onChange: () => office.refreshVerses() }), calendar = lazy(() => import("./calendar.js"), (m) => m.createCalendar(), {}, { onError });
 garden = createGardenCard($("#garden"), { onShow: (g) => office.setGarden(g), onError: (m) => toast(m, false) });
 if (liveData) garden.update(liveData.garden);
@@ -1266,14 +1277,24 @@ $("#tip-mode").innerHTML = Object.entries(TIP_MODES).map(([k, l]) => `<option va
 $("#tip-mode").value = tipMode();
 $("#tip-mode").addEventListener("change", (e) => setTipMode(e.target.value));
 
-// ---------- cliquer ailleurs ferme le menu ouvert ----------
-createDismiss([
-  { inside: "#todo, #todo-btn, #issue-detail, .tk-pop", isOpen: () => todo.isOpen, close: () => todo.close() }, // un ticket ouvert depuis la liste y ramène
+// ---------- menus et panneaux ouverts par-dessus la page ----------
+const shut = (sel) => () => ($(sel).hidden = true), shown = (sel) => () => !$(sel).hidden;
+const PANELS = [
   { inside: "#new-menu, #new-btn", isOpen: () => make.isOpen, close: () => make.close() },
   { inside: "#lieux, #lieux-btn", isOpen: () => lieux.isOpen, close: () => lieux.close() },
-  { inside: "#feed, #feed-btn", isOpen: () => !$("#feed").hidden, close: () => ($("#feed").hidden = true) },
-  { inside: ".settings", isOpen: () => $(".settings").open, close: () => ($(".settings").open = false) },
-]);
+  { inside: ".settings", isOpen: () => $(".settings").open, close: () => ($(".settings").open = false), button: ".settings > summary" },
+  { inside: "#feed, #feed-btn", isOpen: shown("#feed"), close: shut("#feed"), button: "#feed-btn" },
+];
+const todoPanel = { inside: "#todo, #todo-btn, #issue-detail, .tk-pop", isOpen: () => todo.isOpen, close: () => todo.close() }; // un ticket ouvert depuis la liste y ramène
+createDismiss([todoPanel, ...PANELS]);
+// Échap ferme d'abord le panneau du dessus, avant tout ce qui est dessous (une fiche a ses propres touches).
+addEventListener("keydown", (e) => {
+  const top = e.key === "Escape" && !document.querySelector("dialog[open]") && !pickOpen() && PANELS.find((p) => p.isOpen());
+  if (!top) return;
+  e.preventDefault(), e.stopImmediatePropagation();
+  top.close();
+  if (top.button) $(top.button)?.focus({ preventScroll: true });
+}, true);
 
 // ---------- busca rápida ----------
 const palette = createPalette({
@@ -1418,31 +1439,43 @@ function openTodoAt(t) {
   todo.open(t === "1" ? null : t);
 }
 
-/** Un lien « #t=ABC-123 » suivi dans la page. */
-addEventListener("hashchange", () => {
-  const { ticket } = readHash();
-  if (ticket && !issueDrawer.isOpen) issueDrawer.open(ticket);
-});
-
-// ---------- link direto (#a=agente, #s=agendada, #p=prédio, #v=visão) ----------
+// ---------- l'adresse de la page (voir address.js) ----------
+const known = (v) => ["3d", "home", "2d", "agenda", "history", "multica", "board"].includes(v);
+/** Ouvre ce que dit une adresse. all : ce qu'elle ne dit pas se referme (« Retour », adresse collée dans l'onglet). */
+function goTo(h, { all, foreign }) {
+  if (!data) return;
+  const wait = [], keep = (now) => (all ? null : now);
+  // Le bâtiment est un réglage : « Retour » ne reconstruit pas la scène, un lien reçu si.
+  if (foreign && h.building && h.building !== campusValue()) setCampusValue(h.building, false);
+  const v = known(h.view) ? h.view : h.building ? "3d" : keep(view) ?? base;
+  if (v !== view || (v === "multica" && h.place && h.place !== openPlace())) wait.push(setView(v, h.place));
+  const agent = data.agents.find((a) => a.id === h.agent)?.id ?? keep(selectedId), task = data.schedules.find((s) => s.id === h.sched)?.id ?? keep(schedId);
+  if (agent !== selectedId) select(agent);
+  if (!agent && task !== schedId) selectSchedule(task);
+  if (view === "3d" && ((agent && h.agent) || (task && h.sched))) {
+    if (agent) office.setMode("interior");
+    setTimeout(() => view === "3d" && (agent ? agent === selectedId && office.focus(agent) : task === schedId && office.focusSchedule(task)), 600); // la vue s'installe d'abord
+  }
+  if (h.todo) openTodoAt(h.todo);
+  // Un lien suivi depuis une fiche ticket : elle s'en charge, avec sa flèche de retour.
+  if (h.ticket && !(foreign && issueDrawer.isOpen)) h.ticket !== openTicket() && wait.push(issueDrawer.open(h.ticket));
+  else if (!h.ticket && all) issueDrawer.close();
+  return Promise.all(wait);
+}
 let hashApplied = false;
+/** À la première lecture : les agents et les tâches sont connus, l'adresse d'ouverture peut s'ouvrir. */
 function applyHashOnce() {
   if (hashApplied) return;
   hashApplied = true;
-  const h = readHash();
-  if (h.todo) openTodoAt(h.todo);
-  if (h.ticket) issueDrawer.open(h.ticket);
-  if (h.building) setCampusValue(h.building);
-  if (h.view && ["3d", "home", "2d", "agenda", "history", "multica", "board"].includes(h.view)) setView(h.view, h.place);
-  if (h.agent && data.agents.some((a) => a.id === h.agent)) {
-    if (view === "3d") office.setMode("interior");
-    setTimeout(() => select(h.agent, true), 600);
-  } else if (h.sched && data.schedules.some((s) => s.id === h.sched)) {
-    setTimeout(() => {
-      selectSchedule(h.sched);
-      if (view === "3d") office.focusSchedule(h.sched);
-    }, 600);
-  }
+  startAddress({
+    base,
+    state: () => ({ view, agent: selectedId, sched: schedId, building: office.campus.mode !== "sede" ? campusValue() : null }),
+    title: (name) => {
+      const page = pageOf(view, openPlace()), label = entryOf(page)?.pages.find(([p]) => p === page)?.[1];
+      return [selectedId ? nameOf(selectedId) : data.schedules.find((s) => s.id === schedId)?.title, name, label];
+    },
+    go: goTo, onPlace: leaveSheets, onStep: () => backGesture?.sync(),
+  });
 }
 
 
@@ -1519,11 +1552,23 @@ if (!navigator.connection?.saveData) setTimeout(async () => {
   await prayer.sync(); // hors du mode muslim, le rappel de prière se coupe depuis les réglages
   prayer.reload();
 }, 2500);
-const SHEETS = ["#issue-detail", "#todo", "#detail", "#sched-detail"].map($), sheet = () => SHEETS.find((el) => !el.hidden);
-createBack({
-  watch: [document.body, ...SHEETS],
-  depth: () => Boolean(sheet()) || (startsLight() && view !== "home"),
-  back: () => (sheet() ? sheet().querySelector(".close")?.click() : setView("home")),
+// Le geste « Retour » d'un téléphone, du plus haut au plus bas. held : c'est dans l'adresse, l'historique sait y revenir.
+const LAYERS = [
+  ...PANELS,
+  { isOpen: shown("#chat"), close: () => chat.close() },
+  { isOpen: shown("#issue-detail"), close: () => issueDrawer.close(), held: () => openTicket() },
+  todoPanel,
+  { isOpen: shown("#photo"), close: () => photo.close() },
+  { isOpen: shown("#furnish"), close: () => furnish.close() },
+  { isOpen: shown("#replay"), close: () => replay.close() },
+  { isOpen: shown("#film"), close: () => film.close() },
+  { isOpen: shown("#detail"), close: () => select(null), held: () => true },
+  { isOpen: shown("#sched-detail"), close: () => selectSchedule(null), held: () => schedId },
+], topLayer = () => LAYERS.find((l) => l.isOpen());
+const backGesture = createBack({
+  watch: [document.body, $(".settings"), ...["#new-menu", "#lieux", "#feed", "#chat", "#issue-detail", "#todo", "#photo", "#furnish", "#replay", "#film", "#detail", "#sched-detail"].map($)],
+  depth: () => (topLayer() ? !(canBack() && topLayer().held?.()) : startsLight() && view !== "home" && !canBack()),
+  back: () => (topLayer() ? topLayer().close() : (instead(), setView("home"))),
 });
 
 // Tout est prêt : l'écran d'ouverture peut s'afficher.

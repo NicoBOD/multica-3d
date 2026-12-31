@@ -2,7 +2,7 @@
 // Les rubriques, les champs et les droits viennent du serveur (/api/catalog, voir catalog.mjs) :
 // cette page ne fait que les dessiner.
 import { api } from "./agent-panel.js";
-import { setPlace } from "./extras.js";
+import { setPlace, setPlaceName } from "./address.js";
 import { face } from "./faces.js";
 import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
@@ -290,10 +290,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
   /** Une phrase pour les lecteurs d'écran, à la place de toute la fiche. */
   function announce() {
-    const key = `${section.id}/${itemId}`;
-    if (!itemId || detail?.error || announce.of === key) return;
+    const key = `${section.id}/${itemId}`, name = itemId && detail && !detail.error ? [detail.key, detail.title].filter(Boolean).join(" ") : "";
+    setPlaceName(name);
+    if (!name || announce.of === key) return;
     announce.of = key;
-    sayEl.textContent = `Fiche ouverte : ${[detail.key, detail.title].filter(Boolean).join(" ")}`;
+    sayEl.textContent = `Fiche ouverte : ${name}`;
   }
 
   // ---------- fiche ----------

@@ -52,7 +52,8 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .asking [data-tip]:hover, .tip-lit { outline: 2px solid #c8921f; outline-offset: 1px; }
 
 /* ---------- place qui manque ---------- */
-@media (max-width: 1480px) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
+/* Le titre quitte l'écran, pas la page : un lecteur d'écran l'annonce toujours. */
+@media (max-width: 1480px) { .brand { position: relative; margin-right: 8px; } .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* Le nom sous l'icône, partout dans la barre. */
 @media (max-width: 1290px) {
   .topbar { gap: 2px; height: 58px; }
@@ -63,7 +64,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 }
 .topbar .short { display: none; }
 @media (max-width: 900px) { .topbar .long { display: none; } .topbar .short { display: inline; } }
-@media (max-width: 720px) { .brand { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
+@media (max-width: 720px) { .brand { position: absolute; } .brand img { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
 @media (max-width: 560px) {
   /* Les outils en haut, les entrées en bas, sous le pouce. */
   .topbar { justify-content: space-between; height: auto; padding: max(4px, env(safe-area-inset-top)) 6px 4px; }

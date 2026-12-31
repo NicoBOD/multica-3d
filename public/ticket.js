@@ -4,7 +4,7 @@ import { api } from "./agent-panel.js";
 import { createTray, uploadAll } from "./attach.js";
 import { createComposer } from "./composer.js";
 import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
-import { setTicket } from "./extras.js";
+import { setTicket } from "./address.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { ask, closePick, pick, pickOpen } from "./pick.js";
@@ -109,7 +109,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     arrived.push(...arrivals(was, got, me));
     d = { ...merge(was, got), at: new Date().toISOString(), around: d?.around ?? null, aroundReady: d?.aroundReady ?? null, timeline: d?.timeline ?? null, cut: d?.cut ?? false };
     const done = !first && was.runs.some((r) => r.live && !d.runs.find((x) => x.id === r.id)?.live);
-    setTicket(d.issue.identifier ?? d.issue.id);
+    setTicket(d.issue.identifier ?? d.issue.id, { name: [d.issue.identifier, d.issue.title].filter(Boolean).join(" "), same: true });
     if (first) {
       onRead(d.issue);
       for (const r of d.runs) if (r.live) shown.add(r.id);
@@ -657,6 +657,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     else if (!keepBack) back = [];
     reset();
     ref = id;
+    setTicket(id);
     tab = wanted ?? "talk";
     el.hidden = false;
     render();
