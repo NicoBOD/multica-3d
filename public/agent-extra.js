@@ -9,7 +9,7 @@ import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
 import { every, put, syncRows } from "./reread.js";
-import { bindDraft, failed } from "./sender.js";
+import { bindDraft, failed, keyed } from "./sender.js";
 import { WAITS, cutNote, isOff } from "./work.js";
 
 /** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
@@ -91,7 +91,7 @@ export function renderConversation(tb, { agent, api, toast }) {
     if (!fits()) return ta.focus();
     btn.disabled = true;
     try {
-      const { issue } = await api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name });
+      const { issue } = await keyed(["conversation", agent.id, text], (again) => api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name, again }));
       if (ta.value === text) ta.value = "";
       if (draftOf(key) === text) dropDraft(key);
       toast(issue?.refused ? "Message envoyé, mais Multica n’a pas voulu réveiller cet agent." : isOff(agent) ? `Message envoyé. ${WAITS}` : "Message envoyé ; l’agent a été réveillé.", !issue?.refused);

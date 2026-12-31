@@ -6,6 +6,16 @@ import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 /** Un identifiant au hasard, aussi sur une adresse sans HTTPS (où crypto.randomUUID n'existe pas). */
 export const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+const unsure = new Map(); // ce qui est parti sans que l'on sache s'il est arrivé → sa clé
+/** Un envoi sans brouillon à suivre : send(clé), avec la même clé tant que le même contenu (sig) n'a pas réussi. */
+export async function keyed(sig, send) {
+  const mark = JSON.stringify(sig), again = unsure.get(mark) ?? newKey();
+  unsure.set(mark, again);
+  const out = await send(again);
+  unsure.delete(mark);
+  return out;
+}
+
 /** `send(text, { again, ...extra })` fait l'envoi ; `onState({ busy, error })` redessine le bouton et le message. */
 export function createSender({ send, onState = () => {} }) {
   let busy = false, last = null; // dernier essai raté : { sig, again }

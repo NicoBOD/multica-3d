@@ -61,3 +61,22 @@ const run = (bin, workspace, env, args, { json = true } = {}) =>
 export const refusedIn = (res) => (res?.trigger_outcomes ?? []).filter((o) => o.status === "blocked" && o.target_id).map((o) => o.target_id);
 /** La raison donnée par Multica, sur une ligne ; jamais la ligne de commande, que Node met dans le message de l'erreur. */
 export const reasonOf = (e) => String(e.stderr ?? "").trim().split("\n").at(-1).slice(0, 200) || (e.cmd === undefined ? String(e.message).slice(0, 200) : "pas de réponse");
+
+/** Une commande et ses `extras`, des options utiles mais récentes : refusée avant tout envoi, elle repart sans celle que cette CLI ne connaît pas. */
+export function withExtras(cli) {
+  const unknown = new Set(), flagOf = (x) => x.split("=")[0];
+  return async (args, extras = []) => {
+    for (;;) {
+      const more = extras.filter((x) => !unknown.has(`${args[0]} ${args[1]} ${flagOf(x)}`));
+      try {
+        return await cli([...args, ...more]);
+      } catch (e) {
+        const flag = /unknown flag: (--[a-z-]+)/.exec(String(e.stderr || e.message))?.[1];
+        if (!flag || !more.some((x) => flagOf(x) === flag)) throw e;
+        unknown.add(`${args[0]} ${args[1]} ${flag}`);
+      }
+    }
+  };
+}
+/** La clé d'un envoi, donnée par la page (sender.js) : le même message, renvoyé après une coupure, n'est publié qu'une fois. */
+export const sendKey = (again) => (/^[0-9a-f]{32}$/.test(again ?? "") ? [`--idempotency-key=${again}`] : []);

@@ -7,7 +7,7 @@ import { lasted } from "./when.js";
 import { READ_ONLY, canSee, guard } from "./readonly.js";
 import { isEnded, statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
-import { bindDraft, failed } from "./sender.js";
+import { bindDraft, failed, keyed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 import { WAITS, busyOn, cutNote, isOff } from "./work.js";
@@ -481,7 +481,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         const field = f.querySelector("textarea"), text = field.value, key = `ticket:${f.dataset.issue}`;
-        const { refused } = await api(`/api/issues/${f.dataset.issue}/comment`, { text, agentId, agentName: a?.name });
+        const { refused } = await keyed([f.dataset.issue, agentId, text], (again) => api(`/api/issues/${f.dataset.issue}/comment`, { text, agentId, agentName: a?.name, again }));
         if (draftOf(key) === text) dropDraft(key);
         toast(refused ? "Consigne envoyée, mais Multica n’a pas voulu réveiller cet agent." : isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.", !refused);
         if (field.value === text) (field.value = ""), (f.hidden = true);

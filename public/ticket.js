@@ -15,6 +15,9 @@ import { createMore, quickActions, quickKnown } from "./ticket-more.js";
 import { arrivals, lateness, merge } from "./ticket-read.js";
 import { createView, esc, late, patch, still, threadsOf } from "./ticket-view.js";
 import { isEnded } from "./statuses.js";
+import { recents } from "./recent.js";
+import { REF } from "./ref.js";
+import { keyed } from "./sender.js";
 import { createUndo } from "./undo.js";
 import { isOff } from "./work.js";
 import { ago, lasted, when } from "./when.js";
@@ -237,6 +240,8 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     const r = d.runs.find((x) => x.live), s = r && steps.get(r.id)?.list.findLast?.((x) => (x.type === "text" || x.type === "tool") && (x.text || x.what));
     return !s ? null : s.type === "tool" ? `${s.tool} : ${s.what || s.text.split("\n")[0]}`.slice(0, 160) : s.text.replace(/[*_`#]/g, "").replace(/\s+/g, " ").slice(0, 160);
   };
+  /** Le numéro du ticket pendant qu'il se lit : l'identifiant interne ne dirait rien à personne. */
+  const nameOfRef = (id) => (REF.test(id) ? id : (getData()?.agents ?? []).flatMap((a) => [...(a.work ?? []).map((w) => w.issue), ...(a.blocked ?? [])]).find((i) => i?.id === id)?.identifier ?? recents().find((r) => r.id === id)?.key ?? "Ticket");
   const headHtml = () => view.head({ issue: d.issue, around: d.around, quick: can() ? quickKnown() : null, live: d.runs.some((r) => r.live) });
   const nowHtml = () => view.now({ runs: d.runs, latest: latest() });
   function render() {
@@ -244,7 +249,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     if (!d?.issue) {
       parts = null;
       el.classList.remove("solo");
-      el.innerHTML = `<header class="tk-bar"><span class="tk-id">${esc(ref)}</span><span class="spacer"></span><button type="button" class="icon-btn" data-ok data-k="close" aria-label="Fermer la fiche">${icon("x")}</button></header>
+      el.innerHTML = `<header class="tk-bar"><span class="tk-id">${esc(nameOfRef(ref))}</span><span class="spacer"></span><button type="button" class="icon-btn" data-ok data-k="close" aria-label="Fermer la fiche">${icon("x")}</button></header>
         ${d?.error ? `<div class="x-empty"><p class="error">Ce ticket ne s’ouvre pas : ${esc(d.error.replace(/^Échec : /, ""))}</p>${canSee(getAuth()) ? `<button type="button" data-ok data-k="reload">Réessayer</button>` : getAuth()?.enabled ? `<button type="button" class="primary" data-ok data-k="login">Se connecter</button>` : ""}</div>` : `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(6)}</div>`}`;
       return;
     }
@@ -363,7 +368,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     },
     async send(id, body, { it, text, keepalive }) {
       try {
-        const out = await (it.linked ? api(`/api/answer/${encodeURIComponent(id)}`, body, { keepalive }) : api(`/api/ticket/${encodeURIComponent(it.issue)}/comment`, { text, parent: id }, { keepalive }));
+        const out = await (it.linked ? api(`/api/answer/${encodeURIComponent(id)}`, body, { keepalive }) : keyed([it.issue, id, text], (again) => api(`/api/ticket/${encodeURIComponent(it.issue)}/comment`, { text, parent: id, again }, { keepalive })));
         toast(out.started === false ? `Réponse gardée, mais ${it.name} n’a pas démarré : écris-lui sous la question.` : it.linked ? `${it.name} reprend avec ta réponse.` : "Réponse envoyée comme message.", out.started !== false, { ms: 6000 });
         onChanged();
       } finally {
