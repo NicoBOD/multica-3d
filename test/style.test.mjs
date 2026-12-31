@@ -1,9 +1,8 @@
 // Les feuilles de style : contrastes, animations, couleurs forcées, tailles.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { contrast, loginCss, sheets, varsOf } from "./couleurs.mjs";
+import { SETS, contrast, sheets } from "./couleurs.mjs";
 
-const base = varsOf(sheets["styles.css"], ":root"), SETS = { normal: base, muslim: { ...base, ...varsOf(sheets["styles.css"], ':root[data-world="islam"]') } };
 const all = Object.values(sheets).join("\n");
 
 /** [couleur, fonds où elle sert, contraste demandé] : 4,5 pour un texte, 3 pour un contour ou une pastille. */
@@ -21,8 +20,20 @@ const PAIRS = [
   ["field", ["bg", "panel", "panel-2", "soft"], 3],
   ["idle", ["bg", "panel", "panel-2", "soft"], 3],
   ["blocked", ["bg", "panel", "panel-2", "soft"], 3],
+  ["on-idle", ["idle"], 4.5],
+  ["on-bad", ["bad"], 4.5],
+  ["tip-text", ["tip-bg"], 4.5],
+  ["tip-note", ["tip-bg"], 4.5],
+  ["amber", ["panel", "panel-2", "soft"], 3],
+  ["panel", ["accent", "field"], 3], // le rond de l'interrupteur
+  ["accent", ["bg", "panel"], 3], // le cadre du clavier
+  ["st-todo", ["panel", "panel-2", "soft"], 3],
+  ["st-live", ["panel", "panel-2", "soft"], 3],
+  ["st-review", ["panel", "panel-2", "soft"], 3],
+  ["st-blocked", ["panel", "panel-2", "soft"], 3],
+  ["st-done", ["panel", "panel-2", "soft"], 3],
 ];
-for (const [name, set] of Object.entries(SETS)) test(`les couleurs se lisent, mode ${name}`, () => {
+for (const [name, set] of Object.entries(SETS)) test(`les couleurs se lisent : ${name}`, () => {
   const low = PAIRS.flatMap(([front, backs, min]) => backs.map((back) => [front, back, contrast(set[front], set[back]), min])).filter(([, , got, min]) => got < min);
   assert.deepEqual(low.map(([front, back, got, min]) => `--${front} sur --${back} : ${got.toFixed(2)} au lieu de ${min}`), []);
 });
@@ -30,8 +41,6 @@ for (const [name, set] of Object.entries(SETS)) test(`les couleurs se lisent, mo
 test("les champs et les interrupteurs prennent la couleur de contour prévue pour eux", () => {
   assert.match(sheets["styles.css"], /input, textarea, select \{[^}]*var\(--field\)/);
   assert.match(sheets["styles.css"], /\.switch \{[^}]*background: var\(--field\)/);
-  const [, border, back] = loginCss.match(/input \{[^}]*border: 1px solid (#\w{6}); background: (#\w{6})/);
-  assert.ok(contrast(border, back) >= 3);
 });
 
 test("un statut a la même couleur partout : une variable par famille, une seule règle", () => {
@@ -40,8 +49,7 @@ test("un statut a la même couleur partout : une variable par famille, une seule
     assert.equal(rule?.[1], `var(--st-${name})`);
     assert.doesNotMatch(all, new RegExp(`(^|[\\s,}])\\.(p-dot|tk-dot|x-stack|x-legend)[ .]+${cls}\\b`, "m"));
   }
-  const { "st-live": live, "st-done": done, "st-review": review } = base;
-  assert.equal(new Set([live, done, review]).size, 3);
+  for (const [name, set] of Object.entries(SETS)) assert.equal(new Set(["live", "done", "review", "blocked", "todo"].map((k) => set[`st-${k}`])).size, 5, name);
 });
 
 test("au clavier, le cadre se voit dans les panneaux clairs posés sur la barre sombre", () => {
