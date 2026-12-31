@@ -18,6 +18,7 @@ before(async () => {
   const real = globalThis.fetch;
   globalThis.fetch = async (path, o = {}) => (await net?.(String(path), o)) ?? real(new URL(path, `http://127.0.0.1:${s.port}`), o);
   console.error = (...a) => /WebGL/.test(a[0]) || wrong.push(a.join(" ")); // pas de carte graphique ici : les portraits restent plats
+  globalThis.history.back = () => globalThis.dispatchEvent(new Event("popstate")); // comme un navigateur, qui répond toujours
   await import("../public/app.js");
   await until(() => text("#todo-count"));
 });
@@ -96,6 +97,32 @@ test("fiche : un ticket introuvable le dit, sans prendre la place d'un autre", a
   goTo("ZZZ-999");
   await until(() => /ne s’ouvre pas : Introuvable/.test(text("#issue-detail")));
   $('#issue-detail [data-k="close"]').click();
+});
+
+test("un lien vers un autre ticket, suivi depuis une fiche, l'ouvre, avec sa flèche de retour", async () => {
+  const [a, b] = (await json("/api/board")).issues, title = () => text("#issue-detail .tk-title");
+  goTo(a.id), await until(() => title().includes(a.title));
+  // Comme un vrai navigateur : « popstate » d'abord, puis « hashchange », et la page vit entre les deux.
+  globalThis.location.hash = `#t=${b.id}`, globalThis.dispatchEvent(new Event("popstate"));
+  await new Promise((r) => setTimeout(r));
+  globalThis.dispatchEvent(new Event("hashchange"));
+  await until(() => title().includes(b.title));
+  $('#issue-detail [data-k="back"]').click(), await until(() => title().includes(a.title));
+  $('#issue-detail [data-k="close"]').click();
+});
+
+test("changer de page ou « Retour » ferme une fiche, jamais des changements pas enregistrés", async () => {
+  const field = () => $('#sched-detail .sched-edit [name="title"]'), box = $("#sched-detail"), back = () => ((globalThis.location.hash = "#v=agenda"), globalThis.dispatchEvent(new Event("popstate")));
+  $('[data-entry="auto"]').click(), $('[data-page="agenda"]').click();
+  (await until(() => $("#agenda .arow[data-sched]"))).click();
+  (await until(() => $('#sched-detail [data-act="edit"]:not(:disabled)'))).click();
+  write(await until(field), "Un titre à moitié tapé");
+  $('[data-page="history"]')?.click(), $('[data-entry="accueil"]').click(), back();
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual([box.hidden, field()?.value], [false, "Un titre à moitié tapé"]);
+  assert.match(text(".toasts"), /Cette fiche reste ouverte/);
+  $('#sched-detail [data-act="cancel-edit"]').click(), $('[data-entry="accueil"]').click();
+  assert.deepEqual([box.hidden, wrong], [true, []]);
 });
 
 test("à toi de jouer : régler, annuler, répondre ; une réponse qui ne part pas revient avec son texte", async () => {

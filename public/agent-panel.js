@@ -565,6 +565,10 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     get auth() {
       return auth;
     },
+    /** « Configurer » a des changements pas encore enregistrés. */
+    get dirty() {
+      return Boolean(agentId && body.querySelector("form.cfg")?.unsaved?.());
+    },
     async logout() {
       await api("/api/logout", {}).catch(() => {});
       auth = { ...auth, auth: false };

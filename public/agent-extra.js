@@ -234,6 +234,7 @@ ${esc(a.instructions)}</textarea></label>
       };
     };
     let prev = valuesOf(); // ce que le formulaire montrait : seul ce que la personne a touché part
+    form.unsaved = () => Object.entries(valuesOf()).some(([k, v]) => k !== "instructions" && v !== prev[k]); // les consignes ont leur brouillon
     // Des consignes longues ne se perdent pas en changeant d'onglet ou de page.
     const field = form.elements.instructions, note = form.querySelector(".tk-resumed"), key = `agent:${a.id}:consignes`, kept = draftInfo(key);
     let from = kept?.from; // les consignes de Multica dont part ce brouillon

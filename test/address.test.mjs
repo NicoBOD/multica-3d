@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { format, parse, step } from "../public/address.js";
+import { format, parse, setPlace, startAddress, step } from "../public/address.js";
 
 test("adresse : tout ce qui est ouvert s'y lit, et se relit (#60)", () => {
   const all = { view: "2d", agent: "a1", sched: null, building: "um:machine:PC Bureau", ticket: "DEMO-104", place: "projets/x" };
@@ -26,4 +26,34 @@ test("adresse : ouvrir ajoute une étape, refermer reprend la précédente (#80)
 
 test("adresse : le bâtiment est un réglage, il n'ajoute pas d'étape", () => {
   assert.equal(step(at({ view: "3d" }), at({ view: "3d", building: "bairro:machine" }), null, "3d"), "replace");
+});
+
+/** Un onglet de poche : ses étapes, et « Retour » qui les suit. */
+function tab(hash, state = null) {
+  const steps = [{ hash, state }], heard = [];
+  let k = 0;
+  const go = (d) => ((k += d), (globalThis.location.hash = steps[k].hash), heard.forEach((f) => f()));
+  globalThis.document = { title: "" };
+  globalThis.location = { hash, pathname: "/", search: "" };
+  const put = (state, url) => ((steps[k] = { hash: url.replace(/^\/$/, ""), state }), (globalThis.location.hash = steps[k].hash));
+  globalThis.history = { get state() { return steps[k].state; }, replaceState: (s, _t, url) => put(s, url), pushState: (s, _t, url) => ((steps.length = ++k), put(s, url)), back: () => setTimeout(go, 0, -1) };
+  globalThis.addEventListener = (type, f) => type === "popstate" && heard.push(f);
+  return { steps, at: () => k, hash: () => steps[k].hash };
+}
+const rest = () => new Promise((r) => setTimeout(r, 20));
+
+test("adresse : rechargée sur une rubrique, la fiche posée dessus reste ; un agent disparu ne fait ni étape ni saut de plus", async () => {
+  const t = tab("#v=multica&m=projets&a=a1", { n: 2, from: "#v=multica&m=projets" }), known = ["a1"];
+  let agent = null, view = "3d", left = 0;
+  startAddress({
+    base: "3d", state: () => ({ view, agent }), title: () => [], onStep: () => {}, onPlace: () => (left++, (agent = null)),
+    go: async (h, { all }) => ((view = h.view ?? (all ? "3d" : view)), (agent = known.includes(h.agent) ? h.agent : null), await null, view === "multica" && setPlace(h.place)),
+  });
+  await rest();
+  assert.deepEqual([t.hash(), t.at(), left], ["#v=multica&m=projets&a=a1", 0, 0], "la première rubrique ouverte n'est pas un départ");
+  setPlace("tickets"), await rest();
+  assert.deepEqual([t.hash(), t.at(), left], ["#v=multica&m=tickets", 1, 1], "changer de rubrique referme la fiche");
+  known.length = 0;
+  history.back(), await rest();
+  assert.deepEqual([t.hash(), t.at(), t.steps.length], ["#v=multica&m=projets", 0, 2], "l'étape se corrige sur place");
 });

@@ -391,7 +391,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const params = itemId ? { id: itemId } : loadItem.fresh && t?.fresh ? { fresh: 1 } : {};
     loadItem.fresh = false;
     await Promise.all([
-      detail && !again ? null : read(first.read, params).then((v) => {
+      detail && !again ? announce() : read(first.read, params).then((v) => {
         if (mine !== loadItem.n) return;
         detail = v;
         if (section.pages) (readAt = askedAt = v.error ? 0 : Date.now()), tellAge();
