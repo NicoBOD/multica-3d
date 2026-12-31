@@ -18,7 +18,7 @@ const PAIRS = [
   ["working", ["panel", "panel-2", "ok-soft"], 4.5],
   ["bad", ["panel", "panel-2", "bad-soft"], 4.5],
   ["warn", ["panel", "warn-soft"], 4.5],
-  ["field", ["bg", "panel", "panel-2"], 3],
+  ["field", ["bg", "panel", "panel-2", "soft"], 3],
   ["idle", ["bg", "panel", "panel-2", "soft"], 3],
   ["blocked", ["bg", "panel", "panel-2", "soft"], 3],
 ];

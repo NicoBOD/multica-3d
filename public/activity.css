@@ -64,7 +64,7 @@
 .td-aside { display: flex; align-items: center; gap: 10px; padding: 8px; border-bottom: 1px solid var(--line); }
 .td-aside button { flex: none; min-height: max(30px, var(--tap)); padding: 3px 10px; }
 .td-keys { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: auto !important; padding-top: 16px; color: var(--muted); font-size: var(--xs); }
-.td-keys kbd, .td-when kbd, .q-opt kbd { min-width: 18px; padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: var(--xs); text-align: center; }
+.td-keys kbd, .td-when kbd, .q-opt kbd { min-width: 18px; padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: var(--xs); text-align: center; opacity: 1; }
 @media not all and (hover: hover) { .td-keys, .td-when kbd, .q-opt kbd { display: none; } }
 .td-rest { margin: 26px 0 10px; text-align: center; }
 .td-rest svg { width: 200px; max-width: 70%; margin-bottom: 8px; fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
