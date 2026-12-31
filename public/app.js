@@ -39,6 +39,7 @@ import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { digitOf } from "./keys.js";
 import { later, lazy, only, preload } from "./lazy.js";
+import { keep } from "./kept.js";
 
 const STATES = {
   working: { label: "Au travail", group: "Au travail" },
@@ -106,7 +107,7 @@ const onError = () => toast("Cet écran n’a pas pu se charger. Vérifie la con
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
 setBase(view);
-const office = await openOffice($("#scene"), {
+const office = openOffice($("#scene"), {
   onSelect: (id) => select(id, true),
   onWork: (w) => openWork(w),
   onSelectSchedule: (id) => selectSchedule(id),
@@ -126,7 +127,18 @@ const office = await openOffice($("#scene"), {
   onCat: ({ id, x, y, size }) => catCard.show(id, x, y, size),
   onSurprise: (text) => toast(`Surprise du jour. ${text}`),
   onDoze: (on) => ($("#doze").hidden = !on),
-  onFail: () => toast("Le bureau 3D n’a pas pu se charger. Vérifie le réseau, puis réessaie.", false),
+  onFail: (e) => {
+    // Le reste du bureau se passe de la 3D : on ouvre l'accueil.
+    if (view === "3d") setView("home");
+    toast(/webgl/i.test(e?.message) ? "Ce navigateur n’arrive pas à afficher la 3D : l’accélération graphique est peut-être coupée. Le reste du bureau marche." : "Le bureau 3D n’a pas pu se charger. Vérifie le réseau. Le reste du bureau marche.", false, { action: { label: "Réessayer", run: () => setView("3d") }, ms: 20_000 });
+  },
+  onLost: (again) => ($("#lost").hidden = false, $("#lost [data-lost=light]").hidden = !again || office.quality === "eco"),
+});
+$("#lost").addEventListener("click", (e) => {
+  const act = e.target.closest("[data-lost]")?.dataset.lost;
+  if (act === "list") return setView("2d");
+  if (act === "light") keep("painel-qualidade", "eco");
+  if (act) location.reload();
 });
 /** Ce qui ne marche qu'en 3D : attend que le bureau soit là s'il n'est pas encore chargé. */
 const in3d = (run) => (...a) => (office.ready === false ? (setView("3d"), void office.load().then(() => run(...a), () => {})) : run(...a));
@@ -760,7 +772,7 @@ $("#weather").addEventListener("change", (e) => {
 forecast.sync();
 function followAgent(id, eyes) {
   setView("3d");
-  if (!office.follow(id, eyes)) toast("Cet agent n’est pas visible dans le bureau (filtre en cours ?).", false);
+  if (!office.follow(id, eyes)) notSeen();
   else if (eyes || innerWidth < 1200) select(null); // la fiche cacherait la vue
 }
 function renderFollow(s) {
@@ -800,10 +812,10 @@ function select(id, fly = false) {
   panel.show(id);
   renderSide();
   if (view === "2d") renderMain();
-  if (id && fly && view === "3d") {
-    office.focus(id);
-  }
+  if (id && fly && view === "3d" && office.focus(id) === false) notSeen();
 }
+/** Un filtre ou une recherche cache cet agent dans la scène. */
+const notSeen = () => toast("Cet agent n’est pas visible dans le bureau (filtre en cours ?).", false, { action: query || filter !== "all" ? { label: "Tout afficher", run: () => (setSide("agents"), unsearch()) } : null });
 
 function selectSchedule(id) {
   writeHash({ sched: id, view });
@@ -1033,7 +1045,7 @@ addEventListener("load", () => setTimeout(phone.start, 1500));
 if (document.readyState === "complete") setTimeout(phone.start, 1500);
 
 syncPlaces();
-refresh();
+const firstRead = refresh();
 connectLive();
 
 
@@ -1372,7 +1384,7 @@ document.addEventListener("keydown", (e) => {
     return office.setMode({ m: "facade", b: "interior" }[k]);
   }
   if (k === "c") return photo.toggle();
-  if (k === " " && photo.active && !["BUTTON", "INPUT", "SELECT"].includes(at?.tagName)) return e.preventDefault(), photo.photo();
+  if (k === " " && photo.active && (at?.type === "range" || !["BUTTON", "INPUT", "SELECT"].includes(at?.tagName))) return e.preventDefault(), photo.photo();
   if (k === "p") return furnish.toggle();
   if (k === "f") return feed.toggle();
   if (k === "t") return todo.toggle();
@@ -1495,11 +1507,11 @@ createBack({
 });
 
 // Tout est prêt : l'écran d'ouverture peut s'afficher.
+// Ces modes lisent la scène dès leur ouverture : ils la font venir d'abord.
+for (const [o, names] of [[photo, ["open", "toggle"]], [furnish, ["show", "toggle"]], [replay, ["open"]], [film, ["open"]]]) for (const k of names) o[k] = in3d(o[k].bind(o));
 if (view === "3d") document.body.dataset.view = "3d", bar.sync("3d"), syncPad(), firstHelp();
-if (view === "home") {
-  setView("home");
-  // Ces modes lisent la scène dès leur ouverture : ils la font venir d'abord.
-  for (const [o, names] of [[photo, ["open", "toggle"]], [furnish, ["show", "toggle"]], [replay, ["open"]], [film, ["open"]]]) for (const k of names) o[k] = in3d(o[k].bind(o));
-}
+// Construire la scène occupe la machine un moment : la liste s'affiche d'abord, si Multica répond vite.
+if (view === "3d") Promise.race([firstRead, new Promise((r) => setTimeout(r, 400))]).then(() => requestAnimationFrame(() => setTimeout(() => view === "3d" && office.setPaused(false))));
+if (view === "home") setView("home");
 document.documentElement.dataset.ready = "oui"; // voir le petit script à la fin d'index.html
 if ($("#error").dataset.start) $("#error").hidden = true, delete $("#error").dataset.start;

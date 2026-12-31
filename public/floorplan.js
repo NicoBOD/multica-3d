@@ -167,6 +167,63 @@ export function plan(data, { compact = false, dormN = 0, confN = 1, prayer = nul
   return { W, D, rows, rooms: [work], lounge, rest, meeting, sleep, reception, dorm, confs, all: split.flat() };
 }
 
+// ---------- Visite à pied : les cloisons arrêtent, les portes laissent passer ----------
+
+export const DOOR = 2.2; // largeur d'une porte
+const BODY = 0.35; // on s'arrête à cette distance d'une cloison
+const DOORS = new Set(["work", "conf"]), OPEN_FRONT = new Set(["meeting", "dorm"]); // fermées avec une porte ; fermées sur trois côtés
+const walled = (r) => DOORS.has(r.kind) || OPEN_FRONT.has(r.kind) || Boolean(r.prayer);
+/** Cloisons de l'étage : [x0, z0, x1, z1], calculées une fois par plan. */
+function wallsOf(p) {
+  return (p.walls ??= p.all.filter(walled).flatMap((r) => {
+    const x1 = r.x + r.w, z1 = r.z + r.d, half = (r.w - DOOR) / 2;
+    return [[r.x, r.z, x1, r.z], [r.x, r.z, r.x, z1], [x1, r.z, x1, z1], ...(DOORS.has(r.kind) ? [[r.x, z1, r.x + half, z1], [x1 - half, z1, x1, z1]] : [])];
+  }));
+}
+/** Le trajet droit de (ax, az) à (bx, bz) coupe-t-il une cloison ? */
+const crosses = (p, ax, az, bx, bz) => wallsOf(p).some(([x0, z0, x1, z1]) => {
+  const [a, b, w, u0, u1, ua, ub] = x0 === x1 ? [ax, bx, x0, z0, z1, az, bz] : [az, bz, z0, x0, x1, ax, bx];
+  if ((a - w) * (b - w) >= 0) return false;
+  const u = ua + ((ub - ua) * (w - a)) / (b - a);
+  return u > u0 - BODY && u < u1 + BODY;
+});
+/** Trop près d'une cloison, alors qu'on ne l'était pas : déjà collé à elle, on peut toujours s'en écarter. */
+const presses = (p, ax, az, bx, bz) => wallsOf(p).some(([x0, z0, x1, z1]) => {
+  const near = (x, z) => x > x0 - BODY && x < x1 + BODY && z > z0 - BODY && z < z1 + BODY;
+  return near(bx, bz) && !near(ax, az);
+});
+/** Un pas à l'étage : [x, z] où l'on arrive, en glissant le long des cloisons. */
+export function stepOn(p, [ax, az], [bx, bz]) {
+  return [[bx, bz], [bx, az], [ax, bz]].find(([x, z]) => !presses(p, ax, az, x, z) && !crosses(p, ax, az, x, z)) ?? [ax, az];
+}
+/** Chemin à pied : tout droit si rien ne gêne, sinon par les portes et les allées, comme les agents. */
+export function wayOn(p, from, to) {
+  if (!crosses(p, ...from, ...to)) return [to];
+  const roomAt = ([x, z]) => p.all.find((r) => walled(r) && x > r.x && x < r.x + r.w && z > r.z && z < r.z + r.d);
+  const door = (r) => [[r.x + r.w / 2, r.z + r.d - 0.8], [r.x + r.w / 2, r.z + r.d + 0.8]], a = roomAt(from), b = roomAt(to);
+  const out = a ? door(a) : [], back = b ? door(b).reverse() : [], start = out.at(-1) ?? from, end = back[0] ?? to;
+  return [...out, ...lanePath(p, rowAt(p, start[1] - 1), start[0], rowAt(p, end[1] - 1), end[0]), ...back, to];
+}
+
+// ---------- Patio ----------
+
+const SLOT = 5.2; // entre deux emplacements du patio
+/**
+ * Emplacements du patio, de part et d'autre de la fontaine posée en mid : { slots: [{ i, side, x }], basin }.
+ * free(x, r) = rien ne gêne à moins de r ; hides(x) = ce qui cacherait le bassin d'ablutions, long de 2 × half. Le
+ * bassin prend l'emplacement le mieux visible ; room = écart en plus de chaque côté de lui, pour passer à pied
+ * entre lui et une table.
+ */
+export function patioSlots(mid, { free, hides, half, room = 0 }) {
+  const slots = [];
+  for (let i = 1; i < 9; i++) for (const side of [-1, 1]) slots.push({ i, side, x: mid + side * i * SLOT });
+  slots.sort((a, b) => Math.round(hides(a.x) - hides(b.x)) || a.i - b.i); // les tables les mieux visibles se remplissent d'abord
+  const pushed = (o, n) => o.x + o.side * room * n, own = (o) => (o.i > 1 ? 1 : 0); // contre la fontaine, le bassin n'a pas de table de ce côté
+  const basin = slots.find((o) => free(pushed(o, own(o)), half + 0.3)) ?? null;
+  if (basin) for (const o of slots) if (o.side === basin.side && o.i >= basin.i) o.x = pushed(o, own(basin) + (o === basin ? 0 : 1));
+  return { slots, basin };
+}
+
 /** Rangée devant laquelle (ou dans laquelle) se trouve une profondeur z. */
 export function rowAt(p, z) {
   const i = p.rows.findIndex((r) => z >= r.z0);

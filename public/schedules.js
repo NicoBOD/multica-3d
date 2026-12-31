@@ -417,12 +417,6 @@ ${esc(detail.raw.description)}</textarea></label>
     else if (!triggers) el.querySelector(".trigs").innerHTML = `<p class="error">Les horaires n’ont pas pu être lus. Rouvre « Modifier » pour réessayer.</p>`;
   }
   /** Relit la fiche après un geste, sauf si une autre s'est ouverte ou si « Modifier » a commencé entre-temps. */
-  function reload(want) {
-    if (want !== id || editing) return;
-    detail = null;
-    render();
-    load();
-  }
   function edit() {
     editing = true;
     triggers = null;
@@ -522,7 +516,7 @@ ${esc(detail.raw.description)}</textarea></label>
         const { title, agentId, mode } = body;
         if (s) Object.assign(s, title ? { title } : {}, agentId ? { agentId, squadId: null } : {}, mode ? { mode } : {});
         if (f.isConnected) editing = false; // sinon une autre fiche a été ouverte pendant l'envoi
-        reload(want);
+        if (want === id) reread();
       }
     } else if (f.classList.contains("trig")) {
       const body = trigDiff(f);

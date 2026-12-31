@@ -1,6 +1,7 @@
 // Réunion filmée : la caméra va sur la personne qui parle, avec ce qu'elle a écrit en sous-titre.
 // Les paroles sont les vrais messages du ticket ; les nouveaux s'ajoutent tant que la fenêtre est ouverte.
 import { icon } from "./icons.js";
+import { keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -101,15 +102,23 @@ export function createFilm(el, { api, office, onOpen, onClose, onMinutes, toast 
 
   function render() {
     const take = takes[i], end = meeting && !take;
-    el.innerHTML = `<div class="fm-top"><span class="fm-title">${meeting ? `<b>${esc(meeting.identifier ?? "Réunion")}</b> ${esc(meeting.title)}` : "Ouverture de la réunion…"}</span>
+    // Les cadres restent : la zone lue à voix haute annonce la suite, et le bouton utilisé garde le focus.
+    if (!el.firstChild) el.innerHTML = `<div class="fm-top"></div><div class="fm-sub" aria-live="polite"></div><div class="fm-ctl"><div class="fm-keys"></div><span class="muted small fm-count"></span></div>`;
+    const fill = (part, html) => {
+      const box = el.querySelector(part);
+      if (box.drawn !== html) (box.drawn = html), (box.innerHTML = html);
+    };
+    keepFocus(el, () => {
+      fill(".fm-top", `<span class="fm-title">${meeting ? `<b>${esc(meeting.identifier ?? "Réunion")}</b> ${esc(meeting.title)}` : "Ouverture de la réunion…"}</span>
         <button type="button" data-fm="minutes" ${meeting && takes.length ? "" : "disabled"}>${icon("file-text")} Compte rendu</button>
-        <button type="button" class="icon-btn" data-fm="close" aria-label="Quitter la réunion" title="Quitter la réunion">${icon("x")}</button></div>
-      <div class="fm-sub" aria-live="polite">${take ? `<b>${esc(take.name)}</b><small>${esc(new Date(take.at).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small><p>${esc(take.text)}</p>`
-        : end ? `<p>${takes.length ? "Tout a été dit pour l’instant. La suite s’affichera ici." : "Personne n’a encore écrit. Les messages s’afficheront ici dès leur arrivée."}</p>` : ""}${noRoom ? `<p class="fm-note">Cette réunion est hors de la vue actuelle. Pour voir la salle, retire le filtre des agents ou choisis « Siège » dans Réglages, Bâtiment.</p>` : ""}</div>
-      <div class="fm-ctl"><button type="button" class="icon-btn" data-fm="prev" aria-label="Message précédent" title="Message précédent" ${takes.length && i > 0 ? "" : "disabled"}>${icon("skip-back")}</button>
+        <button type="button" class="icon-btn" data-fm="close" aria-label="Quitter la réunion" title="Quitter la réunion">${icon("x")}</button>`);
+      fill(".fm-sub", `${take ? `<b>${esc(take.name)}</b><small>${esc(new Date(take.at).toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small><p>${esc(take.text)}</p>`
+        : end ? `<p>${takes.length ? "Tout a été dit pour l’instant. La suite s’affichera ici." : "Personne n’a encore écrit. Les messages s’afficheront ici dès leur arrivée."}</p>` : ""}${noRoom ? `<p class="fm-note">Cette réunion est hors de la vue actuelle. Pour voir la salle, retire le filtre des agents ou choisis « Siège » dans Réglages, Bâtiment.</p>` : ""}`);
+      fill(".fm-keys", `<button type="button" class="icon-btn" data-fm="prev" aria-label="Message précédent" title="Message précédent" ${takes.length && i > 0 ? "" : "disabled"}>${icon("skip-back")}</button>
         <button type="button" class="primary rp-play" data-fm="play" aria-label="${playing && take ? "Pause" : "Lecture"}" ${takes.length ? "" : "disabled"}>${icon(playing && take ? "pause" : "play")}</button>
-        <button type="button" class="icon-btn" data-fm="next" aria-label="Message suivant" title="Message suivant" ${take ? "" : "disabled"}>${icon("skip-forward")}</button>
-        <span class="muted small">${takes.length ? `Message ${Math.min(known, (take?.message ?? known - 1) + 1)} sur ${known}` : ""}</span></div>`;
+        <button type="button" class="icon-btn" data-fm="next" aria-label="Message suivant" title="Message suivant" ${take ? "" : "disabled"}>${icon("skip-forward")}</button>`);
+      fill(".fm-count", takes.length ? `Message ${Math.min(known, (take?.message ?? known - 1) + 1)} sur ${known}` : "");
+    }, '[data-fm="play"]', '[data-fm="close"]');
   }
   el.addEventListener("click", (e) => {
     const act = e.target.closest("[data-fm]")?.dataset.fm;
@@ -125,7 +134,6 @@ export function createFilm(el, { api, office, onOpen, onClose, onMinutes, toast 
       else playing = !playing;
       show();
     } else go(act === "prev" ? -1 : 1);
-    el.querySelector(`[data-fm="${act}"]`)?.focus();
   });
 
   function close() {

@@ -126,6 +126,7 @@
       <section id="stage">
         <div id="scene"></div>
         <p id="doze" role="status" hidden>3D en veille. Bouge la souris ou touche l’écran pour reprendre.</p>
+        <div id="lost" role="alert" hidden><p>La carte graphique ne répond plus : la 3D est arrêtée. Le reste du bureau marche toujours.</p><button type="button" class="primary" data-lost="reload" title="Recharge la page pour relancer la 3D">Recharger</button> <button type="button" data-lost="light" data-tip="qualite">Recharger en « Très légère »</button> <button type="button" data-lost="list" data-tip="page:2d">Voir la liste</button></div>
         <div id="home" hidden></div>
         <div id="grid2d" hidden></div>
         <div id="agenda" hidden></div>
@@ -172,7 +173,7 @@
             <dt>Toucher un agent</dt><dd>ouvrir sa fiche</dd>
           </dl>
           <dl class="walk touch">
-            <dt>Toucher le sol</dt><dd>y aller à pied</dd>
+            <dt>Toucher le sol</dt><dd>y aller, par les portes</dd>
             <dt>Glisser</dt><dd>regarder autour de soi</dd>
           </dl>
           <dl class="orbit mouse">
@@ -183,7 +184,7 @@
             <dt>Flèches ou ZQSD</dt><dd>se déplacer au clavier</dd>
           </dl>
           <dl class="walk mouse">
-            <dt>Clic au sol</dt><dd>y aller à pied</dd>
+            <dt>Clic au sol</dt><dd>y aller, par les portes</dd>
             <dt>Glisser</dt><dd>regarder autour de soi</dd>
             <dt>Flèches ou ZQSD</dt><dd>marcher (Maj pour courir)</dd>
             <dt>Y</dt><dd>se voir de dos, ou par ses yeux</dd>

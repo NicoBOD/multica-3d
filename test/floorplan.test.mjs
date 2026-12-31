@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_ROOMS, cleanRooms, lanePath, moveRoom, plan, rowAt } from "../public/floorplan.js";
+import { DEFAULT_ROOMS, cleanRooms, lanePath, moveRoom, patioSlots, plan, rowAt, stepOn, wayOn } from "../public/floorplan.js";
 
 /** n agents répartis entre les états, de façon stable. */
 const office = (n, mix = ["working", "idle", "rested", "blocked", "idle", "rested", "offline"]) => ({
@@ -102,4 +102,52 @@ test("une disposition abîmée ou incomplète est réparée", () => {
   assert.equal(c.haut.length + c.bas.length, 8);
   assert.equal(c.haut[0], "salon");
   assert.equal(c.bas[0], "repos");
+});
+
+test("jours de fête : on passe à pied entre le bassin d'ablutions et la table voisine", () => {
+  const BASIN = 3.1, TABLE = 2.3, WALK = { basin: 3.45, table: 2.55 }; // piliers et tapis compris ; détour des agents autour de chacun
+  for (const W of [50, 66, 83, 120]) for (const hide of [() => 0, (x) => (x < W / 2 ? 0 : 5), (x) => (Math.abs(x - W / 2) < 9 ? 5 : 0)]) {
+    const mid = W / 2, free = (x, r) => x > 7 && x < W - 7 && Math.abs(x - (mid + 12)) > r + 1.9;
+    const { slots, basin } = patioSlots(mid, { free, hides: hide, half: 2.9, room: 1.6 }), tables = slots.filter((o) => o !== basin && free(o.x, 2.35));
+    assert.ok(basin && free(basin.x, 3.2) && tables.length > 1, `${W} m`);
+    for (const t of tables) {
+      const gap = Math.abs(t.x - basin.x);
+      assert.ok(gap - WALK.table > BASIN + 0.3 && gap - WALK.basin > TABLE + 0.3, `${W} m : ${gap.toFixed(1)} m entre le bassin et la table`);
+      for (const u of tables) assert.ok(u === t || Math.abs(u.x - t.x) > TABLE * 2, "les tables ne se touchent pas");
+    }
+    assert.ok(Math.abs(basin.x - mid) > BASIN + 2, "ni le bassin et la fontaine");
+  }
+});
+
+/** Marche de from vers chaque point, pas à pas ; rend l'arrivée et les cloisons traversées. */
+function stroll(p, from, way, pace = 0.2) {
+  let at = from, through = 0;
+  const inside = ([x, z]) => p.all.findIndex((r) => x > r.x && x < r.x + r.w && z > r.z && z < r.z + r.d);
+  for (const [tx, tz] of way) for (let n = 0; n < 900; n++) {
+    const d = Math.hypot(tx - at[0], tz - at[1]);
+    if (d < 0.15) break;
+    const k = Math.min(1, pace / d), next = stepOn(p, at, [at[0] + (tx - at[0]) * k, at[1] + (tz - at[1]) * k]), a = inside(at), b = inside(next);
+    for (const i of a === b ? [] : [a, b]) {
+      const r = p.all[i];
+      if (r && ["work", "conf"].includes(r.kind) && !(Math.abs(next[0] - r.x - r.w / 2) < 1.1 && Math.abs(next[1] - r.z - r.d) < 0.7)) through++;
+      if (r && ["meeting", "dorm"].includes(r.kind) && Math.abs(next[1] - r.z - r.d) > 0.7) through++;
+    }
+    at = next;
+  }
+  return { at, through };
+}
+test("visite à pied : on entre par la porte, jamais par une cloison", () => {
+  for (const [n, opt] of cases.filter((_, i) => i % 4 === 0)) {
+    const p = plan(office(n), opt), middle = (r) => [r.x + r.w / 2, r.z + r.d / 2], what = `${n} agents ${JSON.stringify(opt)}`;
+    for (const a of p.all) {
+      // Droit devant, contre les cloisons des côtés et du fond.
+      const [x, z] = middle(a);
+      for (const to of [[x - 40, z], [x + 40, z], [x, z - 40]]) assert.equal(stroll(p, [x, z], [to], 0.6).through, 0, `${what} : ${a.kind}`);
+      for (const b of p.all) {
+        const { at, through } = stroll(p, [x, z], wayOn(p, [x, z], middle(b)));
+        assert.equal(through, 0, `${what} : ${a.kind} → ${b.kind}`);
+        assert.ok(Math.hypot(at[0] - middle(b)[0], at[1] - middle(b)[1]) < 0.2, `${what} : ${a.kind} → ${b.kind} n'arrive pas`);
+      }
+    }
+  }
 });

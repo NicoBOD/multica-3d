@@ -1,7 +1,8 @@
-// Le bureau 3D, chargé tout de suite ou seulement quand on le demande (téléphone, « Accueil sans 3D »).
+// Le bureau 3D, chargé dès l'ouverture ou seulement quand on le demande (téléphone, « Accueil sans 3D »).
 //
 // En attendant, app.js parle à une doublure : elle retient les réglages, met les gestes de côté, et répond
-// par des valeurs calmes. Au premier « Bureau 3D », office3d.js se charge et reçoit tout ce qu'il a manqué.
+// par des valeurs calmes. Quand la vue 3D s'affiche, office3d.js se charge et reçoit tout ce qu'il a manqué.
+// Si la 3D ne vient pas (fichier manquant, pas de carte graphique), la doublure reste et le reste marche.
 import { keep, kept } from "./kept.js";
 import { isMuslim, setMuslim } from "./muslim.js";
 import { DOZE_KEY } from "./pace.js";
@@ -47,12 +48,13 @@ export function createStandIn(host, handlers, build) {
       }).catch((e) => {
         coming = null, gestures.length = 0;
         host.classList.remove("coming");
+        handlers.onFail?.(e); // une fois par essai, même si plusieurs gestes l'attendaient
         throw e;
       }));
     },
     setPaused(on) {
       paused = Boolean(on);
-      if (!paused) standIn.load().catch((e) => handlers.onFail?.(e));
+      if (!paused) standIn.load().catch(() => {});
     },
     setMuslim: (on) => setMuslim(on),
     refreshRites: () => rites.refresh(),
@@ -91,7 +93,7 @@ export function createStandIn(host, handlers, build) {
   };
   for (const name of GESTURES) standIn[name] = (...args) => {
     gestures.push([name, args]);
-    standIn.load().catch((e) => handlers.onFail?.(e));
+    standIn.load().catch(() => {});
     return true;
   };
   for (const name of QUIET) standIn[name] = () => {};
@@ -106,5 +108,5 @@ export function createStandIn(host, handlers, build) {
 }
 
 const build = (host, handlers, given) => import("./office3d.js").then((m) => m.createOffice(host, handlers, given));
-/** Le vrai bureau tout de suite, sinon sa doublure. */
-export const openOffice = async (host, handlers) => (startsLight() ? createStandIn(host, handlers, build) : build(host, handlers));
+/** La doublure tout de suite ; le vrai bureau prend sa place dès qu'on lui demande de dessiner. */
+export const openOffice = (host, handlers) => createStandIn(host, handlers, build);
