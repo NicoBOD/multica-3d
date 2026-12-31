@@ -6,6 +6,7 @@ import { PACKS, offerOf, orderOf } from "./packs.js";
 import { stepsOf } from "./templates.js";
 import { act, choices } from "./ticket-edit.js";
 import { quickActions } from "./ticket-more.js";
+import { offNote } from "./work.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -25,7 +26,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
       <p class="muted">Coche ce que tu veux créer dans Multica. Tout se modifie ensuite, dans Automatismes et dans Réglages pour les statuts.</p>
       ${pack.need ? `<p class="prep-need">${icon("circle-alert")}<span>${esc(pack.need)}</span></p>` : ""}
       ${Object.keys(GROUPS).map((k) => [k, rows.filter((r) => r.kind === k)]).filter(([, list]) => list.length).map(([k, list]) => `<fieldset><legend>${GROUPS[k]}<small class="muted">${HINT[k]}</small></legend><ul>${list.map(line).join("")}</ul></fieldset>`).join("")}
-      <label><span>Agent qui s’en charge</span><select name="agent"><option value="">Choisir…</option>${agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select><small class="muted">Obligatoire pour une tâche planifiée. Sans choix, une action rapide s’adresse au responsable du ticket.</small></label>
+      <label><span>Agent qui s’en charge</span><select name="agent"><option value="">Choisir…</option>${agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${offNote(a)}</option>`).join("")}</select><small class="muted">Obligatoire pour une tâche planifiée. Sans choix, une action rapide s’adresse au responsable du ticket.</small></label>
       <p class="error" role="alert" hidden></p>
       <footer><button type="button" data-close>Fermer</button><button type="submit" class="primary" disabled>${icon("plus")} <span>Créer</span></button></footer></form>`;
   }
@@ -55,17 +56,19 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
     if (busy || !list.length) return;
     if (empty) return void ((err.hidden = false), (err.textContent = `« ${empty.m.label} » : écris ${empty.blank}.`), li(empty).querySelector(".prep-blank input").focus());
     busy = true, count();
-    let made = 0;
+    let made = 0, kept = 0; // kept : créé, mais avec quelque chose à lire avant de fermer
     for (const r of list) {
       say(r, "Création…");
       const o = orderOf(r, { agent, value: li(r).querySelector(".prep-blank input")?.value });
       try {
-        if (o.schedule) await api("/api/schedules", o.schedule);
+        let got = null;
+        if (o.schedule) got = await api("/api/schedules", o.schedule);
         else if (o.flow) await makeFlow(o.flow);
         else await act(o.action, o.params);
         (r.done = true), made++;
         li(r).querySelector("input").disabled = true;
-        say(r, "Créé.");
+        if (got?.missing) say(r, `${got.missing} Ajoute-le dans Automatismes.`, true), kept++;
+        else say(r, "Créé.");
       } catch (e) {
         say(r, `Pas créé : ${e.message.replace(/^Échec : /, "")}`, true);
       }
@@ -74,7 +77,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
     if (!made) return;
     quickActions({ fresh: true });
     onDone();
-    if (made === list.length) dlg.close(), toast(made > 1 ? `${made} éléments créés dans Multica.` : "Créé dans Multica.");
+    if (made === list.length && !kept) dlg.close(), toast(made > 1 ? `${made} éléments créés dans Multica.` : "Créé dans Multica.");
   }
   dlg.addEventListener("click", (e) => (e.target === dlg || e.target.closest("[data-close]")) && !busy && dlg.close());
   dlg.addEventListener("cancel", (e) => busy && e.preventDefault());

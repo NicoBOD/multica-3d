@@ -9,6 +9,7 @@ import { winsLine } from "./wins.js";
 import { bindDraft, failed } from "./sender.js";
 import { dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
+import { WAITS, isOff } from "./work.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -39,6 +40,12 @@ function duration(a, b) {
   const s = Math.round(((b ? new Date(b) : Date.now()) - new Date(a)) / 1000);
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 }
+
+/** Le numéro et le titre d'un ticket, qui ouvrent sa fiche (voir le clic sur [data-wrun] dans app.js). */
+const ticketHtml = (i) => {
+  const text = `<b>${esc(i.identifier)}</b> ${esc(i.title)}`;
+  return i.id ? `<button type="button" class="link" data-wrun="" data-wissue="${esc(i.id)}" title="Ouvrir le ticket">${text}</button>` : text;
+};
 
 export async function api(path, body, { keepalive = false } = {}) {
   const res = await fetch(path, {
@@ -122,7 +129,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">${icon("users-round")} Appeler en réunion</button></div>` : ""}
       ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} ${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : esc(w.about || w.label || w.kind)} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
-        .map((b) => `<div class="item pend"><div><b>${esc(b.identifier)}</b> ${esc(b.title)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
+        .map((b) => `<div class="item pend"><div>${ticketHtml(b)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
             <button type="button" class="primary" data-act="issue-status" data-status="done" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("circle-check")} Terminer</button>
             <button type="button" data-act="issue-status" data-status="todo" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("undo-2")} Remettre en file</button>
             <button type="button" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
@@ -213,7 +220,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         ? runs
             .map((r) => {
               const live = ["running", "dispatched", "queued"].includes(r.status);
-              const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : r.kind === "chat" ? `Chat${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
+              const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Chat${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
               const failed = r.status === "failed";
               return `<div class="run ${live ? "live" : ""} ${failed ? (r.acked ? "acked" : "failed") : ""}" data-run="${r.id}">
                 <div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${failed && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${[ago(r.createdAt), duration(r.startedAt, r.completedAt)].filter(Boolean).join(" · ")}</small></div>
@@ -273,7 +280,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         ? issues
             .map(
               (i) => `<div class="issue" data-issue="${i.id}">
-                <div><b>${esc(i.identifier)}</b> ${esc(i.title)}</div>
+                <div>${ticketHtml(i)}</div>
                 <div class="issue-actions">
                   <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}">
                     ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${l}</option>`).join("")}
@@ -299,7 +306,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         <label>Consignes<textarea name="prompt" required rows="7" placeholder="Décris la tâche pour ${esc(a?.name ?? "l’agent")}…"></textarea></label>
         <div class="x-files"><button type="button" data-join>${icon("paperclip")} Joindre une image ou un fichier</button> <small class="muted">ou colle-la dans les consignes</small><div class="tk-tray" hidden></div></div>
         <button type="submit" class="primary wide">${icon("send")} Créer la tâche et la lancer</button>
-        <p class="muted small">Crée un ticket attribué à l’agent ; l’exécution démarre aussitôt.</p>
+        <p class="muted small">Crée un ticket attribué à l’agent${isOff(a) ? `. ${WAITS}` : " ; l’exécution démarre aussitôt."}</p>
         <div class="result"></div>
       </form>`;
     const form = tb.querySelector("form");
@@ -404,14 +411,14 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
         const { issue } = await api(`/api/agents/${to}/task`, { title: f.elements.title.value, prompt: f.elements.prompt.value, files: await uploadAll(f.tray.files) });
         f.tray.set([]);
         dropDraft(`agent:${to}:titre`), dropDraft(`agent:${to}:tache`);
-        f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. L’agent a déjà reçu la tâche.</p>`;
+        f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent a déjà reçu la tâche."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
         f.reset();
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
         dropDraft(`ticket:${f.dataset.issue}`);
-        flash("Consigne envoyée ; l’agent a été réveillé.");
+        flash(isOff(a) ? `Consigne envoyée. ${WAITS}` : "Consigne envoyée ; l’agent a été réveillé.");
         f.reset();
         f.hidden = true;
       }

@@ -5,6 +5,12 @@ import { icon } from "./icons.js";
 const KIND = { chat: ["message-circle", "chat", "chats"], autopilot: ["alarm-clock", "planifiée", "planifiées"], schedule: ["alarm-clock", "planifiée", "planifiées"] };
 const OTHER = ["clipboard-list", "ticket", "tickets"];
 
+/** Sa machine est éteinte : ce qu'on lui confie attend qu'elle se rallume, même s'il est aussi bloqué. */
+export const isOff = (a) => Boolean(a?.off || a?.state === "offline");
+/** À mettre après son nom, dans une liste où l'on choisit un agent. */
+export const offNote = (a) => (isOff(a) ? " (hors ligne)" : "");
+export const WAITS = "Sa machine est éteinte : le travail partira quand elle se rallumera.";
+
 /** Ícone de uma execução em andamento. */
 export const workIcon = (w) => icon(w.queued ? "clock" : w.kind === "starting" ? "play" : (KIND[w.kind] ?? OTHER)[0]);
 

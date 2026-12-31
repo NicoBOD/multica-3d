@@ -6,8 +6,8 @@ export const canSee = (auth) => Boolean(auth?.auth || auth?.read);
 
 // Ce qui sert à lire ou à naviguer reste actif.
 const READING = [
-  "[data-ok]", ".close", "summary", "[data-sched]", "[data-tab]", "[data-f]", "[data-unified]", "[data-agent]", ".chat-turn > button", "input[type=search]", ".h-search", ".meet-search",
-  ...["login", "steps", "reload", "agent", "wear", "follow", "eyes", "usage", "say"].map((k) => `[data-act="${k}"]`),
+  "[data-ok]", ".close", "summary", "[data-sched]", "[data-tab]", "[data-f]", "[data-unified]", "[data-agent]", ".chat-turn > button", "[data-wissue]", "[data-unsearch]", "input[type=search]", ".h-search", ".meet-search",
+  ...["login", "steps", "reload", "agent", "wear", "follow", "eyes", "usage", "say", "full"].map((k) => `[data-act="${k}"]`),
   ...["close", "steps", "agent", "run-reload", "reload"].map((k) => `[data-m="${k}"]`),
   ...["login", "more", "reload", "unfind", "unselect"].map((k) => `[data-h="${k}"]`),
   ...["close", "list", "new", "suggest", "copy", "download"].map((k) => `[data-x="${k}"]`), "[data-watch]", "[data-minutes]", "[data-clothes]",
