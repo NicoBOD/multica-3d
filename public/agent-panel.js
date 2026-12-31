@@ -4,8 +4,8 @@ import { isMuslim, setWear, wearOf } from "./muslim.js";
 import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
 import { clockAt } from "./locale.js";
 import { lasted } from "./when.js";
-import { READ_ONLY, canSee, guard } from "./readonly.js";
-import { isEnded, statusLabel, statusOptions } from "./statuses.js";
+import { canSee, guard, sayReadOnly, setupHtml } from "./readonly.js";
+import { isEnded, kindLabel, runState, statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
 import { bindDraft, failed, keyed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
@@ -23,14 +23,8 @@ import { holdFocus, keepFocus } from "./keep-focus.js";
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const RUN_STATUS = {
-  running: `${icon("play")} en cours`,
-  dispatched: `${icon("send")} envoyée`,
-  queued: `${icon("hourglass")} en file`,
-  completed: `${icon("circle-check")} terminée`,
-  failed: `${icon("circle-x")} échouée`,
-  cancelled: `${icon("circle-stop")} annulée`,
-};
+/** L'état d'une exécution, avec son signe. */
+const runTag = (status) => (([label, , ic]) => `${icon(ic)} ${label}`)(runState(status));
 const LIVE = ["running", "dispatched", "queued"];
 const STATE_LABEL = { working: "Au travail", blocked: "Bloqué", idle: "Disponible", offline: "Hors ligne" };
 
@@ -63,11 +57,14 @@ export async function api(path, body, { keepalive = false } = {}) {
   // La session est finie : dit une fois pour toute la page (voir expired, plus bas), quel que soit l'écran qui demandait.
   if (res.status === 401 && path !== "/api/login") globalThis.dispatchEvent?.(new CustomEvent("bureau:401", { detail: { act: Boolean(body) } }));
   if ([502, 503, 504].includes(res.status)) noteCut();
-  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : refusal(res.status)), { status: res.status, gone: json.gone === true });
+  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : refusal(res.status)), { status: res.status, gone: json.gone === true, unsure: json.unsure === true });
   return json;
 }
 
-const TABS = [["activity", "history", "Activité"], ["chat", "messages-square", "Échanges"], ["issues", "clipboard-list", "Tickets"], ["new", "plus", "Tâche"], ["look", "shirt", "Tenue"], ["config", "sliders-horizontal", "Configurer"]];
+const TABS = [
+  ["activity", "history", "Activité", "Ses dernières exécutions, sur tous ses tickets."], ["chat", "messages-square", "Discussion", "Tout ce que vous vous êtes dit, et de quoi lui répondre."], ["issues", "clipboard-list", "Tickets", "Les tickets dont il est responsable."],
+  ["new", "plus", "Confier", "Écris un ticket pour lui : il s’y met dès l’envoi."], ["look", "shirt", "Tenue", "Ses vêtements et son objet de métier. Seulement pour l’œil."], ["config", "sliders-horizontal", "Configurer", "Son nom, ses consignes, sa machine et ses compétences."],
+];
 /** Ce que fait l'agent, en une ligne : quand elle change, ses exécutions et ses tickets ont changé aussi. */
 const workOf = (a) => (a ? [a.state, a.today?.runs, ...(a.work ?? []).map((w) => `${w.id}${w.queued ? " en file" : ""}`), ...(a.blocked ?? []).map((b) => b.identifier)].join("|") : "");
 
@@ -144,15 +141,15 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       ${winsLine(a.wins) ? `<div class="meta wins">${icon("trophy")} ${esc(winsLine(a.wins, isMuslim()))}</div>` : ""}
       ${usageLine(agentId)}
       <div class="head-actions">
-        <button type="button" class="primary" data-act="give" title="Écrire une tâche pour cet agent">${icon("send")} Confier un travail</button>
-        <button type="button" data-act="say" title="Lui parler, sans créer de ticket. L’onglet « Échanges » garde tout ce que vous vous êtes dit.">${icon("message-circle")} Discuter</button></div>
+        <button type="button" class="primary" data-act="give" title="Écrire un ticket pour cet agent">${icon("send")} Confier un travail</button>
+        <button type="button" data-act="say" title="Lui parler, sans créer de ticket. L’onglet « Discussion » garde tout ce que vous vous êtes dit.">${icon("message-circle")} Discuter</button></div>
       <div class="head-actions">
         <button type="button" data-act="follow" title="La caméra accompagne cet agent partout">${icon("locate-fixed")} Suivre</button>
         <button type="button" data-act="eyes" title="Voir ce que cet agent voit">${icon("eye")} Voir par ses yeux</button></div>
       ${canSee(auth) ? `<div class="head-actions">
-        <button type="button" data-act="talk" title="Ouvre une conversation entre cet agent et un autre, dans le même fil">${icon("messages-square")} Le faire discuter avec un autre</button>
-        <button type="button" data-act="meet" title="Réunion de plusieurs agents sur une même tâche">${icon("users-round")} Appeler en réunion</button></div>` : ""}
-      ${a.work.length ? `<div class="section-title">Maintenant${a.work.length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} <button type="button" class="bare" data-at="${esc(w.id ?? w.issue?.id ?? "")}">${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}` : esc(w.about || w.label || w.kind)}</button>${w.issue ? `${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : ""} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
+        <button type="button" data-act="talk" title="Ouvre une discussion entre cet agent et un autre, dans le même ticket">${icon("messages-square")} Le faire discuter avec un autre</button>
+        <button type="button" data-act="meet" title="Réunion de plusieurs agents sur un même sujet">${icon("users-round")} Appeler en réunion</button></div>` : ""}
+      ${a.work.length ? `<div class="section-title">Maintenant${a.work.filter((w) => !w.queued).length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} <button type="button" class="bare" data-at="${esc(w.id ?? w.issue?.id ?? "")}">${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}` : esc(w.about || w.label || kindLabel(w.kind))}</button>${w.issue ? `${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : ""} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
         .map((b) => `<div class="item pend"><div>${ticketHtml(b)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
             <button type="button" class="primary" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
@@ -199,7 +196,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     }
     if (kind === "ack") {
       const on = b.dataset.ack === "1";
-      run(() => api("/api/acks", { id: runId, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.");
+      run(() => api("/api/acks", { id: runId, ack: on }), on ? "Échec archivé : il n’est plus en attente." : "Échec désarchivé.");
       return true;
     }
     return false;
@@ -216,7 +213,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     }
     const dressed = `<div class="wear-at"></div>`; // la tenue du mode muslim se choisit aussi sans être connecté
     if (!auth.enabled && !auth.read) {
-      body.innerHTML = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur (aucun mot de passe administrateur défini).</p>${dressed}`;
+      body.innerHTML = `<div class="muted small">${setupHtml("Ce bureau ne montre pas encore ce que fait cet agent.")}</div>${dressed}`;
       return dress();
     }
     if (!canSee(auth)) {
@@ -225,7 +222,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     }
     body.innerHTML = `
       <div class="tabs" role="tablist" aria-label="Rubriques de la fiche">
-        ${TABS.map(([k, ic, l]) => `<button type="button" role="tab" id="detail-${k}" aria-controls="detail-onglet" data-tab="${k}" aria-selected="${tab === k}" tabindex="${tab === k ? 0 : -1}">${icon(ic)} ${l}</button>`).join("")}
+        ${TABS.map(([k, ic, l, about]) => `<button type="button" role="tab" title="${about}" id="detail-${k}" aria-controls="detail-onglet" data-tab="${k}" aria-selected="${tab === k}" tabindex="${tab === k ? 0 : -1}">${icon(ic)} ${l}</button>`).join("")}
       </div>
       ${tab === "look" ? dressed : ""}<div class="tab-body" id="detail-onglet" role="tabpanel" aria-labelledby="detail-${tab}"></div>`;
     dress();
@@ -274,15 +271,15 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
   }
 
   function renderActivity(tb) {
-    const runs = activity.runs, list = listIn(tb, `${runs.length} dernières exécutions`);
+    const runs = activity.runs, list = listIn(tb, runs.length > 1 ? `Les ${runs.length} dernières exécutions` : "La dernière exécution");
     syncRows(list, runs.length ? runs.map((r) => ({ key: r.id, html: `<div class="run" data-run="${r.id}"><div class="run-info"></div><div class="steps" hidden></div></div>` })) : [{ key: "", html: `<p class="muted">Aucune exécution récente.</p>` }]);
     for (const r of runs) {
       const row = list.querySelector(`.run[data-run="${r.id}"]`), steps = row.querySelector(".steps");
       const live = LIVE.includes(r.status), failed = r.status === "failed", open = openRuns.has(r.id);
-      const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Chat${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
+      const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Discussion${r.by ? ` avec ${esc(r.by)}` : ""}` : kindLabel(r.kind);
       const again = r.issue && !live ? `<button type="button"${failed && !r.acked ? ' class="primary"' : ""} data-act="again" data-run="${r.id}" data-label="${esc(r.issue.identifier)}">${icon("repeat-2")} Relancer</button>` : "";
       row.className = `run ${live ? "live" : ""} ${failed ? (r.acked ? "acked" : "failed") : ""}`;
-      put(row.querySelector(".run-info"), `<div class="run-top"><span class="pill">${RUN_STATUS[r.status] ?? esc(r.status)}${failed && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${[ago(r.createdAt), duration(r.startedAt, r.completedAt)].filter(Boolean).join(" · ")}</small></div>
+      put(row.querySelector(".run-info"), `<div class="run-top"><span class="pill">${runTag(r.status)}${failed && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${[ago(r.createdAt), duration(r.startedAt, r.completedAt)].filter(Boolean).join(" · ")}</small></div>
                 <div class="run-what">${what}</div>
                 ${r.error ? `<div class="error small">${esc(r.error)}</div>` : ""}
                 <div class="run-actions">
@@ -324,22 +321,22 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
   }
 
   function renderIssues(tb) {
-    const issues = activity.issues, list = listIn(tb, `Tickets attribués (${issues.length} plus récents)`);
+    const issues = activity.issues, list = listIn(tb, issues.length > 1 ? `Ses ${issues.length} tickets les plus récents` : "Ses tickets");
     // Le formulaire reste hors de ce qui se redessine : on y écrit peut-être.
     syncRows(list, issues.length ? issues.map((i) => ({ key: i.id, html: `<div class="issue" data-issue="${i.id}"><div class="issue-info"></div>
                 <form class="instruct" data-issue="${i.id}" hidden>
                   <textarea required rows="3" aria-label="Consigne pour ${esc(i.identifier)}" placeholder="Que doit faire l’agent sur ce ticket ?"></textarea>
                   <small class="muted">Elle s’ajoute à la discussion du ticket, et le met au travail.</small>
-                  <button type="submit" class="primary">Envoyer à l’agent</button>
+                  <button type="submit" class="primary" title="L’agent se met au travail dès l’envoi.">Envoyer à l’agent</button>
                 </form></div>` })) : [{ key: "", html: `<p class="muted">Aucun ticket attribué.</p>` }]);
     for (const i of issues) {
       const row = list.querySelector(`.issue[data-issue="${i.id}"]`), info = row.querySelector(".issue-info"), field = row.querySelector("textarea");
       if (!info.querySelector("select:focus")) put(info, `<div>${ticketHtml(i)}</div>
                 <div class="issue-actions">
-                  <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}">
+                  <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}" title="L’étape où en est le ticket. Si un agent doit se mettre au travail, une question te le dit d’abord.">
                     ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${esc(l)}</option>`).join("")}
                   </select>
-                  <button type="button" data-act="instruct" data-issue="${i.id}">${icon("message-circle")} Donner une consigne</button>
+                  <button type="button" data-act="instruct" data-issue="${i.id}" title="Écris ce qu’il doit faire de plus sur ce ticket. Il s’y met dès l’envoi.">${icon("message-circle")} Donner une consigne</button>
                   <button type="button" data-act="rerun" data-issue="${i.id}" data-label="${esc(i.identifier)}">${icon("repeat-2")} Relancer</button>
                 </div>`);
       if (!field.dataset.bound) (field.dataset.bound = "1"), bindDraft(field, `ticket:${i.id}`);
@@ -350,9 +347,9 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     const a = getAgent(agentId);
     tb.innerHTML = `<form class="new-task">
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
-        <label>Consignes<textarea name="prompt" required rows="7" placeholder="Décris la tâche pour ${esc(a?.name ?? "l’agent")}…"></textarea></label>
+        <label>Consignes<textarea name="prompt" required rows="7" placeholder="Décris le travail pour ${esc(a?.name ?? "l’agent")}…"></textarea></label>
         <div class="x-files"><button type="button" data-join>${icon("paperclip")} Joindre une image ou un fichier</button> <small class="muted">ou colle-la dans les consignes</small><div class="tk-tray" hidden></div></div>
-        <button type="submit" class="primary wide">${icon("send")} Créer la tâche et la lancer</button>
+        <button type="submit" class="primary wide">${icon("send")} Créer le ticket et le lancer</button>
         <p class="muted small">Crée un ticket attribué à l’agent${isOff(a) ? `. ${WAITS}` : " ; l’exécution démarre aussitôt."}</p>
         <div class="result"></div>
       </form>`;
@@ -470,7 +467,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
         // On a pu changer d'onglet pendant l'envoi : le formulaire affiché n'est plus celui-là.
         const shown = to === agentId ? body.querySelector(".new-task") : null;
         if (shown !== f) toast(`Créé : ${issue.identifier}.`);
-        f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent a déjà reçu la tâche."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
+        f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent l’a déjà reçu."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
         // Écrit pendant l'envoi : ce n'est pas ce qui vient de partir, on le garde.
         for (const [n, sent, key] of [["title", title, "titre"], ["prompt", prompt, "tache"]]) {
           for (const x of new Set([f, shown])) if (x?.elements[n].value === sent) x.elements[n].value = "";
@@ -494,13 +491,13 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
 
   async function login() {
     if (auth.unknown) return toast(SILENT, false), recheck();
-    if (!auth.enabled) return toast(`${READ_ONLY}.`, false); // pas de mot de passe sur ce serveur : rien à saisir
+    if (!auth.enabled) return sayReadOnly(toast); // pas de mot de passe sur ce serveur : rien à saisir
     if (document.querySelector("dialog.login")) return;
     const dlg = document.createElement("dialog");
     dlg.className = "login";
     dlg.setAttribute("aria-labelledby", "login-titre");
     dlg.innerHTML = `<form method="dialog">
-        <h3 id="login-titre">Se connecter au panneau</h3>
+        <h3 id="login-titre">Se connecter au bureau</h3>
         <label>Mot de passe administrateur<input type="password" name="password" autocomplete="current-password" required /></label>
         <p class="error small" role="alert" hidden></p>
         <div class="row"><button type="button">Annuler</button><button class="primary" type="submit">Se connecter</button></div>

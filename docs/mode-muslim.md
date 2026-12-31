@@ -81,13 +81,13 @@ npm run traduction
 
 - **Le souk** : douze étals entre deux portes, des épices aux tapis, avec un potier, un dinandier, une tisserande et des passants. Il se visite à pied.
 - **La caravane** : cinq dromadaires et deux chevaux traversent la médina, boivent au puits près des moutons, puis repartent.
-- **Le jardin andalou** : une plate-bande par jour du mois, où les tâches réussies poussent. Une fleur vaut une tâche, un rosier 10, un oranger 50, un palmier 250. Un clic donne le détail d’un jour, et les mois passés restent consultables.
+- **Le jardin andalou** : une plate-bande par jour du mois, où les exécutions réussies poussent. Une fleur vaut une exécution, un rosier 10, un oranger 50, un palmier 250. Un clic donne le détail d’un jour, et les mois passés restent consultables.
 
 | Le souk | La caravane au puits |
 | --- | --- |
 | ![Une rue d’étals sous des toiles rayées](mode-muslim-souk.jpg) | ![Dromadaires et moutons près du puits](mode-muslim-caravane.jpg) |
 
-| Le jardin des tâches réussies | Le cercle de science |
+| Le jardin des exécutions réussies | Le cercle de science |
 | --- | --- |
 | ![Une plate-bande fleurie par jour, autour d’une fontaine](mode-muslim-jardin.jpg) | ![Des agents du cercle de science, livres ouverts sur leur pupitre](mode-muslim-cercle.jpg) |
 

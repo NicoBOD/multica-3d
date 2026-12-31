@@ -91,7 +91,7 @@ test("chaque changement devient une commande contrôlée", async () => {
   assert.deepEqual(cmd({}, { place: "bottom" }), [`reorder ${id(1)} --bottom`]);
   for (const [set, more] of [[{ status: "--help" }], [{ status: "inconnu" }], [{ owner: "robot:1" }], [{ project: "--x" }], [{ due: "demain" }], [{ due: "2026-13-45" }], [{ priority: "max" }], [{ title: "x" }], [{ property: { id: "x", value: "a" } }], [{ property: { id: OPT, value: "--help" } }], [{}], [{}, { before: "--top" }], [{}, { place: "left" }], [{}, { after: id(1) }]])
     assert.throws(() => cmd(set, more), (e) => e.status === 400, JSON.stringify([set, more]));
-  assert.throws(() => board.plan({ id: "--help", set: { priority: "low" } }), /invalide/);
+  assert.throws(() => board.plan({ id: "--help", set: { priority: "low" } }), /Actualise le tableau/);
 });
 
 test("un refus de Multica est dit clairement, un demi-succès aussi", async () => {

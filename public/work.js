@@ -1,8 +1,9 @@
 // O que um agente está fazendo agora, quando pode ser mais de uma coisa:
 // chats, tarefas/issues, agendadas e o que está na fila.
 import { icon } from "./icons.js";
+import { kindLabel } from "./statuses.js";
 
-const KIND = { chat: ["message-circle", "chat", "chats"], autopilot: ["alarm-clock", "planifiée", "planifiées"], schedule: ["alarm-clock", "planifiée", "planifiées"] };
+const KIND = { chat: ["message-circle", "discussion", "discussions"], autopilot: ["alarm-clock", "planifiée", "planifiées"], schedule: ["alarm-clock", "planifiée", "planifiées"] };
 const OTHER = ["clipboard-list", "ticket", "tickets"];
 
 /** Sa machine est éteinte : ce qu'on lui confie attend qu'elle se rallume, même s'il est aussi bloqué. */
@@ -22,7 +23,7 @@ export const workIcon = (w) => icon(w.queued ? "clock" : w.kind === "starting" ?
  */
 export function workTitle(w) {
   if (w.issue) return `${w.issue.identifier} · ${w.issue.title}`;
-  return w.about || w.label || (w.kind === "chat" ? "Chat" : (w.kind ?? "exécution"));
+  return w.about || w.label || kindLabel(w.kind);
 }
 
 /** Dica completa (tooltip): projeto, pedido, quem pediu e o que está fazendo agora. */
@@ -46,7 +47,7 @@ export const activeWork = (agent) => (agent.work ?? []).filter((w) => !w.queued)
 
 /**
  * Resumo para o rótulo: { n, text } — n = execuções rodando ao mesmo tempo;
- * text = "2 chats · 1 ticket · 1 en file" (vazio se é só uma coisa e nada na fila).
+ * text = "2 discussions · 1 ticket · 1 en file" (vazio se é só uma coisa e nada na fila).
  */
 export function workSummary(agent) {
   const work = agent.work ?? [];

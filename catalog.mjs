@@ -12,11 +12,12 @@ import { ACTIONS } from "./catalog-actions.mjs";
 import { ID, bad, buildArgs, checkParams } from "./catalog-fields.mjs";
 import { sendKey, withExtras } from "./cli.mjs";
 import { READS, SECTIONS, TERMINAL, WEB, folderPaths } from "./catalog-reads.mjs";
+import { OLD_PAGE, explain } from "./health.mjs";
 import { baseLabel } from "./public/statuses.js";
 import { sameName } from "./public/typed.js";
 import { createWakeups } from "./wakeups.mjs";
 
-export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (voir le README)";
+export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (la marche à suivre est dans les réglages, « Guide du bureau »)";
 
 // ---------- service ----------
 
@@ -213,7 +214,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
 
   async function read(name, input, { canAct = false } = {}) {
     const r = Object.hasOwn(READS, name) ? READS[name] : null;
-    if (!r) throw Object.assign(new Error("lecture inconnue"), { status: 404 });
+    if (!r) throw Object.assign(new Error(OLD_PAGE), { status: 404 });
     const params = checkParams(r.params ?? [], input);
     const ask = async (calls) => Object.fromEntries(await Promise.all(Object.keys(calls).map(async (k) => {
       const p = run(calls[k], params, undefined, r).catch((e) => {
@@ -278,13 +279,13 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       // « issue delete » ne dit que le nombre de tickets supprimés.
       const asked = params.ids?.length ?? 1;
       const updated = out?.deleted === true ? asked : Number(out?.deleted_count ?? NaN);
-      if (!Number.isInteger(updated)) throw failed ?? new Error("Réponse inattendue de Multica.");
+      if (!Number.isInteger(updated)) throw failed ?? new Error("Multica a donné une réponse illisible. Vérifie si c’est fait avant de recommencer.");
       return { updated, unchanged: 0, skipped: [], missing: asked - updated, results: [] };
     }
-    if (!Array.isArray(out?.results)) throw failed ?? new Error("Réponse inattendue de Multica.");
+    if (!Array.isArray(out?.results)) throw failed ?? new Error("Multica a donné une réponse illisible. Vérifie si c’est fait avant de recommencer.");
     const results = out.results.map((r) => ({ id: r.issue_id ?? null, identifier: clean(r.identifier ?? r.issue_id ?? "ticket"), outcome: OUTCOME[r.outcome] ?? "skipped", reason: clean(r.message || r.code || "").slice(0, 300) || null }));
     const count = (o) => results.filter((r) => r.outcome === o);
-    return { updated: count("updated").length, unchanged: count("unchanged").length, skipped: count("skipped").map(({ identifier, reason }) => ({ identifier, reason: reason ?? "raison non précisée" })), results };
+    return { updated: count("updated").length, unchanged: count("unchanged").length, skipped: count("skipped").map(({ identifier, reason }) => ({ identifier, reason: reason ?? "Multica n’a pas dit pourquoi" })), results };
   }
 
   /** La commande écrit un fichier dans un dossier temporaire ; il est relu puis effacé. */
@@ -305,7 +306,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
 
   async function act(name, body, withTempFile) {
     const a = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
-    if (!a) throw Object.assign(new Error("action inconnue"), { status: 404 });
+    if (!a) throw Object.assign(new Error(OLD_PAGE), { status: 404 });
     const { confirmed, typedName, params: input, again } = body ?? {};
     let params;
     try {
@@ -318,7 +319,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     const changed = a.fields.filter((f) => !f.fixed && !f.aside && says(f)).map((f) => f.name);
     if (a.diff && !changed.length) throw bad("Rien à modifier.");
     a.check?.(params);
-    if ((a.confirm || a.typed) && confirmed !== true) throw bad("Confirmation manquante.");
+    if ((a.confirm || a.typed) && confirmed !== true) throw bad("Il faut confirmer avant de continuer. Recharge la page si aucune question ne s’affiche.");
     if (a.typed) {
       const want = await expectedName(a, params);
       if (!want || !sameName(typedName, want)) throw bad(`${a.typed.phrase ? "La phrase tapée" : "Le nom tapé"} ne correspond pas : rien n’a été supprimé.`);
@@ -360,7 +361,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       if (!blanks.length) throw e;
       // La première commande est passée : il faut dire ce qui est déjà fait.
       const labels = blanks.map((f) => `« ${a.fields.find((x) => x.name === f).label} »`);
-      throw Object.assign(new Error(`${labels.join(" et ")} : c’est vidé. Le reste n’a pas été enregistré : ${why}`), { status: e.status ?? 502 });
+      throw Object.assign(new Error(`${labels.join(" et ")} : c’est vidé. Le reste n’a pas été enregistré. ${explain(e, { clean, wrote: true }).error}`), { status: e.status ?? 502 });
     }
     // Jamais la réponse brute : elle peut contenir une adresse secrète ou un e-mail.
     const made = out?.id ? out : (out?.issue ?? out?.autopilot ?? null), id = ID.test(made?.id ?? "") ? made.id : null;
@@ -370,7 +371,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
         await run(a.then.args, { ...params, id });
       } catch (e) {
         // La création est faite : une erreur ferait tout recommencer, et créer un double.
-        note = `${a.then.fail} : ${clean(String(e.stderr || e.message)).trim().slice(0, 300)}`;
+        note = `${a.then.fail}. ${explain(e, { clean, wrote: true }).error.slice(0, 300)}`;
       }
     }
     done(); // après la suite : relue avant, la tâche resterait affichée sans horaire
@@ -399,7 +400,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       return send(res, 200, await read(m[1], Object.fromEntries(url.searchParams), access)), true;
     }
     if ((m = /^\/api\/catalog\/options\/([A-Za-z]+)$/.exec(path)) && GET) {
-      if (!Object.hasOwn(OPTIONS, m[1])) throw Object.assign(new Error("liste inconnue"), { status: 404 });
+      if (!Object.hasOwn(OPTIONS, m[1])) throw Object.assign(new Error(OLD_PAGE), { status: 404 });
       if (m[1] === "computers" && !access.canAct) throw Object.assign(new Error(`${READ_ONLY}.`), { status: 403 });
       return send(res, 200, { options: await OPTIONS[m[1]]() }), true;
     }

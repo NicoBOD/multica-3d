@@ -9,7 +9,7 @@ import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { ask, closePick, pick, pickOpen } from "./pick.js";
 import { createQuestionCards, plainOf } from "./question-card.js";
-import { READ_ONLY, canSee, guard } from "./readonly.js";
+import { canSee, guard, sayReadOnly } from "./readonly.js";
 import { act, createEditor } from "./ticket-edit.js";
 import { createMore, quickActions, quickKnown } from "./ticket-more.js";
 import { arrivals, lateness, merge } from "./ticket-read.js";
@@ -17,7 +17,7 @@ import { createView, esc, late, patch, still, threadsOf } from "./ticket-view.js
 import { isEnded } from "./statuses.js";
 import { recents } from "./recent.js";
 import { REF } from "./ref.js";
-import { keyed } from "./sender.js";
+import { keyed, notDone } from "./sender.js";
 import { createUndo } from "./undo.js";
 import { isOff } from "./work.js";
 import { ago, lasted, when } from "./when.js";
@@ -463,12 +463,12 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
         onChanged(), await load();
         wrote ? back() : toast("Description enregistrée.");
       } catch (e2) {
-        const why = e2.message.replace(/^Échec : /, "").replace(/[\s.]*$/, ""), half = saved && wrote;
+        const why = e2.message.replace(/[\s.]*$/, ""), half = saved && wrote;
         // Le texte est déjà dans Multica : le prochain essai n'envoie que le fichier.
         if (half) (was = sent), (other = null), box.querySelector(".tk-resumed")?.remove(), onChanged(), await load();
         if (half && d?.issue?.id === i.id) from = { revision: d.issue.revision, text: was };
         if (half) back();
-        const says = half ? `La description est enregistrée, mais pas le fichier : ${why}.` : !wrote ? `Le fichier n’est pas joint : ${why}.` : `Pas enregistré : ${why}. Ton texte est gardé.`;
+        const says = half ? `La description est enregistrée, mais pas le fichier : ${why}.` : !wrote ? `Le fichier n’est pas joint : ${why}.` : `${notDone("Pas enregistré", e2).replace(/[\s.]*$/, "")}. Ton texte est gardé.`;
         if (!here()) return toast(`${i.identifier} : ${says}`, false, { ms: 8000 });
         (save.disabled = false), (err.hidden = false), (err.textContent = half ? `${says} « Enregistrer » ne renverra que le fichier.` : says);
       }
@@ -507,7 +507,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
         }
         toast(`« ${title} » est créé.`);
       } catch (err) {
-        toast(`Pas créé : ${err.message.replace(/^Échec : /, "")}. Le titre est gardé.`, false, { ms: 6000 });
+        toast(`${notDone("Pas créé", err).replace(/[\s.]*$/, "")}. Le titre est gardé.`, false, { ms: 6000 });
       }
       b.disabled = false;
       f.focus();
@@ -616,7 +616,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     if (k === "e") return e.preventDefault(), showTab("runs", { focus: true, go: true });
     if (!KEYS[k] || e.repeat) return;
     e.preventDefault();
-    if (!can()) return toast(getAuth()?.enabled ? "Connecte-toi pour agir." : `${READ_ONLY}.`, false);
+    if (!can()) return getAuth()?.enabled ? toast("Connecte-toi pour agir.", false) : sayReadOnly(toast);
     KEYS[k]();
   }, true);
 

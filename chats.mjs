@@ -1,6 +1,7 @@
 // Discuter avec un agent, sans ticket : les discussions privées de Multica, par son API (multica-api.mjs).
 // Elles sont au nom de la personne qui a créé le jeton : réservées à qui est connecté au bureau.
 
+import { OLD_PAGE } from "./health.mjs";
 import { plain, summarize } from "./context.mjs";
 import { isId } from "./multica-api.mjs";
 
@@ -68,30 +69,30 @@ export function createChats({ link, why = () => "", clean = (t) => String(t ?? "
     const say = (status, body) => (send(res, status, body), true);
     if (!access?.canAct) return say(403, { error: "Ces discussions sont privées : connecte-toi au bureau pour les lire et y répondre." });
     const now = link();
-    if (!now) return req.method === "GET" && path === "/api/chat" ? say(200, { on: false, why: why() }) : say(409, { error: "Les discussions ne sont pas activées sur ce bureau." });
+    if (!now) return req.method === "GET" && path === "/api/chat" ? say(200, { on: false, why: why() }) : say(409, { error: "Les discussions ne sont pas encore activées sur ce bureau : ouvre « Discuter » pour savoir comment faire." });
     const { api } = now;
     try {
       if (path === "/api/chat" && req.method === "GET") {
         const agent = url.searchParams.get("agent");
-        if (agent && !isId(agent)) throw oops(400, "Agent inconnu.");
+        if (agent && !isId(agent)) throw oops(400, "Cet agent n’existe plus. Recharge la page.");
         return say(200, { on: true, ...(await list(api, agent)) });
       }
       if (path === "/api/chat" && req.method === "POST") {
         const { agentId } = await readJson(req);
-        if (!isId(agentId)) throw oops(400, "Agent inconnu.");
+        if (!isId(agentId)) throw oops(400, "Cet agent n’existe plus. Recharge la page.");
         // Sans titre : Multica en tire un du premier message.
         const made = await api("POST", "/api/chat/sessions", { agent_id: agentId, title: "" });
-        if (!isId(made?.id)) throw oops(502, "Multica n’a pas ouvert la discussion.");
+        if (!isId(made?.id)) throw oops(502, "Multica n’a pas ouvert la discussion. Réessaie dans un instant.");
         return say(201, { session: session(made) });
       }
       const [, id, act = ""] = /^\/api\/chat\/([^/]+)(?:\/([a-z]+))?$/.exec(path) ?? [];
-      if (!isId(id)) throw oops(400, "Discussion inconnue.");
+      if (!isId(id)) throw oops(400, "Cette discussion n’existe plus. Rouvre la liste.");
       if (!act && req.method === "GET") {
         const at = url.searchParams.get("at"), from = url.searchParams.get("from");
-        if ((at || from) && !(isId(from) && /^[\dT:.Z+-]{10,40}$/.test(at ?? ""))) throw oops(400, "Page inconnue.");
+        if ((at || from) && !(isId(from) && /^[\dT:.Z+-]{10,40}$/.test(at ?? ""))) throw oops(400, "Ces messages n’ont pas pu être retrouvés. Rouvre la discussion.");
         return say(200, await read(api, id, from ? { at, id: from } : null));
       }
-      if (req.method !== "POST") return say(404, { error: "Adresse inconnue." });
+      if (req.method !== "POST") return say(404, { error: OLD_PAGE });
       const body = await readJson(req);
       if (act === "message") {
         const text = String(body.text ?? "").trim();
@@ -111,7 +112,7 @@ export function createChats({ link, why = () => "", clean = (t) => String(t ?? "
         return say(200, { ok: true, text: back?.restore_to_input ? String(back.content ?? "").slice(0, TEXT_MAX) : null });
       }
       if (act === "read") return await api("POST", `/api/chat/sessions/${id}/read`), say(200, { ok: true });
-      return say(404, { error: "Adresse inconnue." });
+      return say(404, { error: OLD_PAGE });
     } catch (e) {
       if (!e.simple) throw e;
       return say(e.status, { error: e.message });

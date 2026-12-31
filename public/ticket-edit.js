@@ -1,6 +1,7 @@
 // Changer un ticket sur place : chaque champ ouvre un choix filtrable, l'effet se voit tout de suite,
 // et « Annuler » reste proposé huit secondes. Un agent ne se lance jamais sans qu'on l'ait dit.
 import { api } from "./agent-panel.js";
+import { notDone } from "./sender.js";
 import { starterOf } from "./mentions.js";
 import { ask, onScreen, pick, typeIn } from "./pick.js";
 import { isEnded, statusClass, statusLabel, statusOptions } from "./statuses.js";
@@ -53,7 +54,7 @@ export function createEditor({ get, render, nameOf, portrait, people, off = () =
     } catch (e) {
       Object.assign(issue, before);
       render();
-      toast(`Rien n’a changé : ${e.message.replace(/^Échec : /, "")}`, false, { ms: 6000 });
+      toast(notDone("Rien n’a changé", e), false, { ms: 6000 });
       return false;
     }
     if (say && back) undo.offer(say, () => change(issue, before, back, { say: "Action annulée." }));
@@ -243,7 +244,7 @@ export function createEditor({ get, render, nameOf, portrait, people, off = () =
       onChanged();
       reload.soon();
     } catch (e) {
-      toast(`Rien n’a changé : ${e.message.replace(/^Échec : /, "")}`, false, { ms: 6000 });
+      toast(notDone("Rien n’a changé", e), false, { ms: 6000 });
     }
   };
   const rerun = (anchor) => ask(anchor, { text: `Relancer ${nameOf(here().who)} sur ${label()} ?`, hint: "Une nouvelle exécution commence tout de suite.", choices: [{ label: "Relancer", tone: "primary", run: () => once(() => api(`/api/issues/${id()}/rerun`, {}), "Remis en file.") }] });

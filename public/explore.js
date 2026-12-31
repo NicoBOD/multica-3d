@@ -8,7 +8,7 @@ import { firstAgent, noAgent } from "./first-agent.js";
 import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
-import { canSee } from "./readonly.js";
+import { canSee, setupHtml } from "./readonly.js";
 import { LOCALE, clockAt } from "./locale.js";
 import { when } from "./when.js";
 import { markdown } from "./markdown.js";
@@ -76,8 +76,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (v.priority) return `${pre}${esc(PRIORITY[v.priority] ?? v.priority)}`;
     if (v.tag) return pre + pill(v.tag, v.tone);
     if (v.url) return /^https?:/.test(v.url) ? `<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.url.replace(/^https?:\/\//, ""))}</a>` : esc(v.url);
-    if (v.agent) return `${pre}${link ? `<button type="button" class="x-link" data-go="agents/${esc(v.agent)}">${face(agentOf(v.agent))}${esc(v.text)}</button>` : esc(v.text)}`;
-    if (v.section) return `${pre}${link ? `<button type="button" class="x-link" data-go="${esc(v.section)}${v.id ? `/${esc(v.id)}` : ""}">${esc(v.text)}</button>` : esc(v.text)}`;
+    if (v.agent) return `${pre}${link ? `<button type="button" class="x-link" data-go="agents/${esc(v.agent)}" title="Ouvre la page de cet agent">${face(agentOf(v.agent))}${esc(v.text)}</button>` : esc(v.text)}`;
+    if (v.section) return `${pre}${link ? `<button type="button" class="x-link" data-go="${esc(v.section)}${v.id ? `/${esc(v.id)}` : ""}" title="Ouvre cette page">${esc(v.text)}</button>` : esc(v.text)}`;
     return pre + esc(v.text ?? "");
   }
   const subs = (r, o) => (r.sub ?? []).map((v) => val(v, o)).filter(Boolean).join('<span class="x-dot" aria-hidden="true"> · </span>');
@@ -118,7 +118,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const auth = getAuth();
     return auth.enabled
       ? `<div class="x-empty"><p>Connecte-toi pour voir ce que contient Multica.</p><button type="button" class="primary" data-x-login>${icon("lock")} Se connecter</button></div>`
-      : `<div class="x-empty"><p>Les menus sont là, mais ce bureau ne montre pas encore leur contenu.</p><p>Pour tout voir sur cet ordinateur, ajoute <code>OPEN_READ=1</code> dans ses réglages. Pour agir aussi, définis un mot de passe administrateur. Le README explique les deux.</p></div>`;
+      : `<div class="x-empty">${setupHtml("Les menus sont là, mais ce bureau ne montre pas encore leur contenu.")}</div>`;
   }
 
   function renderListHead() {
@@ -311,7 +311,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     return `<div class="x-block">${head}${b.items.length ? `<ul class="x-items">${b.items.map((r) => {
       const main = `${r.key ? `<span class="x-key">${esc(r.key)}</span> ` : ""}${val(r.title, { link: !r.open })}`;
       const go = r.open?.run ? `data-run="${shown.push(r.open.run) - 1}"` : r.open ? `data-go="${esc(r.open.section)}/${esc(r.open.id)}"` : r.read ? `data-read="${shown.push(r.read) - 1}"` : "";
-      return `<li>${r.face ? face(agentOf(r.face)) : swatch(r.color)}<div class="x-main">${go ? `<button type="button" class="x-link x-name" ${go}>${main}</button>` : `<span class="x-name">${main}</span>`}
+      return `<li>${r.face ? face(agentOf(r.face)) : swatch(r.color)}<div class="x-main">${go ? `<button type="button" class="x-link x-name" ${go} title="Ouvre cet élément">${main}</button>` : `<span class="x-name">${main}</span>`}
         ${subs(r) || r.at ? `<small>${subs(r)}${r.at ? `${subs(r) ? " · " : ""}${esc(when(r.at))}` : ""}</small>` : ""}${r.text ? markdown(r.text) : ""}</div>${r.badge ? val(r.badge) : ""}${rowActions(r)}</li>`;
     }).join("")}</ul>` : `<p class="muted">${esc(b.empty ?? "Rien ici.")}</p>`}${note}</div>`;
   }
@@ -333,7 +333,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   const renderDetail = () => keepFocus(detailEl, drawDetail);
   function drawDetail() {
     el.classList.toggle("open", Boolean(itemId || section.pages || paper(section)));
-    const back = `<button type="button" class="x-back" data-back>${icon("arrow-left")} ${esc(section.label)}</button>`;
+    const back = `<button type="button" class="x-back" data-back title="Revient à la liste">${icon("arrow-left")} ${esc(section.label)}</button>`;
     if (paper(section)) return void (detailEl.innerHTML = section.web ? webPage() : terminalPage());
     if (!catalog.canRead) return void (detailEl.innerHTML = section.pages ? closedDoor() : previewActions());
     if (!itemId && !section.pages) return void (detailEl.innerHTML = `<div class="x-empty x-pick">${icon(section.icon)}<p>Choisis un élément dans la liste pour l’ouvrir.</p></div>`);
@@ -720,7 +720,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const extra = open.filter((f) => f.more);
     const showExtra = !a.diff && extra.some((f) => !isBlank(start[f.name]) && start[f.name] !== f.value);
     dlg.classList.toggle("large", open.some((f) => f.cols?.some((c) => c.long) || f.rows > 10));
-    dlg.innerHTML = `<form method="dialog">
+    dlg.innerHTML = `<form method="dialog" data-for="${d.action}">
       <header><h2>${esc(title)}</h2>${ASK}<button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
       ${a.hint ? `<p class="muted">${esc(a.hint)}</p>` : ""}
       ${d.action === "issue-create" && noAgent(getData()) ? firstAgent(getData()) : ""}

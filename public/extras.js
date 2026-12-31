@@ -11,6 +11,7 @@ import { clockAt } from "./locale.js";
 import { named, opened, recents } from "./recent.js";
 import { statusClass, statusLabel } from "./statuses.js";
 import { createEndings } from "./visits.js";
+import { guideLink } from "./guide.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -118,8 +119,8 @@ export function createFeed(el, { onAgent, onSchedule, toast, onUnread = () => {}
 
 const KINDS = { issue: ["Ticket", "clipboard-list"], doc: ["Document", "file-text"], project: ["Projet", "folder"] };
 
-/** search(q) et names(liste) lisent Multica (voir find.mjs) ; canSearch dit si la personne a le droit de lire les tickets. */
-export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, onOpen, actions, getMore, getLast, search, names, canSearch, login }) {
+/** search(q) et names(liste) lisent Multica (voir find.mjs) ; canSearch dit si la personne a le droit de lire les tickets, canLogin si un mot de passe existe. */
+export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBuilding, onOpen, actions, getMore, getLast, search, names, canSearch, canLogin, login }) {
   const dlg = document.createElement("dialog");
   dlg.className = "palette";
   dlg.setAttribute("aria-label", "Recherche rapide");
@@ -162,7 +163,7 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
       return `${head}<li id="p-${i}" role="option" aria-selected="${i === sel}" class="${i === sel ? "sel" : ""}" data-i="${i}">${it.face ?? icon(it.icon)}<span class="lbl">${it.key ? `<b class="p-key">${mark(it.key, q)}</b> ` : ""}${mark(it.label, q)}${it.sub || extract ? `<small>${it.tone ? `<i class="p-dot ${it.tone}"></i>` : ""}${esc(it.sub)}${it.sub && extract ? " · " : ""}${extract}</small>` : ""}</span><span class="type">${it.type}</span></li>`;
     }).join("");
     input.setAttribute("aria-activedescendant", items.length ? `p-${sel}` : "");
-    const says = { wait: `<span class="p-wait"></span>Recherche dans Multica…`, bad: `Multica n’a pas répondu. <button type="button" class="link" data-p="again">Réessayer</button>`, part: "Une partie de Multica n’a pas répondu : la liste est peut-être incomplète.", login: `<button type="button" class="link" data-p="login">Connecte-toi</button> pour chercher aussi dans les tickets et les documents.` }[state];
+    const says = { wait: `<span class="p-wait"></span>Recherche dans Multica…`, bad: `Multica n’a pas répondu. <button type="button" class="link" data-p="again">Réessayer</button>`, part: "Une partie de Multica n’a pas répondu : la liste est peut-être incomplète.", login: `<button type="button" class="link" data-p="login">Connecte-toi</button> pour chercher aussi dans les tickets et les documents.`, closed: `Ce bureau ne cherche pas encore dans les tickets ni les documents. ${guideLink("actions")}.` }[state];
     note.innerHTML = says ?? (items.length ? "" : q.length < 2 ? "Tape au moins 2 caractères." : `Rien trouvé pour « ${esc(q)} ».`);
     ul.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
     if (!sel) ul.scrollTop = 0; // le titre du premier groupe reste visible
@@ -187,7 +188,7 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     const q = input.value.trim();
     // Les anciens résultats qui correspondent encore restent affichés en attendant les nouveaux.
     remote = q.length < 2 ? [] : remote.filter((x) => score({ ...x, sub: `${x.sub} ${x.found ?? ""}` }, q));
-    state = q.length < 2 ? "" : canSearch() ? "wait" : "login";
+    state = q.length < 2 ? "" : canSearch() ? "wait" : canLogin() ? "login" : "closed";
     if (state === "wait") timer = setTimeout(ask, 220, q);
     render();
   }

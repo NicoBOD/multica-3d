@@ -8,6 +8,7 @@ import { dateAt } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { put, syncRows } from "./reread.js";
 import { offNote } from "./work.js";
+import { guideLink } from "./guide.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const at = dateAt;
@@ -143,10 +144,10 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
   }
   function offText() {
     const auth = getAuth();
-    const text = off === "lock" ? (auth.enabled ? "Connecte-toi pour discuter avec les agents." : "Pour discuter ici, le bureau a besoin d’un mot de passe administrateur (voir le README).")
-      : off === "off" ? "Pour discuter ici, ajoute une fois au bureau un jeton personnel créé dans Multica (la marche à suivre est dans docs/configuration.md, « Suivre, discuter et répondre en direct »)."
-      : off;
-    return `<div class="ch-empty">${icon("message-circle")}<p>${esc(text)}</p>${off === "lock" && auth.enabled ? `<button type="button" class="primary" data-c="login">Se connecter</button>` : ""}
+    const text = off === "lock" ? (auth.enabled ? "Connecte-toi pour discuter avec les agents." : `Pour discuter ici, le bureau a besoin d’un mot de passe administrateur. ${guideLink("actions")}.`)
+      : off === "off" ? `Pour discuter ici, ajoute une fois au bureau un jeton d’accès créé dans Multica. ${guideLink("direct")}.`
+      : esc(off);
+    return `<div class="ch-empty">${icon("message-circle")}<p>${text}</p>${off === "lock" && auth.enabled ? `<button type="button" class="primary" data-c="login">Se connecter</button>` : ""}
       ${off !== "lock" && agentId ? `<p class="muted">En attendant, tu peux lui parler dans un ticket.</p><button type="button" class="primary" data-c="ticket">${icon("clipboard-list")} Écrire dans un ticket</button>` : ""}</div>`;
   }
   function lock() {

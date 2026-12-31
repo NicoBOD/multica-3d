@@ -1,6 +1,15 @@
 // Lecture seule (OPEN_READ) : les panneaux montrent tout, leurs actions restent visibles mais éteintes.
+import { guideButton, guideLink } from "./guide.js";
 
-export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (voir le README)";
+export const READ_ONLY = "Lecture seule : définis un mot de passe administrateur pour agir (la marche à suivre est dans les réglages, « Guide du bureau »)";
+/** Le même en message bref, avec un bouton qui ouvre la bonne page. */
+export const sayReadOnly = (toast) => toast("Lecture seule : définis un mot de passe administrateur pour agir.", false, { action: guideButton("actions") });
+/** Personne ne peut se connecter ici : aucun mot de passe n'existe, et la lecture n'est pas ouverte. */
+export const notReady = (auth) => !auth?.enabled && !auth?.unknown && !canSee(auth);
+/** Ce qu'on dit alors, à la place de « Connecte-toi ». */
+export const setupHtml = (what) => `<p>${what}</p><p>Pour tout voir sur cet ordinateur, ajoute <code>OPEN_READ=1</code> dans ses réglages. Pour agir aussi, définis un mot de passe administrateur. ${guideLink("actions")}.</p>`;
+/** Un réglage du serveur, pour qui n'est pas connecté. */
+export const lockedNote = (auth) => (auth?.enabled ? "Connecte-toi pour changer ce réglage" : "Il faut d’abord un mot de passe administrateur");
 /** Peut voir les détails : connecté, ou lecture ouverte sur cet ordinateur. */
 export const canSee = (auth) => Boolean(auth?.auth || auth?.read);
 

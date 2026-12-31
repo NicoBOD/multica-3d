@@ -5,6 +5,7 @@
 // Toda escrita passa pela CLI `multica`. Campos aceitos são uma lista
 // fechada; segredos (env, MCP) não são lidos nem escritos por aqui.
 
+import { GONE, explain } from "./health.mjs";
 import { refusedIn, sendKey, withExtras } from "./cli.mjs";
 import { TIMEZONE } from "./config.mjs";
 import { createNotes } from "./store.mjs";
@@ -66,37 +67,37 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
 
   async function updateAgent(id, body) {
     const args = ["agent", "update", id];
-    const str = (k, flag, max) => {
+    const str = (k, name, flag, max) => {
       if (body[k] === undefined) return;
       const v = String(body[k]);
-      if (v.length > max) throw Object.assign(new Error(`${k} trop long`), { status: 400 });
+      if (v.length > max) throw Object.assign(new Error(`${name} : ${max} caractères au plus.`), { status: 400 });
       args.push(flag, v);
     };
-    str("name", "--name", 120);
-    str("description", "--description", 2000);
+    str("name", "Nom", "--name", 120);
+    str("description", "Description", "--description", 2000);
     // Par un fichier : une ligne de commande a une limite (128 Kio sous Linux, bien moins sous Windows). Vide, l'option directe suffit.
     const instructions = body.instructions === undefined ? null : whole(body.instructions, "Consignes", 120_000);
     if (instructions === "") args.push("--instructions", "");
-    str("model", "--model", 120);
+    str("model", "Modèle", "--model", 120);
     if (body.thinkingLevel !== undefined) {
-      if (!THINKING.has(body.thinkingLevel)) throw Object.assign(new Error("niveau de raisonnement invalide"), { status: 400 });
+      if (!THINKING.has(body.thinkingLevel)) throw Object.assign(new Error("Ce niveau de réflexion n’existe plus. Actualise la fiche et choisis-en un autre."), { status: 400 });
       args.push("--thinking-level", body.thinkingLevel);
     }
     if (body.maxConcurrent !== undefined) {
       const n = Number(body.maxConcurrent);
-      if (!Number.isInteger(n) || n < 1 || n > 50) throw Object.assign(new Error("le nombre d’exécutions simultanées doit être entre 1 et 50"), { status: 400 });
+      if (!Number.isInteger(n) || n < 1 || n > 50) throw Object.assign(new Error("En même temps : écris un nombre de 1 à 50."), { status: 400 });
       args.push("--max-concurrent-tasks", String(n));
     }
     if (body.runtimeId !== undefined) {
-      if (!ID.test(body.runtimeId)) throw Object.assign(new Error("runtime invalide"), { status: 400 });
+      if (!ID.test(body.runtimeId)) throw Object.assign(new Error("Cette machine n’existe plus. Actualise la fiche et choisis-en une autre."), { status: 400 });
       args.push("--runtime-id", body.runtimeId);
     }
     if (body.permission !== undefined) {
       if (body.permission === "workspace") args.push("--permission-mode", "public_to", "--public-to-workspace");
       else if (body.permission === "private") args.push("--permission-mode", "private");
-      else throw Object.assign(new Error("permission invalide"), { status: 400 });
+      else throw Object.assign(new Error("Qui peut l’appeler : choisis une valeur de la liste."), { status: 400 });
     }
-    if (args.length === 3 && !instructions) throw Object.assign(new Error("rien à enregistrer"), { status: 400 });
+    if (args.length === 3 && !instructions) throw Object.assign(new Error("Rien n’a changé."), { status: 400 });
     await (instructions ? withTempFile(instructions, (file) => multica([...args, "--instructions-file", file])) : multica(args));
   }
 
@@ -153,11 +154,11 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
   }
 
   const post = withExtras(multica);
-  const opening = new Map(); // agent → clé de l'envoi qui a voulu ouvrir sa conversation, tant que Multica n'a pas répondu
+  const opening = new Map(); // agent → clé du dernier envoi qui a voulu ouvrir sa conversation
   async function sendMessage(agentId, agentName, text, again) {
     const issue = await conversationIssue(agentId);
-    // « issue create » n'a pas de clé d'envoi : renvoyé après une coupure, le premier message est peut-être déjà le ticket.
-    if (issue && again && opening.get(agentId) === again && String(issue.description ?? "").startsWith(text.trim())) return opening.delete(agentId), issueSummary(issue);
+    // « issue create » n'a pas de clé d'envoi : renvoyé après une coupure (de Multica ou de la page), le premier message est peut-être déjà le ticket.
+    if (issue && again && opening.get(agentId) === again && String(issue.description ?? "").trimStart().startsWith(text.trim())) return issueSummary(issue);
     if (!issue) {
       if (again) opening.set(agentId, again);
       // A primeira mensagem vira a descrição; atribuir ao agente já inicia a run.
@@ -166,7 +167,6 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
           "--allow-external-file", "--assignee-id", agentId, "--status", "todo"]),
       );
       if (created?.id) await talks.set(agentId, created.id), searched.delete(agentId); // il y a maintenant de quoi chercher
-      opening.delete(agentId);
       return issueSummary(created);
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});
@@ -222,7 +222,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
   async function createSchedule(b) {
     if (!String(b.title ?? "").trim()) throw Object.assign(new Error("Indique le titre."), { status: 400 });
     if (!ID.test(b.agentId ?? "")) throw Object.assign(new Error("Choisis l’agent."), { status: 400 });
-    if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("Mode invalide."), { status: 400 });
+    if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("Choisis ce qui se passe à chaque fois : un ticket, ou une exécution sans ticket."), { status: 400 });
     const at = b.cron ? timing(b.cron, b.tz || TIMEZONE) : null;
     const args = ["autopilot", "create", "--title", whole(b.title, "Titre", 200), "--agent", b.agentId, "--mode", b.mode,
       "--description", whole(b.description, "Consignes", 60_000)];
@@ -234,8 +234,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         await multica(["autopilot", "trigger-add", ap.id, "--kind", "schedule", ...at]);
       } catch (e) {
         // La tâche existe : le dire, plutôt qu'une erreur qui la ferait créer une deuxième fois.
-        const why = clean(String(e.stderr?.trim() || (e.cmd === undefined ? e.message : "") || "commande refusée")).split("\n").filter(Boolean).slice(-2).join(" ");
-        return { id: ap.id, missing: `La tâche est créée, mais pas son horaire : ${why.slice(0, 300)}` };
+        return { id: ap.id, missing: `La tâche est créée, mais pas son horaire. ${explain(e, { clean, wrote: true }).error.slice(0, 300)}` };
       }
     }
     return { id: ap.id };
@@ -246,11 +245,11 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     if (b.title !== undefined) args.push("--title", whole(b.title, "Titre", 200));
     if (b.description !== undefined) args.push("--description", whole(b.description, "Consignes", 60_000));
     if (b.agentId !== undefined) {
-      if (!ID.test(b.agentId)) throw Object.assign(new Error("agent invalide"), { status: 400 });
+      if (!ID.test(b.agentId)) throw Object.assign(new Error("Cet agent n’existe plus. Choisis-en un autre dans la liste."), { status: 400 });
       args.push("--agent", b.agentId);
     }
     if (b.mode !== undefined) {
-      if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("mode invalide"), { status: 400 });
+      if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("Choisis ce qui se passe à chaque fois : un ticket, ou une exécution sans ticket."), { status: 400 });
       args.push("--mode", b.mode);
     }
     if (b.titleTemplate !== undefined) args.push("--issue-title-template", whole(b.titleTemplate, "Titre des tickets", 200));
@@ -263,30 +262,30 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     const POST = req.method === "POST";
 
     if ((m = /^\/api\/agents\/([^/]+)\/details$/.exec(path)) && !POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       return ok(res, await details(m[1], masked)), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/update$/.exec(path)) && POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       await updateAgent(m[1], await readJson(req));
       changed("agent");
       return ok(res), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/skills$/.exec(path)) && POST) {
       const { skillIds } = await readJson(req);
-      if (!ID.test(m[1]) || !Array.isArray(skillIds) || !skillIds.every((s) => ID.test(s))) return bad(res, "skills invalides"), true;
+      if (!ID.test(m[1]) || !Array.isArray(skillIds) || !skillIds.every((s) => ID.test(s))) return bad(res, "Une de ces compétences n’existe plus. Actualise la fiche."), true;
       await multica(["agent", "skills", "set", m[1], "--skill-ids", skillIds.join(",")]);
       return ok(res), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/archive$/.exec(path)) && POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       await multica(["agent", "archive", m[1]]);
       changed("agent");
       return ok(res), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/copy$/.exec(path)) && POST) {
       const { name, runtimeId } = await readJson(req);
-      if (!ID.test(m[1]) || (runtimeId && !ID.test(runtimeId))) return bad(res, "données invalides"), true;
+      if (!ID.test(m[1]) || (runtimeId && !ID.test(runtimeId))) return bad(res, GONE), true;
       const args = ["agent", "copy", m[1]];
       if (name) args.push("--name", String(name).slice(0, 120));
       if (runtimeId) args.push("--runtime-id", runtimeId, "--model", "");
@@ -295,29 +294,29 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       return ok(res, { id: copy.id, name: copy.name }), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/conversation$/.exec(path))) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       if (!POST) return ok(res, await conversation(m[1])), true;
       const { text, agentName, again } = await readJson(req);
       if (!String(text ?? "").trim()) return bad(res, "Écris le message."), true;
       const issue = await sendMessage(m[1], agentName ?? "agent", whole(text, "Message trop long", TALK_MAX), again);
-      if (!issue.refused) onStart(m[1], "💬 Conversation depuis le panneau");
+      if (!issue.refused) onStart(m[1], "Discute avec toi");
       return ok(res, { issue }), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/chats$/.exec(path)) && !POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       return ok(res, await chats(m[1])), true;
     }
 
     // Visual do agente no escritório (uniforme, pele, cabelo).
     if ((m = /^\/api\/agents\/([^/]+)\/look$/.exec(path)) && POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       const b = await readJson(req);
       const OUT = ["liso", "hotel", "social", "terno", "recepcao", "chef", "esporte", "verao", "flamengo"];
       const color = (v) => (Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : undefined);
       if (b.reset) await looks.set(m[1], null);
       else {
-        if (!OUT.includes(b.outfit)) return bad(res, "tenue invalide"), true;
-        if (b.tool != null && !isTool(b.tool)) return bad(res, "objet invalide"), true;
+        if (!OUT.includes(b.outfit)) return bad(res, "Cette tenue n’existe plus. Recharge la page."), true;
+        if (b.tool != null && !isTool(b.tool)) return bad(res, "Cet objet n’existe plus. Recharge la page."), true;
         await looks.set(m[1], { outfit: b.outfit, skin: color(b.skin), hair: color(b.hair), tool: b.tool ?? undefined });
       }
       onLocal();
@@ -327,7 +326,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     // Arquivar (ou desarquivar) uma falha: tira a pendência do painel.
     if (path === "/api/acks" && POST) {
       const { id, ids = [id], ack } = await readJson(req);
-      if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((x) => ID.test(x ?? ""))) return bad(res, "identifiant invalide"), true;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((x) => ID.test(x ?? ""))) return bad(res, GONE), true;
       await acks.set(ids, ack !== false);
       onLocal({ back: ack === false });
       return ok(res), true;
@@ -339,19 +338,19 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       return ok(res, out), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/update$/.exec(path)) && POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       await updateSchedule(m[1], await readJson(req));
       changed("autopilot", m[1]);
       return ok(res), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/delete$/.exec(path)) && POST) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       await multica(["autopilot", "delete", m[1]], { json: false });
       changed("autopilot", m[1]);
       return ok(res), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/triggers$/.exec(path))) {
-      if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1])) return bad(res, GONE), true;
       if (!POST) return ok(res, { triggers: await scheduleTriggers(m[1]) }), true;
       const { cron, tz } = await readJson(req);
       await multica(["autopilot", "trigger-add", m[1], "--kind", "schedule", ...timing(cron ?? "", tz || TIMEZONE)]);
@@ -359,14 +358,14 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       return ok(res), true;
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/triggers\/([^/]+)(\/delete)?$/.exec(path)) && POST) {
-      if (!ID.test(m[1]) || !ID.test(m[2])) return bad(res, "identifiant invalide"), true;
+      if (!ID.test(m[1]) || !ID.test(m[2])) return bad(res, GONE), true;
       if (m[3]) await multica(["autopilot", "trigger-delete", m[1], m[2]], { json: false });
       else {
         const { cron, tz, enabled } = await readJson(req);
         // Seulement ce qui a changé : un fuseau envoyé d'office déplacerait l'heure de départ.
         const args = ["autopilot", "trigger-update", m[1], m[2], ...timing(cron, tz)];
         if (enabled !== undefined) args.push(`--enabled=${Boolean(enabled)}`);
-        if (args.length === 4) return bad(res, "Rien à enregistrer."), true;
+        if (args.length === 4) return bad(res, "Rien n’a changé."), true;
         await multica(args);
       }
       changed("autopilot", m[1]);

@@ -3,7 +3,7 @@ import { LOCALE } from "./locale.js";
 
 /** Ce que l'on annonce. */
 export function announce({ kind, n, title } = {}, muslim = false) {
-  const text = kind === "projet" ? `Projet terminé : ${title || "bravo"}` : `${Number(n).toLocaleString(LOCALE)} tâches réussies par l’équipe`;
+  const text = kind === "projet" ? `Projet terminé : ${title || "bravo"}` : `${Number(n).toLocaleString(LOCALE)} exécutions réussies par l’équipe`;
   return muslim ? `Macha Allah ! ${text}` : `${text} !`;
 }
 /** Faut-il fêter cette étape sur ce navigateur ? seen = la dernière déjà fêtée ici. */

@@ -41,7 +41,7 @@ export function createGarden({ today, usage, file, now = () => Date.now(), initi
     saved: () => saving,
     /** Réponse à GET /api/garden?month=AAAA-MM : [statut, contenu]. */
     answer(month) {
-      return month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? [400, { error: "Mois invalide." }] : [200, of(month || undefined)];
+      return month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? [400, { error: "Ce mois n’existe pas. Choisis-en un autre." }] : [200, of(month || undefined)];
     },
   };
 }

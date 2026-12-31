@@ -25,7 +25,7 @@ Reste court. Ne change aucun ticket.`,
   },
   {
     id: "tri", label: "Tri des bugs", icon: "circle-alert", cron: "0 9 * * 1-5", ticket: "Tri des bugs du {{date}}",
-    text: `Trie les tickets du backlog qui n’ont pas encore de priorité.
+    text: `Trie les tickets « En réserve » (backlog) qui n’ont pas encore de priorité.
 
 1. Lis la description et les fichiers joints de chacun.
 2. Estime la gravité : combien de personnes sont gênées, et à quel point.

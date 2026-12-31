@@ -29,6 +29,6 @@ test("fête : une seule fois par étape, et le jour même", () => {
   assert.equal(isNew(party, "equipe:300", now), false);
   assert.equal(isNew(party, "equipe:200", now + 86_400_000), false);
   assert.equal(isNew(null, null, now), false);
-  assert.equal(announce(party), "300 tâches réussies par l’équipe !");
+  assert.equal(announce(party), "300 exécutions réussies par l’équipe !");
   assert.equal(announce({ kind: "projet", title: "Refonte du site" }, true), "Macha Allah ! Projet terminé : Refonte du site");
 });

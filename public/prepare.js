@@ -1,6 +1,7 @@
 // « Préparer mon Multica » : la liste de ce qui irait avec la disposition, à cocher. Rien n'est coché d'avance,
 // et rien n'est créé avant « Créer ». Ce qui existe déjà est reconnu à son nom et ne se crée pas deux fois.
 import { api } from "./agent-panel.js";
+import { notDone } from "./sender.js";
 import { closeOutside } from "./dismiss.js";
 import { firstAgent, noAgent } from "./first-agent.js";
 import { icon } from "./icons.js";
@@ -76,7 +77,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
         if (got?.missing) say(r, `${got.missing} Ajoute-le dans Automatismes.`, true), kept++;
         else say(r, "Créé.");
       } catch (e) {
-        say(r, `Pas créé : ${e.message}`, true);
+        say(r, notDone("Pas créé", e), true);
       }
     }
     busy = false, count();

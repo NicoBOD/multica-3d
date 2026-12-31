@@ -114,7 +114,7 @@ export function createDirect({ url, token, workspace, onEvent, onState = () => {
           say("on");
         } else if (typeof msg.error === "string") {
           // Seul un refus du jeton ou de l'accès est durable ; une panne de vérification se retente vite.
-          if (!/failed|timeout/i.test(msg.error)) refused = /member|workspace/i.test(msg.error) ? "Ce jeton ne donne pas accès à cet espace de travail." : "Multica refuse le jeton : il a expiré, ou il a été supprimé.";
+          if (!/failed|timeout/i.test(msg.error)) refused = /member|workspace/i.test(msg.error) ? "Ce jeton d’accès ne va pas avec cet espace de travail." : "Multica refuse le jeton d’accès : il a expiré, ou il a été supprimé.";
           end();
         }
         return;

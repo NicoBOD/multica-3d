@@ -13,7 +13,7 @@ export const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 const MAX_TEXT = 60_000, MAX_RUNS = 60, MAX_STEPS = 400, MAX_EVENTS = 200;
 const list = (res, ...keys) => (Array.isArray(res) ? res : (keys.map((k) => res?.[k]).find(Array.isArray) ?? []));
 const ref = (v) => {
-  if (!ID.test(v ?? "") && !REF.test(v ?? "")) throw bad("Ticket invalide.");
+  if (!ID.test(v ?? "") && !REF.test(v ?? "")) throw bad("Ce ticket n’existe pas. Vérifie son numéro.");
   return v;
 };
 
@@ -175,7 +175,7 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
     const parent = body?.parent ?? null, tokens = body?.files ?? [];
     if (!text && !tokens.length) throw bad("Écris un message ou joins un fichier.");
     if (text.length > MAX_TEXT) throw bad("Message trop long : joins plutôt un fichier.");
-    if (parent !== null && !ID.test(parent)) throw bad("Discussion invalide.");
+    if (parent !== null && !ID.test(parent)) throw bad("Cette discussion n’existe plus. Actualise la fiche.");
     const steer = body?.steer === true, note = body?.note === true && !steer;
     const send = (paths) => withTempFile(`${note ? "/note " : ""}${text}${FOOTER}`, (f) => multica([
       "issue", "comment", "add", id, `--content-file=${f}`, "--allow-external-file", ...(parent ? [`--parent=${parent}`] : []), ...(steer ? ["--steer-active"] : []), ...paths.map((p) => `--attachment=${p}`),
@@ -207,9 +207,9 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
     let m;
     if (path === "/api/ticket/people" && GET) return say(await people());
     if ((m = /^\/api\/ticket\/run\/([^/]+)$/.exec(path)) && GET) {
-      if (!ID.test(m[1])) throw bad("Exécution invalide.");
+      if (!ID.test(m[1])) throw bad("Cette exécution n’existe plus. Actualise la fiche.");
       const agent = url.searchParams.get("agent");
-      if (agent !== null && !ID.test(agent)) throw bad("Agent invalide.");
+      if (agent !== null && !ID.test(agent)) throw bad("Cet agent n’existe plus. Actualise la fiche.");
       // L'état d'abord : une exécution dite finie a déjà toutes ses étapes quand on les lit.
       const state = agent === null ? {} : { run: await soft(stateOf(m[1], agent), undefined) };
       return say({ ...(await steps(m[1], Math.max(0, Math.floor(Number(url.searchParams.get("since"))) || 0))), ...state });

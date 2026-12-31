@@ -3,7 +3,7 @@ import { PLANTS, daysIn, plantsOf, summary } from "./beds.js";
 import { icon } from "./icons.js";
 import { LOCALE } from "./locale.js";
 
-const many = (n) => `${n.toLocaleString(LOCALE)} tâche${n > 1 ? "s" : ""} réussie${n > 1 ? "s" : ""}`;
+const many = (n) => `${n.toLocaleString(LOCALE)} exécution${n > 1 ? "s" : ""} réussie${n > 1 ? "s" : ""}`;
 const words = (date, opt) => new Date(`${date}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: "UTC", ...opt });
 const dateOf = (month, day) => `${month}-${String(day).padStart(2, "0")}`;
 
@@ -19,10 +19,10 @@ export function createGardenCard(el, { onShow, onError }) {
     const parts = picked && plantsOf(g.days[picked]);
     const list = parts && PLANTS.filter((p) => parts[p.kind]).map((p) => `${parts[p.kind]} ${p.label.toLowerCase()}${parts[p.kind] > 1 ? "s" : ""}`).join(", ");
     const html = `<header><button type="button" data-g="prev" aria-label="Mois précédent"${at > 0 ? "" : " disabled"}>${icon("chevron-left")}</button><h2>Jardin, ${name}</h2><button type="button" data-g="next" aria-label="Mois suivant"${at < g.months.length - 1 ? "" : " disabled"}>${icon("chevron-right")}</button></header>
-      <p class="gd-total">${s.total ? `<b>${many(s.total)}</b>${s.now === null ? "" : `, dont ${s.now.toLocaleString(LOCALE)} aujourd’hui`}` : "Aucune tâche réussie pour l’instant."}</p>
+      <p class="gd-total">${s.total ? `<b>${many(s.total)}</b>${s.now === null ? "" : `, dont ${s.now.toLocaleString(LOCALE)} aujourd’hui`}` : "Aucune exécution réussie pour l’instant."}</p>
       ${s.best && s.total > s.best.n ? `<p>Meilleur jour : le ${words(dateOf(g.month, s.best.day), { day: "numeric", month: "long" })}, avec ${s.best.n.toLocaleString(LOCALE)}.</p>` : ""}
       <ul>${[...PLANTS].reverse().map((p) => `<li><span class="${p.kind}"></span>${p.label}<b>${p.n}</b></li>`).join("")}</ul>
-      <div class="gd-pick"><button type="button" data-d="-1" aria-label="Jour précédent"${(picked ?? 2) > 1 ? "" : " disabled"}>${icon("chevron-left")}</button><p class="gd-day" aria-live="polite">${picked ? `<b>${words(dateOf(g.month, picked), { weekday: "long", day: "numeric", month: "long" })}</b> : ${g.days[picked] ? `${many(g.days[picked])} (${list}).` : dateOf(g.month, picked) > g.today ? "à venir." : "aucune tâche réussie."}` : "Une plate-bande par jour. Clique sur l’une d’elles pour voir son détail."}</p><button type="button" data-d="1" aria-label="Jour suivant"${(picked ?? 0) < daysIn(g.month) ? "" : " disabled"}>${icon("chevron-right")}</button></div>`;
+      <div class="gd-pick"><button type="button" data-d="-1" aria-label="Jour précédent"${(picked ?? 2) > 1 ? "" : " disabled"}>${icon("chevron-left")}</button><p class="gd-day" aria-live="polite">${picked ? `<b>${words(dateOf(g.month, picked), { weekday: "long", day: "numeric", month: "long" })}</b> : ${g.days[picked] ? `${many(g.days[picked])} (${list}).` : dateOf(g.month, picked) > g.today ? "à venir." : "aucune exécution réussie."}` : "Une plate-bande par jour. Clique sur l’une d’elles pour voir son détail."}</p><button type="button" data-d="1" aria-label="Jour suivant"${(picked ?? 0) < daysIn(g.month) ? "" : " disabled"}>${icon("chevron-right")}</button></div>`;
     if (el.dataset.html === html) return;
     // La fiche est redessinée : le bouton utilisé garde la main, au clavier aussi.
     const used = el.contains(document.activeElement) ? document.activeElement.closest("button") : null;

@@ -119,7 +119,7 @@ export function createFurnish(el, { office, toast, onOpen = () => {} }) {
         <section aria-labelledby="fn-rooms"><h3 id="fn-rooms">Place des pièces</h3>
           <div class="fn-plan"></div>
           <p class="fn-wrap" hidden></p><div class="fn-bar"></div>
-          <button type="button" class="wide" data-reset>${icon("undo-2")} Disposition d’origine</button>
+          <button type="button" class="wide" data-reset>${icon("undo-2")} Place d’origine</button>
         </section>`}
       </div><p role="status" class="sr-only"></p>`;
     world = muslim;
@@ -159,7 +159,7 @@ export function createFurnish(el, { office, toast, onOpen = () => {} }) {
     if (e.target.closest("[data-reset]")) {
       arrange(DEFAULT_ROOMS);
       focusRoom(DEFAULT_ROOMS.haut[0]); // le bouton vient de se griser
-      return say("Disposition d’origine");
+      return say("Place d’origine");
     }
     const act = e.target.closest("[data-move]")?.dataset.move;
     if (act) return move(act);

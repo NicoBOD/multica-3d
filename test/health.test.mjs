@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createHealth, reasonOf, readVersion, versionIn } from "../health.mjs";
+import { createHealth, explain, reasonOf, readVersion, versionIn } from "../health.mjs";
 import { message, since, status } from "../public/health.js";
 import { launch, until } from "./serveur.mjs";
 
@@ -15,6 +15,31 @@ test("raisons : des mots simples, jamais la commande lancée", () => {
   assert.match(reasonOf(failed("server returned 503")), /panne/);
   assert.match(reasonOf(new Error("JSON invalide renvoyé par multica agent list")), /illisible/);
   assert.equal(reasonOf(failed("autre chose abc")), "La lecture de Multica a échoué.");
+});
+
+test("une demande ratée se dit en mots simples, avec quoi faire (#287, #320)", () => {
+  const failed = (stderr, more) => Object.assign(new Error("Command failed: multica issue create --secret abc"), { cmd: "multica issue create", code: 1, stderr, ...more }), say = (e, wrote = true) => explain(e, { wrote }).error;
+  // Arrêtée par le délai, une écriture a pu passer : recommencer ferait un double.
+  assert.equal(say(failed("", { killed: true, code: null })), "Multica n’a pas répondu à temps. Vérifie si c’est fait avant de recommencer.");
+  assert.equal(say(failed("", { killed: true, code: null }), false), "Multica n’a pas répondu à temps. Réessaie.");
+  assert.equal(explain(failed("", { killed: true, code: null }), { wrote: true }).unsure, true, "la page ne dit pas « Rien n’a changé »");
+  assert.equal(explain(failed("", { killed: true, code: null }), { wrote: true, keyed: true }).error, "Multica n’a pas répondu à temps. S’il est déjà arrivé, ton message ne partira pas en double.");
+  assert.match(say(failed("Error: context deadline exceeded")), /Vérifie si/);
+  // Un fichier du bureau (disque plein, dossier interdit) n'accuse ni Multica ni sa commande.
+  for (const code of ["ENOSPC", "EACCES"]) assert.match(say(Object.assign(new Error(`${code}: open 'data/acks.json'`), { code, syscall: "open", path: "data/acks.json" })), /n’a pas pu écrire sur son ordinateur/);
+  assert.match(say(new Error("JSON invalide renvoyé par multica issue create : Unexpected token")), /réponse illisible\. Vérifie si/);
+  assert.match(say(Object.assign(new Error("spawn multica ENOENT"), { code: "ENOENT", syscall: "spawn multica", cmd: "multica" })), /introuvable sur l’ordinateur du bureau/);
+  assert.equal(say(failed("dial tcp: connection refused")), "Le serveur de Multica est injoignable. Réessaie dans un instant.");
+  assert.match(say(failed("")), /refusé sans dire pourquoi\. Réessaie/);
+  // Une vraie explication de Multica reste ; un numéro de ticket n'est pas un code d'erreur.
+  assert.equal(say(failed("Error: status is not in this workflow")), "Multica a refusé : Status is not in this workflow.");
+  assert.equal(say(failed("Error: ABC-429 is locked")), "Multica a refusé : ABC-429 is locked.");
+  assert.equal(say(failed("Error: permission denied for this project")), "Multica a refusé : Permission denied for this project.");
+  assert.deepEqual(explain(failed("Error: issue ABC-1 not found")), { status: 404, error: "Ce ticket n’existe plus dans Multica. Actualise la page." });
+  // Ce que le bureau dit lui-même garde ses mots et son code ; une faute du programme ne montre pas l'anglais de Node.
+  assert.deepEqual(explain(Object.assign(new Error("cette tâche est en pause"), { status: 409 })), { status: 409, error: "Cette tâche est en pause." });
+  assert.doesNotMatch(say(new TypeError("Cannot read properties of null")), /Cannot|null/);
+  for (const e of [failed("x --secret abc"), failed("")]) assert.doesNotMatch(explain(e, { clean: (s) => s.replace("abc", "•••") }).error, /abc/);
 });
 
 test("un raté isolé ne se dit pas ; une vraie panne si, puis elle s'efface", () => {
@@ -63,6 +88,7 @@ test("bandeau : qui ne répond plus, depuis quand, et la version une seule fois"
 test("réglages : la version, et comment Multica est suivi", () => {
   assert.equal(status({ health: { version: "0.17.1" }, link: { state: "on" } }), "Multica 0.17.1, suivi en direct.");
   assert.equal(status({ health: { version: "0.17.1" }, link: { state: "off", note: "" }, pollSeconds: 20 }), "Multica 0.17.1, relu toutes les 20 secondes.");
+  assert.equal(status({ health: { version: "0.17.1" }, link: { state: "off", note: "" }, pollSeconds: 60, fastSeconds: 10 }), "Multica 0.17.1, l’état des agents est relu toutes les 10 secondes, le reste toutes les 60 secondes.", "#323 : la lecture complète ne dit pas le retard de l’écran");
   assert.match(status({ link: { state: "on" }, release: "1.0.0 (a1b2c3d)" }), /suivi en direct\. Bureau en version 1\.0\.0 \(a1b2c3d\)\.$/);
   assert.match(status({ link: { state: "refused", note: "Multica refuse le jeton." } }), /En direct : non\. Multica refuse le jeton\./);
 });

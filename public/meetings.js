@@ -130,11 +130,11 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const prompt = dlg.querySelector("[name=prompt]")?.value ?? opts.prompt ?? draftOf("reunion:ordre");
     keepFocus(dlg, () => (dlg.innerHTML = `
       <form method="dialog" class="meet-form">
-        <header><h2 id="meet-titre">${opts.pair ? "Conversation entre agents" : "Nouvelle réunion d’agents"}</h2>
+        <header><h2 id="meet-titre">${opts.pair ? "Discussion entre agents" : "Nouvelle réunion d’agents"}</h2>
           ${toList()}
           ${ASK}<button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         <label>Sujet<input name="title" maxlength="120" required placeholder="Ex. : Campagne d’été" value="${esc(title)}" /></label>
-        <label>Ordre du jour / ce que vous devez résoudre ensemble<textarea name="prompt" rows="4" required placeholder="Décris la tâche. Chaque agent apporte sa spécialité et le coordinateur fait la synthèse.">${esc(prompt)}</textarea></label>
+        <label>Ordre du jour : ce que les agents doivent résoudre ensemble<textarea name="prompt" rows="4" required placeholder="Décris le sujet. Chaque agent apporte sa spécialité et le coordinateur fait la synthèse.">${esc(prompt)}</textarea></label>
         <div class="meet-pick-head">
           <b>Participants <small class="meet-count"></small></b>
           <button type="button" data-x="suggest" title="Propose des agents d’après les mots du sujet et de l’ordre du jour">${icon("user-plus")} Proposer selon l’ordre du jour</button>
@@ -144,7 +144,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
         ${noAgent(getData()) ? firstAgent(getData()) : `<ul class="meet-list">${listItems()}</ul>`}
         <footer>
           <small class="muted">${opts.pair ? "Les deux discutent dans le même fil ; le premier coordonne." : "Crée un ticket avec l’ordre du jour pour le coordinateur et appelle les autres par mention, dans le même fil."}</small>
-          <button type="submit" class="primary">${icon("users-round")} Lancer ${opts.pair ? "la conversation" : "la réunion"}</button>
+          <button type="submit" class="primary">${icon("users-round")} Lancer ${opts.pair ? "la discussion" : "la réunion"}</button>
         </footer>
       </form>`), "[name=title]");
     drawPicked();
@@ -296,7 +296,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     } catch (e) {
       toast(`Échec : ${e.message}`, false);
       btn.disabled = false;
-      btn.textContent = opts.pair ? "Lancer la conversation" : "Lancer la réunion";
+      btn.textContent = opts.pair ? "Lancer la discussion" : "Lancer la réunion";
     }
     creating = false;
   }

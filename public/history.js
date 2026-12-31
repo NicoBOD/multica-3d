@@ -6,13 +6,13 @@
 import { icon } from "./icons.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
-import { canSee, guard } from "./readonly.js";
-import { LOCALE, clockAt, dateAt, dayAt } from "./locale.js";
+import { canSee, guard, notReady, setupHtml } from "./readonly.js";
+import { LOCALE, clockAt, dateAt, dayAt, plural } from "./locale.js";
 import { lasted, shift, todayIs } from "./when.js";
 import { keepFocus } from "./keep-focus.js";
 import { norm } from "./mentions.js";
 import { confirmStatus } from "./starters.js";
-import { isOpenStatus, statusClass, statusLabel, statusOptions } from "./statuses.js";
+import { isOpenStatus, kindLabel, runState, statusClass, statusLabel, statusOptions } from "./statuses.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -25,25 +25,9 @@ function dayLabel(d) {
   return dateAt(d, { weekday: "long", day: "2-digit", month: "long" });
 }
 const dur = (a, b) => (a && b ? lasted(a, b) : "");
-const RUN_ST = {
-  completed: [icon("circle-check"), "ok", "Terminée"],
-  succeeded: [icon("circle-check"), "ok", "Terminée"],
-  done: [icon("circle-check"), "ok", "Terminée"],
-  failed: [icon("circle-x"), "bad", "Échouée"],
-  error: [icon("circle-x"), "bad", "Échouée"],
-  cancelled: [icon("circle-stop"), "muted", "Annulée"],
-  canceled: [icon("circle-stop"), "muted", "Annulée"],
-  running: [icon("hourglass"), "live", "En cours"],
-  dispatched: [icon("hourglass"), "live", "Démarrage"],
-  queued: [icon("clock"), "muted", "En file"],
-  pending: [icon("clock"), "muted", "En file"],
-  skipped: [icon("skip-forward"), "muted", "Ignorée"],
-};
-const KIND = { direct: "Tâche", chat: "Chat", autopilot: "Planifiée", mention: "Mention", comment: "Commentaire" };
 
 const LOT = 200; // lignes dessinées à la fois, et tickets changés d'un coup au plus
-const EMPTY = { runs: "Aucune exécution pour l’instant.", chats: "Aucune conversation pour l’instant.", schedules: "Aucune tâche planifiée n’a encore tourné.", issues: "Aucun ticket pour l’instant." };
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString(LOCALE)} ${n > 1 ? many : one}`;
+const EMPTY = { runs: "Aucune exécution pour l’instant.", chats: "Aucune discussion pour l’instant.", schedules: "Aucune tâche planifiée n’a encore tourné.", issues: "Aucun ticket pour l’instant." };
 
 /** Deux listes de tickets en une, par activité ; pour un même ticket, la première a raison. */
 export function merge(fresh, older = []) {
@@ -56,7 +40,7 @@ export const olderThan = (from, items) => (from ? items.filter((i) => Date.parse
 /** Sur quoi portent les chiffres et la liste, en une phrase. */
 export function scopeOf(tab, st) {
   if (tab === "issues") return st.more ? `Chiffres comptés sur les ${plural(st.items.length, "ticket")} lus : les derniers créés${st.since ? ", et ceux qui ont bougé depuis sept jours" : ""}.` : "";
-  const what = { runs: "exécution", chats: "conversation", schedules: "exécution" }[tab], oldest = st.items.at(-1);
+  const what = { runs: "exécution", chats: "discussion", schedules: "exécution" }[tab], oldest = st.items.at(-1);
   const least = st.cut ? `, au minimum : Multica rend au plus 200 exécutions par ${tab === "schedules" ? "tâche" : "agent"}, et ${plural(st.cut, tab === "schedules" ? "tâche" : "agent")} ${st.cut > 1 ? "les ont" : "les a"} dépassées` : "";
   return `Chiffres des dernières 24 h${least}. ${st.total > st.items.length ? `Liste des ${plural(st.items.length, what)} les plus récentes, sur ${st.total.toLocaleString(LOCALE)}` : plural(st.items.length, what)}${oldest ? `, depuis le ${dayKey(oldest.createdAt ?? oldest.at)} à ${hm(oldest.createdAt ?? oldest.at)}` : ""}.${st.missed ? ` ${plural(st.missed, "tâche")} ${st.missed > 1 ? "n’ont" : "n’a"} pas pu être ${st.missed > 1 ? "lues" : "lue"}.` : ""}`;
 }
@@ -77,14 +61,14 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   const agentOf = (id) => getData()?.agents.find((a) => a.id === id);
   const who = (id) => {
     const a = agentOf(id);
-    return a ? `<button type="button" class="h-agent" data-agent="${esc(a.id)}">${face(a)}<span>${esc(a.name)}</span></button>` : `<span class="muted">—</span>`;
+    return a ? `<button type="button" class="h-agent" data-agent="${esc(a.id)}" title="Ouvre la fiche de cet agent.">${face(a)}<span>${esc(a.name)}</span></button>` : `<span class="muted">—</span>`;
   };
   const PATH = { runs: "/api/history/runs?", chats: "/api/history/runs?kind=chat&", schedules: "/api/history/schedules?", issues: "/api/history/issues?" };
 
   async function load(fresh = false) {
     if (!canSee(getAuth())) {
       drawn = {};
-      el.innerHTML = `<div class="h-empty"><p>L’historique montre les exécutions et les tickets de Multica : connecte-toi pour le voir.</p><button type="button" class="primary" data-h="login">${icon("lock")} Se connecter</button></div>`;
+      el.innerHTML = notReady(getAuth()) ? `<div class="h-empty">${setupHtml("L’historique montre les exécutions et les tickets de Multica. Ce bureau ne les montre pas encore.")}</div>` : `<div class="h-empty"><p>L’historique montre les exécutions et les tickets de Multica : connecte-toi pour le voir.</p><button type="button" class="primary" data-h="login">${icon("lock")} Se connecter</button></div>`;
       return;
     }
     if (loaded[tab] && !fresh) return render();
@@ -127,25 +111,25 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   }
 
   const tabs = () => [
-    ["runs", `${icon("clock")} Exécutions`],
-    ["chats", `${icon("message-circle")} Chats`],
-    ["schedules", `${icon("alarm-clock")} Planifiées`],
-    ["issues", `${icon("clipboard-list")} Tickets`],
-  ].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("");
+    ["runs", `${icon("clock")} Exécutions`, "Chaque passage d’un agent, sur un ticket ou non."],
+    ["chats", `${icon("message-circle")} Discussions`, "Les échanges sans ticket."],
+    ["schedules", `${icon("alarm-clock")} Planifiées`, "Ce que les tâches planifiées ont lancé."],
+    ["issues", `${icon("clipboard-list")} Tickets`, "Les tickets, le dernier qui a bougé en premier."],
+  ].map(([k, l, about]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}" title="${about}">${l}</button>`).join("");
   function chips(at) {
     const list =
       tab === "issues"
         ? [["all", "Tous"], ["done", "Terminés"], ["in_progress", "En cours"], ["in_review", "En revue"], ["todo", "À faire"], ["blocked", "Bloqués"], ["cancelled", "Annulés"]]
         : [["all", "Toutes"], ["ok", "Terminées"], ["bad", "Échecs"], ["live", "En cours"]];
-    return `<div class="h-chips">${list.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`).join("")}
-        ${at ? `<small class="muted">lu à ${hm(at)} · clique sur une ligne pour la gérer</small>` : ""}</div>`;
+    return `<div class="h-chips">${list.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}" title="${k === "all" ? "Montre toute la liste." : `Ne montre que : ${l.toLowerCase()}.`}">${l}</button>`).join("")}
+        ${at ? `<small class="muted">lu à ${hm(at)} · clique sur une ligne pour l’ouvrir</small>` : ""}</div>`;
   }
   const left = () => refused.filter((r) => selected.has(r.id));
   const bulk = () => (tab !== "issues" || !selected.size ? "" : `<div class="h-bulk"><b>${selected.size} sélectionné${selected.size > 1 ? "s" : ""}</b>
         <select name="bulk" aria-label="Nouveau statut">${statusOptions().map(([k, l]) => `<option value="${k}" ${k === bulkTo ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-        <button type="button" class="primary" data-h="bulk">Appliquer le statut</button><button type="button" data-h="unselect">Vider la sélection</button>
+        <button type="button" class="primary" data-h="bulk" title="Change tous les tickets cochés. Si un agent doit se mettre au travail, une question te le dit d’abord.">Appliquer le statut</button><button type="button" data-h="unselect" title="Décoche tout, sans rien changer.">Vider la sélection</button>
         ${left().length ? `<p class="h-err" role="status">Restés cochés, car Multica ne les a pas changés : ${left().slice(0, 12).map((r) => `<b>${esc(r.identifier)}</b> (${esc(r.reason)})`).join(", ")}${left().length > 12 ? ` et ${left().length - 12} autres` : ""}.</p>` : ""}</div>`);
-  const banner = () => (tab === "issues" && found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.more ? "Les " : ""}${found.items.length} ${found.more ? "premiers " : ""}résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind">${icon("x")} effacer</button></div>` : "");
+  const banner = () => (tab === "issues" && found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.more ? "Les " : ""}${found.items.length} ${found.more ? "premiers " : ""}résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind" title="Revient à la liste complète.">${icon("x")} effacer</button></div>` : "");
 
   /** Cartões de resumo (últimas 24 h) e alerta de falta de créditos. */
   function summary(st) {
@@ -162,22 +146,22 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     }
     const rate = day.ok + day.bad ? Math.round((day.ok / (day.ok + day.bad)) * 100) : null;
     const credits = items.slice(0, 40).some((r) => /out of credits|sem cr[eé]dito/i.test(r.failure ?? r.error ?? ""));
-    return `${credits ? `<div class="h-alert">${icon("triangle-alert")} Des exécutions récentes ont échoué avec le message « workspace is out of credits » : l’espace de travail Multica n’a plus de crédits. Demande à son propriétaire de recharger ; d’ici là, les tâches ne tournent pas.</div>` : ""}
-      <div class="h-cards">${card(day.runs, "exécutions en 24 h")}${card(day.ok, "terminées")}${card(day.bad, "échouées", day.bad ? "bad" : "")}${card(rate == null ? "—" : `${rate}%`, "taux de réussite")}${card(day.live, "en cours")}</div>${about}`;
+    return `${credits ? `<div class="h-alert">${icon("triangle-alert")} Des exécutions récentes ont échoué avec le message « workspace is out of credits » : l’espace de travail Multica n’a plus de crédits. Demande à son propriétaire de recharger ; d’ici là, les agents ne travaillent pas.</div>` : ""}
+      <div class="h-cards">${card(day.runs, "exécutions en 24 h")}${card(day.ok, "terminées")}${card(day.bad, "échouées", day.bad ? "bad" : "")}${card(rate == null ? "—" : `${rate} %`, "taux de réussite")}${card(day.live, "en cours")}</div>${about}`;
   }
   const card = (n, label, cls = "") => `<span class="h-card ${cls}"><b>${n}</b> ${label}</span>`;
 
   const runRow = {
-    of: (r) => RUN_ST[r.status]?.[1],
+    of: (r) => runState(r.status)[1],
     text: (r) => `${agentOf(r.agentId)?.name ?? ""} ${r.issue?.identifier ?? ""} ${r.issue?.title ?? ""} ${r.by ?? ""} ${r.error ?? ""}`,
     at: (r) => r.createdAt,
     html(r) {
-      const [ic, cls, label] = RUN_ST[r.status] ?? ["•", "muted", r.status];
-      const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : esc(r.kind === "chat" ? `Chat${r.by ? ` avec ${r.by}` : ""}` : (KIND[r.kind] ?? r.kind));
+      const [label, cls, ic] = runState(r.status);
+      const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : esc(r.kind === "chat" ? `Discussion${r.by ? ` avec ${r.by}` : ""}` : kindLabel(r.kind));
       return `<div class="h-row clickable" role="row" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : `data-open-run="${esc(r.id)}"`}>
             <span class="h-time" role="cell">${hm(r.createdAt)}</span>
-            <span role="cell"><span class="h-st ${cls}">${ic} ${esc(label)}</span></span>
-            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(r.id)}">${what}</button><small>${esc(KIND[r.kind] ?? r.kind ?? "")}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
+            <span role="cell"><span class="h-st ${cls}">${icon(ic)} ${label}</span></span>
+            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(r.id)}" title="${r.issueId ? "Ouvre le ticket." : "Montre les étapes de cette exécution."}">${what}</button><small>${kindLabel(r.kind)}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
               ${r.error ? `<small class="h-err">${esc(r.error)}</small>` : ""}</span>
             <span class="h-who" role="cell">${who(r.agentId)}</span>
           </div>`;
@@ -187,16 +171,16 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     runs: runRow,
     chats: runRow,
     schedules: {
-      of: (r) => RUN_ST[r.status]?.[1],
+      of: (r) => runState(r.status)[1],
       text: (r) => `${r.title} ${agentOf(r.agentId)?.name ?? ""} ${r.failure ?? ""}`,
       at: (r) => r.at,
       html(r) {
-        const [ic, cls, label] = RUN_ST[r.status] ?? ["•", "muted", r.status];
+        const [label, cls, ic] = runState(r.status);
         return `<div class="h-row ${r.issueId ? "clickable" : ""}" role="row" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : ""}>
             <span class="h-time" role="cell">${hm(r.at)}</span>
-            <span role="cell"><span class="h-st ${cls}">${ic} ${esc(label)}</span></span>
-            <span class="h-what" role="cell"><button type="button" class="h-link" data-sched="${esc(r.scheduleId)}">${icon("alarm-clock")} ${esc(r.title)}</button>
-              <small>${r.source === "manual" ? "lancement manuel" : r.source === "schedule" ? "par l’horaire" : esc(r.source ?? "")}${r.completedAt ? ` · ${dur(r.at, r.completedAt)}` : ""}${r.issueId ? ` · <button type="button" class="bare" data-at="${esc(r.id)}">voir le ticket</button>` : ""}</small>
+            <span role="cell"><span class="h-st ${cls}">${icon(ic)} ${label}</span></span>
+            <span class="h-what" role="cell"><button type="button" class="h-link" data-sched="${esc(r.scheduleId)}" title="Ouvre cette tâche planifiée.">${icon("alarm-clock")} ${esc(r.title)}</button>
+              <small>${r.source === "manual" ? "lancement manuel" : r.source === "schedule" ? "par l’horaire" : esc(r.source ?? "")}${r.completedAt ? ` · ${dur(r.at, r.completedAt)}` : ""}${r.issueId ? ` · <button type="button" class="bare" data-at="${esc(r.id)}" title="Ouvre le ticket créé par ce départ.">voir le ticket</button>` : ""}</small>
               ${r.failure ? `<small class="h-err">${esc(r.failure)}</small>` : ""}</span>
             <span class="h-who" role="cell">${who(r.agentId)}</span>
           </div>`;
@@ -207,9 +191,9 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       text: (i) => `${i.identifier} ${i.title} ${agentOf(i.assignee)?.name ?? ""}`,
       at: (i) => i.activityAt,
       html: (i) => `<div class="h-row clickable" role="row" data-open-issue="${esc(i.id)}">
-            <span class="h-time" role="cell"><input type="checkbox" class="h-sel" data-sel="${esc(i.id)}" aria-label="Sélectionner ${esc(i.identifier)}" /> ${hm(i.activityAt)}</span>
+            <span class="h-time" role="cell"><input type="checkbox" class="h-sel" data-sel="${esc(i.id)}" aria-label="Sélectionner ${esc(i.identifier)}" title="Coche plusieurs tickets pour changer leur statut en une fois." /> ${hm(i.activityAt)}</span>
             <span role="cell"><span class="h-st ${statusClass(i.status)}">${esc(statusLabel(i.status))}</span></span>
-            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(i.id)}"><b>${esc(i.identifier)}</b> ${esc(i.title)}</button><small>${i.createdAt ? `créé ${esc(dayKey(i.createdAt))} ${hm(i.createdAt)}` : ""}${i.match ? ` · trouvé dans ${i.match === "comment" ? "commentaire" : i.match === "description" ? "description" : "titre"}` : ""}</small></span>
+            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(i.id)}" title="Ouvre le ticket."><b>${esc(i.identifier)}</b> ${esc(i.title)}</button><small>${i.createdAt ? `créé ${esc(dayKey(i.createdAt))} ${hm(i.createdAt)}` : ""}${i.match ? ` · trouvé dans ${i.match === "comment" ? "commentaire" : i.match === "description" ? "description" : "titre"}` : ""}</small></span>
             <span class="h-who" role="cell">${i.assignee ? who(i.assignee) : `<span class="muted">${i.assigneeType === "member" ? `${icon("user")} membre` : "—"}</span>`}</span>
           </div>`,
     },

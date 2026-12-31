@@ -303,51 +303,51 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
 
   /** Contrôle la demande et la traduit en commandes, dans l'ordre où elles partiront. */
   function plan({ id, set = {}, before, after, place, noStart }) {
-    if (!UUID.test(id ?? "")) throw bad("Ticket invalide.");
-    if (!set || typeof set !== "object" || Array.isArray(set)) throw bad("Changement invalide.");
+    if (!UUID.test(id ?? "")) throw bad("Ce ticket n’a pas pu être modifié. Actualise le tableau.");
+    if (!set || typeof set !== "object" || Array.isArray(set)) throw bad("Ce ticket n’a pas pu être modifié. Actualise le tableau.");
     const batch = [], extra = [];
     // Projet, puis statut, puis responsable : chacune peut lancer un agent. Seule la dernière en a le
     // droit, sinon celui qu'on quitte partirait au travail juste avant celui qu'on a choisi.
     const main = [];
     const known = new Set(["status", "owner", "project", "priority", "start", "due", "property"]);
-    for (const k of Object.keys(set)) if (!known.has(k)) throw bad(`Champ inconnu : ${k.slice(0, 30)}.`);
+    for (const k of Object.keys(set)) if (!known.has(k)) throw bad(`Cette page est trop ancienne : recharge-la (champ inattendu : ${k.slice(0, 30)}).`);
     if ("project" in set) {
-      if (set.project !== null && !UUID.test(set.project)) throw bad("Projet invalide.");
+      if (set.project !== null && !UUID.test(set.project)) throw bad("Ce projet n’existe plus. Actualise le tableau.");
       batch.push(`--project=${set.project ?? ""}`);
     }
     if ("priority" in set) {
-      if (!PRIORITIES.has(set.priority)) throw bad("Priorité invalide.");
+      if (!PRIORITIES.has(set.priority)) throw bad("Cette priorité n’existe pas. Actualise le tableau.");
       batch.push("--priority", set.priority);
     }
     for (const [k, flag] of [["start", "--start-date"], ["due", "--due-date"]]) {
       if (!(k in set)) continue;
-      if (set[k] !== null && (!DAY.test(set[k]) || Number.isNaN(Date.parse(set[k])))) throw bad("Date invalide (AAAA-MM-JJ).");
+      if (set[k] !== null && (!DAY.test(set[k]) || Number.isNaN(Date.parse(set[k])))) throw bad("Cette date n’existe pas. Choisis-la dans le calendrier.");
       batch.push(`${flag}=${set[k] ?? ""}`);
     }
     if (batch.length) main.push(["issue", "batch", "update", id, ...batch]);
     if ("property" in set) {
       const p = meta?.properties.find((x) => x.id === set.property?.id), v = set.property?.value;
-      if (!p) throw bad("Propriété inconnue.");
-      if (v !== null && (typeof v !== "string" || !v || v.length > 500)) throw bad("Valeur invalide.");
-      if (v !== null && p.options.length && !p.options.some((o) => o.id === v)) throw bad("Cette valeur n’est pas proposée.");
+      if (!p) throw bad("Cette propriété n’existe plus. Actualise le tableau.");
+      if (v !== null && (typeof v !== "string" || !v || v.length > 500)) throw bad("Écris une valeur de 500 caractères au plus.");
+      if (v !== null && p.options.length && !p.options.some((o) => o.id === v)) throw bad("Cette valeur n’est plus proposée. Actualise le tableau et choisis-en une autre.");
       extra.push(v === null ? ["issue", "property", "unset", id, `--name=${p.id}`] : ["issue", "property", "set", id, `--name=${p.id}`, `--value=${v}`]);
     }
     if ("status" in set) {
-      if (!meta?.statuses.some((s) => s.key === set.status && !s.archived)) throw bad("Statut inconnu.");
+      if (!meta?.statuses.some((s) => s.key === set.status && !s.archived)) throw bad("Ce statut n’existe plus. Actualise le tableau.");
       main.push(["issue", "status", id, set.status]);
     }
     if ("owner" in set) {
       const m = set.owner === null ? null : OWNER.exec(set.owner ?? "");
-      if (set.owner !== null && !m) throw bad("Responsable invalide.");
+      if (set.owner !== null && !m) throw bad("Ce responsable n’existe plus. Actualise le tableau.");
       main.push(m ? ["issue", "assign", id, "--to-id", m[2]] : ["issue", "assign", id, "--unassign"]);
     }
     const steps = [...main.map((a, i) => (!a.includes("--unassign") && (noStart === true || i < main.length - 1) ? [...a, "--no-start"] : a)), ...extra];
-    for (const x of [before, after]) if (x !== undefined && x !== null && (!UUID.test(x) || x === id)) throw bad("Place invalide.");
-    if (place !== undefined && !["top", "bottom"].includes(place)) throw bad("Place invalide.");
+    for (const x of [before, after]) if (x !== undefined && x !== null && (!UUID.test(x) || x === id)) throw bad("Cette place n’existe plus. Actualise le tableau.");
+    if (place !== undefined && !["top", "bottom"].includes(place)) throw bad("Cette place n’existe plus. Actualise le tableau.");
     const order = before ? ["--before", before] : after ? ["--after", after] : place ? [`--${place}`] : null;
     // Changer de colonne pose déjà le ticket tout en haut : rien de plus à demander.
     if (order && !("status" in set && place === "top")) steps.push(["issue", "reorder", id, ...order]);
-    if (!steps.length) throw bad("Rien à changer.");
+    if (!steps.length) throw bad("Rien n’a changé.");
     return steps;
   }
 
@@ -363,7 +363,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
         const why = reason(e);
         if (!done) throw why ? bad(`Multica a refusé : ${why}`, 409) : e;
         // Le début a déjà changé dans Multica : on le dit, au lieu de faire croire à un échec complet.
-        warning = args[1] === "reorder" ? "Le ticket a changé de colonne, mais Multica n’a pas gardé la place choisie." : `Une partie du changement n’est pas passée${why ? ` : ${why}` : "."}`;
+        warning = args[1] === "reorder" ? "Le ticket a changé de colonne, mais Multica n’a pas gardé la place choisie." : `Une partie du changement n’est pas passée${why ? ` : ${why}` : ". Actualise le tableau pour voir où il en est."}`;
         break;
       }
     }
@@ -392,7 +392,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     }
     const v = /^\/api\/board\/view\/([^/]+)$/.exec(path);
     if (v && req.method === "GET") {
-      if (!UUID.test(v[1])) throw bad("Vue invalide.");
+      if (!UUID.test(v[1])) throw bad("Cette vue n’existe plus. Actualise le tableau.");
       return send(res, 200, await viewIds(v[1])), true;
     }
     if (path === "/api/board/move" && req.method === "POST") return send(res, 200, await move(await readJson(req))), true;

@@ -28,6 +28,27 @@ npm run banc       # compte ce qui est dessiné dans chaque vue
 
 - Aucune dépendance npm et aucune étape de compilation : c’est voulu, merci de garder ce principe.
 - Les textes affichés sont en français, avec l’apostrophe « ’ ».
+- Une chose, un mot. `test/textes.test.mjs` refuse les anciens :
+
+  | On écrit | Et non |
+  | --- | --- |
+  | compétence | skill |
+  | machine (l’ordinateur), outil d’IA (Claude, Codex…) | runtime, moteur |
+  | consignes | instructions, prompt système |
+  | réflexion | raisonnement |
+  | en même temps | exécutions simultanées |
+  | discussion, discuter | chat (c’est l’animal), conversation |
+  | ticket ; tâche planifiée | tâche, pour un ticket |
+  | exécution réussie (jardin, souvenirs, fêtes) | tâche réussie |
+  | jetons (la consommation), jeton d’accès (la clé) | tokens |
+  | déclencheur (ce qui lance une tâche planifiée), départ (chaque fois) | passage |
+  | appel extérieur, appels reçus | webhook, livraison |
+  | réveil (un agent revient sur un ticket) | retour |
+  | arrêter une exécution | annuler |
+  | ignorée (une exécution sautée) | passée |
+  | bureau (l’application) | panneau |
+
+- Un message d’erreur dit ce qui s’est passé, puis quoi faire. Le détail technique va dans le journal du serveur.
 - La langue et le fuseau horaire sont dans `public/locale.js`, les libellés de statut dans `public/statuses.js`.
 - Les commentaires du code d’origine sont en portugais. Ils sont conservés pour pouvoir reprendre facilement les mises à jour du projet d’origine.
 - Une nouvelle commande `multica` doit passer par `execFile` avec des arguments séparés, et chaque valeur reçue du navigateur doit être vérifiée avant.
