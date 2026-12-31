@@ -454,6 +454,7 @@ form.trig-add input { flex: 1; }
 .anext { font-size: var(--xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 .atrack { position: relative; height: 22px; border-radius: 6px; background: var(--panel-2); }
 .atrack i { position: absolute; top: 4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
+.atrack i.band { margin-left: 0; opacity: .75; }
 .atrack.scale { background: none; height: 16px; }
 .atrack.scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .atrack.scale span:first-child { transform: none; }

@@ -2,7 +2,7 @@
 // próximas 24 h e painel de cada tarefa com histórico e ações.
 import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
-import { cronText, occurrences } from "./cron.js";
+import { cronOk, cronText, occurrences } from "./cron.js";
 import { LOCALE, TZ } from "./locale.js";
 import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
@@ -25,6 +25,9 @@ function when(iso) {
   if (d < today && day(d) === day(new Date(Date.now() - 86400_000))) return `hier ${hm}`;
   return `${fmt({ day: "2-digit", month: "2-digit" })} ${hm}`;
 }
+
+/** Ce que dit un horaire en cours de frappe. */
+const previewOf = (cron) => (!cron.trim() ? "" : cronOk(cron) ? `→ ${cronText(cron)}` : "Horaire incomplet ou impossible : cinq champs, comme 0 9 * * 1-5.");
 
 function cadence(s) {
   const t = s.triggers.filter((x) => x.kind === "schedule" && x.cron);
@@ -55,6 +58,22 @@ export function renderScheduleList(el, { data, query, filter, selectedId }) {
 
 // ---------- agenda (visão principal) ----------
 
+/**
+ * Les départs d'une ligne : un trait chacun, ou une bande continue quand ils sont trop serrés pour se distinguer.
+ * Une bande dit la même chose et coûte bien moins à afficher.
+ */
+export function tracks(times, now, hours) {
+  const span = hours * 3600_000, at = (t) => Math.round(((t - now) / span) * 1e4) / 100;
+  if (times.length <= 96) return times.map((t) => ({ left: at(t), from: t }));
+  const out = [];
+  for (const t of times) {
+    const last = out.at(-1);
+    if (last && t - last.to <= span / 96) last.to = t;
+    else out.push({ from: t, to: t });
+  }
+  return out.map((b) => ({ left: at(b.from), width: Math.max(0.3, Math.round((at(b.to) - at(b.from)) * 100) / 100), from: b.from, to: b.to }));
+}
+
 export function renderAgenda(el, { data, selectedId }) {
   const agents = new Map(data.agents.map((a) => [a.id, a]));
   const now = Date.now();
@@ -77,8 +96,9 @@ export function renderAgenda(el, { data, selectedId }) {
 
   const row = ({ s, occ }) => {
     const a = agents.get(s.agentId);
-    const ticks = occ
-      .map((t) => `<i style="left:${((t - now) / (H * 3600_000)) * 100}%" title="${new Date(t).toLocaleString(LOCALE, { timeZone: TZ })}"></i>`)
+    const at = (t) => new Date(t).toLocaleString(LOCALE, { timeZone: TZ });
+    const ticks = tracks(occ, now, H)
+      .map((x) => (x.width ? `<i class="band" style="left:${x.left}%;width:${x.width}%" title="Du ${at(x.from)} au ${at(x.to)}"></i>` : `<i style="left:${x.left}%" title="${at(x.from)}"></i>`))
       .join("");
     return `<div class="arow ${s.status} ${s.id === selectedId ? "selected" : ""}" data-sched="${s.id}">
       <div class="atitle"><b>${s.lastRun?.status === "failed" && !s.lastRun.acked ? `<i class="fail-dot" title="La dernière exécution a échoué"></i>` : ""}${esc(s.title)}</b><small>${a ? `${esc(a.name)}` : "—"} · ${esc(cadence(s))}</small></div>
@@ -100,7 +120,7 @@ export function renderAgenda(el, { data, selectedId }) {
       <div class="arow header"><div class="atitle">Tâche · agent · fréquence</div><div class="anext">Prochaine</div><div class="atrack scale">${hourMarks}<em style="left:0" title="maintenant (${startHour})"></em></div></div>
       ${sorted.map(row).join("")}
     </div>
-    <p class="muted small">Heures du fuseau ${esc(TZ)}. Chaque trait est une exécution prévue dans les prochaines 24 h.</p>`;
+    <p class="muted small">Heures du fuseau ${esc(TZ)}. Chaque trait est une exécution prévue dans les prochaines 24 h ; une bande, des exécutions très rapprochées.</p>`;
 }
 
 // ---------- painel da tarefa ----------
@@ -145,7 +165,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
       form.querySelector(".tpl-at").outerHTML = chipsHtml(list, icon, esc);
       bindChips(form, list, (m) => ({ title: m.label, description: m.text, cron: m.cron, titleTemplate: m.ticket }));
     }, () => {}); // sans modèles, le formulaire marche pareil
-    form.elements.cron.addEventListener("input", (e) => (preview.textContent = e.target.value.trim() ? `→ ${cronText(e.target.value)}` : ""));
+    form.elements.cron.addEventListener("input", (e) => (preview.textContent = previewOf(e.target.value)));
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = form.elements;
