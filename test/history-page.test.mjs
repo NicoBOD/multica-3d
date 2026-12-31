@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./three.mjs";
-const { merge, scopeOf } = await import("../public/history.js");
+const { merge, olderThan, scopeOf } = await import("../public/history.js");
 import { keepFocus, keyOf } from "../public/keep-focus.js";
 
 test("tickets : la lecture la plus fraîche a raison, l'ordre suit l'activité", () => {
   const i = (id, day, status) => ({ id, status, activityAt: `2026-12-${day}T08:00:00Z` });
   assert.deepEqual(merge([i("a", 30, "done")], [i("a", 10, "todo"), i("b", 20, "todo")]).map((x) => x.id + x.status), ["adone", "btodo"]);
+});
+
+test("actualiser garde les tickets plus anciens déjà lus, pas ceux que Multica n'a plus", () => {
+  const i = (id, day) => ({ id, createdAt: `2026-12-${day}T08:00:00Z` }), old = [i("supprimé", 30), i("limite", 20), i("vieux", 10)];
+  assert.deepEqual(olderThan("2026-12-20T08:00:00Z", old).map((x) => x.id), ["vieux"]);
+  assert.deepEqual(olderThan(null, old), []); // tout est relu
 });
 
 test("l'écran dit sur quoi portent les chiffres (#27, #131)", () => {

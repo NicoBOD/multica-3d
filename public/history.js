@@ -54,6 +54,9 @@ export function merge(fresh, older = []) {
   return [...new Map([...older, ...fresh].map((i) => [i.id, i])).values()].sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
 }
 
+/** Les tickets plus anciens déjà lus, gardés quand on relit les premiers. Un ticket que la relecture aurait dû rendre, et qui n'y est plus, a été supprimé. */
+export const olderThan = (from, items) => (from ? items.filter((i) => Date.parse(i.createdAt) < Date.parse(from)) : []);
+
 /** Sur quoi portent les chiffres et la liste, en une phrase. */
 export function scopeOf(tab, st) {
   if (tab === "issues") return st.more ? `Chiffres comptés sur les ${plural(st.items.length, "ticket")} lus : les derniers créés${st.since ? ", et ceux qui ont bougé depuis sept jours" : ""}.` : "";
@@ -99,8 +102,11 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     const old = loaded[key];
     try {
       const { issues, runs, ...about } = await api(PATH[key] + params);
-      // Les tickets plus anciens déjà lus restent là quand on relit les premiers.
-      if (key === "issues") loaded.issues = old?.items.length ? { ...(older ? old : about), items: older ? merge(old.items, issues) : merge(issues, old.items), next: Math.max(old.next, about.next), more: about.next >= old.next ? about.more : old.more } : { ...about, items: issues };
+      if (key === "issues" && older) loaded.issues = { ...old, error: null, items: merge(old.items, issues), next: about.next, more: about.more };
+      else if (key === "issues") {
+        const kept = olderThan(about.from, old?.items ?? []);
+        loaded.issues = { ...about, items: merge(issues, kept), ...(kept.length && old.next > about.next ? { next: old.next, more: old.more } : {}) };
+      }
       else loaded[key] = { ...about, items: runs };
       if (older && key === tab) limit += LOT;
     } catch (e) {
@@ -137,10 +143,11 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     return `<div class="h-chips">${list.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`).join("")}
         ${at ? `<small class="muted">lu à ${hm(at)} · clique sur une ligne pour la gérer</small>` : ""}</div>`;
   }
+  const left = () => refused.filter((r) => selected.has(r.id));
   const bulk = () => (tab !== "issues" || !selected.size ? "" : `<div class="h-bulk"><b>${selected.size} sélectionné${selected.size > 1 ? "s" : ""}</b>
         <select name="bulk" aria-label="Nouveau statut">${statusOptions().map(([k, l]) => `<option value="${k}" ${k === bulkTo ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
         <button type="button" class="primary" data-h="bulk">Appliquer le statut</button><button type="button" data-h="unselect">Vider la sélection</button>
-        ${refused.length ? `<p class="h-err" role="status">Restés cochés, car Multica ne les a pas changés : ${refused.slice(0, 12).map((r) => `<b>${esc(r.identifier)}</b> (${esc(r.reason)})`).join(", ")}${refused.length > 12 ? ` et ${refused.length - 12} autres` : ""}.</p>` : ""}</div>`);
+        ${left().length ? `<p class="h-err" role="status">Restés cochés, car Multica ne les a pas changés : ${left().slice(0, 12).map((r) => `<b>${esc(r.identifier)}</b> (${esc(r.reason)})`).join(", ")}${left().length > 12 ? ` et ${left().length - 12} autres` : ""}.</p>` : ""}</div>`);
   const banner = () => (tab === "issues" && found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.items.length} résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind">${icon("x")} effacer</button></div>` : "");
 
   /** Cartões de resumo (últimas 24 h) e alerta de falta de créditos. */
@@ -275,18 +282,19 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     button.ariaBusy = "true";
     const go = await confirmStatus(button, { tickets, status, agents: getData()?.agents });
     if (!go) return void (button.ariaBusy = null);
+    refused = [];
     try {
       const { results } = await api("/api/catalog/do/issues-batch-update", { params: { ids: tickets.map((t) => t.id), status, ...(go.noStart ? { noStart: true } : {}) } });
       const by = new Map(results.map((r) => [r.id, r])), passed = new Set(tickets.filter((t) => ["updated", "unchanged"].includes(by.get(t.id)?.outcome)).map((t) => t.id));
-      refused = tickets.filter((t) => !passed.has(t.id)).map((t) => ({ identifier: t.identifier, reason: by.get(t.id)?.reason ?? "sans réponse de Multica" }));
+      refused = tickets.filter((t) => !passed.has(t.id)).map((t) => ({ id: t.id, identifier: t.identifier, reason: by.get(t.id)?.reason ?? "sans réponse de Multica" }));
       for (const i of [...(loaded.issues?.items ?? []), ...(found?.items ?? [])]) if (passed.has(i.id)) i.status = status;
       for (const id of passed) selected.delete(id);
       if (!refused.length) found = null;
       toast(`${plural(passed.size, "ticket")} mis à jour${refused.length ? `, ${refused.length} en échec` : ""}.`, !refused.length);
     } catch (err) {
-      button.ariaBusy = null;
-      return toast(`Rien n’a changé : ${err.message}`, false);
+      toast(`Multica n’a pas confirmé le changement : ${err.message}`, false); // coupé en route, il a pu en faire une partie : on relit
     }
+    button.ariaBusy = null;
     render();
     return tab === "issues" ? load(true) : undefined;
   }
@@ -344,8 +352,9 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   // Enter na aba Issues: busca no servidor (inclui descrições, comentários e concluídas).
   el.addEventListener("keydown", async (e) => {
     if (e.key !== "Enter" || e.isComposing || !e.target.classList.contains("h-search") || tab !== "issues") return;
-    const text = e.target.value.trim(), mine = ++asked;
-    if (text.length < 2) return;
+    const text = e.target.value.trim();
+    if (text.length < 2) return; // Entrée deux fois de suite : le champ est déjà vide, la recherche partie continue
+    const mine = ++asked;
     found = { q: text, items: [], loading: true };
     filterBy((e.target.value = ""));
     render();

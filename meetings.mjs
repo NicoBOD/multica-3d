@@ -14,6 +14,9 @@ const MAX_AGENTS = 10;
 const QUIET = 2 * 86400_000; // sans rien de neuf depuis deux jours, une réunion est rangée
 const ALL = 2000; // messages que Multica rend au plus
 
+/** Le ticket n'existe plus dans Multica (à ne pas confondre avec un espace de travail, une commande ou un serveur introuvable). */
+const isGone = (e) => { const why = String(e.stderr || (e.cmd === undefined ? e.message : "")); return /not found|introuvable|\b404\b/i.test(why) && !/workspace|command|page not found/i.test(why); };
+
 const dateFr = (iso, tz) => new Date(iso).toLocaleString("fr-FR", { timeZone: tz, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 /** Retire ce que le panneau ajoute aux messages : pied de page et liens de mention. */
 export const plain = (text) => String(text ?? "").replace(/\n---\n_(Envoyé|Enviado)[^\n]*_\s*$/, "").replace(/\[(@[^[\]]+)\]\(mention:\/\/[^)[]*\)/g, "$1").trim();
@@ -83,7 +86,7 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
     let dirty = false;
     for (const m of list.filter(isOpen)) {
       const was = m.status;
-      const issue = await multica(["issue", "get", m.id]).catch(() => null);
+      const issue = await multica(["issue", "get", m.id]).catch((e) => (isGone(e) ? {} : null)); // supprimé : rangé au bout de deux jours, sans être relu sans fin
       if (!issue || m.status !== was) continue; // « Clore » ou un message sont passés pendant la lecture : elle est périmée
       m.status = issue.status ?? was;
       const moved = Math.max(...[m.createdAt, issue.updated_at, issue.last_activity_at].map((d) => Date.parse(d) || 0));
@@ -196,7 +199,7 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
       await multica(["issue", "status", m.id, "done"]);
     } catch (e) {
       // Le ticket a été supprimé dans Multica : il n'y a plus rien à clore. Tout autre refus se dit.
-      if (!/not found|introuvable|\b404\b/i.test(String(e.stderr || e.message))) throw e;
+      if (!isGone(e)) throw e;
     }
     m.status = "done";
     await save();

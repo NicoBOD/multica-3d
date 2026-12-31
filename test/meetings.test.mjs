@@ -93,6 +93,15 @@ test("ouverte d'après la catégorie du statut, et tant que ça bouge ; finie, e
   assert.equal(still.meetings.active().length, 0);
 });
 
+test("un ticket supprimé dans Multica finit par être rangé ; une panne ne range rien", async (t) => {
+  const old = new Date(Date.now() - 5 * 86400_000).toISOString();
+  for (const [why, createdAt, left] of [["issue not found", old, 0], ["issue not found", undefined, 1], ["connection refused", old, 1], ["404 page not found", old, 1]]) {
+    const r = await room(t, { "issue get": refuse(why) }, { initial: [open(createdAt ? { createdAt } : {})] });
+    await r.meetings.refresh();
+    assert.equal(r.meetings.active().length, left, why);
+  }
+});
+
 test("le compte rendu garde tout : longs messages, discussions résolues, blocs de code (#139)", async (t) => {
   const long = `${"Décision. ".repeat(900)}\n\`\`\`sh\n# installer\nnpm test\n\`\`\`\n# Suite\nFIN`;
   const said = (n, content) => ({ id: `m${n}`, author_type: "agent", author_id: n % 2 ? A : B, content, created_at: new Date(Date.parse("2026-12-24T08:00:00Z") + n * 1000).toISOString() });

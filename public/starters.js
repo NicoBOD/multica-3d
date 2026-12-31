@@ -11,7 +11,7 @@ import { statusLabel } from "./statuses.js";
  * Un ticket : { status, owner, by, project } ; project absent (et non null) = projet inconnu, on prévient dans le doute.
  */
 export function startersOf(ctx, tickets, status) {
-  const relay = [...ctx.workflows.values()].some((w) => w.steps.some((s) => s.key === status && s.to));
+  const relay = ctx.meta?.blind || [...ctx.workflows.values()].some((w) => w.steps.some((s) => s.key === status && s.to));
   return tickets.map((t) => effectOf(ctx, t, { status }) ?? (t.project === undefined && t.status !== status && relay ? { to: null, run: true } : null)).filter((e) => e?.run);
 }
 
@@ -46,6 +46,6 @@ export async function confirmStatus(anchor, { tickets, status, agents = [] }) {
     ...q, onClose: () => queueMicrotask(() => done(null)), // un choix répond juste après la fermeture : il passe avant
     choices: q.starts
       ? [{ label: "Changer sans lancer", run: () => done({ noStart: true }) }, { label: "Changer et lancer", tone: "primary", run: () => done({ noStart: false }) }]
-      : [{ label: "Changer le statut", tone: "primary", run: () => done({ noStart: true }) }], // rien à lancer : on le dit aussi à Multica
+      : [{ label: "Changer le statut", tone: "primary", run: () => done({ noStart: false }) }],
   }));
 }

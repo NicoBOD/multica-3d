@@ -89,14 +89,14 @@ export function createHistory({ multica, redact, getSnapshot, today }) {
     }))
     .sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
 
-  /** { issues, more, next, since } ; since : tout ce qui a bougé depuis cette date est là (null si on ne peut pas le promettre). */
+  /** { issues, more, next, since, from } ; since : tout ce qui a bougé depuis cette date est là (null si on ne peut pas le promettre) ; from : tout ce qui a été créé depuis aussi (null : tout est là). */
   async function issues(fresh) {
     return memo("issues", 60_000, async () => {
       const at = Date.now(), { all, more, next } = await created(0, FIRST);
-      if (!more || !all.length) return { issues: shape(all), more: false, next, since: null, at };
+      if (!more || !all.length) return { issues: shape(all), more: false, next, since: null, from: null, at };
       const since = at - 7 * DAY;
       const { old, whole } = await revived(Date.parse(all.at(-1).created_at), since).catch(() => ({ old: [], whole: false }));
-      return { issues: shape([...all, ...old]), more, next, since: whole ? iso(since) : null, at };
+      return { issues: shape([...all, ...old]), more, next, since: whole ? iso(since) : null, from: all.at(-1).created_at, at };
     }, fresh);
   }
 
@@ -136,10 +136,12 @@ export function createHistory({ multica, redact, getSnapshot, today }) {
 
   let most = 200; // exécutions demandées par tâche planifiée : une commande par tâche, quel que soit le nombre
   async function runsOf(id) {
+    const asked = most; // les autres tâches du lot partent en même temps
     try {
-      return await multica(["autopilot", "runs", id, "--limit", String(most)]);
+      return await multica(["autopilot", "runs", id, "--limit", String(asked)]);
     } catch (e) {
-      if (most === 50 || !/limit/i.test(String(e.stderr || e.message))) throw e;
+      // reasonOf : le message de Node répète la commande, donc « --limit », même pour un simple délai dépassé.
+      if (asked === 50 || !/(?<!rate )limit/i.test(reasonOf(e))) throw e;
       most = 50; // cette version de Multica en rend moins à la fois
       return multica(["autopilot", "runs", id, "--limit", "50"]);
     }

@@ -25,6 +25,8 @@ test("départs : projet inconnu, on prévient seulement si ce statut est un rela
   assert.deepEqual(to([unknown], "relecture"), [null]);
   assert.deepEqual(to([unknown], "todo"), []);
   assert.deepEqual(to([t({ project: null })], "relecture"), []); // hors projet, c'est su
+  const blind = contextOf({ ...meta, workflows: [], blind: true });
+  assert.equal(startersOf(blind, [unknown], "todo").length, 1); // les flux n'ont pas pu être lus
 });
 
 test("la question nomme les agents, compte les tickets, et avoue ce qu'elle ne sait pas", () => {

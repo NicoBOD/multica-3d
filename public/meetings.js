@@ -65,7 +65,8 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   let filterText = "";
   let minutes = null; // compte rendu affiché : { id, file, text }
   let past = null; // réunions finies, lues à l'ouverture de la liste
-  const sending = new Set(); // réunions dont un message est en route
+  let creating = false; // une réunion est en route : choisir un agent rallume le bouton, pas l'envoi
+  const sending = new Set(); // réunions dont un message ou un rappel est en route
 
   const agents = () => (getData()?.agents ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const byId = (id) => getData()?.agents.find((a) => a.id === id);
@@ -216,6 +217,8 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   /** Ce qu'il faut dire quand tout le monde n'a pas été appelé. */
   const notCalled = (ids) => `Multica n’a pas pu appeler ${said(ids)}`;
   async function recall(id) {
+    if (sending.has(id)) return;
+    sending.add(id);
     try {
       const { missed } = await api(`/api/meetings/${id}/recall`, {});
       toast(missed.length ? `${notCalled(missed)}.` : "Les absents sont appelés, ils arrivent.", !missed.length);
@@ -223,6 +226,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     } catch (e) {
       toast(`Échec : ${e.message}`, false);
     }
+    sending.delete(id);
   }
   async function send(form) {
     const id = form.dataset.form, input = form.querySelector("textarea"), text = input.value, m = openOnes().find((x) => x.id === id);
@@ -249,6 +253,8 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     const title = dlg.querySelector("[name=title]").value.trim();
     const prompt = dlg.querySelector("[name=prompt]").value.trim();
     if (picked.length < 2 || !title || !prompt) return toast("Indique un sujet, un ordre du jour et au moins 2 agents.", false);
+    if (creating) return;
+    creating = true;
     const btn = dlg.querySelector("button[type=submit]");
     btn.disabled = true;
     btn.textContent = "Appel des agents…";
@@ -266,6 +272,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       btn.disabled = false;
       btn.textContent = opts.pair ? "Lancer la conversation" : "Lancer la réunion";
     }
+    creating = false;
   }
 
   // Ce qui est écrit survit à un échec, à une liste redessinée et à la fenêtre refermée.

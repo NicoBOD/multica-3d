@@ -93,6 +93,20 @@ test("une version de Multica qui refuse 200 passages est relue par 50", async ()
   assert.equal((await o.get("schedules")).runs.length, 1);
 });
 
+test("un lot entier refusé à 200 est relu par 50, sans tâche perdue ; un délai dépassé n'y change rien", async () => {
+  const schedules = Array.from({ length: 8 }, (_, k) => ({ id: `s${k}`, title: `Veille ${k}` })), one = { runs: [{ id: "r", status: "completed", triggered_at: iso(Date.now()) }] };
+  const strict = office({ "autopilot runs": async (args) => { await null; if (val(args, "--limit") !== "50") throw new Error("limit must be at most 100"); return one; } }, { schedules });
+  const r = await strict.get("schedules");
+  assert.deepEqual([r.runs.length, r.missed], [8, 0]);
+
+  let slow = true;
+  const late = office({ "autopilot runs": (args) => { if (slow) throw Object.assign(new Error(`Command failed: multica ${args.join(" ")}`), { cmd: "multica", stderr: "" }); return one; } }, { schedules: schedules.slice(0, 1) });
+  await assert.rejects(late.get("schedules"));
+  slow = false;
+  await late.get("schedules");
+  assert.deepEqual(late.calls.map((c) => c.split(" ").at(-1)), ["200", "200"]);
+});
+
 test("un ticket annulé est dans l'Historique (#130)", async () => {
   const o = office({ "issue list": tickets(4, { 2: { status: "cancelled" } }) });
   assert.deepEqual((await o.get("issues")).issues.map((i) => i.status), ["todo", "todo", "cancelled", "todo"]);
@@ -104,6 +118,7 @@ test("un vieux ticket repris aujourd'hui passe devant, pour une commande de plus
   assert.equal(r.issues[0].id, "t310");
   assert.deepEqual([r.issues.length, r.more, r.next, o.calls.length], [301, true, 300, 4]);
   assert.ok(r.since);
+  assert.equal(r.from, r.issues.find((i) => i.id === "t299").createdAt);
   // La suite se lit à partir du 300e, sans relire le début.
   const next = await o.get(`issues?offset=${r.next}`);
   assert.deepEqual([next.issues.length, next.more, o.calls.length], [20, false, 5]);
