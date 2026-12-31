@@ -5,6 +5,7 @@ import { inFrench } from "../answers.mjs";
 import { firstSentence, plain, redact, summarize } from "../context.mjs";
 import { flat } from "../find.mjs";
 import { plain as minutes } from "../meetings.mjs";
+import { markdown } from "../public/markdown.js";
 
 // Tout ce qu'écrit un agent passe par ces fonctions, sur le fil principal : leur durée doit suivre la longueur
 // du texte, pas son carré. 100 000 signes se lisent en quelques millisecondes ; au carré, il faut plus de dix secondes.
@@ -19,6 +20,19 @@ for (const [name, read] of Object.entries(reads)) test(`${name} : un très long 
     const ms = performance.now() - start;
     assert.ok(ms < 1000, `${what} : ${Math.round(ms)} ms`);
   }
+});
+
+test("la mise en forme d'un très long texte ne fige pas la page, quels que soient les signes répétés", () => {
+  const units = ["`", "``a`", "[", "[a", "[a](", "[a](\\(a\\)", "**", "**a", "__", "__a ", " _a", "*a**b", "~~", "~~a", "<https://", "https://a.fr)", "https://a.fr!", "!", "|", "| a ", "`a|", "|-", "> ", ">", "- ", "1. a\n", "  - a\n", "\n", " ", "- - ", "\\", "<br ", "~~~\n", "# "];
+  for (const unit of units) {
+    const text = unit.repeat(100_000 / unit.length), start = performance.now();
+    markdown(`${text}x`), markdown(`a | b\n${text}\n[a](${text}`);
+    const ms = performance.now() - start;
+    assert.ok(ms < 1500, `${JSON.stringify(unit)} : ${Math.round(ms)} ms`);
+  }
+  const start = performance.now();
+  markdown(Array.from({ length: 1000 }, (_, k) => `${"  ".repeat(k)}- x`).join("\n"));
+  assert.ok(performance.now() - start < 1500, "des listes emboîtées sans fin");
 });
 
 test("e-mails et téléphones restent masqués, où qu'ils soient dans la phrase", () => {
