@@ -6,7 +6,8 @@ Pour comprendre le code ou contribuer.
 
 ## Comment ça marche
 
-- `server.mjs` lit l’espace de travail avec la CLI `multica`, masque les adresses e-mail et les numéros de téléphone, puis envoie les changements au navigateur.
+- `server.mjs` lit l’espace de travail avec la CLI `multica`, puis envoie les changements au navigateur.
+- `mask.mjs` masque les e-mails, les téléphones, les clés et les jetons dans tout ce qui part vers la page. Une seule façon de faire, avec deux listes d’exemples dans `test/mask.test.mjs` : « à masquer » et « à laisser ».
 - `actions.mjs`, `admin.mjs`, `meetings.mjs`, `history.mjs` et `manage.mjs` traitent les actions, réservées aux personnes connectées.
 - `cli.mjs` appelle la commande `multica`, sans passer par un shell.
 - `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`, `templates.js` (les modèles), `composer.js` et `find.js`.
@@ -38,7 +39,7 @@ Les commentaires du code d’origine sont restés en portugais, pour pouvoir rep
 - Compteur du jour jusqu’à 200 exécutions par agent, au lieu de 30.
 - three.js fourni avec le projet : la page n’appelle plus aucun site externe.
 - Les statuts personnalisés de Multica s’affichent avec leur nom.
-- Masquage des numéros de téléphone au format français.
+- Masquage des numéros de téléphone, français et étrangers, et des jetons courants.
 - Personnages articulés aux gestes plus naturels, chats, et mode muslim : quatre styles d’intérieur, heures de prière, verset du jour, souk, caravane et jardin.
 - Bureau sur deux rangées autour d’un patio, pièces déplaçables, visite à pied et menu des lieux.
 - Tableau Kanban des tickets, avec couloirs, liste, grille et planning.

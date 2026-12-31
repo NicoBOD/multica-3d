@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createActions, hashPassword, redactSecrets } from "./actions.mjs";
+import { createActions, hashPassword } from "./actions.mjs";
 import { createBoard } from "./board.mjs";
 import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
@@ -22,7 +22,8 @@ import { createFiles } from "./files.mjs";
 import { createTicket } from "./ticket.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
-import { redact, summarize } from "./context.mjs";
+import { summarize } from "./context.mjs";
+import { mask } from "./mask.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { desktopNotify, readOpenRead, readProfile, rhythmOf } from "./config.mjs";
@@ -151,7 +152,7 @@ async function issueById(id) {
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.issue;
   const full = await multica(["issue", "get", id]);
   const project = full.project_id ? (await projectNames().catch(() => new Map())).get(full.project_id) : null;
-  const issue = { id: full.id ?? id, identifier: full.identifier, title: redact(full.title), status: full.status, ...(project ? { project } : {}) };
+  const issue = { id: full.id ?? id, identifier: full.identifier, title: mask(full.title), status: full.status, ...(project ? { project } : {}) };
   issueCache.set(id, { at: Date.now(), issue });
   return issue;
 }
@@ -163,13 +164,13 @@ async function projectNames() {
   const res = await multica(["project", "list"]);
   const list = Array.isArray(res) ? res : (res.projects ?? []);
   projectCache = {
-    at: Date.now(), names: new Map(list.map((p) => [p.id, redact(p.title ?? p.name ?? "")])),
+    at: Date.now(), names: new Map(list.map((p) => [p.id, mask(p.title ?? p.name ?? "")])),
     // Les objectifs du tableau mural : les projets en cours, et où ils en sont.
     goals: list.filter((p) => p.status === "in_progress" && !p.archived_at)
-      .map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
+      .map((p) => ({ id: p.id, title: mask(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
       .filter((p) => p.total).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8).map(({ at, ...p }) => p),
   };
-  if (feats.projects(list.map((p) => ({ id: p.id, title: redact(p.title ?? p.name ?? ""), status: p.status })))) broadcast();
+  if (feats.projects(list.map((p) => ({ id: p.id, title: mask(p.title ?? p.name ?? ""), status: p.status })))) broadcast();
   return projectCache.names;
 }
 
@@ -179,7 +180,7 @@ async function runContext(runId) {
   const hit = contextCache.get(runId);
   if (hit && Date.now() - hit.at < 25_000) return hit;
   const { about, now } = summarize(await multica(["issue", "run-messages", runId]));
-  const ctx = { at: Date.now(), about: redact(about), now: redact(now) };
+  const ctx = { at: Date.now(), about, now };
   contextCache.set(runId, ctx);
   if (contextCache.size > 300) contextCache.delete(contextCache.keys().next().value);
   return ctx;
@@ -281,7 +282,7 @@ async function buildSchedules() {
     batch.forEach((a, k) =>
       out.push({
         id: a.id,
-        title: redact(a.title),
+        title: mask(a.title),
         agentId: a.assignee_type === "agent" ? a.assignee_id : null,
         status: a.status,
         mode: a.execution_mode,
@@ -363,7 +364,7 @@ async function buildSnapshot() {
     const rt = runtimeById.get(a.runtime_id);
     const myBlocked = blocked
       .filter((i) => i.assignee_id === a.id)
-      .map(({ id, identifier, title }) => ({ id, identifier, title: redact(title) }));
+      .map(({ id, identifier, title }) => ({ id, identifier, title: mask(title) }));
     const online = rt?.status === "online";
     let state = "idle";
     if (a.status === "working") state = "working";
@@ -373,7 +374,7 @@ async function buildSnapshot() {
       id: a.id,
       name: a.name,
       emoji: emojiOf(a.avatar_url),
-      description: redact(a.description),
+      description: mask(a.description),
       state,
       provider: rt?.provider ?? "?",
       machine: machineOf(rt),
@@ -400,7 +401,7 @@ async function buildSnapshot() {
 
 const statuses = createStatuses({ multica });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: (t) => redactSecrets(redact(t)), waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()) });
+const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()) });
 await todo.load();
 let forceTodo = false;
 const notifier = createNotifier({
@@ -433,7 +434,7 @@ const day = {
     // Les tickets du jour en quelques pages, plutôt qu'un appel par ticket.
     for (let page = 0; page < 6 && ids.some((id) => !issueCache.has(id)); page++) {
       const res = await multica(["issue", "list", "--include-closed", "--updated-since", `${date}T00:00:00Z`, "--updated-until", new Date(Date.now() + 60_000).toISOString().replace(/\.\d+Z$/, "Z"), "--limit", "100", "--offset", String(page * 100), "--fields", "id,identifier,title,status"]).catch(() => ({}));
-      for (const i of res.issues ?? []) if (!issueCache.has(i.id)) issueCache.set(i.id, { at: Date.now(), issue: { id: i.id, identifier: i.identifier, title: redact(i.title), status: i.status } });
+      for (const i of res.issues ?? []) if (!issueCache.has(i.id)) issueCache.set(i.id, { at: Date.now(), issue: { id: i.id, identifier: i.identifier, title: mask(i.title), status: i.status } });
       if (!res.has_more) break;
     }
     for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map(async (id) => {
@@ -576,7 +577,7 @@ async function connect() {
   createDirect({ ...got, onEvent: heard, onState: setLink }).start();
   broadcast();
 }
-const chats = createChats({ link: () => line, why: () => link.note, clean: (t) => redactSecrets(redact(t)), onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
+const chats = createChats({ link: () => line, why: () => link.note, clean: mask, onStart: DEMO ? () => {} : (id, label) => onStart(id, label) });
 const answers = createAnswers({ link: () => line, onStart: DEMO ? () => {} : (id, label) => onStart(id, label), onChange: () => refreshSoon() });
 if (DEMO) {
   const talk = createDemoChats({ agents: await demoCli(["agent", "list"]), tell: (ev) => relay(ev) });
@@ -811,12 +812,12 @@ function onScheduleStart(scheduleId) {
 }
 const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE });
 await meetings.load();
-const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
-const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
+const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot });
+const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
 const files = createFiles({ multica });
-const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), linked: () => Boolean(line), onChange: refreshSoon, onStart });
+const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean(line), onChange: refreshSoon, onStart });
 if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
-const handleActions = createActions({ multica, redact, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: (t) => redactSecrets(redact(t)) }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 

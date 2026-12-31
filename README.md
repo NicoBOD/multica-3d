@@ -72,7 +72,7 @@ Pour créer des tickets, répondre ou relancer un agent, [définissez un mot de 
 
 - Le serveur n’écoute que sur votre machine (`127.0.0.1`), sauf si vous en décidez autrement.
 - Il agit **avec le compte Multica connecté sur la machine** : qui a le mot de passe du bureau agit en votre nom.
-- Il masque les adresses e-mail et les numéros de téléphone avant de les envoyer au navigateur.
+- Il masque les adresses e-mail, les numéros de téléphone et les clés ou jetons courants avant de les envoyer au navigateur. C’est une aide, pas une garantie : un format inhabituel peut passer.
 - Deux options seulement appellent un site externe, et elles sont coupées par défaut : la météo réelle et les notifications sur téléphone.
 
 Avant d’ouvrir le bureau à d’autres machines, lisez [À savoir avant d’exposer le bureau](docs/configuration.md#à-savoir-avant-dexposer-le-bureau). Pour signaler une faille : [SECURITY.md](SECURITY.md).

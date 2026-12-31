@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
 import { hostAllowed, readHosts } from "./config.mjs";
+import { mask } from "./mask.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
 import { sendJson } from "./static.mjs";
 
@@ -32,22 +33,12 @@ function checkPassword(password, stored) {
   return timingSafeEqual(want, got);
 }
 
-/** Segredos que costumam aparecer em saídas de ferramentas. */
-export function redactSecrets(text) {
-  return String(text ?? "")
-    .replace(/(bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, "$1[secret]")
-    .replace(/\b(sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|AKIA)[-_A-Za-z0-9]{10,}/g, "[secret]")
-    .replace(/((?:password|senha|mot[ _-]?de[ _-]?passe|secret|token|api[_-]?key|client_secret)["']?\s*[:=]\s*["']?)[^\s"',}]{4,}/gi, "$1[secret]")
-    .replace(/\b[A-Za-z0-9+/]{40,}={0,2}/g, "[secret]");
-}
-
-export function createActions({ multica, redact, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [] }) {
+export function createActions({ multica, redact: clean = mask, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [] }) {
   const passwordHash = process.env.ADMIN_PASSWORD_HASH;
   const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
   const failures = new Map(); // ip → { count, until }
 
   const sign = (value) => createHmac("sha256", secret).update(value).digest("hex");
-  const clean = (t) => redactSecrets(redact(t));
 
   function sessionOk(req) {
     const m = /(?:^|;\s*)painel=([^;]+)/.exec(req.headers.cookie ?? "");
