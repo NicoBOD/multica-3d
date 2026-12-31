@@ -307,7 +307,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
     const done = () => {
       kept.clear();
       wakes.forget();
-      Promise.resolve(onChange()).catch(() => {});
+      Promise.resolve(onChange(a.args?.[0])).catch(() => {}); // « issue », « autopilot »… : ce que la commande touche
     };
     if (a.download) return { ok: true, id: null, file: await runDownload(a, params, withTempFile) };
     if (a.batch) {

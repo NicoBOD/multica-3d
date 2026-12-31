@@ -30,6 +30,7 @@ test("traduction : des numéros, jamais de texte", () => {
   assert.deepEqual(translate({ type: "inbox:batch-read", payload: { recipient_id: A } }), { type: "inbox", action: "batch_read" });
   assert.deepEqual(translate({ type: "chat:done", payload: { chat_session_id: S, task_id: R, content: "privé" } }), { type: "chat", action: "done", runId: R, sessionId: S });
   assert.equal(translate({ type: "autopilot:run_done", payload: {} }).inner, true);
+  for (const payload of [{ autopilot_id: I }, { autopilot: { id: I } }]) assert.equal(translate({ type: "autopilot:updated", payload }).scheduleId, I);
   for (const nothing of [null, {}, { type: 4 }, { type: "presence:update" }, { type: "task:usage", payload: { task_id: R } }, { type: "issue:updated", payload: { issue: { id: "<script>" } } }, { type: "chat:done", payload: "x" }]) assert.equal(translate(nothing), null);
 });
 

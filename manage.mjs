@@ -15,7 +15,7 @@ const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 /** Menções `[@Nome](mention://agent/id)` viram "@Nome" para leitura. */
 const plain = (s) => String(s ?? "").replace(/\[@([^[\]]+)\]\(mention:\/\/[^)[]+\)/g, "@$1");
 
-export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
+export function createManage({ multica, redact, statuses = BASE_STATUSES, onChange = () => {} }) {
   const text = (s, n) => redact(plain(s)).slice(0, n);
   const list = (res, key) => (Array.isArray(res) ? res : (res?.[key] ?? []));
 
@@ -112,6 +112,7 @@ export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
         ),
       );
     }
+    if (ok.length) onChange();
     return { ok, failed };
   }
 

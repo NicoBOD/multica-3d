@@ -29,7 +29,7 @@ export function readWaiting(value) {
   return keys.length ? new Set(keys) : null;
 }
 
-export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses = { list: () => [] }, waiting = null, now = () => Date.now(), everyMs = 20_000, tz = "Europe/Paris", aside = createAside({ now }), ack = null, linked = () => false, onChange = () => {}, onList = () => {}, whyOf = () => null, file = null }) {
+export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses = { list: () => [] }, waiting = null, now = () => Date.now(), everyMs = 20_000, tz = "Europe/Paris", aside = createAside({ now }), ack = null, isAcked: over = () => false, linked = () => false, onChange = () => {}, onList = () => {}, whyOf = () => null, file = null }) {
   let items = [];
   let readAt = -Infinity;
   let known = null; // clés de la lecture précédente, gardées dans file : null tant que rien n'a jamais été lu
@@ -106,10 +106,10 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     asleepAt = at;
     asleep = new Map(rows(got, "items").filter((x) => x.issue_id && x.snoozed_until).map((x) => [x.issue_id, { until: x.snoozed_until, id: x.id, identifier: x.issue_identifier ?? "", title: clean(x.title).slice(0, 200) }]));
   }
-  const active = () => items.filter((i) => !(i.issue && Date.parse(asleep?.get(i.issue.id)?.until ?? 0) > now()) && !aside.hides(i));
+  const active = () => items.filter((i) => !(i.issue && Date.parse(asleep?.get(i.issue.id)?.until ?? 0) > now()) && !(i.runId && over(i.runId)) && !aside.hides(i));
 
   /** Relit Multica (au plus toutes les 20 s). Renvoie les nouveautés urgentes depuis la dernière lecture. */
-  async function refresh({ schedules = [], isAcked = () => false, force = false } = {}) {
+  async function refresh({ schedules = [], isAcked = over, force = false } = {}) {
     if (!force && within(readAt, everyMs, now())) return [];
     const from = (readAt = now()), turn = ++turns;
     // Les relectures, souvent nombreuses, sont lues à part : elles ne poussent jamais un blocage hors de la liste.

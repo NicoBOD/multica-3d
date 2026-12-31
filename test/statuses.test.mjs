@@ -75,3 +75,28 @@ test("un nom de statut avec une balise n'est jamais posé tel quel dans la page"
     }
   }
 });
+
+test("catalogue : un raté se retente à la lecture suivante, une commande inconnue non ; oublié, il est relu (#167, #257)", async () => {
+  let t = 0, calls = 0, fail = new Error("dial tcp: connection refused"), list = LIST, gate = null;
+  const s = createStatuses({ now: () => t, multica: async () => { calls++; if (gate) await gate; if (fail) throw fail; return list; } });
+  await assert.rejects(s.refresh());
+  fail = null;
+  await s.refresh();
+  assert.deepEqual([calls, s.has("revue_securite")], [2, true]);
+  t = 11 * 60_000, fail = new Error("panne");
+  await assert.rejects(s.refresh());
+  assert.equal(s.has("revue_securite"), true, "la dernière bonne liste reste");
+  // Oublié pendant une lecture : celle-ci ne compte pas.
+  fail = null;
+  let open;
+  gate = new Promise((r) => (open = r));
+  const old = s.refresh();
+  await new Promise((r) => setImmediate(r));
+  s.forget(), (gate = null), (list = [...LIST, { key: "neuf", name: "Neuf" }]);
+  await s.refresh(), open(), await old;
+  assert.equal(s.has("neuf"), true);
+  const old_ = createStatuses({ multica: async () => { calls++; throw new Error('unknown command "issue-status" for "multica"'); } });
+  calls = 0;
+  await assert.rejects(old_.refresh()), await old_.refresh();
+  assert.equal(calls, 1);
+});

@@ -39,15 +39,20 @@ export function createHealth({ now = () => Date.now(), onChange = () => {}, test
     if (JSON.stringify(down) !== before) onChange();
   }
   return {
-    /** Une lecture a réussi. Une lecture complète vaut aussi pour la rapide. */
+    /** Une lecture a réussi. Une lecture complète vaut aussi pour la rapide. Rend « vrai » si cette sorte de lecture échouait. */
     ok(kind = "full") {
+      const back = kinds[kind].missed > 0;
       for (const k of kind === "full" ? Object.values(kinds) : [kinds[kind]]) Object.assign(k, { good: now(), missed: 0, error: null });
       judge();
+      return back;
     },
+    /** Rend « vrai » si c'est nouveau : le premier échec, ou une autre cause. */
     fail(err, kind = "full") {
+      const why = reasonOf(err), fresh = kinds[kind].error !== why;
       kinds[kind].missed++;
-      kinds[kind].error = reasonOf(err);
+      kinds[kind].error = why;
       judge();
+      return fresh;
     },
     knows(v) {
       if (!v || v === version) return;

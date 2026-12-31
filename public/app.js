@@ -887,9 +887,9 @@ function unsearch() {
 
 // ---------- dados ----------
 let refreshTimer = null;
-/** Depois de uma ação: o servidor já releu o Multica; busca o snapshot novo agora. */
+/** Depois de uma ação: le serveur répond une fois Multica relu, jamais avec l'état d'avant. */
 function refreshNow() {
-  setTimeout(refresh, 400);
+  setTimeout(refresh, 400, "after");
 }
 async function refresh(now = false) {
   clearTimeout(refreshTimer);
@@ -897,7 +897,7 @@ async function refresh(now = false) {
   let wait = 20;
   try {
     // Sans flux en direct, cette page dit qu'elle regarde (watch) : le serveur garde son rythme normal.
-    const res = await fetch(`/api/office${now === true ? "?now=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
+    const res = await fetch(`/api/office${now === true ? "?now=1" : now === "after" ? "?after=1" : live ? "" : "?watch=1"}`, { cache: "no-store" });
     panel.recheck();
     const json = await res.json();
     if (res.ok) (wait = json.pollSeconds), apply(json);
@@ -1338,7 +1338,7 @@ document.addEventListener("click", (e) => {
   if (!fails.length) return toast("Aucun échec en attente.");
   // Rien ne change dans Multica, et cela se défait : pas de question, un « Annuler » dans le message.
   const set = async (ack) => {
-    for (const s of fails) await api("/api/acks", { id: s.lastRun.id, ack });
+    await api("/api/acks", { ids: fails.map((s) => s.lastRun.id), ack });
     refreshNow();
   };
   const bad = (err) => (toast(err.message, false), refreshNow());

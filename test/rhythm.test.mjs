@@ -34,7 +34,10 @@ test("rythme : pendant une panne, des essais de plus en plus espacés", () => {
   const waits = [1, 2, 3, 9].map((failures) => plan({ failures }, SETTINGS).fast);
   assert.deepEqual(waits, [4000, 8000, 15_000, 15_000]);
   assert.equal(plan({ failures: 3, watched: false }, SETTINGS).fast, null);
-  assert.equal(plan({ failures: 3, watched: false }, SETTINGS).full, 15_000);
+  // Personne ne regarde : jamais plus souvent qu'un jour normal (#281).
+  assert.deepEqual([1, 2, 3, 500].map((failures) => plan({ failures, watched: false }, { ...SETTINGS, restMs: 600_000 }).full), [15_000, 30_000, 60_000, 600_000]);
+  assert.equal(plan({ failures: 500, watched: false }, SETTINGS).full, 60_000);
+  assert.equal(plan({ failures: 500 }, SETTINGS).full, 15_000, "devant l'écran, le retour se voit vite");
 });
 
 test("présence : la première page réveille le bureau, une page cachée ne compte pas", () => {
@@ -126,6 +129,34 @@ test("au repos, un agent qui finit n'est compté qu'une fois, et ses exécutions
       assert.notEqual(now.get(id).state, "working");
       assert.ok(reads.filter((c) => c.args.includes(id)).length <= 1, "une seule relecture par agent qui finit");
     }
+  } finally {
+    await s.stop();
+  }
+});
+
+test("au repos, sans page ni notification, « À toi de jouer » n'est pas relu ; une page, même cachée, le fait relire (#259)", async () => {
+  const s = await launch(0, { REST_SECONDS: "1" }), reads = (what) => s.calls().filter((c) => c.args.startsWith(what)).length;
+  try {
+    await until(() => reads("autopilot list") >= 5, 30_000);
+    assert.equal(reads("inbox list --unread"), 1, "une fois au départ");
+    const page = await s.page("/api/events?calm=1");
+    await until(() => reads("inbox list --unread") >= 2, 30_000);
+    page.close();
+  } finally {
+    await s.stop();
+  }
+});
+
+test("panne : une ligne dans le journal quand elle commence, change ou finit, pas à chaque essai (#281)", async () => {
+  const s = await launch(0, { FAST_SECONDS: "1" }), lines = (re) => s.log().split("\n").filter((l) => re.test(l)).length;
+  try {
+    const page = await s.page();
+    await until(() => page.got.some((m) => m.data.agents));
+    writeFileSync(join(s.dir, "panne"), "Error: dial tcp: connect: connection refused");
+    const from = Date.now();
+    await until(() => s.calls().filter((c) => c.at > from && c.args === "agent list").length >= 3, 40_000);
+    assert.ok(lines(/lecture rapide :/) <= 1 && lines(/échec de lecture/) <= 1, s.log());
+    page.close();
   } finally {
     await s.stop();
   }

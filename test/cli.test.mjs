@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createBoard } from "../board.mjs";
-import { createCli } from "../cli.mjs";
+import { createCli, createTurns } from "../cli.mjs";
 
 test("un refus partiel arrive jusqu'au tableau, avec sa raison", { skip: process.platform === "win32" }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "multica-3d-")), bin = join(dir, "multica");
@@ -48,4 +48,21 @@ test("sur un poste déjà connecté, la commande ne reçoit jamais le jeton", { 
   await chmod(bin, 0o755);
   const multica = createCli({ bin, token: "mul_essai", env: { PATH: process.env.PATH, MULTICA_TOKEN: "mul_essai" } });
   assert.deepEqual(await multica(["runtime", "list"]), ["connexion"]);
+});
+
+test("quarante lectures d'un coup : six programmes à la fois, et une action ne fait pas la queue (#282)", async () => {
+  const turn = createTurns(), open = [];
+  let most = 0, running = 0;
+  const job = () => new Promise((ok, ko) => ((most = Math.max(most, ++running)), open.push((bad) => (running--, bad ? ko(new Error("raté")) : ok()))));
+  const reads = Array.from({ length: 40 }, () => turn(job, true).catch(() => {}));
+  assert.equal(running, 6);
+  let acted = false;
+  const action = turn(async () => (acted = true));
+  await action;
+  assert.ok(acted && running === 6, "l'action est passée devant 34 lectures en attente");
+  const clicks = Array.from({ length: 9 }, () => turn(job));
+  assert.equal(running, 10, "dix en tout");
+  for (let n = 0; open.length; n++) open.shift()(n % 5 === 0), await new Promise((r) => setImmediate(r));
+  await Promise.allSettled([...reads, ...clicks]);
+  assert.deepEqual([most, running], [10, 0], "un échec rend sa place lui aussi");
 });

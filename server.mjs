@@ -21,7 +21,7 @@ import { createFiles } from "./files.mjs";
 import { createTicket } from "./ticket.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
-import { summarize } from "./context.mjs";
+import { advance } from "./context.mjs";
 import { MIN_PASSWORD, createLogin, hashPassword } from "./login.mjs";
 import { mask } from "./mask.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, guardedHosts, hostAllowed, isLoopback, relayed } from "./config.mjs";
@@ -125,10 +125,10 @@ const acks = {
   has(id) {
     return this.ids.has(id);
   },
+  /** Une exécution, ou plusieurs d'un coup. */
   async set(id, on) {
-    if (on) this.ids.set(id, { at: new Date().toISOString() });
-    else this.ids.delete(id);
-    if (DEMO && this.ids.size > 200) this.ids.delete(this.ids.keys().next().value); // une démonstration en ligne accepte tout le monde
+    for (const x of [id].flat()) on ? this.ids.set(x, { at: new Date().toISOString() }) : this.ids.delete(x);
+    while (DEMO && this.ids.size > 200) this.ids.delete(this.ids.keys().next().value); // une démonstration en ligne accepte tout le monde
     await writeJson(ACK_FILE, { runs: Object.fromEntries(this.ids) });
   },
 };
@@ -138,6 +138,23 @@ const linkEnv = { MULTICA_URL: process.env.MULTICA_URL, MULTICA_TOKEN: process.e
 delete process.env.MULTICA_TOKEN;
 /** Roda a CLI. Na demonstração, responde com dados fictícios. */
 const multica = DEMO ? (args) => demoCli(args) : createCli({ bin: MULTICA, workspace: process.env.MULTICA_WORKSPACE_ID, token: linkEnv.MULTICA_TOKEN?.trim() });
+const quiet = multica.background ?? multica; // les lectures du bureau lui-même : elles laissent passer ce que demande une personne
+
+// Ce que l'on garde de Multica vaut jusqu'à la prochaine écriture. Une lecture partie avant elle ne la montre pas :
+// `writes` dit qu'il faut en refaire une, `cleared` qu'une valeur lue avant l'oubli ne doit pas être gardée.
+let writes = 0, cleared = 0;
+/** L'heure à noter sur une valeur lue depuis `from` : 0, donc à relire, si le cache a été vidé pendant la lecture. */
+const stamp = (from) => (from === cleared ? Date.now() : 0);
+/** Oublie ce qu'un changement a pu toucher : kind = premier mot de la commande ou de l'événement (« run » : une exécution seulement), id = la tâche planifiée. La valeur reste, en secours. */
+function forget(kind = null, id = null) {
+  const all = kind === null, stale = (cache) => (id ? [cache.get(id)] : [...cache.values()]).forEach((hit) => hit && (hit.at = 0));
+  cleared++;
+  if (all || kind === "autopilot") stale(triggerCache), stale(lastRunCache);
+  if (kind === "run") for (const [k, hit] of lastRunCache) if (id ? k === id : hit.last && !RUN_OVER.has(hit.last.status)) hit.at = 0; // sans numéro : celles qui étaient en route
+  if (all || kind === "squad") squadCache.at = 0;
+  if (all || kind === "project") projectCache.at = 0;
+  if (all || kind === "issue-status") statuses.forget();
+}
 
 // "Claude (Studio-Mac)" → "Studio-Mac"
 function machineOf(runtime) {
@@ -150,25 +167,28 @@ function emojiOf(avatarUrl) {
 }
 
 const issueCache = new Map(); // id → { at, issue }
+const keepIssue = (issue) => {
+  issueCache.delete(issue.id), issueCache.set(issue.id, { at: Date.now(), issue });
+  if (issueCache.size > 2000) issueCache.delete(issueCache.keys().next().value);
+  return issue;
+};
 const workAt = new Map(); // agentId → última leitura das execuções em andamento
 async function issueById(id) {
   const hit = issueCache.get(id);
   if (hit && within(hit.at, 5 * 60_000)) return hit.issue;
-  const full = await multica(["issue", "get", id]);
+  const full = await quiet(["issue", "get", id]);
   const project = full.project_id ? (await projectNames().catch(() => new Map())).get(full.project_id) : null;
-  const issue = { id: full.id ?? id, identifier: full.identifier, title: mask(full.title), status: full.status, ...(project ? { project } : {}) };
-  issueCache.set(id, { at: Date.now(), issue });
-  return issue;
+  return keepIssue({ id: full.id ?? id, identifier: full.identifier, title: mask(full.title), status: full.status, ...(project ? { project } : {}) });
 }
 
 let projectCache = { at: 0, names: new Map(), goals: [] };
 /** id do projeto → nome (cache de 10 min). */
 async function projectNames() {
   if (within(projectCache.at, 10 * 60_000)) return projectCache.names;
-  const res = await multica(["project", "list"]);
+  const from = cleared, res = await quiet(["project", "list"]);
   const list = Array.isArray(res) ? res : (res.projects ?? []);
   projectCache = {
-    at: Date.now(), names: new Map(list.map((p) => [p.id, mask(p.title ?? p.name ?? "")])),
+    at: stamp(from), names: new Map(list.map((p) => [p.id, mask(p.title ?? p.name ?? "")])),
     // Les objectifs du tableau mural : les projets en cours, et où ils en sont.
     goals: list.filter((p) => p.status === "in_progress" && !p.archived_at)
       .map((p) => ({ id: p.id, title: mask(p.title ?? p.name ?? "").slice(0, 80), done: Number(p.done_count) || 0, total: Number(p.issue_count) || 0, at: p.last_activity_at ?? p.updated_at ?? "" }))
@@ -178,13 +198,19 @@ async function projectNames() {
   return projectCache.names;
 }
 
-const contextCache = new Map(); // runId → { at, about, now }
-/** Do que se trata a execução e o que o agente está fazendo agora (mensagens da run, cache de 25 s). */
+const contextCache = new Map(); // runId → { at, about, now, kept, last }
+let sinceKnown = true; // la commande sait ne rendre que la suite (--since)
+/** Do que se trata a execução e o que o agente está fazendo agora (mensagens da run, cache de 25 s). Seulement les messages arrivés depuis la dernière lecture. */
 async function runContext(runId) {
   const hit = contextCache.get(runId);
   if (hit && within(hit.at, 25_000)) return hit;
-  const { about, now } = summarize(await multica(["issue", "run-messages", runId]));
-  const ctx = { at: Date.now(), about, now };
+  const read = (...more) => quiet(["issue", "run-messages", runId, ...more]);
+  const fresh = await (sinceKnown && hit?.last ? read(`--since=${hit.last}`).catch((e) => {
+    if (!/unknown flag: --since/.test(String(e.stderr || e.message))) throw e;
+    sinceKnown = false;
+    return read();
+  }) : read());
+  const ctx = { at: Date.now(), ...advance(hit, fresh) };
   contextCache.set(runId, ctx);
   if (contextCache.size > 300) contextCache.delete(contextCache.keys().next().value);
   return ctx;
@@ -195,7 +221,7 @@ const QUEUED_RUN = new Set(["queued", "pending", "waiting_local_directory"]);
 /** O que o agente está fazendo agora: todas as execuções em andamento (e as na fila, marcadas). */
 async function currentWork(agentId) {
   workAt.set(agentId, Date.now());
-  const runs = await multica(["agent", "tasks", agentId, "--limit", "15"]);
+  const runs = await quiet(["agent", "tasks", agentId, "--limit", "15"]);
   const list = Array.isArray(runs) ? runs : (runs.tasks ?? runs.runs ?? []);
   const active = [...list.filter((r) => LIVE_RUN.has(r.status)), ...list.filter((r) => QUEUED_RUN.has(r.status))];
   return Promise.all(
@@ -229,17 +255,17 @@ let squadCache = { at: 0, byAgent: new Map(), names: new Map() };
 /** agente → nome do squad (cache de 5 min; squads mudam pouco). */
 async function squadsByAgent() {
   if (within(squadCache.at, 5 * 60_000)) return squadCache.byAgent;
-  const squads = await multica(["squad", "list"]);
+  const from = cleared, squads = await quiet(["squad", "list"]);
   const byAgent = new Map();
   for (const sq of squads.filter((q) => !q.archived_at)) {
-    const members = await multica(["squad", "member", "list", sq.id]);
+    const members = await quiet(["squad", "member", "list", sq.id]);
     for (const m of members) {
       if (m.member_type === "agent" && !byAgent.has(m.member_id)) {
         byAgent.set(m.member_id, { name: sq.name, leader: m.role === "leader" });
       }
     }
   }
-  squadCache = { at: Date.now(), byAgent, names: new Map(squads.map((q) => [q.id, q.name])) };
+  squadCache = { at: stamp(from), byAgent, names: new Map(squads.map((q) => [q.id, q.name])) };
   return byAgent;
 }
 
@@ -248,11 +274,11 @@ const triggerCache = new Map(); // autopilot → { at, triggers }
 async function triggersOf(id) {
   const hit = triggerCache.get(id);
   if (hit && within(hit.at, (presence.watched ? 10 : 60) * 60_000)) return hit.triggers;
-  const res = await multica(["autopilot", "trigger-list", id]);
+  const from = cleared, res = await quiet(["autopilot", "trigger-list", id]);
   const triggers = (res.triggers ?? [])
     .filter((t) => t.enabled)
     .map((t) => ({ kind: t.kind, cron: t.cron_expression ?? null, tz: t.timezone ?? null, nextRunAt: t.next_run_at ?? null }));
-  triggerCache.set(id, { at: Date.now(), triggers });
+  triggerCache.set(id, { at: stamp(from), triggers });
   return triggers;
 }
 
@@ -266,25 +292,25 @@ const RUN_OVER = new Set(["completed", "failed", "skipped", "cancelled"]);
 async function lastRunOf(id, mark = null) {
   const hit = lastRunCache.get(id);
   if (hit && hit.mark === mark && within(hit.at, (mark && RUN_OVER.has(hit.last?.status) ? 30 : 5) * 60_000)) return hit.last;
-  const res = await multica(["autopilot", "runs", id]);
+  const from = cleared, res = await quiet(["autopilot", "runs", id]);
   const r = (res.runs ?? [])[0];
   if (r?.status === "failed" && r.failure_reason) failedWhy.set(id, { run: r.id, why: String(r.failure_reason) });
   else failedWhy.delete(id);
   const last = r ? { id: r.id, status: r.status, at: r.triggered_at ?? r.created_at } : null;
-  lastRunCache.set(id, { at: Date.now(), last, mark });
+  lastRunCache.set(id, { at: stamp(from), last, mark });
   return last;
 }
 
 async function buildSchedules() {
-  const res = await multica(["autopilot", "list"]);
+  const res = await quiet(["autopilot", "list"]);
   const list = res.autopilots ?? [];
   const out = [];
   // Em lotes de 6 para não abrir 35 processos da CLI de uma vez.
   for (let i = 0; i < list.length; i += 6) {
     const batch = list.slice(i, i + 6);
     const [triggers, lasts] = await Promise.all([
-      Promise.all(batch.map((a) => triggersOf(a.id).catch(() => []))),
-      Promise.all(batch.map((a) => lastRunOf(a.id, a.last_run_at ?? null).catch(() => null))),
+      Promise.all(batch.map((a) => triggersOf(a.id).catch(() => triggerCache.get(a.id)?.triggers ?? []))),
+      Promise.all(batch.map((a) => lastRunOf(a.id, a.last_run_at ?? null).catch(() => lastRunCache.get(a.id)?.last ?? null))),
     ]);
     batch.forEach((a, k) =>
       out.push({
@@ -297,7 +323,7 @@ async function buildSchedules() {
         nextRunAt: a.next_run_at,
         lastRunAt: a.last_run_at,
         triggers: triggers[k],
-        lastRun: lasts[k] ? { ...lasts[k], acked: acks.has(lasts[k].id) } : null,
+        lastRun: lasts[k],
       }),
     );
   }
@@ -307,21 +333,21 @@ async function buildSchedules() {
 /** Le nom des équipes responsables, une fois les équipes lues. */
 const withSquads = (list) => list.map((s) => (s.squadId ? { ...s, squad: squadCache.names.get(s.squadId) ?? null } : s));
 
-/** Todas as issues "Em revisão" (até 5 páginas de 100). */
-async function inReviewIssues() {
+/** Todas as issues de um status (até 5 páginas de 100). */
+async function issuesIn(status, fields) {
   const issues = [];
   for (let page = 0; page < 5; page++) {
-    const res = await multica(["issue", "list", "--status", "in_review", "--limit", "100", "--offset", String(page * 100), "--fields", "assignee_type,assignee_id"]);
+    const res = await quiet(["issue", "list", "--status", status, "--limit", "100", "--offset", String(page * 100), "--fields", fields]);
     issues.push(...(res.issues ?? []));
     if (!res.has_more) break;
   }
-  return { issues };
+  return issues;
 }
 
 /** Personne ne regarde : l'état des agents et les tâches planifiées suffisent, le reste attend la prochaine page. */
 async function lightSnapshot() {
   const [list, schedules] = await Promise.all([
-    multica(["agent", "list"]),
+    quiet(["agent", "list"]),
     buildSchedules().catch(() => snapshot.schedules),
     statuses.refresh().catch(() => {}),
     projectNames().catch(() => {}),
@@ -332,26 +358,27 @@ async function lightSnapshot() {
 
 async function buildSnapshot() {
   const [agents, runtimesRaw, blockedRaw, squads, , schedules, reviewRaw] = await Promise.all([
-    multica(["agent", "list"]),
-    multica(["runtime", "list"]),
-    multica(["issue", "list", "--status", "blocked", "--limit", "100", "--fields", "id,identifier,title,assignee_type,assignee_id"]),
-    squadsByAgent().catch(() => new Map()),
+    quiet(["agent", "list"]),
+    quiet(["runtime", "list"]),
+    issuesIn("blocked", "id,identifier,title,assignee_type,assignee_id"),
+    // Une lecture secondaire qui échoue garde la dernière valeur connue : vide, elle ferait sauter l'écran.
+    squadsByAgent().catch(() => squadCache.byAgent),
     meetings.refresh().catch(() => {}),
     buildSchedules().catch((e) => {
       console.error(`planifiées : ${e.message}`);
       return snapshot?.schedules ?? [];
     }),
     // Issues "Em revisão" por agente: quem já entregou e espera revisão.
-    inReviewIssues().catch(() => ({ issues: [] })),
+    issuesIn("in_review", "assignee_type,assignee_id").catch(() => null),
     // Noms des statuts, y compris personnalisés (sans effet si la CLI ne connaît pas la commande).
     statuses.refresh().catch(() => {}),
     projectNames().catch(() => {}),
   ]);
-  const inReview = new Map();
-  for (const i of reviewRaw.issues ?? []) if (i.assignee_type === "agent") inReview.set(i.assignee_id, (inReview.get(i.assignee_id) ?? 0) + 1);
+  const inReview = new Map(reviewRaw ? [] : snapshot?.agents.map((a) => [a.id, a.review]));
+  for (const i of reviewRaw ?? []) if (i.assignee_type === "agent") inReview.set(i.assignee_id, (inReview.get(i.assignee_id) ?? 0) + 1);
   const runtimes = Array.isArray(runtimesRaw) ? runtimesRaw : (runtimesRaw.runtimes ?? []);
   const runtimeById = new Map(runtimes.map((r) => [r.id, r]));
-  const blocked = (blockedRaw.issues ?? []).filter((i) => i.assignee_type === "agent");
+  const blocked = blockedRaw.filter((i) => i.assignee_type === "agent");
 
   const active = agents.filter((a) => !a.archived_at);
   const work = new Map(
@@ -411,9 +438,9 @@ async function buildSnapshot() {
   };
 }
 
-const statuses = createStatuses({ multica });
+const statuses = createStatuses({ multica: quiet });
 const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
-const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()), onList: () => broadcast(), whyOf: (run) => [...failedWhy.values()].find((x) => x.run === run)?.why, file: DEMO ? null : dataFile("seen.json", "SEEN_FILE") });
+const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), isAcked: (id) => acks.has(id), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()), onList: () => broadcast(), whyOf: (run) => [...failedWhy.values()].find((x) => x.run === run)?.why, file: DEMO ? null : dataFile("seen.json", "SEEN_FILE") });
 await todo.load();
 let forceTodo = false;
 const wantsDesktop = desktopNotify(process.env, "poste"), DESKTOP = wantsDesktop && PROFILE === "poste";
@@ -434,7 +461,7 @@ const reminder = createReminder({ file: dataFile("reminder.json", "REMINDER_FILE
 await reminder.load();
 reminder.start();
 const translation = createTranslation({ file: dataFile("traduction-fr.json", "TRANSLATION_FILE", false) });
-const usage = createUsage({ multica, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60, onChange: () => tend(), calm: () => !presence.watched });
+const usage = createUsage({ multica: quiet, file: DEMO ? null : dataFile("usage.json", "USAGE_FILE"), tz: TIMEZONE, prices: await loadPrices(process.env.PRICES_FILE), pauseMs: DEMO ? 0 : 60, onChange: () => tend(), calm: () => !presence.watched });
 await usage.load();
 usage.start(() => snapshot?.agents.map((a) => a.id) ?? []);
 /** Une journée à revoir : ses exécutions, avec le nom des tickets. */
@@ -445,14 +472,16 @@ const day = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: "Date invalide." }), true;
     const out = today.dayRuns(date);
     const ids = [...new Set(out.runs.map((r) => r.issue).filter(Boolean))].slice(0, 400), names = {};
-    // Les tickets du jour en quelques pages, plutôt qu'un appel par ticket.
-    for (let page = 0; page < 6 && ids.some((id) => !issueCache.has(id)); page++) {
-      const res = await multica(["issue", "list", "--include-closed", "--updated-since", `${date}T00:00:00Z`, "--updated-until", new Date(Date.now() + 60_000).toISOString().replace(/\.\d+Z$/, "Z"), "--limit", "100", "--offset", String(page * 100), "--fields", "id,identifier,title,status"]).catch(() => ({}));
-      for (const i of res.issues ?? []) if (!issueCache.has(i.id)) issueCache.set(i.id, { at: Date.now(), issue: { id: i.id, identifier: i.identifier, title: mask(i.title), status: i.status } });
-      if (!res.has_more) break;
+    // Les tickets du jour en quelques pages, plutôt qu'un appel par ticket. Un titre déjà connu et absent de la liste n'a pas changé : il ressert.
+    const old = (id) => !within(issueCache.get(id)?.at ?? 0, 5 * 60_000);
+    for (let page = 0, whole = false; page < 6 && !whole && (page || ids.some(old)); page++) {
+      const res = await multica(["issue", "list", "--include-closed", "--updated-since", `${date}T00:00:00Z`, "--updated-until", new Date(Date.now() + 60_000).toISOString().replace(/\.\d+Z$/, "Z"), "--limit", "100", "--offset", String(page * 100), "--fields", "id,identifier,title,status"]).catch(() => null);
+      for (const i of res?.issues ?? []) keepIssue({ ...issueCache.get(i.id)?.issue, id: i.id, identifier: i.identifier, title: mask(i.title), status: i.status });
+      whole = !res?.has_more;
+      if (res && whole) for (const id of ids) if (issueCache.has(id)) issueCache.get(id).at = Date.now();
     }
     for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map(async (id) => {
-      const it = await issueById(id).catch(() => null);
+      const it = issueCache.get(id)?.issue ?? (await issueById(id).catch(() => null));
       if (it) names[id] = { identifier: it.identifier, title: it.title };
     }));
     return send(res, 200, { ...out, tz: TIMEZONE, issues: names }), true;
@@ -470,17 +499,20 @@ function wake() {
   if (!within(tendedAt, 5 * 60_000)) tendAll();
 }
 let pollTimer = null;
-let polling = null; // { done: promesse, light: vrai pour une lecture légère }
+let polling = null; // { done: promesse, light: vrai pour une lecture légère, from: `writes` à son départ }
+let caughtUp = 0; // les écritures que montre la dernière lecture complète
 async function poll({ full = false } = {}) {
   clearTimeout(pollTimer);
   // Uma leitura completa por vez; chamadas extras esperam a que já está rodando.
-  if (polling) return full && polling.light ? polling.done.then(() => poll({ full })) : polling.done;
-  const light = !full && Boolean(snapshot) && rhythm().light;
+  // Partie avant une écriture, elle ne la montre pas : une seule autre la suit.
+  if (polling) return full && (polling.light || polling.from < writes) ? polling.done.then(() => poll({ full })) : polling.done;
+  const light = !full && Boolean(snapshot) && rhythm().light, from = writes;
   const done = (async () => {
     const startedAt = Date.now();
     try {
       const next = await (light ? lightSnapshot() : buildSnapshot());
-      health.ok();
+      if (health.ok()) console.log(`[${new Date().toISOString()}] Multica répond de nouveau.`);
+      if (!light) caughtUp = from;
       // A leitura rápida pode ter visto uma mudança depois que esta começou: vale a mais nova.
       const { settled } = next, cur = new Map((snapshot?.agents ?? []).map((a) => [a.id, a]));
       delete next.settled;
@@ -498,19 +530,24 @@ async function poll({ full = false } = {}) {
       }
       broadcast();
       // Ce qui attend une réponse : lu à part, pour ne jamais retarder l'affichage des agents.
-      askTodo(forceTodo);
-      forceTodo = false;
+      // Une première fois au départ, puis seulement si une page ou un appareil peut l'apprendre.
+      if (firstLoad || heardBy()) {
+        askTodo(forceTodo);
+        if (from === writes) forceTodo = false; // sinon une autre lecture suit, et elle seule dira tout
+      }
     } catch (e) {
-      health.fail(e, "full");
-      console.error(`[${new Date().toISOString()}] échec de lecture de Multica : ${e.message}`);
+      // Une panne qui dure n'écrit qu'une ligne, puis une autre si sa cause change.
+      if (health.fail(e, "full")) console.error(`[${new Date().toISOString()}] échec de lecture de Multica : ${e.message}`);
     }
   })();
-  polling = { done, light };
+  polling = { done, light, from };
   await done;
   polling = null;
   clearTimeout(pollTimer);
   pollTimer = setTimeout(poll, rhythm().full);
 }
+/** « À toi de jouer » a-t-il un lecteur ? Une page, même cachée, les notifications de l'ordinateur, ou un téléphone. */
+const heardBy = () => presence.pages > 0 || presence.watched || notifier.on || push.count > 0;
 function askTodo(force = false) {
   if (!snapshot) return;
   todo.refresh({ schedules: snapshot.schedules, isAcked: (id) => acks.has(id), force }).then((fresh) => {
@@ -554,7 +591,7 @@ function heard(ev) {
   const watched = presence.watched;
   if (ev.type === "run") {
     workAt.delete(ev.agentId);
-    contextCache.delete(ev.runId);
+    if (contextCache.has(ev.runId)) contextCache.get(ev.runId).at = 0;
     if (watched) soon("pulse", 300, pulseNow);
   } else if (ev.type === "steps") {
     // Ce qu'un agent est en train de faire : au plus toutes les 20 s, comme sans le direct.
@@ -566,15 +603,17 @@ function heard(ev) {
     issueCache.delete(ev.issueId);
     if (ev.status) statusOf.delete(ev.issueId), statusOf.set(ev.issueId, ev.status);
     if (statusOf.size > 2000) statusOf.delete(statusOf.keys().next().value);
-    if (watched && ev.status !== known && (ev.status || ev.action === "deleted")) soon("full", 2500, () => poll({ full: true }));
+    if (watched && ev.status !== known && (ev.status || ev.action === "deleted")) writes++, soon("full", 2500, () => poll({ full: true }));
   } else if (ev.type === "agent" && ev.action === "status") {
     if (watched) soon("pulse", 300, pulseNow);
   } else if (ev.type === "inbox") {
-    soon("todo", 800, () => askTodo(true)); // même sans page ouverte : la notification de l'ordinateur part tout de suite
+    if (heardBy()) soon("todo", 800, () => askTodo(true)); // même sans page ouverte : la notification de l'ordinateur part tout de suite
   } else if (ev.inner && watched) {
-    if (ev.type === "autopilot") lastRunCache.clear(), triggerCache.clear();
-    if (ev.type === "squad") squadCache.at = 0;
-    if (ev.type === "project") projectCache.at = 0;
+    // Une exécution ne change pas les horaires. Une plus récente se voit déjà à son heure (last_run_at) : reste à relire celle qui était en route.
+    if (ev.type === "autopilot" && /^run/.test(ev.action ?? "")) {
+      forget("run", ev.scheduleId);
+    } else forget(ev.type.replace("_", "-"), ev.type === "autopilot" ? ev.scheduleId : null);
+    writes++;
     soon("full", 2500, () => poll({ full: true }));
   }
   if (!ev.inner) relay(ev);
@@ -599,7 +638,7 @@ if (DEMO) {
 }
 
 // Execuções de hoje por agente: relê a cada 5 min e avisa os navegadores.
-const today = createToday({ multica, tz: TIMEZONE });
+const today = createToday({ multica: quiet, tz: TIMEZONE });
 // Sans personne, une fois par demi-heure suffit : Multica garde les exécutions, le jardin n'en perd aucune.
 let tendedAt = 0;
 function tendAll() {
@@ -645,7 +684,7 @@ function emit(msg) {
 }
 function officeBody() {
   return snapshot
-    ? { ...snapshot, health: health.of(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
+    ? { ...snapshot, schedules: snapshot.schedules.map((s) => (s.lastRun ? { ...s, lastRun: { ...s.lastRun, acked: acks.has(s.lastRun.id) } } : s)), health: health.of(), direct: link.state === "on", link, meetings: meetings.active(), todo: todo.summary(), garden: garden.of(), cats: catNames.all(), party: feats.party(), agents: snapshot.agents.map((ag) => ({ ...ag, look: looks.get(ag.id), today: today.of(ag.id), wins: feats.of(ag.id) })) }
     : { error: health.of().error ?? "chargement", health: health.of() };
 }
 /** La liaison avec Multica vient de casser ou de revenir : même sans données, les pages le savent. */
@@ -765,7 +804,7 @@ async function pulse() {
   try {
     if (!snapshot) return;
     const list = await multica(["agent", "list"]);
-    health.ok("fast");
+    if (health.ok("fast")) console.log(`[${new Date().toISOString()}] La lecture rapide répond de nouveau.`);
     const step = settle(list);
     // Agente novo ou arquivado: a leitura completa resolve.
     if (!step) return void (polling || poll({ full: true }));
@@ -796,28 +835,38 @@ async function pulse() {
       broadcast();
     }
   } catch (e) {
-    health.fail(e, "fast");
-    console.error(`[${new Date().toISOString()}] lecture rapide : ${e.message}`);
+    if (health.fail(e, "fast")) console.error(`[${new Date().toISOString()}] lecture rapide : ${e.message}`);
   }
 }
 
-// Depois de uma escrita pelo painel: esquece os caches e relê o Multica já.
-function refreshNow() {
-  triggerCache.clear();
-  lastRunCache.clear();
-  squadCache.at = 0;
-  forceTodo = true;
-  boostUntil = Date.now() + 30_000;
-  return poll({ full: true });
+// Depois de uma escrita pelo painel: esquece os caches que ela tocou (forget) e relê o Multica já.
+function refreshNow(kind, id) {
+  forget(kind, id);
+  boostUntil = Math.max(boostUntil, Date.now() + 30_000);
+  return refreshSoon(0);
 }
 // Le tableau change une carte à la fois, parfois plusieurs de suite : une seule relecture, après la
 // dernière, et sans oublier les tâches planifiées ni les équipes, qui n'ont pas bougé.
-let settling = null;
-function refreshSoon() {
+let settling = null; // { timer, done, go } : la relecture à venir
+function refreshSoon(ms = 1200) {
+  writes++;
   forceTodo = true;
   boostUntil = Math.max(boostUntil, Date.now() + 10_000);
-  clearTimeout(settling);
-  settling = setTimeout(() => poll({ full: true }), 1200);
+  if (!settling) (settling = {}), (settling.done = new Promise((ok) => (settling.go = ok)));
+  clearTimeout(settling.timer);
+  settling.timer = setTimeout(() => {
+    const { go } = settling;
+    settling = null;
+    go(poll({ full: true }));
+  }, ms);
+  return settling.done;
+}
+/** Attend que l'état montre ce qui vient d'être écrit (quinze secondes au plus). */
+const upToDate = () => Promise.race([settling?.done ?? (caughtUp < writes ? poll({ full: true }) : null), new Promise((r) => setTimeout(r, 15_000).unref())]);
+/** Une tenue, un échec archivé : Multica n'en sait rien, les pages suffisent. back : un échec revient dans la liste « À toi de jouer ». */
+function onLocal({ back = false } = {}) {
+  broadcast();
+  if (back) askTodo(true);
 }
 function onStart(agentId, label) {
   markStarting(agentId, label);
@@ -827,7 +876,7 @@ function onScheduleStart(scheduleId) {
   const s = snapshot?.schedules.find((x) => x.id === scheduleId);
   if (s?.agentId) markStarting(s.agentId, `⏰ ${s.title}`);
 }
-const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key });
+const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: () => (broadcast(), void refreshSoon()), initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key });
 await meetings.load();
 const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot, today });
 const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
@@ -836,7 +885,7 @@ const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean
 if (wantsDesktop && !DESKTOP) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
 const login = createLogin({ port: PORT, file: dataFile("sessions.json", "SESSION_FILE"), onLogout: () => emit(": fin\n\n") });
 await login.load();
-const handleActions = createActions({ multica, login, onChange: refreshNow, onStart, onScheduleStart, acks, looks, talks: createNotes(DEMO ? null : dataFile("talks.json", "TALK_FILE")), meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, login, onChange: refreshNow, onLocal, onTouched: (kind) => (kind && forget(kind), refreshSoon()), onStart, onScheduleStart, acks, looks, talks: createNotes(DEMO ? null : dataFile("talks.json", "TALK_FILE")), meetings, history, manage: createManage({ multica, redact: mask, statuses, onChange: () => refreshSoon() }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
@@ -890,6 +939,8 @@ async function answer(req, res) {
       retriedAt = Date.now();
       await poll({ full: true });
     }
+    // after=1 : juste après une action. L'état d'avant l'écriture effacerait ce que la page vient d'afficher.
+    if (url.searchParams.get("after") === "1") await upToDate();
     // O visual vem do arquivo na hora (não espera a próxima leitura do Multica).
     return sendJson(res, snapshot ? 200 : 503, officeBody());
   }
