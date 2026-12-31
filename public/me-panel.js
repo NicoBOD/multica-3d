@@ -72,9 +72,17 @@ export function createMePanel({ onChange = () => {}, onWalk = () => {} } = {}) {
       <div class="me-body"><canvas width="${W}" height="${H}" aria-label="Aperçu de ton personnage"></canvas><div class="me-fields">${fields()}</div></div>
       <p class="muted small">Gardé dans ce navigateur, jamais envoyé au serveur.</p>
       <footer><button type="button" data-me-act="close">Fermer</button><button type="button" class="primary" data-me-act="walk">${icon("footprints")} Se promener</button></footer></form>`;
-    studio?.close();
-    studio = createStudio(dlg.querySelector("canvas"));
-    studio.show(readMe());
+  }
+  /** L'aperçu a besoin de la 3D ; sans elle, les choix marchent quand même. */
+  function preview() {
+    const canvas = dlg.querySelector("canvas");
+    try {
+      studio = createStudio(canvas);
+      studio.show(readMe());
+    } catch {
+      studio = null;
+      canvas.replaceWith(Object.assign(document.createElement("p"), { className: "muted small", textContent: "Ce navigateur n’affiche pas la 3D : pas d’aperçu ici, mais tes choix sont gardés." }));
+    }
   }
   function change(key, value, redraw = true) {
     const me = saveMe({ [key]: value });
@@ -100,7 +108,7 @@ export function createMePanel({ onChange = () => {}, onWalk = () => {} } = {}) {
   return {
     open() {
       if (dlg.open) return;
-      render(), dlg.showModal();
+      render(), dlg.showModal(), preview();
     },
   };
 }
