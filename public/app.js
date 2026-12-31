@@ -71,7 +71,7 @@ let filter = "all";
 let schedFilter = "all";
 let query = "";
 const base = startsLight() ? "home" : "3d"; // téléphone : l'accueil sans 3D
-let view = base;
+let view = base, asked = [base]; // asked : la vue, et la rubrique demandée avec elle
 fillIcons();
 
 function taskLabel(agent) {
@@ -128,7 +128,14 @@ function toast(msg, ok = true, { action = null, ms = Math.max(action ? 8000 : 40
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
 const shortcuts = lazy(() => import("./shortcuts.js"), (m) => m.createShortcuts(), {}, { onError: () => onError() });
 const nop = () => {}, off = { close: nop, active: false };
-const onError = () => toast(update.old ? "Le bureau a été mis à jour : recharge la page pour ouvrir cet écran." : "Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false);
+let missed = null, again = false; // missed : l'écran demandé dont le code n'est pas arrivé ; il se redemande une fois, au retour du bureau
+const onError = () => (update.old || again || ((missed = asked), noteCut()), toast(update.old ? "Le bureau a été mis à jour : recharge la page pour ouvrir cet écran." : "Cet écran n’a pas pu se charger. Vérifie la connexion, puis réessaie.", false));
+addEventListener("bureau:retour", () => {
+  if (!missed) return;
+  const [v, place] = missed;
+  (missed = null), (again = true), setTimeout(() => (again = false), 60_000);
+  if (v === view) setView(v, place);
+});
 const schedUi = lazy(() => import("./schedules.js"), (m) => m, {}, { onError });
 
 const office = openOffice($("#scene"), {
@@ -315,7 +322,7 @@ function applyOfficeFilter() {
 function setView(v, place) {
   if (v !== "3d") replay?.close(), film?.close(), furnish?.close(), photo?.close(), office.unfollow();
   const moved = v !== view;
-  view = v;
+  view = v, asked = [v, place];
   document.body.dataset.view = v;
   if (moved) leaveSheets(place);
   // La liste de gauche suit l'écran : les tâches planifiées dans l'agenda, les agents ailleurs.

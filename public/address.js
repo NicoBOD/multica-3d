@@ -59,6 +59,7 @@ function write() {
   document.title = [...new Set([names.ticket, ...app.title(names.place), "Multica 3D"])].filter(Boolean).join(" · ");
   if (how === "back" && !swap && !foreign) {
     leaving = true;
+    setTimeout(() => leaving && ((leaving = false), instead(), write()), 1500); // un navigateur qui ne recule pas : l'adresse se corrige sur place
     return history.back();
   }
   const push = how === "push" && !swap && !foreign;
