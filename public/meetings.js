@@ -312,8 +312,9 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       if (!confirm("Demander une synthèse ? Un message est envoyé à tous les participants, et chacun peut se remettre au travail.")) return;
       t.disabled = true;
       try {
-        await api(`/api/meetings/${d.ask}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents) });
-        toast("Synthèse demandée. Elle arrivera dans le ticket de la réunion.");
+        const { missed } = await api(`/api/meetings/${d.ask}/message`, { text: `${byId(m.coordinator)?.name ?? "Coordinateur"}, rédige la synthèse de cette réunion : décisions prises, qui fait quoi, et ce qui reste à trancher. Les autres n’ont rien à faire.`, names: names(m.agents) });
+        if (missed.includes(m.coordinator)) toast(`Message envoyé, mais ${notCalled([m.coordinator])} : la synthèse ne viendra pas toute seule.`, false);
+        else toast("Synthèse demandée. Elle arrivera dans le ticket de la réunion.");
         onChanged();
       } catch (err) {
         toast(`Échec : ${err.message}`, false);
