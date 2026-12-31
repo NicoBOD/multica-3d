@@ -505,7 +505,7 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
     return p;
   }
 
-  let lastHourCheck = -1;
+  let lastHourCheck = 0;
   dressSeason();
   sky.setMoon(moonAge());
   let current = applyTime(rioHour());
@@ -634,8 +634,8 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
     get trail() {
       return Boolean(islam && lots?.open);
     },
-    /** camera : ce qui est hors champ ne bouge pas et n'est pas dessiné. walking : l'utilisateur visite à pied. */
-    tick(t, dt = 0.016, camera = null, walking = false) {
+    /** camera : ce qui est hors champ ne bouge pas et n'est pas dessiné. walking : l'utilisateur visite à pied. rest : tout est immobile (t n'avance plus). */
+    tick(t, dt = 0.016, camera = null, walking = false, rest = false) {
       const gap = Object.keys(air).reduce((m, k) => Math.max(m, Math.abs(airTo[k] - air[k])), 0);
       if (gap > 0) {
         for (const k in air) air[k] = gap < 0.004 ? airTo[k] : air[k] + (airTo[k] - air[k]) * Math.min(1, dt * 0.9);
@@ -643,8 +643,8 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
       }
       if (camera) setEye(camera.position);
       // Heure réelle, relue toutes les 20 s environ, même « Sans décor » : elle règle aussi la lumière du bureau.
-      if (fixedHour == null && t - lastHourCheck > 20) {
-        lastHourCheck = t;
+      if (fixedHour == null && Math.abs(performance.now() - lastHourCheck) > 20_000) {
+        lastHourCheck = performance.now();
         if (root.visible && season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
         current = applyTime(liveHour());
       }
@@ -661,7 +661,7 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
         caravan.root.visible = lots.open && seen(c.x, c.z, 46) && (!lean || near(c, 75));
         if (caravan.root.visible || (lots.open && frame % 20 === 1)) caravan.tick(t); // hors de vue, elle avance quand même
         if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(walking ? [...caravan.beasts, { x: eye.x, z: eye.z, r: 2.6 }] : caravan.beasts), flock.tick(t));
-        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t);
+        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t, rest);
         // De loin, les passants du souk avancent une image sur deux.
         if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && live(lots.souk) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
       }

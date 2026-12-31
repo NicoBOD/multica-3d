@@ -61,7 +61,7 @@ export function makeRobot(color) {
         next.clampWhenFinished = true;
       }
       current?.fadeOut(fade);
-      current = next;
+      current = next, (this.changed = true); // lu quand la scène est immobile (voir office3d.js)
     },
     setTint(c) {
       scene.traverse((o) => o.isMesh && o.material?.name === "Main" && o.material.color.copy(c));
