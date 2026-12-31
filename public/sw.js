@@ -4,7 +4,7 @@
 // version du bureau est donc prise dès qu'il est joignable. Seul un fichier dont l'adresse porte l'empreinte
 // (/v-1a2b3c4d5e/app.js) vient de la copie d'abord : il ne change jamais. Rien de ce que dit /api n'est gardé, ni la page
 // de connexion, ni les modèles 3D. PHONE_APP=0 sur le serveur le remplace par une version qui s'efface.
-const CACHE = "bureau-coquille-2";
+const CACHE = "bureau-coquille-1";
 const LATE = 8000; // réseau très lent : au-delà, la copie si elle existe
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -28,9 +28,13 @@ async function keep(req, res) {
   const text = html ? await res.clone().text() : "";
   if (html && !/src="[^"]*\/app\.js"/.test(text)) return;
   const cache = await caches.open(CACHE);
+  const bare = html && /src="\/app\.js"/.test((await (await cache.match("/"))?.text()) ?? "");
   await cache.put(keyOf(req), res);
-  // Une nouvelle page : les fichiers de l'ancienne version ne serviront plus.
-  if (html) for (const old of await cache.keys()) if (PINNED.test(new URL(old.url).pathname) && !text.includes(new URL(old.url).pathname.split("/")[1])) await cache.delete(old);
+  // Une nouvelle page : les fichiers de l'ancienne version ne serviront plus, ni ceux d'avant les empreintes.
+  if (html) for (const old of await cache.keys()) {
+    const path = new URL(old.url).pathname;
+    if (PINNED.test(path) ? !text.includes(path.split("/")[1]) : bare && /\.(js|css)$/.test(path)) await cache.delete(old);
+  }
 }
 async function answer(e) {
   const req = e.request, copy = () => caches.open(CACHE).then((c) => c.match(keyOf(req)));
