@@ -109,11 +109,15 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     if (isTalk(issue)) return issue;
     const res = await multica(["issue", "list", "--assignee-id", agentId, "--limit", "50", "--sort", "created_at", "--direction", "desc",
       "--fields", "id,identifier,title,status"]);
-    let found = (res.issues ?? []).find(isTalk);
+    // Un ticket confié à un autre agent garde la conversation de celui qui l'a commencée.
+    const free = async (list, ok = isTalk) => {
+      for (const i of list ?? []) if (ok(i) && [null, agentId].includes(await talks.whose(i.id))) return i;
+    };
+    let found = await free(res.issues);
     if (!found && !searched.has(agentId)) {
       // Une panne ici ne doit pas faire ouvrir une seconde conversation quand on sait qu'il y en a une.
       const got = await multica(["issue", "search", "--limit=50", "--include-closed", "--", "Conversation depuis le panneau"]).catch((e) => (known ? Promise.reject(e) : null));
-      found = (got?.issues ?? []).find((i) => isTalk(i) && i.assignee_id === agentId);
+      found = await free(got?.issues, (i) => isTalk(i) && i.assignee_id === agentId);
       if (got && !found) searched.add(agentId);
     }
     if (!found) return null;
@@ -152,7 +156,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         multica(["issue", "create", "--title", `${CHAT_TITLE} — ${agentName}`.slice(0, 200), "--description-file", file,
           "--allow-external-file", "--assignee-id", agentId, "--status", "todo"]),
       );
-      if (created?.id) await talks.set(agentId, created.id);
+      if (created?.id) await talks.set(agentId, created.id), searched.delete(agentId); // il y a maintenant de quoi chercher
       return issueSummary(created);
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});

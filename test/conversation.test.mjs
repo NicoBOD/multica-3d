@@ -53,6 +53,15 @@ test("conversation : le ticket peut avoir changé de mains ; annulé, un autre p
   assert.equal(await talks.get(A), "nouveau");
 });
 
+test("conversation : le ticket d'un agent, confié à un autre, ne devient pas la conversation de l'autre (#140)", async () => {
+  const B = "a0000000-0000-4000-8000-000000000102", talks = createNotes();
+  const d = desk((args) => (args[1] === "list" || args[1] === "search" ? { issues: [talk({ assignee_id: B })] } : args[1] === "get" ? talk({ assignee_id: B }) : args[1] === "create" ? { id: "nouveau", title: TITLE } : []), { talks });
+  await talks.set(A, T);
+  assert.equal((await d.ask(`/api/agents/${B}/conversation`)).body.issue, null);
+  assert.equal((await d.ask(`/api/agents/${B}/conversation`, { text: "Bonjour", agentName: "Autre" })).body.issue.id, "nouveau");
+  assert.deepEqual([await talks.get(A), await talks.get(B)], [T, "nouveau"]);
+});
+
 test("conversation : sans conversation, la recherche ne se refait pas à chaque relecture ; en panne, on n'en ouvre pas une seconde", async () => {
   const none = desk(([, b]) => (b === "list" || b === "search" ? { issues: [] } : []));
   for (let k = 0; k < 3; k++) assert.equal((await none.ask(`/api/agents/${A}/conversation`)).body.issue, null);

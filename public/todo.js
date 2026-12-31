@@ -5,6 +5,7 @@ import { api } from "./agent-panel.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
+import { holdFocus } from "./keep-focus.js";
 import { keep, kept } from "./kept.js";
 import { clock, fromField, nextOf, presets, toField, whenText } from "./later.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -55,7 +56,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     local = new Map(Object.entries(JSON.parse(kept(LATER_KEY) ?? "{}")));
   } catch {}
 
-  el.innerHTML = `<button type="button" class="close icon-btn" data-td="close" aria-label="Fermer">${icon("x")}</button><h2>À toi de jouer</h2>
+  el.innerHTML = `<button type="button" class="close icon-btn" data-td="close" aria-label="Fermer">${icon("x")}</button><h2 id="todo-titre">À toi de jouer</h2>
     <div class="td-lead" role="status"></div><div class="td-now" tabindex="-1"></div><div class="td-list"></div>
     <p class="td-keys" aria-hidden="true"><span><kbd>J</kbd> <kbd>K</kbd> changer</span><span><kbd>R</kbd> répondre</span><span><kbd>E</kbd> c’est réglé</span><span><kbd>H</kbd> plus tard</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>Z</kbd> annuler</span></p>`;
   const lead = el.querySelector(".td-lead"), box = el.querySelector(".td-now"), rows = el.querySelector(".td-list"), keysHelp = el.querySelector(".td-keys");
@@ -383,12 +384,15 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   });
   guard(el, getAuth);
 
+  let back = null; // ce qui avait la main avant l'ouverture
   /** Ouvre la liste, sur un point précis si key est donné ; answer = la zone de réponse est prête. */
   function open(key = null, { answer = false } = {}) {
-    if (el.hidden) handled = 0;
+    const was = el.hidden;
+    if (was) handled = 0;
     el.hidden = false, menu = false;
     if (key) current = key;
-    onOpen();
+    onOpen(); // une autre fiche se ferme : elle a rendu la main
+    if (was) back = holdFocus();
     render();
     if (!answer) return box.focus({ preventScroll: true }), load();
     eager = !box.querySelector(".q-opt, .td-reply textarea");
@@ -396,7 +400,10 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     load();
   }
   function close() {
+    const inside = el.contains(document.activeElement);
     el.hidden = true, menu = false, current = null;
+    if (inside) back?.();
+    back = null;
   }
   setInterval(() => (count(), local.size && render()), 60_000); // un point remis à plus tard revient tout seul
 

@@ -8,7 +8,7 @@ import { LOCALE, TZ } from "./locale.js";
 import { SILENT } from "./reach.js";
 import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
-import { WAITS, isOff, offNote } from "./work.js";
+import { WAITS, busyOn, isOff, offNote } from "./work.js";
 import { holdFocus, keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
 import { createUndo } from "./undo.js";
@@ -465,8 +465,10 @@ ${esc(detail.raw.description)}</textarea></label>
     // Ce qui se défait part tout de suite, avec « Annuler » dans le message ; le reste passe par une question.
     if (act === "issue-done" || act === "issue-cancel") {
       const done = act === "issue-done", to = (status, more) => api(`/api/issues/${b.dataset.issue}/status`, { status, ...more });
-      if (await run(() => to(done ? "done" : "cancelled"), `${b.dataset.label} ${done ? "terminé" : "annulé"}.`, () => to(b.dataset.was, { noStart: true }))) reread();
-      return;
+      const go = async () => (await run(() => to(done ? "done" : "cancelled"), `${b.dataset.label} ${done ? "terminé" : "annulé"}.`, () => to(b.dataset.was, { noStart: true }))) && reread();
+      const busy = busyOn(getData().agents, b.dataset.issue);
+      if (!busy) return go();
+      return ask(b, { text: `${busy.name} travaille encore sur ${b.dataset.label}`, hint: "Changer le statut n’arrête pas forcément son travail.", choices: [{ label: `${done ? "Terminer" : "Annuler"} le ticket`, run: go }] });
     }
     if (act === "pause" || act === "resume") {
       const pause = act === "pause", sid = id;

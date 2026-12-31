@@ -36,6 +36,8 @@ export function createNotes(file = null) {
   const read = async () => (notes ??= new Map(Object.entries((file && (await readJson(file))) || {})));
   return {
     get: async (id) => (await read()).get(id) ?? null,
+    /** L'identifiant qui porte cette valeur, ou null. */
+    whose: async (value) => [...(await read())].find(([, v]) => v === value)?.[0] ?? null,
     async set(id, value) {
       const map = await read();
       if (map.get(id) === value) return;

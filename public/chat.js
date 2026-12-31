@@ -207,11 +207,12 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
       if (t === turn && !current) current = id; // un nouvel essai reprendra la même discussion
       const { runId, queued } = await api(`/api/chat/${id}/message`, { text, key: mark, agentId: who });
       if (key === mark) key = null;
+      if (lost?.key === mark) lost = null; // parti : le même texte, plus tard, sera un nouveau message
       // Écrit pendant l'envoi : ce n'est pas ce qui vient de partir, on le garde.
       if (draftOf(`agent:${who}:discussion`).trim() === text) dropDraft(`agent:${who}:discussion`);
+      if (agentId === who && input.value.trim() === text) input.value = ""; // même bulle refermée puis rouverte entre-temps
       if (t !== turn) return;
       sent = { text, at: new Date(Date.now() - 5000).toISOString(), stopped: false };
-      if (input.value.trim() === text) input.value = "";
       // Le message s'affiche sans attendre la relecture.
       talk = { older: null, ...talk, messages: [...(talk?.messages ?? []), { id: "envoi", role: "user", text, at: new Date().toISOString() }], pending: talk?.pending ?? { runId: queued ? null : runId, live: true, text: "", doing: "", queued: [], at: new Date().toISOString() } };
       draw(true);
@@ -223,7 +224,8 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
       toast(`Ton message à ${name} n’est pas parti : ${e.message}`, false, { ms: 12_000, action: { label: "Revenir", run: () => (show(who, id), giveBack(text)) } });
     } finally {
       busy = false;
-      if (t === turn) sync(), touch || input.focus();
+      sync();
+      if (t === turn && !touch) input.focus();
     }
   }
   async function stop() {

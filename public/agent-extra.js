@@ -236,13 +236,14 @@ ${esc(a.instructions)}</textarea></label>
     let prev = valuesOf(); // ce que le formulaire montrait : seul ce que la personne a touché part
     // Des consignes longues ne se perdent pas en changeant d'onglet ou de page.
     const field = form.elements.instructions, note = form.querySelector(".tk-resumed"), key = `agent:${a.id}:consignes`, kept = draftInfo(key);
+    let from = kept?.from; // les consignes de Multica dont part ce brouillon
     if (kept && kept.text !== prev.instructions) {
       field.value = kept.text;
       note.hidden = false;
       note.innerHTML = `<span>Tes consignes non enregistrées du ${when(kept.at)} sont reprises.${kept.from !== undefined && kept.from !== prev.instructions ? " <b>Elles ont changé dans Multica depuis</b> : compare avant d’enregistrer." : ""}</span><button type="button">Revenir à celles de Multica</button>`;
-      note.querySelector("button").addEventListener("click", () => (dropDraft(key), (field.value = prev.instructions), (note.hidden = true), field.focus()));
+      note.querySelector("button").addEventListener("click", () => (dropDraft(key), (from = undefined), (field.value = prev.instructions), (note.hidden = true), field.focus()));
     }
-    field.addEventListener("input", () => (field.value === prev.instructions ? dropDraft(key) : keepDraft(key, field.value, kept?.from ?? prev.instructions)));
+    field.addEventListener("input", () => (field.value === prev.instructions ? dropDraft(key) : keepDraft(key, field.value, from ?? prev.instructions)));
     const submit = form.querySelector("[type=submit]");
     form.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -258,7 +259,7 @@ ${esc(a.instructions)}</textarea></label>
       submit.disabled = true;
       try {
         await api(`/api/agents/${a.id}/update`, diff);
-        prev = next;
+        prev = next, from = undefined;
         if (draftOf(key) === next.instructions) dropDraft(key), (note.hidden = true);
         Object.assign(a, diff);
         if (diff.permission) form.querySelectorAll('.guests, [value="some"]').forEach((x) => x.remove()); // cette liste n'existe plus

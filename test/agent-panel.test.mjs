@@ -86,6 +86,19 @@ test("fiche d'un agent : relue quand son travail change, pas à chaque lecture g
   doc.hidden = false;
 });
 
+test("fiche d'un agent : une relecture ratée est retentée, sans effacer ce qui est affiché", async (t) => {
+  const s = sheet(t);
+  s.panel.init(), await s.reply("/api/me", 200, READY);
+  s.panel.show("a1"), await s.reply("/activity", 200, EMPTY);
+  s.agents[0].work = [{ id: "r1", kind: "direct", issue: null, startedAt: new Date().toISOString() }];
+  s.panel.refresh(), await s.reply("/activity", 500, { error: "Échec : panne" });
+  assert.doesNotMatch(s.body.querySelector(".tab-body").innerHTML, /panne/i);
+  s.panel.refresh(), s.panel.refresh();
+  assert.equal(s.asked("/activity"), 1);
+  await s.reply("/activity", 200, EMPTY), s.panel.refresh();
+  assert.equal(s.asked("/activity"), 0);
+});
+
 test("connexion : sans réponse, on ne dit pas « pas de mot de passe », et on redemande (#123)", async (t) => {
   const s = sheet(t);
   s.panel.init();
@@ -149,6 +162,28 @@ test("discuter : un envoi raté se dit même bulle fermée, et « Revenir » ren
   assert.equal(keys.length, 2);
   assert.equal(keys[0], keys[1], "Multica reconnaît le même envoi");
   fail(new Error("fin")), await pause(), b.stop();
+});
+
+test("discuter : le même texte écrit de nouveau, après un envoi raté puis repris, est un nouveau message", async () => {
+  let ko = true;
+  const b = await bubble((p) => (/message$/.test(p) ? (ko ? new Promise((_, no) => setTimeout(() => no(new Error("panne")), 5)) : { runId: null }) : p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: null }));
+  b.input.value = "ok", b.form.fire("submit"), b.chat.close(), await pause();
+  ko = false, b.says[0][2].action.run(), await pause();
+  for (let k = 0; k < 2; k++) (b.input.value = "ok"), b.form.fire("submit"), await pause();
+  const [lost, again, fresh] = b.calls.filter(([p]) => /message$/.test(p)).map(([, x]) => x.key);
+  assert.equal(lost, again);
+  assert.notEqual(again, fresh, "sinon Multica l'écarterait comme un doublon");
+  b.stop();
+});
+
+test("discuter : bulle refermée puis rouverte pendant l'envoi, le message parti ne reste pas à renvoyer", async () => {
+  let go;
+  const b = await bubble((p) => (/message$/.test(p) ? new Promise((ok) => (go = ok)) : p.includes("?") ? { on: true, sessions: [] } : { messages: [], pending: null }));
+  b.input.value = "Bonjour", b.form.fire("submit"), await pause();
+  b.chat.close(), b.chat.show("a1", "s1"), (b.input.value = "Bonjour"); // rendu par le brouillon
+  go({ runId: null }), await pause();
+  assert.equal(b.input.value, "");
+  b.stop();
 });
 
 test("discuter : « Arrêter » demandé trop tôt part dès que l'exécution est connue (#42)", async () => {

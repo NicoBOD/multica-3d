@@ -9,7 +9,7 @@ import { winsLine } from "./wins.js";
 import { bindDraft, failed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
-import { WAITS, isOff } from "./work.js";
+import { WAITS, busyOn, isOff } from "./work.js";
 import { SILENT, reach, refusal } from "./reach.js";
 import { ask } from "./pick.js";
 import { createUndo } from "./undo.js";
@@ -190,9 +190,10 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
         toStatus(b, { id: issue, identifier: label, status: "blocked", project: known?.project, by: known?.by }, status, `${label} ${STATUS_MSG[status]}.`);
         return true;
       }
-      // Cela se défait : on le fait tout de suite, avec « Annuler » dans le message. Sauf si l'agent est en plein dedans.
+      // Cela se défait : on le fait tout de suite, avec « Annuler » dans le message. Sauf si un agent est en plein dedans.
       const go = () => run(() => api(`/api/issues/${issue}/status`, { status }), `${label} ${STATUS_MSG[status] ?? status}.`, () => api(`/api/issues/${issue}/status`, { status: was, noStart: true }));
-      if (getAgent(agentId)?.work.some((w) => w.issue?.id === issue && !w.queued)) ask(b, { text: `${nameOf()} travaille encore sur ${label}`, hint: "Changer le statut n’arrête pas forcément son travail.", choices: [{ label: `${status === "done" ? "Terminer" : "Annuler"} le ticket`, run: go }] });
+      const busy = busyOn(getAgents(), issue);
+      if (busy) ask(b, { text: `${busy.name} travaille encore sur ${label}`, hint: "Changer le statut n’arrête pas forcément son travail.", choices: [{ label: `${status === "done" ? "Terminer" : "Annuler"} le ticket`, run: go }] });
       else go();
       return true;
     }
@@ -469,13 +470,16 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
         const title = f.elements.title.value, prompt = f.elements.prompt.value;
         const { issue } = await api(`/api/agents/${to}/task`, { title, prompt, files: await uploadAll(f.tray.files) });
         f.tray.set([]);
+        // On a pu changer d'onglet pendant l'envoi : le formulaire affiché n'est plus celui-là.
+        const shown = to === agentId ? body.querySelector(".new-task") : null;
+        if (shown !== f) toast(`Créé : ${issue.identifier}.`);
         f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent a déjà reçu la tâche."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
         // Écrit pendant l'envoi : ce n'est pas ce qui vient de partir, on le garde.
         for (const [n, sent, key] of [["title", title, "titre"], ["prompt", prompt, "tache"]]) {
-          if (f.elements[n].value === sent) f.elements[n].value = "";
+          for (const x of new Set([f, shown])) if (x?.elements[n].value === sent) x.elements[n].value = "";
           if (draftOf(`agent:${to}:${key}`) === sent) dropDraft(`agent:${to}:${key}`);
         }
-        activity = null;
+        if (to === agentId) (stale = true), freshen();
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
         const field = f.querySelector("textarea"), text = field.value, key = `ticket:${f.dataset.issue}`;
@@ -592,9 +596,9 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       if (!agentId) return;
       renderHead();
       if (faith !== isMuslim()) (faith = isMuslim()), body.querySelector(".wear-at") && dress();
+      if (!live) return;
       const now = workOf(getAgent(agentId));
-      if (!live || now === seen) return;
-      (seen = now), (stale = true);
+      if (now !== seen) (seen = now), (stale = true);
       freshen();
     },
   };

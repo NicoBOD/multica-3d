@@ -7,6 +7,8 @@ const OTHER = ["clipboard-list", "ticket", "tickets"];
 
 /** Sa machine est éteinte : ce qu'on lui confie attend qu'elle se rallume, même s'il est aussi bloqué. */
 export const isOff = (a) => Boolean(a?.off || a?.state === "offline");
+/** L'agent en plein travail sur ce ticket, s'il y en a un : changer son statut mérite alors une question. */
+export const busyOn = (agents, issue) => agents.find((a) => a.work?.some((w) => w.issue?.id === issue && !w.queued));
 /** À mettre après son nom, dans une liste où l'on choisit un agent. */
 export const OFF = " (hors ligne)", offNote = (a) => (isOff(a) ? OFF : "");
 export const WAITS = "Sa machine est éteinte : le travail partira quand elle se rallumera.";
