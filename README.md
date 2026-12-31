@@ -40,6 +40,7 @@ Ajoutez `DEMO_WRITE=1` pour essayer aussi d’écrire dans les tickets : rien n�
 - **Revoir une journée** en accéléré, et suivre la consommation par agent et par modèle.
 - **Tout retrouver** avec `Ctrl+K`, et comprendre chaque bouton grâce à son explication.
 - **Emporter le bureau** sur votre téléphone, avec des notifications.
+- **Choisir vos couleurs** : clair, sépia, sombre, ou comme l’appareil.
 
 | « À toi de jouer » | Le tableau Kanban |
 | --- | --- |

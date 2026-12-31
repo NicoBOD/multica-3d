@@ -41,7 +41,7 @@ body[data-view="board"] #side { display: none; }
 
 .b-body { flex: 1; min-height: 0; position: relative; overflow: hidden; outline: 0; }
 .b-body[data-layout="none"], .b-body[data-layout="list"] { overflow-y: auto; }
-.b-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
+.b-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 3px; box-shadow: var(--rim); }
 .b-key { flex: none; color: var(--muted); font-size: var(--xs); font-variant-numeric: tabular-nums; }
 .b-more { width: 100%; min-height: max(32px, var(--tap)); border-color: transparent; background: transparent; color: var(--muted); font-size: var(--xs); }
 .b-more:hover { background: var(--soft); color: var(--text); }
@@ -122,7 +122,7 @@ body[data-view="board"] #side { display: none; }
 .b-dragging [data-zone].b-over:not(.no) { box-shadow: inset 0 0 0 2px var(--accent); }
 .b-dragging [data-zone].no { opacity: 0.45; }
 .b-dragging [data-zone]:is(.b-over, .no)[data-hint]:not([data-hint=""])::after {
-  content: attr(data-hint); position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; padding: 6px 10px; border-radius: 8px; background: var(--text); color: var(--panel); font-size: var(--xs); font-weight: 600; text-align: center; pointer-events: none;
+  content: attr(data-hint); position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; padding: 6px 10px; border-radius: 8px; background: var(--tip-bg); color: var(--tip-text); font-size: var(--xs); font-weight: 600; text-align: center; pointer-events: none;
 }
 .b-dragging .folded[data-zone].no::after { display: none; }
 
@@ -199,7 +199,7 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .g-rows li > .b-open { position: sticky; left: 0; z-index: 2; flex: none; width: var(--names); height: 37px; padding: 0 14px; border-radius: 0; background: var(--panel); border-right: 1px solid var(--line-2); font-size: var(--sm); }
 .g-rows li:hover > .b-open { background: var(--panel-2); }
 .g-lane { flex: none; position: relative; }
-.g-bar { position: absolute; top: 9px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: var(--c); }
+.g-bar { position: absolute; top: 9px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: var(--c); box-shadow: var(--rim); }
 .g-bar:hover { filter: brightness(1.12); }
 .g-bar.done { opacity: 0.55; }
 .g-bar.late { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--bad); }

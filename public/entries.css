@@ -34,12 +34,12 @@
 #new-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 46; width: 300px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 76px); }
 
 /* Explications */
-.tip { position: fixed; inset: auto; margin: 0; z-index: 90; display: none; max-width: min(300px, calc(100vw - 12px)); padding: 9px 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); line-height: 1.45; box-shadow: var(--shadow); overflow: visible; }
+.tip { position: fixed; inset: auto; margin: 0; z-index: 90; display: none; max-width: min(300px, calc(100vw - 12px)); padding: 9px 12px; border: 0; border-radius: 9px; background: var(--tip-bg); color: var(--tip-text); font-size: var(--sm); line-height: 1.45; box-shadow: var(--shadow); overflow: visible; }
 .tip.on { display: block; animation: tip-in 120ms ease-out; }
 .tip b { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 2px; font-weight: 600; }
-.tip kbd { flex: none; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / 0.18); font-size: var(--xs); line-height: 18px; opacity: 1; }
+.tip kbd { flex: none; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, currentColor 18%, transparent); font-size: var(--xs); line-height: 18px; opacity: 1; }
 .tip span { display: block; }
-.tip em { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgb(255 255 255 / 0.22); color: #f3d68b; font-style: normal; }
+.tip em { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px solid color-mix(in srgb, var(--tip-text) 22%, transparent); color: var(--tip-note); font-style: normal; }
 @keyframes tip-in { from { opacity: 0; } }
 .ask-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 7px 12px; background: #f0c659; color: #2b2208; font-size: var(--sm); line-height: 1.35; }
 dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: -50% 0; width: max-content; max-width: calc(100vw - 16px); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -127,7 +127,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 
 /* Imprimer un ticket, un document ou l'historique : le contenu en entier, noir sur blanc, sans menus ni zone d'écriture. */
 @media print {
-  :root { --bg: #fff !important; --panel: #fff !important; --panel-2: #f4f4f4 !important; --soft: #eee !important; --text: #000 !important; --muted: #444 !important; --line: #ccc !important; --line-2: #999 !important; --accent: #000 !important; }
+  :root { color-scheme: light !important; --bg: #fff !important; --panel: #fff !important; --panel-2: #f4f4f4 !important; --soft: #eee !important; --text: #000 !important; --muted: #444 !important; --line: #ccc !important; --line-2: #999 !important; --accent: #000 !important; }
   body { display: block; height: auto; padding: 0; overflow: visible; }
   body > :not(main, dialog[open]), #side, #furnish, #stage > :not(.tk, #multica, #history, #home, #agenda, #grid2d, #board),
   #stage:has(.tk:not([hidden])) > :not(.tk), #multica.open .x-list, .tk :is(.tk-bar button, .tk-foot, .tk-tabs, .tk-tools, .tk-acts, .tk-quick, .tk-under, .tk-more, .tk-offers), #multica :is(.x-actions, .x-back, .x-tabs, .x-menu), #history :is(.h-top, .h-chips, .h-bulk, .h-found, [data-part="more"]) { display: none !important; }

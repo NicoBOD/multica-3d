@@ -109,6 +109,7 @@ export const TIPS = {
   ailleurs: t("Seulement dans Multica", "Les réglages qui n’existent que sur le site de Multica : compte, abonnement, services reliés."),
   muslim: t("Mode muslim", "Change les tenues, le décor et les couleurs, et ajoute la salle de prière. Rien ne change dans Multica."),
   personnage: t("Mon personnage", "Ton prénom et ta silhouette pendant la visite à pied."),
+  couleurs: t("Couleurs", "Clair, sépia ou sombre. La scène 3D garde les siennes."),
   disposition: t("Disposition", "Met devant les pages utiles à ton usage. Le reste passe sous « Tout voir » ; rien ne change dans Multica."),
   preparer: t("Préparer mon Multica", "Une liste d’actions, de tâches et d’étapes pour cet usage. Tu coches ce que tu veux créer."),
   idee: t("Demande prête", "Se pose dans le champ. Complète-la, puis choisis « Confier »."),

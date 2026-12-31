@@ -47,6 +47,7 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 @keyframes tk-pulse { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--working) 55%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
 
 .tk-face { display: inline-grid; place-items: center; background: hsl(var(--h) 34% 84%); color: hsl(var(--h) 45% 24%); font-size: var(--xs); font-weight: 650; letter-spacing: 0.02em; }
+@media screen { [data-theme="sombre"] .tk-face:not(.plain) { background: hsl(var(--h) 28% 27%); color: hsl(var(--h) 60% 86%); } }
 .tk-face.plain { background: var(--soft); color: var(--muted); }
 .tk-face.plain .i { width: 60%; height: 60%; }
 
@@ -64,7 +65,7 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 .tk-labels { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .tk-label { display: inline-flex; align-items: center; gap: 5px; }
 .tk-label i, .tk-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
-.tk-label i { background: var(--line-2); }
+.tk-label i { background: var(--line-2); box-shadow: var(--rim); }
 .tk-prio { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .tk-prio i { width: 3px; height: 5px; border-radius: 1px; background: var(--line-2); }
 .tk-prio i:nth-child(2) { height: 8px; } .tk-prio i:nth-child(3) { height: 12px; }
@@ -176,7 +177,7 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 
 /* ---------- images et fichiers ---------- */
 .md-img { display: block; min-height: 0; margin: 6px 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); cursor: zoom-in; }
-.md-img img { display: block; max-width: 100%; max-height: 340px; min-height: 40px; object-fit: contain; }
+.md-img img { display: block; max-width: 100%; max-height: 340px; min-height: 40px; background: #fbfcfb; object-fit: contain; } /* fond clair : un dessin noir transparent se lit aussi en sombre */
 .tk-files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
 .tk-files .md-img { margin: 0; }
 .tk-files .md-img img { width: auto; height: 132px; max-width: 240px; object-fit: cover; }
@@ -186,7 +187,7 @@ body:has(.tk:not([hidden])) .toast { bottom: 150px; } /* au-dessus de la zone d'
 .md-file small { color: var(--muted); font-size: var(--xs); font-weight: 400; white-space: nowrap; }
 .tk-tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 10px 8px; }
 .tk-file { display: inline-flex; align-items: center; gap: 8px; max-width: 260px; padding: 5px 5px 5px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); font-size: var(--xs); }
-.tk-file img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; }
+.tk-file img { width: 38px; height: 38px; border-radius: 6px; background: #fbfcfb; object-fit: cover; }
 .tk-file span { min-width: 0; overflow-wrap: anywhere; }
 .tk-file small { display: block; color: var(--muted); }
 .tk-file button { min-width: var(--tap); width: 26px; min-height: max(26px, var(--tap)); padding: 0; border-color: transparent; background: transparent; }

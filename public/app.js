@@ -42,6 +42,7 @@ import { createHealth, status as linkStatus } from "./health.js";
 import { digitOf } from "./keys.js";
 import { later, lazy, only, preload } from "./lazy.js";
 import { keep } from "./kept.js";
+import { createColors, syncBar } from "./theme.js";
 
 const STATES = {
   working: { label: "Au travail", group: "Au travail" },
@@ -1129,7 +1130,7 @@ function syncMuslim() {
   const on = isMuslim();
   $("#muslim").checked = on;
   document.documentElement.dataset.world = on ? "islam" : "ville";
-  $('meta[name="theme-color"]').content = on ? "#1f4a38" : "#262c2a"; // la barre du téléphone suit celle du bureau
+  syncBar();
   $("#muslim-wear").value = wearMode();
   $("#muslim-wear-row").hidden = $("#muslim-room").hidden = !on;
   // Les robots ne savent pas prier : ce mode montre toujours des humains.
@@ -1162,6 +1163,7 @@ function showPrayerRoom() {
   office.goTo("repos");
 }
 $("#muslim").addEventListener("change", (e) => switchMuslim(e.target.checked));
+createColors($("#colors"));
 $("#muslim-wear").addEventListener("change", (e) => {
   setWearMode(e.target.value);
   office.refreshWear();
@@ -1312,6 +1314,7 @@ const palette = createPalette({
     { icon: "chart-column", label: "Consommation des agents", run: () => usage.open() },
     { icon: "history", label: "Revoir la journée en accéléré", run: () => openReplay() },
     { icon: "layout-grid", label: "Changer de disposition : essentiel, développement, marketing, réseaux sociaux, serveurs", run: () => (setView("home"), chooseLayout($("[data-hm=layout]"))) },
+    { icon: "palette", label: "Couleurs de l’interface : clair, sépia, sombre", run: () => (($(".settings").open = true), $("#colors").focus()) },
     { icon: "building-2", label: "Voir tout le bureau", run: () => goPlace("tout") },
     { icon: "armchair", label: "Aménager le bureau : sol, séparations, place des pièces", run: () => furnish.show("interieur") },
     { icon: "building-2", label: "Changer la façade : styles de bâtiment", run: () => furnish.show("facade") },
