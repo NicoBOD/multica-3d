@@ -2,6 +2,7 @@
 // todas as issues em ordem de atividade. Lido sob demanda (só quando alguém
 // abre a aba) e guardado em cache por 1–2 minutos para não pesar na CLI.
 
+import { reasonOf } from "./cli.mjs";
 import { BAD, LIVE, OK, short } from "./today.mjs";
 
 const DAY = 86400_000;
@@ -26,7 +27,7 @@ export function createHistory({ multica, redact, getSnapshot, today }) {
     const hit = cache.get(key);
     if (fresh || !hit || !("value" in hit)) return refresh(key, fn);
     // Une relecture d'arrière-plan qui échoue laisse la valeur gardée ; sans ce catch, elle arrêterait le serveur.
-    if (!hit.pending && Date.now() - hit.at >= ttl) refresh(key, fn).catch((e) => console.error(`historique (${key}) : ${redact(short(e.stderr || e.message))}`));
+    if (!hit.pending && Date.now() - hit.at >= ttl) refresh(key, fn).catch((e) => console.error(`historique (${key}) : ${redact(reasonOf(e))}`));
     return hit.value;
   }
   function refresh(key, fn) {

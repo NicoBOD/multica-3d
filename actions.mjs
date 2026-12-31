@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
+import { refusedIn } from "./cli.mjs";
 import { hostAllowed, readHosts } from "./config.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
 import { sendJson } from "./static.mjs";
@@ -258,11 +259,11 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         if (!ID.test(m[1]) || !String(text ?? "").trim()) return send(res, 400, { error: "Écris la consigne." }), true;
         // A menção é o que acorda o agente: comentário sem menção não dispara run.
         const mention = agentId && ID.test(agentId) ? `[@${String(agentName ?? "agent").replace(/[[\]]/g, "")}](mention://agent/${agentId}) ` : "";
-        await withTempFile(mention + String(text) + FOOTER, (file) =>
+        const refused = refusedIn(await withTempFile(mention + String(text) + FOOTER, (file) =>
           multica(["issue", "comment", "add", m[1], "--content-file", file, "--allow-external-file"]),
-        );
-        if (mention) onStart(agentId, "Répond à un commentaire");
-        return send(res, 200, { ok: true }), true;
+        )).includes(agentId);
+        if (mention && !refused) onStart(agentId, "Répond à un commentaire");
+        return send(res, 200, { ok: true, ...(refused ? { refused } : {}) }), true;
       }
       if ((m = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;

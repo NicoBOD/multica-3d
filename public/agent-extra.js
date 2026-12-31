@@ -61,10 +61,10 @@ export function renderConversation(tb, { agent, api, flash }) {
     if (btn.disabled) return; // Ctrl+Entrée pendant un envoi
     btn.disabled = true;
     try {
-      await api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name });
+      const { issue } = await api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name });
       if (ta.value === text) ta.value = "";
       if (draftOf(key) === text) dropDraft(key);
-      flash("Message envoyé ; l’agent a été réveillé.");
+      flash(issue?.refused ? "Message envoyé, mais Multica n’a pas voulu réveiller cet agent." : "Message envoyé ; l’agent a été réveillé.", !issue?.refused);
       await load();
     } catch (err) {
       flash(failed(err), false);

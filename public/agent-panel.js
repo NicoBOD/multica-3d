@@ -417,9 +417,9 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
         activity = null;
       } else if (f.classList.contains("instruct")) {
         const a = getAgent(agentId);
-        await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
+        const { refused } = await api(`/api/issues/${f.dataset.issue}/comment`, { text: f.querySelector("textarea").value, agentId, agentName: a?.name });
         dropDraft(`ticket:${f.dataset.issue}`);
-        flash("Consigne envoyée ; l’agent a été réveillé.");
+        flash(refused ? "Consigne envoyée, mais Multica n’a pas voulu réveiller cet agent." : "Consigne envoyée ; l’agent a été réveillé.", !refused);
         f.reset();
         f.hidden = true;
       }
