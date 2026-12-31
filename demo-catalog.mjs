@@ -56,7 +56,7 @@ export function createDemoCatalog({ agents, issues }) {
     id: uid(910 + i, "9"), title, folder_id, visibility: "workspace", revision: 4, version_count: 3, content: `# ${title}\n\nTexte de démonstration.\n\n## À retenir\n\n- Des phrases courtes\n- **Une idée** par paragraphe\n- Pas de jargon`, created_by_type: "member", created_by_id: me.user_id, updated_by_type: "agent", updated_by_id: agents[1].id, created_at: ago(700), updated_at: ago(12 + i * 40),
   }));
   docs.push({ ...docs[0], id: uid(913, "9"), title: "Mes brouillons", visibility: "private", content: "# Mes brouillons\n\nVisible par une seule personne." });
-  const folders = [{ id: uid(900, "9"), title: "Vie de l’équipe", parent_id: null, visibility: "workspace" }];
+  const folders = [{ id: uid(900, "9"), title: "Vie de l’équipe", parent_id: null, visibility: "workspace" }, { id: uid(901, "9"), title: "Archives", parent_id: uid(900, "9"), visibility: "workspace" }];
 
   const quick = [["Relire", 9, "Relis ce ticket et liste ce qui manque avant de le terminer."], ["Résumer", 0, "Résume ce ticket en cinq lignes, sans jargon."], ["Traduire", 5, "Traduis le dernier commentaire en anglais."]].map(([name, a, prompt], i) => ({ id: uid(750 + i, "7"), name, prompt, description: i ? "" : "Un deuxième regard avant de clore.", assignee_type: "agent", assignee_id: agents[a].id, visibility: i ? "private" : "public", status: i === 2 ? "archived" : "active", use_count: 12 - i * 4, last_used_at: ago(20 + i), created_at: ago(600) }));
 
@@ -78,6 +78,11 @@ export function createDemoCatalog({ agents, issues }) {
 
   const inbox = [["agent_question", "Deux chiffres diffèrent selon les sources : 12 % ou 14 % de visiteurs en plus. Lequel je publie ?\n\nJe conseille 12 % : c’est celui de l’office du tourisme.", 3], ["new_comment", "Le rapport est prêt, je l’ai joint au ticket.", 6], ["task_failed", "L’outil n’a pas répondu à temps.", 5], ["mentioned", "@Camille, peux-tu valider le titre ?", 7]].map(([type, summary, n], i) => ({ id: uid(950 + i, "9"), type, title: issues[n].title, summary, issue_id: issues[n].id, issue_identifier: issues[n].identifier, ...(i ? {} : { comment_id: ASKED }), actor_type: "agent", actor_id: agents[n].id, actor: agents[n].name, read: i > 1, created_at: ago(i * 5 + 1) }));
 
+  /** « 1d » ou une date : Multica rend toujours une date. */
+  const untilOf = (v) => {
+    const hours = { "30m": 0.5, "3h": 3, "1d": 24, "1w": 168 }[v];
+    return hours ? ago(-hours) : v;
+  };
   const wasRead = new Map(inbox.map((n) => [n.id, n.read]));
   const wakeUp = () => inbox.filter((n) => n.touched && (Date.now() - n.touched > 15 * 60_000 || Date.parse(n.until ?? NaN) <= Date.now())).forEach((n) => Object.assign(n, { box: undefined, until: undefined, touched: 0, read: wasRead.get(n.id) }));
 
@@ -156,7 +161,7 @@ export function createDemoCatalog({ agents, issues }) {
         if (!hits.length) return undefined;
         for (const n of hits) {
           if (b === "read" || b === "unread") n.read = b === "read";
-          else Object.assign(n, { box: { archive: "archived", snooze: "snoozed" }[b], until: flag(args, "--until") });
+          else Object.assign(n, { box: { archive: "archived", snooze: "snoozed" }[b], until: untilOf(flag(args, "--until")) });
           n.touched = Date.now();
         }
         return { action: b, count: hits.length };
@@ -204,7 +209,9 @@ export function createDemoCatalog({ agents, issues }) {
     if (two === "issue list" && args.some((x) => String(x).startsWith("--fields=")) && !args.includes("--status")) {
       // La liste filtrée de la vue « Multica » (options écrites « --option=valeur »).
       const want = (i) => (!flag(args, "--status") || flag(args, "--status").split(",").includes(i.status)) && (!flag(args, "--priority") || i.priority === flag(args, "--priority")) && (!flag(args, "--project") || i.project_id === flag(args, "--project")) && (!flag(args, "--assignee-id") || i.assignee_id === flag(args, "--assignee-id"));
-      const list = issues.map(full).filter(want);
+      const rank = { priority: (i) => ["urgent", "high", "medium", "low", "none"].indexOf(i.priority ?? "none"), due_date: (i) => i.due_date, title: (i) => i.title, created_at: (i) => i.created_at }[flag(args, "--sort")] ?? (() => null), way = flag(args, "--direction") === "desc" ? -1 : 1;
+      const order = (x, y) => (x == null || y == null ? (x == null) - (y == null) : (typeof x === "string" ? x.localeCompare(y, "fr") : x - y) * way); // sans échéance : à la fin dans les deux sens
+      const list = issues.map(full).filter(want).sort((x, y) => order(rank(x), rank(y)));
       return { issues: list, has_more: false, total: list.length };
     }
     return undefined;

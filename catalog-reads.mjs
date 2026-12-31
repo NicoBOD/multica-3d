@@ -8,6 +8,7 @@
 // { issue, text } { section, id, text } { tag, tone } { color, text } { url }.
 
 import { cronText } from "./public/cron.js";
+import { EVENTS } from "./catalog-actions.mjs";
 import { ID, mark, markOfOptions, markOfSteps, on, oneLine, opt, tail } from "./catalog-fields.mjs";
 
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
@@ -15,14 +16,24 @@ const PROJECT_STATUS = { planned: ["Prévu", "muted"], in_progress: ["En cours",
 const RUN = { completed: ["Terminée", "ok"], failed: ["Échouée", "bad"], cancelled: ["Annulée", "muted"], running: ["En cours", "live"], dispatched: ["Démarrage", "live"], queued: ["En file", "muted"], skipped: ["Passée", "muted"], issue_created: ["Ticket créé", "ok"] };
 const CATEGORY = { backlog: "En réserve", unstarted: "À faire", todo: "À faire", started: "En cours", in_progress: "En cours", in_review: "En revue", blocked: "Bloqué", done: "Terminé", closed: "Fermé", cancelled: "Annulé" };
 const PROPERTY_TYPE = { text: "Texte", number: "Nombre", select: "Choix unique", multi_select: "Choix multiples", date: "Date", checkbox: "Case à cocher", url: "Lien", actor: "Personne", multi_actor: "Plusieurs personnes", multi_text: "Plusieurs textes", multi_url: "Plusieurs liens" };
-const INBOX = { agent_question: "Question d’un agent", mentioned: "Mention", new_comment: "Commentaire", issue_assigned: "Ticket attribué", assignee_changed: "Responsable changé", issue_created: "Ticket créé", task_failed: "Exécution échouée" };
+// Les types de message de Multica 0.17.4, les plus courants d'abord.
+const INBOX = {
+  agent_question: "Question d’un agent", mentioned: "Mention", new_comment: "Commentaire", issue_assigned: "Ticket attribué", unassigned: "Plus responsable", assignee_changed: "Responsable changé", issue_created: "Ticket créé", issue_subscribed: "Abonnement à un ticket",
+  status_changed: "Statut changé", priority_changed: "Priorité changée", start_date_changed: "Début changé", due_date_changed: "Échéance changée", task_failed: "Exécution échouée", reaction_added: "Réaction", question_follow_up: "Question à reprendre", issue_snoozed: "Rappel",
+  children_done: "Sous-tickets terminés", blockers_done: "Tickets attendus terminés", doc_comment: "Commentaire dans un document", doc_mentioned: "Mention dans un document", quick_create_done: "Ticket créé par un agent", quick_create_failed: "Création par un agent échouée", quick_create_unconfirmed: "Création par un agent à vérifier",
+  autopilot_paused: "Tâche planifiée en pause", autopilot_quota_exceeded: "Limite des tâches planifiées atteinte", project_owner_joined: "Propriétaire entré dans un projet", app_action_requested: "Application : accord demandé", app_action_reminder: "Application : accord bientôt périmé", app_action_result: "Application : résultat", app_connect_requested: "Application à relier", app_tool_calls_quota_exceeded: "Limite des applications atteinte",
+};
+// Multica n'écrit plus ceux-là, mais une vieille boîte peut en garder.
+const INBOX_OLD = { review_requested: "Relecture demandée", task_completed: "Exécution terminée", agent_blocked: "Agent bloqué", agent_completed: "Agent qui a fini" };
+const inboxType = (t) => INBOX[t] ?? INBOX_OLD[t] ?? String(t ?? "message").replaceAll("_", " ");
 const ACTIVITY = {
   created: "a créé le ticket", status_changed: "a changé le statut", priority_changed: "a changé la priorité", assignee_changed: "a changé le responsable", title_changed: "a changé le titre", description_updated: "a modifié la description",
   start_date_changed: "a changé la date de début", due_date_changed: "a changé l’échéance", project_changed: "a changé le projet", label_added: "a ajouté une étiquette", label_removed: "a retiré une étiquette", parent_changed: "a changé le ticket parent", stage_changed: "a changé l’étape",
   blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a annulé une exécution", task_rerun: "a relancé une exécution", task_reassigned: "a confié l’exécution à un autre agent",
   squad_leader_evaluated: "a évalué le travail de l’équipe", squad_handoff: "a passé le relais", duplicate_marked: "a marqué un doublon", duplicate_unmarked: "n’est plus un doublon", duplicate_added: "a reçu un doublon", duplicate_removed: "a perdu un doublon",
 };
-const EVENT = { "task.completed": "exécution terminée", "task.failed": "exécution échouée", "task.cancelled": "exécution annulée", "task.started": "exécution démarrée", "task.queued": "exécution en file", "comment.created": "nouveau commentaire", "issue.status_changed": "statut changé", "issue.assignee_changed": "responsable changé", "issue.updated": "ticket modifié", "issue.labels_changed": "étiquettes changées" };
+const EVENT = Object.fromEntries(EVENTS);
+const DELIVERY = { queued: ["En file", "muted"], dispatched: ["Transmise", "ok"], ignored: ["Ignorée", "muted"], rejected: ["Refusée", "bad"], failed: ["Échouée", "bad"] };
 const ICONS = { dotted: "Cercle pointillé", circle: "Cercle vide", half: "À moitié plein", three_quarters: "Presque plein", check: "Coche", slash: "Barré", cross: "Croix" };
 const SHARED = { workspace: "Tout l’espace de travail", private: "Moi seulement", public: "Tout l’espace de travail", members: "Membres choisis" };
 
@@ -32,6 +43,15 @@ const day = (d) => (d ? { day: String(d).slice(0, 10) } : null);
 const yes = (b) => (b ? "Oui" : "Non");
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 const tokens = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Md` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n ?? 0)).replace(".", ",");
+/** Le chemin de chaque dossier (« 2025 / Factures »), un parent juste avant ce qu'il contient : Map identifiant → chemin. */
+export function folderPaths(folders, clean) {
+  const by = new Map(folders.map((f) => [f.id, f]));
+  const path = (f, seen = new Set()) => (seen.has(f.id) ? [] : [...(by.has(f.parent_id) ? path(by.get(f.parent_id), seen.add(f.id)) : []), clean(f.title ?? "").slice(0, 80)]);
+  return new Map(folders.map((f) => [f.id, path(f)]).sort(([, a], [, b]) => {
+    const k = a.findIndex((x, i) => x !== b[i]);
+    return k < 0 ? a.length - b.length : b[k] === undefined ? 1 : a[k].localeCompare(b[k], "fr", { numeric: true });
+  }).map(([id, p]) => [id, p.join(" / ")]));
+}
 /** Une adresse de dépôt peut contenir un mot de passe : il ne sort pas. */
 export const safeUrl = (u) => String(u ?? "").replace(/^(\w+:\/\/)[^/@]*@/, "$1");
 const facts = (...pairs) => ({ type: "facts", items: pairs.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([label, value]) => ({ label, value })) });
@@ -39,10 +59,17 @@ const facts = (...pairs) => ({ type: "facts", items: pairs.filter(([, v]) => v !
 const delay = (seconds) => [[Math.floor((seconds || 0) / 3600), "h"], [Math.floor(((seconds || 0) % 3600) / 60), "m"], [Math.round((seconds || 0) % 60), "s"]].filter(([n]) => n).map(([n, u]) => n + u).join("");
 /** 5400 s → « 1 h 30 min », pour une phrase. */
 const spoken = (seconds) => delay(seconds).replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${{ h: "h", m: "min", s: "s" }[u]} `).trim();
+/** 259200 s → « 3 jours », 5400 s → « 1 h 30 min » : ce qu'un champ de durée montre, et relit. */
+const lasting = (seconds) => (seconds && seconds % 86_400 === 0 ? plural(seconds / 86_400, "jour") : spoken(seconds));
 // Pourquoi un champ ne se change pas ici (« locked » : champ → raison).
 const MASKED = "il contient un texte masqué par ce bureau. Change-le dans Multica.";
 const EXCLUDED = "cette vue montre tout sauf ces choix. Ce filtre se change avec « Voir en tableau ».";
 const emoji = (u) => (String(u ?? "").startsWith("emoji:") ? String(u).slice(6) : "");
+/** La valeur d'une propriété, comme la commande l'attend. */
+function wireOf({ type, value }) {
+  const one = (x) => (x && typeof x === "object" ? actor(x.type, x.id) : String(x ?? ""));
+  return !Array.isArray(value) ? one(value) : /^multi_(text|url)$/.test(type) ? JSON.stringify(value) : value.map(one).join(",");
+}
 const actor = (type, id) => (type && id ? `${type}:${id}` : "");
 const rowsBlock = (label, items, empty, more = {}) => ({ type: "rows", label, items, empty, ...more });
 
@@ -54,13 +81,14 @@ function wakeWhat(w) {
     const known = { status: "quand le statut change", assignee: "quand le responsable change", label: "quand une étiquette est posée", property: "quand une propriété est remplie", children: "quand les sous-tickets sont finis", pr: "quand la pull request avance", issue: "quand un autre ticket avance" };
     return (w.rule ? known.children : known[conditionOf(w.condition)]) ?? "sur une condition";
   }
-  return { at: "une fois", every: `toutes les ${spoken(w.interval_seconds) || "…"}`, cron: `${lower(cronText(w.cron_expression ?? ""))} (${w.timezone ?? "UTC"})`, event: `sur un événement : ${(w.event_types ?? []).map((e) => EVENT[e] ?? e).join(", ")}` }[w.kind];
+  return { at: "une fois", every: `toutes les ${spoken(w.interval_seconds) || "…"}`, cron: `${lower(cronText(w.cron_expression ?? ""))} (${w.timezone ?? "UTC"})`, event: `sur un événement : ${(w.event_types ?? []).map((e) => (EVENT[e] ? lower(EVENT[e]) : e)).join(", ")}` }[w.kind];
 }
 const STOPPED = { max_fires: "arrêté par Multica : nombre de réveils atteint", loop: "arrêté par Multica : il tournait en boucle", rate: "arrêté par Multica : trop de réveils en une heure" };
 /** Une page de réveils : à venir, ou arrêtés. */
 const wakeups = (stopped) => ({
+  params: [{ name: "fresh", type: "bool" }], // « Actualiser » relit tous les tickets, même ceux lus à l'instant
   calls: {},
-  gather: (c) => c.wakeups.all({ stopped, mine: c.canAct }),
+  gather: (c) => c.wakeups.all({ stopped, mine: c.canAct, fresh: c.params.fresh }),
   view: (got, c) => {
     const timed = (w) => w.next_fire_at && w.kind !== "event" && !w.condition;
     const row = (w) => {
@@ -97,6 +125,7 @@ const POINT = { running: ["En cours", "live"], reported: ["T’a écrit", "ok"],
 const SINCE = [["", "Toutes les dates"], ["1d", "Depuis un jour"], ["1w", "Depuis une semaine"], ["4w", "Depuis quatre semaines"]];
 const id = { name: "id", type: "id", required: true };
 const issueId = { name: "id", type: "issue", required: true };
+const FOUND = 50;
 const ISSUE_FIELDS = "id,identifier,title,status,priority,assignee_type,assignee_id,project_id,updated_at,last_activity_at,due_date";
 
 const issueRow = (i, c) => ({
@@ -108,14 +137,45 @@ const issueRow = (i, c) => ({
   at: i.last_activity_at ?? i.updated_at ?? null,
   open: { section: "tickets", id: i.id },
 });
-const runRow = (r, c) => ({
-  id: r.id,
-  title: r.kind === "chat" ? "Discussion" : r.kind === "autopilot" ? "Tâche planifiée" : "Travail sur un ticket",
-  badge: tag(RUN, r.status),
-  sub: [r.attribution?.initiator?.name ? `demandé par ${c.text(r.attribution.initiator.name, 60)}` : null, r.error || r.failure_reason ? c.text(typeof r.error === "string" && r.error ? r.error : r.failure_reason, 200) : null].filter(Boolean),
-  at: r.created_at,
-  open: { run: { id: r.id, agentId: r.agent_id, kind: r.kind, status: r.status, createdAt: r.created_at, startedAt: r.started_at, completedAt: r.completed_at } },
-});
+/** La recherche de Multica ne connaît que le projet : les autres filtres et le tri se font ici, sur ses 50 réponses. */
+function searched(found, c) {
+  const p = c.params, gone = (i) => !p.closed && [i.status, i.status_category].some((x) => x === "cancelled");
+  const kept = found.filter((i) => (!p.status || i.status === p.status) && (!p.priority || (i.priority ?? "none") === p.priority) && (!p.assignee || i.assignee_id === p.assignee) && !gone(i));
+  const rank = Object.keys(PRIORITY), last = (x) => x ?? "9999";
+  const by = { priority: (a, b) => rank.indexOf(b.priority ?? "none") - rank.indexOf(a.priority ?? "none"), due_date: (a, b) => last(a.due_date).localeCompare(last(b.due_date)), title: (a, b) => a.title.localeCompare(b.title, "fr") }[p.sort];
+  const left = found.length - kept.length;
+  return {
+    rows: (by ? kept.sort(by) : kept).map((i) => issueRow(i, c)), total: null, next: null,
+    note: [found.length >= FOUND ? `Multica rend au plus ${FOUND} résultats : précise ta recherche pour en voir d’autres.` : null, left ? `${plural(left, "résultat")} ${left > 1 ? "masqués" : "masqué"} par les filtres${found.some(gone) ? ", tickets annulés compris" : ""}.` : null].filter(Boolean).join(" ") || null,
+  };
+}
+const RUN_FOR = { chat: "Discussion", autopilot: "Tâche planifiée", doc_comment: "Réponse dans un document", quick_create: "Création d’un ticket" };
+/** `issue` : le ticket, s'il a pu être nommé ; sinon la ligne y mène quand même. */
+const runRow = (r, c, issue) => {
+  const why = c.text(r.trigger_summary, 200);
+  return {
+    id: r.id, key: issue?.identifier ?? null, title: issue ? c.text(issue.title, 200) : RUN_FOR[r.kind] ?? "Travail sur un ticket",
+    badge: tag(RUN, r.status),
+    sub: [why ? `demande : ${why}` : null, r.issue_id ? { section: "tickets", id: r.issue_id, text: "voir le ticket" } : null, r.attribution?.initiator?.name ? `demandé par ${c.text(r.attribution.initiator.name, 60)}` : null, r.error || r.failure_reason ? c.text(typeof r.error === "string" && r.error ? r.error : r.failure_reason, 200) : null].filter(Boolean),
+    at: r.created_at,
+    open: { run: { id: r.id, agentId: r.agent_id, kind: r.kind, status: r.status, createdAt: r.created_at, startedAt: r.started_at, completedAt: r.completed_at } },
+  };
+};
+/** Un message mis de côté : Multica ne rend ni son type, ni son texte, ni s'il est lu, mais quand il revient. */
+function asleep(n, c) {
+  const title = c.text(n.title, 300), key = n.issue_identifier ?? null, news = n.updates ? plural(n.updates, "nouveauté depuis", "nouveautés depuis") : null, w = { id: n.id };
+  return {
+    id: n.id, key, title, sub: [n.snoozed_until ? { prefix: "retour : ", date: n.snoozed_until } : "mis de côté", news].filter(Boolean),
+    inline: {
+      id: n.id, key, title, badge: { tag: "Mis de côté", tone: "muted" },
+      blocks: [
+        facts(["Revient", date(n.snoozed_until)], ["Nouveautés depuis", n.updates || null], ["Ticket", n.issue_id ? { section: "tickets", id: n.issue_id, text: key ?? "Ouvrir" } : null]),
+        { type: "text", label: "Message", text: "", empty: "Multica ne montre pas le texte d’un message mis de côté. Il se lit dans le ticket, ou ici quand il revient." },
+      ],
+      do: [...(n.issue_id ? [{ action: "comment-add", label: "Répondre dans le ticket", with: { id: n.issue_id } }] : []), { action: "inbox-unsnooze", with: w }, { action: "inbox-discard", with: w }, { action: "inbox-archive", with: w }],
+    },
+  };
+}
 const activityRow = (e, c) => ({
   id: e.id,
   key: e.issue_identifier ?? null,
@@ -137,16 +197,19 @@ export const READS = {
     params: [
       { name: "q", type: "text", max: 200 }, { name: "status", type: "slug" }, { name: "priority", type: "enum", options: Object.entries(PRIORITY) }, { name: "project", type: "id" }, { name: "assignee", type: "id" },
       { name: "sort", type: "enum", options: [["updated", ""], ["created_at", ""], ["priority", ""], ["due_date", ""], ["title", ""]] }, { name: "closed", type: "bool" }, { name: "offset", type: "int", max: 100_000 },
+      { name: "count", type: "int", min: 1, max: 100 }, // une relecture rend d'un coup ce qui était déjà chargé
     ],
+    // Pour Multica, « urgent » vaut 0 et « sans priorité » 4 : c'est l'ordre croissant qui met les urgents et les retards devant.
     calls: (p) => ({
       list: p.q
-        ? ["issue", "search", "--limit=50", "--include-closed", opt("--project", "project"), tail("q")]
-        : ["issue", "list", "--limit=50", `--fields=${ISSUE_FIELDS}`, opt("--status", "status"), opt("--priority", "priority"), opt("--project", "project"), opt("--assignee-id", "assignee"),
-          ...(p.sort && p.sort !== "updated" ? [opt("--sort", "sort"), ...(p.sort === "title" ? ["--direction=asc"] : ["--direction=desc"])] : ["--sort=created_at", "--direction=desc"]), on("--include-closed", "closed"), opt("--offset", "offset")],
+        ? ["issue", "search", `--limit=${FOUND}`, "--include-closed", opt("--project", "project"), tail("q")]
+        : ["issue", "list", p.count ? opt("--limit", "count") : "--limit=50", `--fields=${ISSUE_FIELDS}`, opt("--status", "status"), opt("--priority", "priority"), opt("--project", "project"), opt("--assignee-id", "assignee"),
+          ...(["priority", "due_date", "title"].includes(p.sort) ? [opt("--sort", "sort"), "--direction=asc"] : ["--sort=created_at", "--direction=desc"]), on("--include-closed", "closed"), opt("--offset", "offset")],
     }),
     view: ({ list }, c) => {
       const items = c.rows(list, "issues");
-      return { rows: items.map((i) => issueRow(i, c)), total: list.total ?? null, next: list.has_more && !c.params.q ? { offset: (c.params.offset ?? 0) + items.length } : null };
+      if (c.params.q) return searched(items, c);
+      return { rows: items.map((i) => issueRow(i, c)), total: list.total ?? null, next: list.has_more ? { offset: (c.params.offset ?? 0) + items.length } : null };
     },
   },
   issue: {
@@ -186,24 +249,30 @@ export const READS = {
     }),
   },
   "issue-comments": {
-    params: [issueId],
-    calls: { got: ["issue", "comment", "list", "{id}", "--recent=30"] },
-    view: ({ got }, c) => ({
-      blocks: [{
-        type: "comments", label: "Commentaires", empty: "Aucun commentaire.",
-        items: c.rows(got, "comments").filter((x) => x.type !== "system").map((x) => ({
-          id: x.id, who: c.who(x.author_type, x.author_id), at: x.created_at, reply: Boolean(x.parent_id), text: c.text(x.content, 20_000),
-          tags: [x.pinned_at ? { tag: "Épinglé", tone: "warn" } : null, x.resolved_at ? { tag: "Résolu", tone: "ok" } : null].filter(Boolean),
-          values: { content: c.raw(x.content) },
-          do: [
-            { action: "comment-add", label: "Répondre", with: { id: c.params.id, parent: x.id }, blank: true }, { action: "comment-edit", with: { comment: x.id, revision: x.revision } },
-            { action: x.pinned_at ? "comment-unpin" : "comment-pin", with: { comment: x.id } },
-            ...(x.parent_id ? [] : [{ action: x.resolved_at ? "comment-unresolve" : "comment-resolve", with: { comment: x.id } }]), { action: "comment-delete", with: { comment: x.id } },
-          ],
-        })),
-      }],
-      do: [{ action: "comment-add", with: { id: c.params.id } }],
-    }),
+    params: [issueId, { name: "recent", type: "int", min: 30, max: 500 }],
+    calls: (p) => ({ got: ["issue", "comment", "list", "{id}", p.recent ? opt("--recent", "recent") : "--recent=30", "--full"] }),
+    spare: "--full", // sans elle, Multica replie les discussions résolues ; une version plus ancienne ne la connaît pas
+    view: ({ got }, c) => {
+      const all = c.rows(got, "comments").filter((x) => x.type !== "system"), asked = c.params.recent ?? 30, more = asked < 500 && all.filter((x) => !x.parent_id).length >= asked;
+      return {
+        blocks: [{
+          type: "comments", label: "Commentaires", empty: "Aucun commentaire.", note: more ? `Les ${asked} discussions les plus récentes.` : null,
+          items: all.map((x) => ({
+            id: x.id, who: c.who(x.author_type, x.author_id), at: x.created_at, reply: Boolean(x.parent_id), text: c.text(x.content, 20_000),
+            tags: [x.pinned_at ? { tag: "Épinglé", tone: "warn" } : null, x.resolved_at ? { tag: "Résolu", tone: "ok" } : null, x.folded_count ? { tag: `${plural(x.folded_count, "réponse repliée", "réponses repliées")} par Multica`, tone: "warn" } : null].filter(Boolean),
+            values: { content: c.raw(x.content) },
+            do: [
+              { action: "comment-add", label: "Répondre", with: { id: c.params.id, parent: x.id }, blank: true }, { action: "comment-edit", with: { comment: x.id, revision: x.revision } },
+              { action: x.pinned_at ? "comment-unpin" : "comment-pin", with: { comment: x.id } },
+              ...(x.parent_id ? [] : [{ action: x.resolved_at ? "comment-unresolve" : "comment-resolve", with: { comment: x.id } }]), { action: "comment-delete", with: { comment: x.id } },
+            ],
+          })),
+        }],
+        // La page suivante contient aussi celle-ci : elle la remplace.
+        ...(more ? { next: { recent: Math.min(500, asked + 30) }, more: "Voir les discussions plus anciennes" } : {}), whole: true,
+        do: [{ action: "comment-add", with: { id: c.params.id } }],
+      };
+    },
   },
   "issue-labels": {
     params: [issueId],
@@ -218,10 +287,10 @@ export const READS = {
     calls: { got: ["issue", "property", "list", "{id}"], "meta?": ["issue", "metadata", "list", "{id}"] },
     view: ({ got, meta }, c) => ({
       blocks: [
-        rowsBlock("Propriétés", c.rows(got, "properties").map((p) => ({ id: p.property_id, title: c.text(p.name, 80), sub: [c.text(String(p.display ?? p.value ?? ""), 500)], do: [{ action: "issue-property-unset", with: { id: c.params.id, property: p.property_id } }] })), "Aucune propriété remplie."),
+        rowsBlock("Propriétés", c.rows(got, "properties").map((p) => ({ id: p.property_id, title: c.text(p.name, 80), sub: [c.text(String(p.display ?? p.value ?? ""), 500)], do: [{ action: "issue-property-set", label: "Modifier", icon: "pencil", with: { id: c.params.id, property: p.property_id, value: c.raw(wireOf(p)) } }, { action: "issue-property-unset", with: { id: c.params.id, property: p.property_id } }] })), "Aucune propriété remplie."),
         rowsBlock("Données techniques", Object.entries(meta ?? {}).map(([k, v]) => {
           const kind = typeof v === "number" ? "number" : typeof v === "boolean" ? "bool" : "string";
-          return { id: k, title: c.text(k, 60), sub: [c.text(typeof v === "string" ? v : JSON.stringify(v), 300)], do: [{ action: "issue-metadata-set", label: "Modifier", with: { id: c.params.id, key: k, type: kind }, blank: true }, { action: "issue-metadata-delete", with: { id: c.params.id, key: k } }] };
+          return { id: k, title: c.text(k, 60), sub: [c.text(typeof v === "string" ? v : JSON.stringify(v), 300)], do: [{ action: "issue-metadata-set", label: "Modifier", icon: "pencil", with: { id: c.params.id, key: k, type: kind, value: c.raw(typeof v === "string" ? v : JSON.stringify(v)) } }, { action: "issue-metadata-delete", with: { id: c.params.id, key: k } }] };
         }), "Aucune donnée technique.", { note: "Des données que les agents et les outils se laissent d’une exécution à l’autre." }),
       ],
       do: [{ action: "issue-property-set", with: { id: c.params.id } }, { action: "issue-metadata-set", with: { id: c.params.id } }],
@@ -274,8 +343,8 @@ export const READS = {
           id: w.id, title: { agent: w.agent_id, text: c.text(w.agent_name ?? "Agent", 80) }, badge: w.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: w.next_fire_at,
           sub: [what, c.text(w.instruction, 300) || null, w.fire_count ? `déjà réveillé ${w.fire_count} fois` : null, w.last_error ? c.text(w.last_error, 200) : null].filter(Boolean),
           values: {
-            agent: w.agent_id, instruction: c.raw(w.instruction), at: w.next_fire_at ?? "", every: delay(w.interval_seconds), cron: w.cron_expression ?? "", tz: w.timezone ?? "", events: w.event_types ?? [], by: actor(w.filter_actor_type, w.filter_actor_id), runner: w.filter_agent_id ?? "",
-            mode: w.mode, maxFires: w.max_fires ?? "", expires: delay(w.expiry_seconds), expiresAt: w.expiry_seconds ? "" : (w.expires_at ?? ""), onTimeout: w.on_timeout ?? "",
+            agent: w.agent_id, instruction: c.raw(w.instruction), at: w.next_fire_at ?? "", every: lasting(w.interval_seconds), cron: w.cron_expression ?? "", tz: w.timezone ?? "", events: w.event_types ?? [], by: actor(w.filter_actor_type, w.filter_actor_id), runner: w.filter_agent_id ?? "",
+            mode: w.mode, maxFires: w.max_fires ?? "", expires: lasting(w.expiry_seconds), expiresAt: w.expiry_seconds ? "" : (w.expires_at ?? ""), onTimeout: w.on_timeout ?? "",
             condition: condition ?? "", untilStatus: k.field === "status" ? k.value : "", untilAssignee: actor(k.assignee_type, k.assignee_id), untilLabel: k.label_id ?? "", untilProperty: k.property_id ?? "", untilValue: k.field === "property" ? (typeof k.value === "string" ? k.value : JSON.stringify(k.value)) : "",
             untilStage: k.stage ?? "", untilPr: { checks_finished: "checks" }[k.event] ?? k.event ?? "", untilIssue: k.identifier ?? k.issue_id ?? "", untilIssueState: k.state ?? "",
           },
@@ -490,7 +559,10 @@ export const READS = {
   "agent-runs": {
     params: [id],
     calls: { got: ["agent", "tasks", "{id}", "--limit=50"] },
-    view: ({ got }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
+    // Une exécution ne donne que l'identifiant de son ticket. Deux lectures les nomment presque tous : les tickets
+    // confiés à l'agent, et les derniers créés, où d'autres l'ont mentionné.
+    more: ({ got }) => ([got, got?.tasks, got?.runs].find(Array.isArray)?.some((r) => r.issue_id) ? Object.fromEntries([["mine?", [opt("--assignee-id", "id")]], ["last?", []]].map(([k, more]) => [k, ["issue", "list", "--limit=100", "--include-closed", "--fields=id,identifier,title", ...more, "--sort=created_at", "--direction=desc"]])) : {}),
+    view: ({ got, mine, last }, c) => ({ blocks: [rowsBlock("Exécutions", c.rows(got, "tasks", "runs").map((r) => ({ ...runRow(r, c, [...c.rows(mine, "issues"), ...c.rows(last, "issues")].find((i) => i.id === r.issue_id)), ...(r.issue_id && ["completed", "failed", "cancelled"].includes(r.status) ? { do: [{ action: "issue-rerun-task", label: "Refaire", with: { run: r.id } }] } : {}) })), "Aucune exécution.", { note: "Les 50 dernières." })] }),
   },
   "agent-mcp": {
     params: [id],
@@ -576,7 +648,7 @@ export const READS = {
         const hook = t.kind === "webhook";
         return {
           id: t.id, title: c.text(t.label, 80) || (hook ? "Webhook" : cronText(t.cron_expression)), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
-          sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.cron_expression ?? ""} (${t.timezone ?? "UTC"})`, t.event_filters?.length ? `seulement ${c.text(t.event_filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", "), 300)}` : null, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
+          sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.label ? `${lower(cronText(t.cron_expression))}, ` : ""}fuseau ${t.timezone ?? "UTC"}`, t.event_filters?.length ? `seulement ${c.text(t.event_filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", "), 300)}` : null, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
           values: { cron: t.cron_expression ?? "", tz: t.timezone ?? "", label: c.raw(t.label), filters: (t.event_filters ?? []).map((f) => ({ event: f.event, actions: (f.actions ?? []).join(", "), ...(f.conditions?.length ? { conditions: f.conditions } : {}) })) },
           do: [{ action: "schedule-trigger-edit", with: { ...w, kind: hook ? "webhook" : "schedule" } }, { action: t.enabled ? "schedule-trigger-off" : "schedule-trigger-on", with: w }, ...(hook ? [{ action: "schedule-trigger-rotate", with: w }] : []), { action: "schedule-trigger-delete", with: w }],
         };
@@ -595,7 +667,7 @@ export const READS = {
     params: [id],
     calls: { got: ["autopilot", "deliveries", "{id}", "--limit=50"] },
     view: ({ got }, c) => ({
-      blocks: [rowsBlock("Livraisons de webhook", c.rows(got, "deliveries").map((d) => ({ id: d.id, title: c.text(d.event ?? d.event_type ?? "Appel reçu", 100), badge: d.status ? { tag: c.text(d.status, 30), tone: /fail|error|reject/.test(d.status) ? "bad" : "muted" } : null, sub: [c.text(d.error ?? d.reason, 200)].filter(Boolean), at: d.received_at ?? d.created_at })), "Aucun appel de webhook reçu.")],
+      blocks: [rowsBlock("Livraisons de webhook", c.rows(got, "deliveries").map((d) => ({ id: d.id, title: c.text(d.event ?? d.event_type ?? "Appel reçu", 100), badge: tag(DELIVERY, d.status && c.text(d.status, 30)), sub: [c.text(d.error ?? d.reason, 200)].filter(Boolean), at: d.received_at ?? d.created_at })), "Aucun appel de webhook reçu.")],
     }),
   },
 
@@ -626,24 +698,26 @@ export const READS = {
   // ---------- boîte de réception ----------
   inbox: {
     params: [{ name: "box", type: "enum", options: [["unread", ""], ["snoozed", ""], ["archived", ""]] }, { name: "kind", type: "enum", options: Object.entries(INBOX) }, { name: "since", type: "enum", options: SINCE }, { name: "project", type: "id" }],
-    calls: (p) => ({ list: ["inbox", "list", ...(p.box ? [`--${p.box}`] : []), opt("--type", "kind"), opt("--since", "since"), opt("--project", "project")] }),
+    // Multica refuse tout autre filtre avec les rappels.
+    calls: (p) => ({ list: p.box === "snoozed" ? ["inbox", "list", "--snoozed"] : ["inbox", "list", ...(p.box ? [`--${p.box}`] : []), opt("--type", "kind"), opt("--since", "since"), opt("--project", "project")] }),
     view: ({ list }, c) => ({
       rows: c.rows(list, "items").map((n) => {
         const w = { id: n.id };
+        if (c.params.box === "snoozed") return asleep(n, c);
         const badge = n.read ? null : { tag: "Non lu", tone: "warn" };
         const title = c.text(n.title, 300);
         const from = c.who(n.actor_type, n.actor_id) ?? c.text(n.actor, 80).replace(/^(agent|member|system):/, "");
         return {
-          id: n.id, key: n.issue_identifier ?? null, title, badge, sub: [INBOX[n.type] ?? String(n.type).replaceAll("_", " "), from].filter(Boolean), at: n.created_at,
+          id: n.id, key: n.issue_identifier ?? null, title, badge, sub: [inboxType(n.type), from].filter(Boolean), at: n.created_at,
           inline: {
             id: n.id, key: n.issue_identifier ?? null, title, badge,
             blocks: [
-              facts(["Type", INBOX[n.type] ?? String(n.type).replaceAll("_", " ")], ["De", from], ["Reçu", date(n.created_at)], ["Ticket", n.issue_id ? { section: "tickets", id: n.issue_id, text: n.issue_identifier ?? "Ouvrir" } : null]),
+              facts(["Type", inboxType(n.type)], ["De", from], ["Reçu", date(n.created_at)], ["Ticket", n.issue_id ? { section: "tickets", id: n.issue_id, text: n.issue_identifier ?? "Ouvrir" } : null]),
               { type: "text", label: "Message", text: c.text(n.summary, 8000), empty: "Pas de message.", markdown: true },
             ],
             do: [
               ...(n.issue_id ? [{ action: "comment-add", label: "Répondre dans le ticket", with: { id: n.issue_id } }] : []), { action: n.read ? "inbox-unread" : "inbox-read", with: w },
-              ...(c.params.box === "snoozed" ? [{ action: "inbox-unsnooze", with: w }, { action: "inbox-discard", with: w }] : [{ action: "inbox-snooze", with: w }]), { action: c.params.box === "archived" ? "inbox-unarchive" : "inbox-archive", with: w },
+              { action: "inbox-snooze", with: w }, { action: c.params.box === "archived" ? "inbox-unarchive" : "inbox-archive", with: w },
             ],
           },
         };
@@ -656,15 +730,27 @@ export const READS = {
     params: [{ name: "q", type: "text", max: 200 }, { name: "scope", type: "enum", options: [["workspace", ""], ["private", ""]] }],
     calls: (p) => (p.q ? { found: ["doc", "search", "--limit=50", opt("--scope", "scope"), tail("q")] } : { list: ["doc", "list", opt("--scope", "scope")], "folders?": ["doc", "folder", "list", opt("--scope", "scope")] }),
     view: ({ list, found, folders }, c) => {
-      const dirs = new Map([...c.rows(folders, "folders"), ...c.rows(list ?? {}, "folders")].map((f) => [f.id, f]));
+      const dirs = new Map([...c.rows(folders, "folders"), ...c.rows(list ?? {}, "folders")].map((f) => [f.id, f])), paths = folderPaths([...dirs.values()], c.clean);
       const docs = c.rows(found ?? list, "docs", "results", "items");
       return {
         rows: [
-          ...docs.map((d) => ({ id: d.id ?? d.doc_id, title: c.text(d.title, 200), sub: [dirs.has(d.folder_id) ? c.text(dirs.get(d.folder_id).title, 80) : null, d.visibility === "private" ? "privé" : null, d.version_count ? plural(d.version_count, "version") : null].filter(Boolean), at: d.updated_at })),
-          ...[...dirs.values()].map((f) => ({
-            id: f.id, icon: "folder", title: c.text(f.title, 200), sub: ["Dossier"],
-            inline: { id: f.id, title: c.text(f.title, 200), badge: { tag: "Dossier", tone: "muted" }, blocks: [rowsBlock("Documents du dossier", docs.filter((d) => d.folder_id === f.id).map((d) => ({ id: d.id, title: c.text(d.title, 200), at: d.updated_at, open: { section: "documents", id: d.id } })), "Dossier vide.")], values: { title: c.raw(f.title) }, do: [{ action: "folder-rename", with: { id: f.id } }, { action: "folder-move", with: { id: f.id } }] },
-          })),
+          // Les dossiers d'abord, chacun avec son chemin : deux « Factures » ne se confondent plus.
+          ...[...paths].map(([fid, path]) => {
+            const f = dirs.get(fid), inside = [...paths].filter(([x]) => dirs.get(x).parent_id === fid), mine = docs.filter((d) => d.folder_id === fid), up = dirs.has(f.parent_id) ? f.parent_id : null;
+            return {
+              id: fid, icon: "folder", title: path, sub: ["Dossier", [mine.length ? plural(mine.length, "document") : null, inside.length ? plural(inside.length, "sous-dossier") : null].filter(Boolean).join(", ") || "vide"],
+              inline: {
+                id: fid, title: c.text(f.title, 200), badge: { tag: "Dossier", tone: "muted" },
+                blocks: [
+                  ...(up ? [facts(["Dans", { section: "documents", id: up, text: paths.get(up) }])] : []),
+                  ...(inside.length ? [rowsBlock("Sous-dossiers", inside.map(([x]) => ({ id: x, title: c.text(dirs.get(x).title, 200), open: { section: "documents", id: x } })))] : []),
+                  rowsBlock("Documents du dossier", mine.map((d) => ({ id: d.id, title: c.text(d.title, 200), at: d.updated_at, open: { section: "documents", id: d.id } })), inside.length ? "Aucun document directement dans ce dossier." : "Dossier vide."),
+                ],
+                values: { title: c.raw(f.title) }, do: [{ action: "folder-rename", with: { id: fid } }, { action: "folder-move", with: { id: fid } }],
+              },
+            };
+          }),
+          ...docs.map((d) => ({ id: d.id ?? d.doc_id, title: c.text(d.title, 200), sub: [paths.get(d.folder_id), d.visibility === "private" ? "privé" : null, d.version_count ? plural(d.version_count, "version") : null].filter(Boolean), at: d.updated_at })),
         ],
       };
     },
@@ -981,7 +1067,7 @@ export const SECTIONS = [
   { group: "Travail", id: "vues", label: "Vues enregistrées", icon: "bookmark", what: "Des listes de tickets filtrées, gardées sous un nom.", list: "views", create: ["view-create"], tabs: [{ id: "resume", label: "Tickets", read: "view" }] },
   {
     group: "Travail", id: "reception", label: "Boîte de réception", icon: "inbox", what: "Ce que les agents et les membres t’ont adressé.", list: "inbox", create: ["inbox-read-all", "inbox-archive-read", "inbox-archive-done"],
-    filters: [{ name: "box", label: "Affichage", options: [["", "Reçus"], ["unread", "Non lus"], ["snoozed", "Rappels"], ["archived", "Archivés"]] }, { name: "kind", label: "Type", options: [["", "Tous"], ...Object.entries(INBOX)] }, { name: "since", label: "Reçus", options: SINCE }, { name: "project", label: "Projet", ref: "projects", all }],
+    filters: [{ name: "box", label: "Affichage", options: [["", "Reçus"], ["unread", "Non lus"], ["snoozed", "Rappels"], ["archived", "Archivés"]] }, { name: "kind", label: "Type", options: [["", "Tous"], ...Object.entries(INBOX)], off: { box: "snoozed" } }, { name: "since", label: "Reçus", options: SINCE, off: { box: "snoozed" } }, { name: "project", label: "Projet", ref: "projects", all, off: { box: "snoozed" } }],
   },
   { group: "Équipe", id: "agents", label: "Agents", icon: "users", what: "Qui ils sont, ce qu’ils savent faire et ce qu’ils ont fait.", list: "agents", create: ["agent-create"], sheet: "agent", filters: [archived], tabs: [{ id: "resume", label: "Résumé", read: "agent" }, { id: "competences", label: "Compétences", read: "agent-skills" }, { id: "executions", label: "Exécutions", read: "agent-runs" }, { id: "mcp", label: "Serveurs MCP", read: "agent-mcp" }] },
   { group: "Équipe", id: "equipes", label: "Équipes", icon: "users-round", what: "Des agents qui se partagent le travail sous un chef.", list: "squads", create: ["squad-create"], tabs: [{ id: "resume", label: "Résumé", read: "squad" }, { id: "membres", label: "Membres", read: "squad-members" }] },
@@ -992,7 +1078,7 @@ export const SECTIONS = [
   { group: "Automatismes", id: "flux", label: "Flux de travail", icon: "workflow", what: "Les étapes d’un ticket et qui prend le relais.", list: "workflows", create: ["workflow-create"], tabs: [{ id: "resume", label: "Étapes", read: "workflow" }] },
   {
     group: "Automatismes", id: "reveils", label: "Réveils", icon: "hourglass", what: "Les agents qui vont revenir d’eux-mêmes sur un ticket.",
-    pages: [{ id: "avenir", label: "À venir", icon: "alarm-clock", read: "wakeups-active" }, { id: "arretes", label: "Arrêtés", icon: "pause", read: "wakeups-stopped" }],
+    pages: [{ id: "avenir", label: "À venir", icon: "alarm-clock", read: "wakeups-active", fresh: true }, { id: "arretes", label: "Arrêtés", icon: "pause", read: "wakeups-stopped", fresh: true }],
   },
   { group: "Contenu", id: "documents", label: "Documents", icon: "file-text", what: "Les textes partagés avec les agents.", list: "docs", search: "Chercher dans les documents…", create: ["doc-create", "folder-create"], filters: [{ name: "scope", label: "Visibles par", options: [["", "Tous"], ["workspace", "Tout l’espace de travail"], ["private", "Moi seulement"]] }], tabs: [{ id: "resume", label: "Contenu", read: "doc" }, { id: "historique", label: "Historique", read: "doc-history" }, { id: "commentaires", label: "Commentaires", read: "doc-comments" }] },
   { group: "Contenu", id: "depots", label: "Dépôts", icon: "git-branch", what: "Le code que les agents peuvent récupérer.", list: "repos", create: ["repo-add"] },
@@ -1017,7 +1103,7 @@ export const TERMINAL = [
   { label: "Clés secrètes des agents", commands: ["multica agent env", "multica workspace mcp add", "multica autopilot trigger-add --kind webhook"], why: "Variables, configurations MCP et adresses de webhook contiennent des mots de passe. Elles ne s’affichent ni ne s’écrivent ici." },
   { label: "Brancher Multica dans un autre outil", commands: ["multica mcp"], why: "Cette commande est lancée par Codex, Claude Code ou Cursor, qui lui parlent directement. Elle emploie la clé de ton compte." },
   { label: "Dossiers et profils de la machine", commands: ["multica repo checkout", "multica environment", "multica runtime profile"], why: "Elles agissent sur les fichiers et les programmes de l’ordinateur où elles sont tapées." },
-  { label: "Fichiers et portraits", commands: ["multica attachment", "multica agent avatar"], why: "Elles envoient ou reçoivent un fichier de ton disque. C’est plus simple dans Multica." },
+  { label: "Fichiers et portraits", commands: ["multica attachment", "multica agent avatar"], why: "Elles envoient ou reçoivent un fichier de ton disque. La fiche d’un ticket sait déjà joindre et télécharger ; le portrait d’un agent se change dans Multica." },
   { label: "Réservé aux agents", commands: ["multica chat", "multica issue question ask", "multica squad activity", "multica project checkin-silent", "multica project checkin silent", "multica issue wakeup checkin", "multica app"], why: "Un agent s’en sert pendant son travail. Tapées par toi, elles n’ont pas d’effet utile." },
 ];
 
@@ -1030,6 +1116,6 @@ export const WEB = [
   { label: "Services reliés", what: "Brancher GitHub, Slack, Telegram ou une autre messagerie, et gérer les extensions." },
   { label: "Membres et droits", what: "Changer un rôle, retirer un membre, quitter ou supprimer l’espace de travail." },
   { label: "Abonnement", what: "Offre, sièges et factures." },
-  { label: "Discussion en direct", what: "Les conversations avec un agent hors d’un ticket. Dans ce bureau, parler à un agent passe par un ticket." },
+  { label: "Discussions", what: "Ranger ou supprimer tes conversations avec les agents. Pour leur parler d’ici, sans ticket, utilise « Discuter »." },
   { label: "Documents", what: "Supprimer un document, ouvrir une discussion sur un passage, la résoudre." },
 ];

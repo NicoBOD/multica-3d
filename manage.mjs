@@ -3,10 +3,10 @@
 // (atribuir, prioridade, status em lote, busca). Comentar, mudar status de
 // uma issue, rodar de novo e cancelar execução já existem em actions.mjs.
 
+import { REF } from "./public/ref.js";
 import { BASE_STATUSES } from "./statuses.mjs";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
-const KEY = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/; // identificador (ex.: TASK-1452)
 const PRIORITIES = new Set(["none", "low", "medium", "high", "urgent"]);
 const MAX_BULK = 50;
 
@@ -101,7 +101,7 @@ export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
   async function bulkStatus(ids, status) {
     if (!statuses.has(status)) throw bad("Statut invalide.");
     if (!Array.isArray(ids)) throw bad("Aucun ticket sélectionné.");
-    const refs = [...new Set(ids)].filter((x) => ID.test(x) || KEY.test(x));
+    const refs = [...new Set(ids)].filter((x) => ID.test(x) || REF.test(x));
     if (!refs.length) throw bad("Aucun ticket sélectionné.");
     if (refs.length > MAX_BULK) throw bad(`Au maximum ${MAX_BULK} tickets à la fois.`);
     const ok = [], failed = [];
@@ -143,16 +143,16 @@ export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
     const POST = req.method === "POST";
     let m;
     if ((m = /^\/api\/manage\/issues\/([^/]+)$/.exec(path)) && !POST) {
-      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Ticket invalide.");
+      if (!ID.test(m[1]) && !REF.test(m[1])) throw bad("Ticket invalide.");
       return send(res, 200, await detail(m[1])), true;
     }
     if ((m = /^\/api\/manage\/issues\/([^/]+)\/edit$/.exec(path)) && POST) {
-      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Ticket invalide.");
+      if (!ID.test(m[1]) && !REF.test(m[1])) throw bad("Ticket invalide.");
       await edit(m[1], await readJson(req));
       return send(res, 200, { ok: true }), true;
     }
     if ((m = /^\/api\/manage\/issues\/([^/]+)\/(assign|priority)$/.exec(path)) && POST) {
-      if (!ID.test(m[1]) && !KEY.test(m[1])) throw bad("Ticket invalide.");
+      if (!ID.test(m[1]) && !REF.test(m[1])) throw bad("Ticket invalide.");
       const body = await readJson(req);
       if (m[2] === "assign") await assign(m[1], body);
       else await priority(m[1], body.priority);

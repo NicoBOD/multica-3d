@@ -10,12 +10,14 @@ import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
+import { nextOf } from "./later.js";
+import { isCut, sameName, toCopy } from "./typed.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
-const PAGE = 100;
+const PAGE = 100, FRESH = 60_000; // lignes dessinées d'un coup ; au-delà d'une minute, on relit en revenant
 // Formulaires où l’on écrit vraiment : ces champs gardent leur brouillon jusqu’à l’envoi réussi.
 const DRAFTS = { "issue-create": ["title", "description"], "comment-add": ["content"] };
 const draftKeyOf = (d, f) => (d.action === "comment-add" ? ["ticket", d.with?.id, d.with?.parent].filter(Boolean).join(":") : ["nouveau", d.with?.parent, f].filter(Boolean).join(":"));
@@ -54,10 +56,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   let showing = PAGE; // lignes dessinées de la liste
   let openFilters = null; // rubrique dont les filtres sont dépliés
   let dirty = false; // une action lancée d'ailleurs (le tableau) a pu changer ce qui est affiché ici
-  const options = new Map();
+  let readAt = 0, askedAt = 0; // lecture de ce que montre la rubrique : arrivée, et demandée
+  let leaving = null; // l'élément qu'une action vient peut-être de sortir de la liste, et celui à ouvrir ensuite
+  const options = new Map(); // listes de choix, gardées une minute
 
-  el.innerHTML = `<section class="x-list" aria-label="Liste"></section><section class="x-detail" aria-label="Détail" aria-live="polite"></section>`;
-  const [listEl, detailEl] = el.children;
+  el.innerHTML = `<section class="x-list" aria-label="Liste"></section><section class="x-detail" aria-label="Détail"></section><p class="sr" role="status"></p>`;
+  const [listEl, detailEl, sayEl] = el.children;
   const dlg = document.createElement("dialog");
   dlg.className = "x-dlg";
   document.body.appendChild(dlg);
@@ -105,7 +109,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const label = d.label ?? a.label;
     const full = fullLabel(d.action, label);
     const off = catalog.canAct ? (full === label ? "" : ` aria-label="${esc(full)}"`) : ` disabled title="${esc(catalog.reason)}"`;
-    return `<button type="button" class="${a.tone ?? ""}${small ? " x-small" : ""}" data-do="${n}" data-tip="do:${d.action}"${off}>${icon(a.icon)}<span>${esc(label)}</span></button>`;
+    return `<button type="button" class="${a.tone ?? ""}${small ? " x-small" : ""}" data-do="${n}" data-tip="do:${d.action}"${off}>${icon(d.icon ?? a.icon)}<span>${esc(label)}</span></button>`;
   }
   const menu = (items, label, html, owner) => (items.length ? `<details class="x-menu"><summary${html ? "" : ` aria-label="${esc(label)}" title="${esc(label)}"`}>${html || icon("ellipsis")}</summary><div class="x-pop">${items.map((d) => button(d, { owner })).join("")}${catalog.canAct ? "" : `<p class="x-why">${icon("lock")} ${esc(catalog.reason)}</p>`}</div></details>` : "");
   const rowActions = (r) => (!r.do?.length ? "" : r.do.length === 1 ? button(r.do[0], { small: true, owner: r }) : menu(r.do, "Actions", "", r));
@@ -135,7 +139,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     listEl.innerHTML = `
       <header class="x-head">
         <div class="x-title"><h2>${esc(s.label)}</h2><button type="button" class="icon-btn" data-reload title="Relire depuis Multica" aria-label="Actualiser">${icon("refresh-cw")}</button></div>
-        <p class="muted">${esc(s.what)}</p>
+        <p class="muted">${esc(s.what)}<span data-at></span></p>
         ${lockLine()}
         ${makers.length ? `<div class="x-actions">${makers.length > 2 ? menu(makers, "Actions", `${icon("check")}<span>Trier la boîte</span>${icon("chevron-down")}`) : makers.map((d) => button(d)).join("")}</div>` : ""}
         ${s.list ? `<label class="x-search">${icon("search")}<input type="search" data-q placeholder="${esc(s.search ?? "Filtrer cette liste…")}" aria-label="${esc(s.search ?? "Filtrer cette liste")}" value="${esc(f.q ?? "")}" /></label>` : ""}
@@ -143,17 +147,34 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       </header>
       <div class="x-rows"></div>`;
     countFilters();
+    tellAge();
     listEl.querySelector(".x-more")?.addEventListener("toggle", (e) => (openFilters = e.target.open ? s : null));
+    fillFilters();
+  }
+  /** Les choix des filtres viennent de Multica ; une lecture ratée se voit dans la liste au lieu de la laisser vide. */
+  function fillFilters() {
+    const s = section;
     for (const x of (s.filters ?? []).filter((y) => y.ref)) {
       if (!catalog.canRead) break;
-      choices(x.ref).then((all) => {
+      const fill = (html) => {
         const sel = listEl.querySelector(`select[data-filter="${x.name}"]`);
-        if (sel && section === s) sel.innerHTML = `<option value="">${esc(x.all?.[1] ?? "Tous")}</option>${optionList(all, f[x.name] ?? "")}`;
-      }).catch(() => {});
+        if (sel && section === s) sel.innerHTML = `<option value="">${esc(x.all?.[1] ?? "Tous")}</option>${html(filters[s.id]?.[x.name] ?? "")}`;
+      };
+      choices(x.ref).then((all) => fill((cur) => optionList(all, cur)), () => fill((cur) => `${cur ? `<option value="${esc(cur)}" selected>Choix actuel</option>` : ""}<option disabled>Choix illisibles, actualise</option>`));
     }
   }
+  function tellAge() {
+    const at = listEl.querySelector("[data-at]");
+    if (at) at.textContent = readAt ? ` Lu à ${time(readAt)}.` : "";
+  }
+  /** « off » : ce filtre ne sert à rien avec le choix fait dans un autre (les rappels de la boîte de réception). */
+  const idle = (x) => Object.entries(x.off ?? {}).some(([k, v]) => filters[section.id]?.[k] === v);
   function countFilters() {
-    const n = (section.filters ?? []).filter((x) => filters[section.id]?.[x.name]).length;
+    for (const x of (section.filters ?? []).filter((y) => y.off)) {
+      const sel = listEl.querySelector(`select[data-filter="${x.name}"]`);
+      if (sel) (sel.disabled = idle(x)), (sel.title = idle(x) ? "Multica ne filtre pas cet affichage" : "");
+    }
+    const n = (section.filters ?? []).filter((x) => filters[section.id]?.[x.name] && !idle(x)).length;
     const b = listEl.querySelector("[data-count]");
     if (b) b.textContent = n ? String(n) : "";
   }
@@ -164,13 +185,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     return groups.map((g) => (g ? `<optgroup label="${esc(g)}">${opts(g)}</optgroup>` : opts(g))).join("");
   }
   function choices(kind) {
-    if (!options.has(kind)) {
-      options.set(kind, api(`/api/catalog/options/${kind}`).then((r) => r.options).catch((e) => {
-        options.delete(kind);
-        throw e;
-      }));
-    }
-    return options.get(kind);
+    const hit = options.get(kind);
+    if (hit && Date.now() - hit.at < FRESH) return hit.list;
+    const list = api(`/api/catalog/options/${kind}`).then((r) => r.options).catch((e) => {
+      options.delete(kind);
+      throw e;
+    });
+    options.set(kind, { at: Date.now(), list });
+    return list;
   }
 
   /** Les rubriques sans recherche côté serveur filtrent ce qui est déjà affiché. */
@@ -198,38 +220,79 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
           ${r.percent === undefined ? "" : `<span class="x-track" aria-label="${r.percent} % terminé"><i style="width:${r.percent}%"></i></span>`}</span>
           ${failing(r) ? val({ tag: "Dernier échec", tone: "bad" }) : ""}${r.badge ? val(r.badge) : ""}</button></li>`).join("")}</ul>
          ${all.length > rows.length ? `<button type="button" class="wide" data-show>Afficher la suite (${rows.length} sur ${all.length})</button>` : list.next ? `<button type="button" class="wide" data-more>Afficher la suite${list.total ? ` (${list.rows.length} sur ${list.total})` : ""}</button>` : ""}
+         ${list.trouble ? `<p class="error small" role="alert">La suite n’a pas pu être lue : ${esc(list.trouble)}</p>` : ""}
          ${list.note ? `<p class="muted small">${esc(list.note)}</p>` : ""}`
       : `<div class="x-empty"><p>${list.note ? esc(list.note) : filtered ? "Rien ne correspond à cette recherche." : "Rien ici pour l’instant."}</p>${filtered ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
   }
 
-  async function loadList(more = false) {
+  /**
+   * Lit la liste. `more` : la page suivante. `keep` : la même, relue sans perdre ni les lignes chargées ni la place.
+   * Un échec laisse à l'écran ce qui y était.
+   */
+  async function loadList({ more = false, keep = false } = {}) {
     if (!section.list || !catalog.canRead) return renderRows();
     const mine = ++run;
     const f = { ...(filters[section.id] ?? {}) };
     if (!section.search) delete f.q;
-    const prev = more ? list : null;
-    if (!more) {
+    const old = (more || keep) && list?.rows ? list : null;
+    if (!old) {
       showing = PAGE;
       list = null;
       renderRows();
     }
+    const sign = listEl.querySelector(".x-title [data-reload]"), want = keep && old && "next" in old ? old.rows.length : 0;
+    const page = (from, n) => get(section.list, { ...f, ...from, ...(n > 50 ? { count: Math.min(100, n) } : {}) });
+    sign?.setAttribute("aria-busy", "true");
+    if (!more) askedAt = Date.now();
     let got;
     try {
-      got = await get(section.list, { ...f, ...(prev?.next ?? {}) });
+      got = await page(more && old ? old.next : {}, want);
+      while (mine === run && got.next && got.rows.length < want) {
+        const after = await page(got.next, want - got.rows.length);
+        got = { ...after, rows: [...got.rows, ...after.rows] };
+      }
     } catch (e) {
       got = { error: e.message };
     }
     if (mine !== run) return;
-    list = prev && !got.error ? { ...got, rows: [...prev.rows, ...got.rows] } : got;
+    sign?.removeAttribute("aria-busy");
+    if (got.error && !more) askedAt = 0;
+    if (got.error && old) {
+      if (more) list = { ...old, trouble: got.error };
+      else toast(got.error, false);
+    } else {
+      // Un ticket créé entre deux pages décale la suite : le même ne s'affiche pas deux fois.
+      list = more && old ? { ...got, rows: [...new Map([...old.rows, ...got.rows].map((r) => [r.id, r])).values()] } : got;
+      if (!got.error && !more) readAt = Date.now();
+      tellAge();
+    }
     renderRows();
     if (itemId && (!section.tabs || inlineOf())) showInline();
+  }
+  /** « Afficher la suite » disparaît : la main passe à la première ligne ajoutée. */
+  function focusRow(n) {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (listEl.querySelectorAll(".x-row")[n] ?? listEl.querySelector("[data-more]"))?.focus({ preventScroll: true });
   }
   /** Un élément sans commande de lecture à lui (un dossier, une étiquette) porte sa fiche dans la liste. */
   const inlineOf = () => list?.rows?.find((r) => r.id === itemId)?.inline;
   function showInline() {
+    if (!inlineOf() && leaving?.id === itemId && list && !list.error) {
+      const { next } = leaving; // il vient d'être rangé : on passe au suivant, ou on revient à la liste
+      leaving = null;
+      return go(path(section.id, next));
+    }
     loadItem.n++;
-    detail = inlineOf() ? { ...inlineOf(), alone: true } : { error: "Cet élément n’est plus dans la liste." };
+    detail = inlineOf() ? { ...inlineOf(), alone: true } : { error: list?.error ?? "Cet élément n’est plus dans la liste." };
     renderDetail();
+    announce();
+  }
+  /** Une phrase pour les lecteurs d'écran, à la place de toute la fiche. */
+  function announce() {
+    const key = `${section.id}/${itemId}`;
+    if (!itemId || detail?.error || announce.of === key) return;
+    announce.of = key;
+    sayEl.textContent = `Fiche ouverte : ${[detail.key, detail.title].filter(Boolean).join(" ")}`;
   }
 
   // ---------- fiche ----------
@@ -263,7 +326,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   }
 
   function terminalPage() {
-    return `<header class="x-dhead"><h2>À faire dans le terminal</h2><p class="muted">Tout le reste de Multica se trouve dans ce bureau. Voici ce qui n’y est pas, et pourquoi.</p></header>
+    return `<header class="x-dhead"><h2>À faire dans le terminal</h2><p class="muted">Ces commandes de Multica ne passent pas par ce bureau. Voici lesquelles, et pourquoi.</p></header>
       <ul class="x-term">${catalog.terminal.map((t) => `<li><h3>${esc(t.label)}</h3><p>${esc(t.why)}</p><p class="x-cmds">${t.commands.map((c) => `<code>${esc(c)}</code>`).join("")}</p></li>`).join("")}</ul>
       <p class="muted">Pour la liste complète des options d’une commande, ajoute <code>--help</code> à la fin.</p>`;
   }
@@ -302,7 +365,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       <div class="x-body" ${section.tabs ? 'role="tabpanel"' : ""}>${
         !body ? `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(3)}</div>`
         : body.error ? `<div class="x-empty"><p class="error">${esc(body.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`
-        : `${!isFirst && body.do?.length ? `<div class="x-actions">${body.do.map((x) => button(x, { small: true, owner: { name: d.name, values: body.values } })).join("")}</div>` : ""}${body.blocks.map(blockHtml).join("")}${body.next ? `<button type="button" data-next>Afficher la suite</button>` : ""}`}
+        : `${!isFirst && body.do?.length ? `<div class="x-actions">${body.do.map((x) => button(x, { small: true, owner: { name: d.name, values: body.values } })).join("")}</div>` : ""}${body.blocks.map(blockHtml).join("")}${body.next ? `<button type="button" data-next>${esc(body.more ?? "Afficher la suite")}</button>` : ""}`}
       </div>`;
   }
   /** Sans droit de lecture, montre quand même ce que la rubrique permet. */
@@ -316,11 +379,15 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (paper(section) || (!itemId && !section.pages)) return renderDetail();
     if (!section.tabs && !section.pages) return list ? showInline() : renderDetail();
     if (itemId && inlineOf()) return showInline();
-    const mine = ++loadItem.n, want = `${section.id}/${itemId}`;
+    const mine = ++loadItem.n, want = `${section.id}/${itemId ?? tab}`;
     const first = section.pages ? currentTab() : section.tabs[0];
-    if (loadItem.of !== want || section.pages) detail = null;
+    // « stale » : le même élément se relit, et l'ancien texte reste affiché en attendant.
+    const again = loadItem.stale;
+    if (loadItem.of !== want || detail?.error) detail = null;
+    if (loadItem.of !== want || loadItem.tab !== tab || tabView?.error) tabView = null;
     loadItem.of = want;
-    tabView = null;
+    loadItem.tab = tab;
+    if (section.pages && (again || !detail)) askedAt = Date.now();
     renderDetail();
     const read = async (name, params) => {
       try {
@@ -329,12 +396,20 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         return { error: e.message };
       }
     };
-    const params = itemId ? { id: itemId } : {};
     const t = currentTab();
+    const params = itemId ? { id: itemId } : loadItem.fresh && t?.fresh ? { fresh: 1 } : {};
+    loadItem.fresh = false;
     await Promise.all([
-      detail ? null : read(first.read, params).then((v) => mine === loadItem.n && ((detail = v), renderDetail())),
-      t === first ? null : read(t.read, params).then((v) => mine === loadItem.n && ((tabView = v), detail && renderDetail())),
+      detail && !again ? null : read(first.read, params).then((v) => {
+        if (mine !== loadItem.n) return;
+        detail = v;
+        if (section.pages) (readAt = askedAt = v.error ? 0 : Date.now()), tellAge();
+        renderDetail();
+        announce();
+      }),
+      t === first || (tabView && !again) ? null : read(t.read, params).then((v) => mine === loadItem.n && ((tabView = v), detail && renderDetail())),
     ]);
+    if (mine === loadItem.n) loadItem.stale = false;
   }
   loadItem.n = 0;
   async function loadNext(b) {
@@ -343,13 +418,17 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const cur = isFirst ? detail : tabView;
     try {
       const more = await get(currentTab().read, { id: itemId, ...cur.next });
-      const last = cur.blocks.at(-1);
-      last.items.push(...more.blocks.at(-1).items);
-      cur.next = more.next;
+      const last = cur.blocks.at(-1), n = last.items.length;
+      if (more.whole) isFirst ? (detail = more) : (tabView = more);
+      else last.items.push(...more.blocks.at(-1).items), (cur.next = more.next);
       renderDetail();
+      const row = detailEl.querySelectorAll(".x-body > .x-block:last-of-type .x-items > li")[n], to = more.whole ? detailEl.querySelector("[data-next]") : row?.querySelector("button") ?? row;
+      if (to === row && row) row.tabIndex = -1;
+      if (document.activeElement === document.body) to?.focus({ preventScroll: true });
     } catch (e) {
       toast(e.message, false);
       b.disabled = false;
+      b.focus();
     }
   }
 
@@ -369,12 +448,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       tab = s.pages.find((p) => p.id === id)?.id ?? s.pages[0].id;
     } else {
       itemId = id;
+      if (!id) announce.of = null;
       tab = s.tabs?.find((t) => t.id === tid && t.read)?.id ?? s.tabs?.[0].id ?? null;
     }
     setPlace(path(s.id, s.pages ? tab : itemId, !s.pages && tab !== s.tabs?.[0].id ? tab : null));
     if (changed) {
       shown = [];
       list = null;
+      readAt = 0;
       el.classList.toggle("no-list", paper(s));
       if (s.pages) renderPages();
       else if (!paper(s)) renderListHead(), loadList();
@@ -404,12 +485,17 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   const optional = (f, editing) => (f.required || editing ? "" : ' <small class="muted">facultatif</small>');
   const lines = (f) => f.lines || (f.list && f.type === "line"); // une valeur par ligne
+  /** Un texte collé trop long se dit : une limite posée sur la case couperait la fin sans rien dire. */
+  function fits(name, v, max) {
+    if (typeof v === "string" && max && v.length > max) throw new Error(`${name} : ${max.toLocaleString(LOCALE)} caractères au maximum, et ce texte en compte ${v.length.toLocaleString(LOCALE)}.`);
+  }
   /** Le choix vide n'est proposé que s'il veut dire quelque chose : rien n'est choisi, ou le champ peut être vidé. */
   const noBlank = (f, value, editing) => !isBlank(value) && (f.required || (editing && !f.clearable));
   const blankOf = (f, editing) => (f.required ? "Choisir…" : f.empty ?? (editing && f.clearable ? "Aucun" : editing ? "Non réglé" : "Ne rien préciser"));
   function fieldHtml(f, value, editing) {
     const name = `name="${f.name}"`, req = f.required ? " required" : "", ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : "";
     const label = `<span>${esc(f.label)}${optional(f, editing)}</span>`;
+    if (f.by) return `<div class="x-by" data-by="${f.by}">${label}<input type="text" ${name} aria-label="${esc(f.label)}" value="${esc(value ?? "")}" /></div>`;
     if (f.type === "upload") return `<div class="x-files" data-files="${f.name}"><button type="button" class="x-small" data-join>${icon("paperclip")}<span>Joindre une image ou un fichier</span></button> <small class="muted">ou colle-la dans le texte</small><div class="tk-tray" hidden></div></div>`;
     if (f.type === "bool") return `<label class="x-check"><input type="checkbox" ${name}${value ? " checked" : ""} /> ${esc(f.label)}</label>`;
     if (f.cols) return `<fieldset class="x-lines" data-rows="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><ol>${(value ?? []).map((row, k) => lineHtml(f, row, k)).join("")}</ol><button type="button" class="x-small" data-add="${f.name}">${icon("plus")}<span>${esc(f.add ?? "Ajouter")}</span></button></fieldset>`;
@@ -419,12 +505,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       return `<fieldset data-list="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><div class="x-checks"${f.ref ? ` data-ref="${f.ref}" data-value="${esc(JSON.stringify(on))}"` : ""}>${[...(f.options ? on.filter((v) => !f.options.some(([k]) => k === v)).map((v) => checkHtml(f.name, v, v, true)) : []), ...(f.options ?? []).map(([k, l]) => checkHtml(f.name, k, l, on.includes(k)))].join("") || '<span class="muted">Chargement…</span>'}</div></fieldset>`;
     }
     const none = noBlank(f, value, editing) ? "" : esc(blankOf(f, editing));
-    if (f.ref) return `<label>${label}<select ${name}${req} data-ref="${f.ref}" data-value="${esc(value ?? "")}" data-empty="${none}"><option value="">Chargement…</option></select></label>`;
+    if (f.ref) return `<label>${label}<select ${name}${req} data-ref="${f.ref}" data-value="${esc(value ?? "")}" data-empty="${none}"><option value="">Chargement…</option></select>${f.alone ? `<small class="muted x-alone" data-alone="${f.name}" role="status">${esc(f.alone)}</small>` : ""}</label>`;
     if (f.options) return `<label>${label}<select ${name}${req}>${none && `<option value="">${none}</option>`}${isBlank(value) || f.options.some(([k]) => k === value) ? "" : `<option value="${esc(value)}" selected>Valeur actuelle</option>`}${f.options.map(([k, l]) => `<option value="${esc(k)}"${k === value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
-    if (f.type === "long" || f.code) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 5}"${f.max ? ` maxlength="${f.max}"` : ""}${f.code ? ' class="x-code" spellcheck="false"' : ""}>${esc(value ?? "")}</textarea></label>`;
+    if (f.type === "long" || f.code) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 5}"${f.code ? ' class="x-code" spellcheck="false"' : ""}>${esc(value ?? "")}</textarea></label>`;
     if (f.type === "moment") return `<label>${label}<input type="datetime-local" ${name}${req} value="${esc(toWall(value))}" data-at="${esc(value ?? "")}" /></label>`;
     const type = { day: "date", int: "number", color: "color", email: "email" }[f.type] ?? "text";
-    return `<label>${label}<input type="${type}" ${name}${req}${ph} value="${esc(value ?? (type === "color" ? "#59625d" : ""))}"${f.max && type === "text" ? ` maxlength="${f.max}"` : ""}${type === "number" ? ` min="${f.min ?? 0}" max="${f.max ?? ""}"` : ""} /></label>`;
+    return `<label>${label}<input type="${type}" ${name}${req}${ph} value="${esc(value ?? (type === "color" ? "#59625d" : ""))}"${type === "number" ? ` min="${f.min ?? 0}" max="${f.max ?? ""}"` : ""} /></label>`;
   }
   const checkHtml = (name, k, l, on = false) => `<label class="x-check"><input type="checkbox" data-item-of="${name}" value="${esc(k)}"${on ? " checked" : ""} /> ${esc(l)}</label>`;
   /** Une ligne à plusieurs cases : une étape de flux, une propriété et sa valeur… */
@@ -434,7 +520,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       const v = row[c.name];
       if (c.bool) return `<label class="x-check" data-cell="${c.name}"><input type="checkbox" data-col="${c.name}"${v ? " checked" : ""} /> ${esc(c.label)}</label>`;
       if (c.ref) return `<label data-cell="${c.name}"><span>${esc(c.label)}</span><select data-col="${c.name}" data-ref="${c.ref}" data-value="${esc(v ?? "")}" data-empty="${esc(c.empty ?? "Choisir…")}"><option value="">Chargement…</option></select></label>`;
-      const attrs = `data-col="${c.name}"${c.max ? ` maxlength="${c.max}"` : ""}${c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : ""}`;
+      if (c.by) return `<div class="x-by" data-by="${c.by}" data-cell="${c.name}"><span>${esc(c.label)}</span><input type="text" data-col="${c.name}" aria-label="${esc(c.label)}" value="${esc(v ?? "")}" /></div>`;
+      const attrs = `data-col="${c.name}"${c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : ""}`;
       return `<label data-cell="${c.name}"${c.long ? ' class="wide"' : ""}><span>${esc(c.label)}</span>${c.long ? `<textarea ${attrs} rows="3">${esc(v ?? "")}</textarea>` : `<input type="text" ${attrs} value="${esc(v ?? "")}" />`}</label>`;
     };
     const tool = (what, name, text) => `<button type="button" class="icon-btn" data-line="${what}" title="${text}" aria-label="${text}">${icon(name)}</button>`;
@@ -460,6 +547,41 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       }).catch((e) => (x.innerHTML = x.tagName === "SELECT" ? `<option value="">${esc(e.message)}</option>` : `<span class="error">${esc(e.message)}</span>`));
     }
   }
+  /**
+   * La valeur d'une propriété se remplit avec une commande de son type : liste, date, cases, personnes. La case de
+   * texte reste dessous et garde ce qui part vers Multica : l'identifiant d'un choix, jamais son nom, car un réveil
+   * compare avec ce que Multica a gardé. Plusieurs valeurs : à la suite pour remplir, en JSON pour un réveil.
+   */
+  async function dress(box, id) {
+    const input = box.querySelector("input[name], [data-col]"), name = input.getAttribute("aria-label"), mine = (dress.n = (dress.n ?? 0) + 1);
+    box.dataset.turn = mine;
+    const def = id && (await choices("properties").catch(() => [])).find((o) => o.value === id), kind = def?.type ?? "text";
+    const people = /actor$/.test(kind) ? (await choices("members").catch(() => [])).map((m) => ({ id: `member:${m.value}`, name: m.label, value: `member:${m.value}` })) : null;
+    if (box.dataset.turn !== String(mine) || !box.isConnected) return;
+    box.querySelector("[data-dress]")?.remove();
+    const all = people ?? def?.options.map((o) => ({ ...o, value: o.id ?? o.name })) ?? [], known = (v) => all.find((o) => o.value === v || o.name === v);
+    const was = input.value, list = kind.startsWith("multi_") ? (was.startsWith("[") ? parsed(was) : was.split(",").map((x) => x.trim()).filter(Boolean)) : [was];
+    const select = (opts) => `<select data-dress aria-label="${esc(name)}"><option value="">Choisir…</option>${was && !opts.some((o) => o.value === (known(was)?.value ?? was)) ? `<option value="${esc(was)}" selected>Valeur actuelle</option>` : ""}${opts.map((o) => `<option value="${esc(o.value)}"${o.value === (known(was)?.value ?? was) ? " selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
+    const html = kind === "select" || kind === "actor" ? select(all)
+      : kind === "checkbox" ? select([{ value: "true", name: "Oui" }, { value: "false", name: "Non" }])
+      : kind === "date" ? `<input type="date" data-dress aria-label="${esc(name)}" value="${esc(was.slice(0, 10))}" />`
+      : kind === "number" ? `<input type="text" inputmode="decimal" data-dress aria-label="${esc(name)}" placeholder="12 ou 3,5" value="${esc(was.replace(".", ","))}" />`
+      : kind === "multi_select" || kind === "multi_actor" ? `<div class="x-checks" data-dress role="group" aria-label="${esc(name)}">${[...list.filter((v) => !known(v)).map((v) => ({ value: v, name: "Valeur actuelle" })), ...all].map((o) => `<label class="x-check"><input type="checkbox" value="${esc(o.value)}"${list.some((v) => (known(v)?.value ?? v) === o.value) ? " checked" : ""} /> ${esc(o.name)}</label>`).join("") || '<span class="muted">Rien à choisir.</span>'}</div>`
+      : kind.startsWith("multi_") ? `<textarea data-dress rows="3" aria-label="${esc(name)}" placeholder="Une valeur par ligne">${esc(list.join("\n"))}</textarea>` : "";
+    input.hidden = Boolean(html);
+    input.placeholder = kind === "url" ? "https://…" : "";
+    box.insertAdjacentHTML("beforeend", html);
+    const tool = box.querySelector("[data-dress]");
+    const several = (all) => (!all.length ? "" : (tool.matches("textarea") || box.dataset.by === "untilProperty") ? JSON.stringify(all) : all.join(","));
+    tool?.addEventListener("input", () => (input.value = tool.matches("div") ? several([...tool.querySelectorAll(":checked")].map((x) => x.value)) : tool.matches("textarea") ? several(tool.value.split("\n").map((x) => x.trim()).filter(Boolean)) : kind === "number" ? tool.value.trim().replace(",", ".") : tool.value));
+  }
+  const parsed = (text) => {
+    try {
+      return [JSON.parse(text)].flat().map(String);
+    } catch {
+      return [text];
+    }
+  };
   const chosen = (x) => (x.dataset.ref && !("ready" in x.dataset) ? x.dataset.value : x.value); // liste pas encore arrivée
   function readField(form, f) {
     if (f.type === "upload") return undefined; // voir « trays »
@@ -489,6 +611,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // Le formulaire ouvert a-t-il une saisie à perdre ?
   let unsaved = () => false;
+  let sending = false; // un formulaire est parti : sa fenêtre attend la réponse
   /** Question posée dans le formulaire, à la place de ses boutons. */
   function ask(text, yes, no) {
     const form = dlg.querySelector("form"), footer = form.querySelector("footer");
@@ -510,6 +633,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     }));
   }
   async function leave() {
+    if (sending) {
+      const box = dlg.querySelector("footer > [role=alert]");
+      box.className = "muted", box.hidden = false; // un message ordinaire passerait sous la fenêtre
+      return void (box.textContent = "Envoi en cours : la fenêtre se fermera toute seule.");
+    }
     if (dlg.querySelector("[data-ask]")) return dlg.querySelector("[data-ask] [data-no]").click(); // déjà demandé : on continue la saisie
     if (!unsaved() || await ask("Fermer sans enregistrer ? Ce que tu as saisi sera perdu.", "Fermer", "Continuer la saisie")) dlg.close();
   }
@@ -555,7 +683,22 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     form.addEventListener("change", (e) => e.target.closest('[data-rows="steps"]') && delete form.querySelector('[data-rows="steps"] > ol').dataset.by);
   }
 
-  function openAction(d) {
+  // Les actions sans formulaire déjà parties : un deuxième clic ne les renvoie pas.
+  const flying = new Set();
+  async function fire(d, a, params, from) {
+    const key = JSON.stringify([d.action, params]), marks = [from, from?.closest("details.x-menu")?.querySelector("summary")].filter(Boolean);
+    if (flying.has(key)) return;
+    flying.add(key);
+    for (const x of marks) x.setAttribute("aria-busy", "true");
+    try {
+      return await send(d, a, params);
+    } finally {
+      flying.delete(key);
+      for (const x of marks) x.removeAttribute("aria-busy");
+    }
+  }
+
+  function openAction(d, from = null) {
     if (!catalog.canAct) return;
     if (d.action === "new-schedule") return onNewSchedule();
     const a = actionOf(d.action);
@@ -569,7 +712,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const kept = DRAFTS[d.action] ?? [];
     for (const f of kept) start[f] ||= draftOf(draftKeyOf(d, f));
     // Rien à remplir ni à confirmer : on agit tout de suite.
-    if (!open.length && !a.confirm) return send(d, a, fixed);
+    if (!open.length && !a.confirm) return fire(d, a, fixed, from);
     const count = fixed[a.phraseOf]?.length;
     const target = a.phrase ? a.phrase[count > 1 ? 1 : 0].replace("{n}", count) : (d.owner?.name ?? (d.onDone ? undefined : detail?.name));
     const label = d.label ?? a.label;
@@ -588,12 +731,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       ${open.filter((f) => !f.more).map(draw).join("")}
       ${extra.length ? `<details class="x-extra"${showExtra ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>${extra.map(draw).join("")}</div></details>` : ""}
       ${a.confirm ? `<p class="x-confirm${a.tone === "danger" ? " bad" : ""}">${icon(a.tone === "danger" ? "triangle-alert" : "circle-alert")}<span>${esc(a.confirm)}</span></p>` : ""}
-      ${a.typed ? `<label><span>Pour confirmer, recopie ${esc(a.typed)} : <b>${esc(target)}</b></span><input type="text" data-typed autocomplete="off" spellcheck="false" /></label>` : ""}
-      <p class="error" hidden role="alert"></p>
-      <footer><button type="button" data-close>Annuler</button><button type="submit" class="${a.tone === "danger" ? "danger" : "primary"}"${a.typed ? " disabled" : ""}>${icon(a.icon)} ${esc(verb)}</button></footer></form>`;
+      ${a.typed ? `<label><span>Pour confirmer, recopie ${esc(a.typed)}${isCut(target) ? " (son début suffit)" : ""} : <b>${esc(toCopy(target))}</b></span><input type="text" data-typed autocomplete="off" spellcheck="false" /><small class="muted x-alone" role="status" data-unlike hidden>Ce n’est pas encore le même texte.</small></label>` : ""}
+      <footer><p class="error" hidden role="alert"></p><button type="button" data-close>Annuler</button><button type="submit" class="${a.tone === "danger" ? "danger" : "primary"}"${a.typed ? " disabled" : ""}>${icon(a.icon)}<span> ${esc(verb)}</span></button></footer></form>`;
     const form = dlg.querySelector("form"), submit = form.querySelector("[type=submit]"), typed = form.querySelector("[data-typed]");
     if (d.action === "quick-create" || d.action === "workflow-create") Promise.all([import("./templates.js"), import("./packs.js")]).then(([t, p]) => form.isConnected && models(form, open, d.action, { ...t, list: p.models(d.action === "quick-create" ? "quick" : "flow") }), () => {});
-    typed?.addEventListener("input", () => (submit.disabled = typed.value.trim() !== String(target ?? "").trim()));
+    typed?.addEventListener("input", () => {
+      submit.disabled = !sameName(typed.value, target);
+      form.querySelector("[data-unlike]").hidden = !submit.disabled || !typed.value.trim();
+    });
     fillRefs(form);
     // Fichiers joints : gardés dans la page, envoyés au bureau seulement quand le formulaire part.
     const trays = [...form.querySelectorAll("[data-files]")].map((box) => {
@@ -616,11 +761,16 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
           for (const x of box.querySelectorAll("input, select, textarea")) x.disabled = !ok;
         }
         if (ok) on.push(f), (now[f.name] = current(f));
+        if (f.alone) form.querySelector(`[data-alone="${f.name}"]`).hidden = !isBlank(now[f.name]);
       }
       return { now, on };
     };
     settle();
+    // La case d'une valeur suit la propriété choisie, dans le formulaire ou sur sa ligne.
+    for (const f of live.filter((x) => x.by && start[x.by])) dress(form.querySelector(`[data-by="${f.by}"]`), start[f.by]);
     form.addEventListener("change", (e) => {
+      const key = e.target.tagName === "SELECT" && (e.target.dataset.col ?? e.target.name), box = key && (e.target.closest("li") ?? form).querySelector(`[data-by="${key}"]`);
+      if (box) (box.querySelector("input[name], [data-col]").value = ""), dress(box, e.target.value);
       if (e.target.dataset.col === "route") e.target.closest("li").classList.toggle("routed", e.target.checked);
       settle();
     });
@@ -655,7 +805,9 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         const v = now[f.name];
         const changed = moved.has(f.name) || (a.diff && f.only && moved.has(f.only.field) && !isBlank(v));
         if (f.required && isBlank(v) && (!a.diff || changed || !f.only || moved.has(f.only.field))) throw new Error(`${f.label} : à remplir.`);
-        if (a.diff ? !changed : isBlank(v)) continue;
+        if (a.diff ? !changed : isBlank(v) && !(f.clearable && moved.has(f.name))) continue;
+        if (f.type === "text" || f.type === "long") fits(f.label, v, f.max ?? (f.type === "text" ? 200 : 100_000)); // comme le serveur
+        if (f.cols) v.forEach((row, k) => f.cols.forEach((c) => fits(`${f.label}, ligne ${k + 1}, ${c.label}`, row[c.name], c.max)));
         if (a.diff && isBlank(v) && v !== false && !f.clearable) throw new Error(`${f.label} : ce champ ne peut pas être vidé.`);
         params[f.name] = v;
         // Le serveur doit connaître le choix dont ce champ dépend, même s'il n'a pas changé.
@@ -668,11 +820,18 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       const { now, on } = settle();
       return trays.some(([, t]) => t.files.length) || on.some((f) => !kept.includes(f.name) && !sameValue(f, now[f.name], initial[f.name]));
     };
+    /** L'envoi en cours se voit sur le bouton. */
+    const wait = (on) => {
+      sending = on;
+      submit.disabled = on;
+      submit.setAttribute("aria-busy", on);
+      submit.lastChild.textContent = on ? " Envoi…" : ` ${verb}`;
+    };
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (submit.disabled) return;
-      const box = form.querySelector(":scope > .error");
-      submit.disabled = true;
+      const box = form.querySelector("footer > [role=alert]");
+      wait(true);
       box.hidden = true;
       try {
         const params = read();
@@ -680,19 +839,25 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         let r = await send(d, a, params, { typedName: typed?.value, rethrow: true });
         // Le serveur a une question de plus (des choix qui vont disparaître).
         if (r?.ask) {
-          if (!await ask(r.ask, "Enregistrer quand même", "Revenir au formulaire")) return void (submit.disabled = false);
+          wait(false);
+          if (!await ask(r.ask, "Enregistrer quand même", "Revenir au formulaire")) return;
+          wait(true);
           r = await send(d, a, params, { typedName: typed?.value, rethrow: true, sure: true }); // aucune action qui questionne ainsi ne joint de fichier
         }
         for (const f of kept) dropDraft(draftKeyOf(d, f));
-        dlg.close();
+        wait(false);
+        if (form.isConnected) dlg.close();
       } catch (err) {
-        box.hidden = false;
+        wait(false);
+        // Un navigateur peut fermer la fenêtre malgré tout (le bouton Retour d'un téléphone) : l'échec se dit quand même.
+        if (!form.isConnected || !dlg.open) return void toast(err.message, false, { ms: 8000 });
+        box.className = "error", box.hidden = false;
         box.textContent = err.message;
-        box.scrollIntoView({ block: "nearest" });
-        submit.disabled = false;
+        submit.focus();
       }
     });
     form.addEventListener("input", (e) => kept.includes(e.target.name) && keepDraft(draftKeyOf(d, e.target.name), e.target.value));
+    dlg.setAttribute("aria-label", title);
     dlg.showModal();
     (form.querySelector("label input:not([type=checkbox]):not(:disabled), textarea:not(:disabled), select:not(:disabled)") ?? submit).focus();
   }
@@ -711,6 +876,13 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     toast(`${r.updated} sur ${r.updated + r.unchanged + left} : ${left > 1 ? `${left} tickets n’ont` : "un ticket n’a"} pas pu être traité${left > 1 ? "s" : ""}${why ? ` : ${why}` : ""}.`, false);
   }
 
+  /** Un ticket créé depuis un autre écran n'y est pas forcément visible : on donne de quoi l'ouvrir, ou de quoi le faire avancer. */
+  function tellTicket(d, params, r) {
+    const name = r.key ?? "Ticket";
+    if (!params.assignee) return toast(`${name} créé, mais personne ne s’en charge.`, true, { ms: 12_000, action: { label: "Choisir un agent", run: () => openAction({ action: "issue-assign", with: { id: r.id }, owner: {}, onDone: d.onDone }) } });
+    toast(`${name} créé.`, true, d.onDone ? { action: { label: "Ouvrir", run: () => onIssue(r.id) } } : {});
+  }
+
   async function send(d, a, params, { typedName, rethrow = false, sure = false } = {}) {
     let r;
     try {
@@ -722,6 +894,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (r.ask) return r;
     if (r.file) saveFile(r.file);
     if (a.batch) tellBatch(a, r);
+    else if (d.action === "issue-create" && r.id) tellTicket(d, params, r);
     else toast(r.note ?? a.done ?? "C’est fait.", !r.note);
     options.clear();
     onChanged();
@@ -732,15 +905,18 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     }
     if (a.typed || d.action === "repo-remove") itemId = null;
     const created = section.create?.includes(d.action) && r.id && section.tabs ? r.id : itemId;
-    loadItem.of = null;
+    loadItem.stale = true;
+    // Un message archivé ou mis de côté quitte la boîte : le suivant s'ouvre. Ailleurs, on revient à la liste.
+    leaving = itemId ? { id: itemId, next: section.id === "reception" ? nextOf(localRows().map((x) => ({ key: x.id })), itemId) : null } : null;
     const place = here(created);
-    const rows = section.pages ? null : loadList();
-    Promise.allSettled([rows, go(place)]).then(focusTitle);
+    const rows = section.pages ? null : loadList({ keep: created === itemId });
+    Promise.allSettled([rows, go(place)]).then(() => ((leaving = null), focusTitle()));
   }
 
   /** Une lecture secondaire (une ancienne version, par exemple) s'ouvre par-dessus la fiche. */
   async function openRead(r) {
     dlg.innerHTML = `<div class="x-read"><header><h2>${esc(detail?.title ?? "")}</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header><div class="x-wait"><i></i><i></i><i></i></div></div>`;
+    dlg.setAttribute("aria-label", detail?.title ?? "Détail");
     dlg.showModal();
     const box = dlg.querySelector(".x-read");
     try {
@@ -753,7 +929,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // ---------- événements ----------
 
-  dlg.addEventListener("click", (e) => e.target.closest("[data-close]") && dlg.close());
+  dlg.addEventListener("click", (e) => e.target.closest("[data-close]") && leave());
   closeOutside(dlg, () => leave());
   dlg.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -781,7 +957,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const ticket = /^tickets\/([^/]+)$/.exec(s.go ?? "")?.[1]; // un onglet précis, lui, reste une page
     if (ticket) return onIssue(ticket);
     if (s.go) return go(s.go, { focus: true });
-    if (s.do !== undefined) return openAction(shown[Number(s.do)]);
+    if (s.do !== undefined) return openAction(shown[Number(s.do)], b);
     if (s.run !== undefined) return onRun(shown[Number(s.run)]);
     if (s.chat !== undefined) return onChat(shown[Number(s.chat)]);
     if (s.read !== undefined) return openRead(shown[Number(s.read)]);
@@ -792,13 +968,29 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     }
     if ("board" in s) return section.id === "vues" ? onBoardView(itemId) : onBoard(itemId);
     if ("sheet" in s) return section.sheet === "agent" ? onAgent(itemId) : section.sheet === "schedule" ? onSchedule(itemId) : onIssue(itemId);
-    if ("show" in s) return (showing += PAGE), renderRows();
-    if ("more" in s) return (showing = Infinity), loadList(true);
+    if ("show" in s) {
+      const n = showing;
+      showing += PAGE;
+      renderRows();
+      return focusRow(n);
+    }
+    if ("more" in s) {
+      if (b.hasAttribute("aria-busy")) return;
+      const n = list.rows.length;
+      b.setAttribute("aria-busy", "true");
+      showing = Infinity;
+      return loadList({ more: true }).then(() => focusRow(n));
+    }
     if ("next" in s) return loadNext(b);
-    if ("reload" in s) return section.pages ? loadItem() : loadList();
+    if ("reload" in s) {
+      options.clear();
+      fillFilters();
+      loadItem.stale = loadItem.fresh = true;
+      return section.pages ? loadItem() : loadList({ keep: true });
+    }
     if ("reloadItem" in s) {
-      loadItem.of = null;
-      return section.tabs || section.pages ? loadItem() : loadList();
+      loadItem.stale = loadItem.fresh = true;
+      return section.tabs || section.pages ? loadItem() : loadList({ keep: true });
     }
     if ("clear" in s) {
       filters[section.id] = {};
@@ -868,13 +1060,13 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
         if (!catalog) return;
         section = null;
       }
-      const again = dirty && section;
+      // Une action lancée d'ailleurs, ou une lecture de plus d'une minute : on montre l'ancien, et on relit.
+      const was = section, old = Boolean(was) && (dirty || Date.now() - askedAt > FRESH);
       dirty = false;
+      if (old) loadItem.stale = true;
       if (place || !section) go(place);
-      if (!again) return;
-      loadItem.of = null;
-      if (section.list) loadList();
-      loadItem();
+      else if (old) loadItem();
+      if (old && was === section && section.list) loadList({ keep: true });
     },
     /**
      * Ouvre le formulaire d'une action depuis une autre vue, sans quitter celle-ci. `with` remplit

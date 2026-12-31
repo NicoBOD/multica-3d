@@ -48,10 +48,10 @@ export function createMore({ get, nameOf, toast, onForm, onFull, onRan, once }) 
     const { issue: i, runs } = get(), agent = i.who?.type === "agent" ? i.who.id : runs[0]?.agentId;
     const form = (action, more = {}, label) => () => onForm({ action, ...(label ? { label } : {}), with: { id: i.id, ...(agent ? { agent } : {}), ...more } }, () => {});
     pick(anchor, { title: "Faire revenir l’agent", options: [
-      { label: "Dans une heure", html: icon("clock"), run: form("wakeup-once", { after: "1h" }) },
+      { label: "Dans une heure", html: icon("clock"), run: form("wakeup-once", { after: "1 h" }) },
       { label: "Demain à 9 h", html: icon("sunrise"), run: () => form("wakeup-new", { kind: "at", at: tomorrowAt(9) }, "À une date précise")() },
       { label: "À une autre date…", html: icon("calendar-days"), run: form("wakeup-new", { kind: "at" }, "À une date précise") },
-      { label: "Régulièrement…", hint: "S’arrête seul", html: icon("repeat-2"), run: form("wakeup-every", { every: "24h", expires: "168h" }) },
+      { label: "Régulièrement…", hint: "S’arrête seul", html: icon("repeat-2"), run: form("wakeup-every", { every: "1 jour", expires: "7 jours" }) },
       { label: "Quand les sous-tickets sont finis", html: icon("list"), run: form("wakeup-new", { kind: "until", condition: "children" }, "Quand une condition est remplie") },
       { label: "Quand la pull request avance", html: icon("git-pull-request"), run: form("wakeup-new", { kind: "until", condition: "pr" }, "Quand une condition est remplie") },
       { label: "Voir les retours prévus", html: icon("eye"), run: () => onFull(i.id, "reveils") },

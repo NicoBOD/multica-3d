@@ -298,6 +298,11 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       const i = tickets.find(d);
       return i && talk(i).filter((x) => Date.parse(x.created_at) <= now() + 500).map((x) => ({ ...x }));
     }
+    if (c === "list" && (b === "label" || b === "property")) {
+      const i = tickets.find(d);
+      if (b === "label") return i?.labels;
+      return i?.properties && props.filter((p) => i.properties[p.id] !== undefined).map((p) => ({ property_id: p.id, name: p.name, type: p.type, value: i.properties[p.id], display: p.config?.options?.find((o) => o.id === i.properties[p.id])?.name ?? i.properties[p.id] }));
+    }
     if (b === "get") {
       const i = tickets.find(c), brief = ({ id, identifier, title, status }) => ({ id, identifier, title, status });
       if (!i) return undefined;

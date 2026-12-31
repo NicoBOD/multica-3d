@@ -111,10 +111,10 @@ export function models(kind, id = layout().id) {
 export const blankOf = (text) => /\[écris ([^\]]+?) ici\]/.exec(text)?.[1] ?? null;
 export const fillBlank = (text, value) => text.replace(/\[écris [^\]]+? ici\]/, () => value.replace(/\s+/g, " ").trim());
 
-/** Ce que la disposition propose, avec ce qui est déjà là. there : { quick, schedules, flows } en noms, statuses en options (null : pas lus). */
+/** Ce que la disposition propose, avec ce qui est déjà là. there : { quick, schedules, flows } en noms, statuses en options ; null : pas lus, donc « unread », rien à cocher. */
 export function offerOf(pack, there) {
   const known = (list, label) => (list ?? []).some((x) => plain(x) === plain(label));
-  const row = (kind, m, note) => ({ key: `${kind}:${m.id}`, kind, m, note, blank: m.text ? blankOf(m.text) : null, done: known(there[kind], m.label) });
+  const row = (kind, m, note) => ({ key: `${kind}:${m.id}`, kind, m, note, blank: m.text ? blankOf(m.text) : null, done: known(there[kind], m.label), unread: there[kind] === null || (kind === "flows" && there.statuses === null) });
   const { flow } = pack, missing = flow && there.statuses ? stepsOf(flow, there.statuses).missing : [];
   return [
     ...pack.quick.map((m) => row("quick", m, m.about)),
