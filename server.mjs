@@ -26,7 +26,7 @@ import { MIN_PASSWORD, createLogin, hashPassword } from "./login.mjs";
 import { mask } from "./mask.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, guardedHosts, hostAllowed, isLoopback, relayed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
-import { desktopNotify, readOpenRead, readProfile, rhythmOf } from "./config.mjs";
+import { desktopNotify, readOpenRead, readProfile, readSeconds, readYes, rhythmOf } from "./config.mjs";
 import { createAside } from "./aside.mjs";
 import { createTodo, readWaiting } from "./todo.mjs";
 import { createNotifier, notifyIcon } from "./notify.mjs";
@@ -64,17 +64,22 @@ if (process.argv[2] === "--hash-password") {
 }
 
 const PORT = Number(process.env.PORT || 3050);
+if (!(Number.isInteger(PORT) && PORT >= 0 && PORT < 65_536)) {
+  console.error(`PORT « ${process.env.PORT} » refusé : écris un nombre entre 1 et 65535, par exemple 3050.`);
+  process.exit(1);
+}
 const HOST = process.env.HOST?.trim() || "127.0.0.1"; // vide, Node écouterait sur tout le réseau
 // Ordinateur de quelqu'un ou serveur sans écran : les valeurs par défaut s'adaptent (voir config.mjs).
 const PROFILE = readProfile(process.env);
 // Leitura leve (só `agent list`) para o status mudar em segundos, não em meio minuto.
 const { poll: POLL_SECONDS, fast: FAST_SECONDS } = rhythmOf(process.env, PROFILE);
 // Sans personne devant l'écran : une seule lecture légère par minute.
-const REST_SECONDS = Number(process.env.REST_SECONDS ?? 60);
+const REST_SECONDS = readSeconds(process.env.REST_SECONDS, "REST_SECONDS", 60);
 const MULTICA = process.env.MULTICA_BIN ?? "multica";
 // DEMO=1: agentes fictícios de uma CLI simulada (para conhecer o painel sem um workspace Multica).
-const DEMO = process.env.DEMO === "1";
-const demoCli = DEMO ? createDemoCli({ writable: process.env.DEMO_WRITE === "1" }) : null;
+const DEMO = readYes(process.env.DEMO, "DEMO"), DEMO_WRITE = DEMO && readYes(process.env.DEMO_WRITE, "DEMO_WRITE");
+if (DEMO) process.env.DEMO = "1"; // relu par catalog.mjs
+const demoCli = DEMO ? createDemoCli({ writable: DEMO_WRITE }) : null;
 const PUBLIC_DIR = fileURLToPath(new URL("./public/", import.meta.url));
 // Marca configurável: cada instalação define nome e logo (BRAND_NAME, BRAND_LOGO).
 const BRAND_NAME = process.env.BRAND_NAME ?? "";
@@ -411,8 +416,9 @@ const nameOf = (id) => snapshot?.agents.find((a) => a.id === id)?.name ?? null;
 const todo = createTodo({ multica, statuses, clean: mask, waiting: readWaiting(process.env.WAITING_STATUSES), tz: TIMEZONE, aside: createAside({ file: DEMO ? null : dataFile("todo.json", "TODO_FILE") }), ack: (id, on) => acks.set(id, on), linked: () => Boolean(line), onChange: () => (broadcast(), refreshSoon()), onList: () => broadcast(), whyOf: (run) => [...failedWhy.values()].find((x) => x.run === run)?.why, file: DEMO ? null : dataFile("seen.json", "SEEN_FILE") });
 await todo.load();
 let forceTodo = false;
+const wantsDesktop = desktopNotify(process.env, "poste"), DESKTOP = wantsDesktop && PROFILE === "poste";
 const notifier = createNotifier({
-  enabled: desktopNotify(process.env, PROFILE), file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
+  enabled: DESKTOP, file: dataFile("notify.json", "NOTIFY_FILE"), icon: notifyIcon(fileURLToPath(new URL(".", import.meta.url))),
   url: process.env.PUBLIC_URL ?? `http://localhost:${PORT}`,
 });
 await notifier.load();
@@ -825,9 +831,9 @@ const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange
 await meetings.load();
 const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot, today });
 const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
-const files = createFiles({ multica, closed: DEMO && process.env.DEMO_WRITE !== "1" });
+const files = createFiles({ multica, closed: DEMO && !DEMO_WRITE });
 const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean(line), onChange: refreshSoon, onStart });
-if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
+if (wantsDesktop && !DESKTOP) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
 const login = createLogin({ port: PORT, file: dataFile("sessions.json", "SESSION_FILE"), onLogout: () => emit(": fin\n\n") });
 await login.load();
 const handleActions = createActions({ multica, login, onChange: refreshNow, onStart, onScheduleStart, acks, looks, talks: createNotes(DEMO ? null : dataFile("talks.json", "TALK_FILE")), meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
@@ -935,7 +941,15 @@ createServer((req, res) => answer(req, res).catch((e) => {
   console.error(`[${new Date().toISOString()}] demande abandonnée : ${e.message}`);
   if (!res.headersSent) res.writeHead(500);
   res.end();
-})).listen(PORT, HOST, function () {
+})).on("error", (e) => {
+  const at = `http://${isLoopback(HOST) ? "localhost" : HOST}`;
+  console.error({
+    EADDRINUSE: `Le port ${PORT} est déjà utilisé. Le bureau tourne peut-être déjà : ouvre ${at}:${PORT}, ou choisis un autre port avec PORT=${PORT + 1}.`,
+    EACCES: `Le port ${PORT} est réservé au système. Choisis un nombre au-dessus de 1023, par exemple PORT=3050.`,
+    EADDRNOTAVAIL: `L’adresse HOST=${HOST} n’est pas celle de cette machine. Écris 127.0.0.1 pour cet ordinateur seul, ou 0.0.0.0 pour tout le réseau.`,
+  }[e.code] ?? `Le bureau n’a pas pu démarrer sur ${HOST}:${PORT} : ${e.message}`);
+  process.exit(1);
+}).listen(PORT, HOST, function () {
   console.log(`Bureau des agents sur http://${HOST}:${this.address().port} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   if (!DEMO && !login.enabled && !isLoopback(HOST)) console.error("Attention : le bureau est ouvert au réseau sans mot de passe. Toute personne qui atteint cette adresse voit les agents et les titres des tickets. Ajoute ADMIN_PASSWORD_HASH, ou écoute sur HOST=127.0.0.1.");
   poll().then(() => fastPoll());

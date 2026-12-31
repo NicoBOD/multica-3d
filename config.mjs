@@ -1,4 +1,15 @@
-// Réglages communs au serveur.
+// Réglages communs au serveur. Une valeur refusée est toujours dite au démarrage, avec ce qui la remplace.
+
+/** Un nombre écrit à la main : la virgule vaut le point. NaN si ce n'en est pas un. */
+const numberIn = (value) => (/^[+-]?(\d+[.,]?\d*|[.,]\d+)$/.test(String(value ?? "").trim()) ? Number(String(value).trim().replace(",", ".")) : NaN);
+/** Un délai en secondes. Vide : la valeur par défaut. Illisible ou hors limites, une minuterie tournerait sans pause : la valeur par défaut aussi. */
+export function readSeconds(value, name, otherwise, { min = 1, max = 86_400 } = {}) {
+  if (!String(value ?? "").trim()) return otherwise;
+  const n = numberIn(value);
+  if (n >= min && n <= max) return n;
+  console.error(`${name} « ${value} » refusé : écris un nombre de secondes, de ${min} à ${max}. Le bureau garde ${otherwise}.`);
+  return otherwise;
+}
 
 /** Fuseau horaire de l'interface et des tâches planifiées (TIMEZONE, Europe/Paris par défaut). */
 export function readTimezone(value) {
@@ -20,8 +31,11 @@ export const TIMEZONE = readTimezone(process.env.TIMEZONE);
 export function readPrayer(env) {
   const name = String(env.PRAYER_CITY ?? "").trim().slice(0, 40);
   if (!name) return null;
-  const lat = Number.parseFloat(env.PRAYER_LAT), lon = Number.parseFloat(env.PRAYER_LON);
-  if (!(Math.abs(lat) <= 66 && Math.abs(lon) <= 180)) return { name };
+  const lat = numberIn(env.PRAYER_LAT), lon = numberIn(env.PRAYER_LON);
+  if (!(Math.abs(lat) <= 66 && Math.abs(lon) <= 180)) {
+    if (env.PRAYER_LAT || env.PRAYER_LON) console.error(`PRAYER_LAT et PRAYER_LON refusés (« ${env.PRAYER_LAT ?? ""} », « ${env.PRAYER_LON ?? ""} ») : écris deux nombres, par exemple 48.39 et -4.49 (latitude de -66 à 66).`);
+    return { name };
+  }
   return { name, lat, lon, tz: readTimezone(env.PRAYER_TZ || env.TIMEZONE), ...(/^[a-z]{2,12}$/.test(env.PRAYER_METHOD ?? "") ? { method: env.PRAYER_METHOD } : {}) };
 }
 export const PRAYER = readPrayer(process.env);
@@ -29,7 +43,9 @@ export const PRAYER = readPrayer(process.env);
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 /** Noms acceptés dans la barre d'adresse (ALLOWED_HOSTS, séparés par des virgules). Vide = tous. */
 export function readHosts(value) {
-  const names = String(value ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  // « https://nom:3050/ » : seul le nom compte, comme dans l'en-tête Host lu par hostAllowed.
+  const names = String(value ?? "").split(",").map((s) => s.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "")).filter(Boolean);
+  for (const n of names) if (!/^([\w.-]+|\[[\da-f:.]+\])$/.test(n)) console.error(`ALLOWED_HOSTS : « ${n} » n’est pas un nom de site, aucune adresse ne lui correspondra.`);
   return names.length ? new Set([...names, ...LOOPBACK]) : null;
 }
 /** Bloque un site malveillant qui ferait pointer son propre nom vers ce serveur (DNS rebinding). */
@@ -64,8 +80,10 @@ export function readYes(value, name) {
 
 /** Mode « à la demande » : minutes sans aucun onglet ouvert avant l'arrêt (IDLE_EXIT_MINUTES). 0 = jamais. */
 export function readIdleMinutes(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  const n = numberIn(value), text = String(value ?? "").trim();
+  if (n > 0) return n;
+  if (text && n !== 0) console.error(`IDLE_EXIT_MINUTES « ${text} » refusé : écris un nombre de minutes. Le bureau ne s’éteindra pas tout seul.`);
+  return 0;
 }
 export const IDLE_EXIT_MINUTES = readIdleMinutes(process.env.IDLE_EXIT_MINUTES);
 
@@ -74,7 +92,7 @@ export const IDLE_EXIT_MINUTES = readIdleMinutes(process.env.IDLE_EXIT_MINUTES);
  * N'agit que si le serveur n'écoute que sur cet ordinateur et qu'aucun mot de passe n'est défini.
  */
 export function readOpenRead(value, host, passwordHash) {
-  if (!["1", "true", "oui"].includes(String(value ?? "").trim().toLowerCase())) return false;
+  if (!readYes(value, "OPEN_READ")) return false;
   if (passwordHash) return false; // la connexion décide
   if (isLoopback(host)) return true;
   console.error("OPEN_READ ignoré : le serveur est joignable depuis d'autres ordinateurs (HOST).");
@@ -88,11 +106,12 @@ export function readOpenRead(value, host, passwordHash) {
 export function readProfile(env, platform = process.platform) {
   const asked = String(env.PROFIL ?? "").trim().toLowerCase();
   if (asked === "poste" || asked === "serveur") return asked;
-  if (platform !== "linux") return "poste";
-  return env.DISPLAY || env.WAYLAND_DISPLAY || env.XDG_CURRENT_DESKTOP ? "poste" : "serveur";
+  const guess = platform !== "linux" || env.DISPLAY || env.WAYLAND_DISPLAY || env.XDG_CURRENT_DESKTOP ? "poste" : "serveur";
+  if (asked) console.error(`PROFIL « ${asked} » inconnu : écris poste ou serveur. Le bureau a choisi « ${guess} ».`);
+  return guess;
 }
 const RHYTHMS = { poste: { poll: 30, fast: 2 }, serveur: { poll: 60, fast: 10 } };
 /** Secondes entre deux lectures complètes (poll) et deux lectures de l'état (fast). Un serveur est partagé. */
-export const rhythmOf = (env, profile) => ({ poll: Number(env.POLL_SECONDS ?? RHYTHMS[profile].poll), fast: Number(env.FAST_SECONDS ?? RHYTHMS[profile].fast) });
+export const rhythmOf = (env, profile) => ({ poll: readSeconds(env.POLL_SECONDS, "POLL_SECONDS", RHYTHMS[profile].poll), fast: readSeconds(env.FAST_SECONDS, "FAST_SECONDS", RHYTHMS[profile].fast) });
 /** Les notifications « de l'ordinateur » (notify-send) n'ont de sens que là où quelqu'un a un écran. */
-export const desktopNotify = (env, profile) => env.DESKTOP_NOTIFY === "1" && profile === "poste";
+export const desktopNotify = (env, profile) => readYes(env.DESKTOP_NOTIFY, "DESKTOP_NOTIFY") && profile === "poste";

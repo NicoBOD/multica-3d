@@ -19,6 +19,14 @@ test("coût : tarif du modèle, avec ou sans date, et rien pour un modèle incon
   assert.equal(estimate(PRICES, { ...u, model: "claude-opus-5-6-inconnu" }), null);
 });
 
+test("coût : le contexte 1M, un fournisseur devant le nom ou un point donnent le même tarif (#144)", () => {
+  const cost = (model, prices = PRICES) => estimate(prices, { model, in: 1e6, out: 0, read: 0, write: 0 });
+  for (const name of ["claude-opus-5[1m]", "anthropic/claude-opus-5", "anthropic/claude-opus-5[1m]", "claude-opus-4.8", "claude-opus-5-20260301[1m]", "claude-opus-4-5"]) assert.equal(cost(name), 5, name);
+  assert.equal(cost("claude-sonnet-4.5"), 3);
+  for (const name of ["claude-sonnet-4-5[1m]", "claude-haiku-5-5[1m]", "claude-opus-5[fast]", "autre/claude-opus-9", "", "constructor"]) assert.equal(cost(name), null, name || "sans nom");
+  assert.equal(cost("mon/modele[1m]", { "mon/modele[1m]": { in: 7, out: 0, read: 0, write: 0 } }), 7, "PRICES_FILE garde le dernier mot");
+});
+
 test("consommation : aujourd'hui, ce mois-ci, sans relire ce qui n'a pas changé", async () => {
   const calls = [];
   const list = [{ id: "i1", updated_at: "2026-12-24T09:00:00Z" }, { id: "i2", updated_at: "2026-12-10T09:00:00Z" }];

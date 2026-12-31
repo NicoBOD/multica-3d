@@ -65,6 +65,8 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 
 ## Réglages
 
+Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombre à virgule s’écrit avec un point ou une virgule. Une valeur que le bureau ne comprend pas est signalée au démarrage, dans la fenêtre ou le journal du service, et la valeur par défaut s’applique.
+
 | Variable | Par défaut | Rôle |
 | --- | --- | --- |
 | `PORT` / `HOST` | `3050` / `127.0.0.1` | Adresse d’écoute |
@@ -76,7 +78,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `MULTICA_TOKEN` | aucun | Jeton personnel de Multica : active le suivi en direct, les discussions et les réponses en un clic |
 | `MULTICA_URL` | celle de la CLI | Adresse du serveur Multica, utile seulement avec `MULTICA_TOKEN` |
 | `PROFIL` | deviné | `poste` ou `serveur` : ne change que les valeurs par défaut (voir plus haut) |
-| `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` (serveur : `60` / `10`) | Délai entre deux lectures complètes / deux lectures de l’état |
+| `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` (serveur : `60` / `10`) | Délai entre deux lectures complètes / deux lectures de l’état, en secondes (1 au moins) |
 | `REST_SECONDS` | `60` | Délai entre deux lectures légères quand aucune page n’est ouverte |
 | `ADMIN_PASSWORD_HASH` | aucun | Empreinte du mot de passe ; active la connexion et les actions |
 | `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement. Jamais derrière un relais ou un tunnel |
