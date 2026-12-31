@@ -98,6 +98,8 @@ test("commentaires : discussions dépliées, et les plus anciennes à un clic (#
   assert.deepEqual(listed(full)[0], ["issue", "comment", "list", "ABC-1", "--recent=30", "--full"]);
   assert.deepEqual([first.next, first.blocks[0].note], [{ recent: 60 }, "Les 30 discussions les plus récentes."]);
   assert.equal((await full.read("issue-comments", { id: "ABC-1", recent: "60" })).next, undefined);
+  // Un message de Multica ouvre aussi une discussion : il n'est pas montré, mais il compte dans les trente.
+  assert.deepEqual((await office({ "issue comment": [...old.slice(1), say(91, { type: "system" })] }).read("issue-comments", { id: "ABC-1" })).next, { recent: 60 });
   // Une version qui ne connaît pas « --full » : on lit quand même, et ce qui manque se voit.
   const before = office({ "issue comment": (a) => (a.includes("--full") ? Object.assign(new Error("exit 1"), { cmd: "multica", stderr: "Error: unknown flag: --full" }) : [say(1, { resolved_at: "2026-01-02", folded_count: 4 })]) });
   const view = await before.read("issue-comments", { id: "ABC-1" });
@@ -145,6 +147,7 @@ test("noms : une rubrique ne lit que les listes dont elle montre un nom (#78)", 
 test("ticket créé : son numéro revient, pour pouvoir l’ouvrir (#151)", async () => {
   const { act } = office({ "issue create": { id: ID, identifier: "ABC-7", title: "secret" } });
   assert.deepEqual(await act("issue-create", { title: "T" }), { ok: true, id: ID, key: "ABC-7" });
+  assert.equal((await office({ "issue create": { id: ID, identifier: "ABC-7", assignee_id: uid(2) } }).act("issue-create", { title: "T" })).taken, true); // donné par le flux du projet
   assert.ok(ACTIONS["issue-create"].fields.find((f) => f.name === "assignee").alone);
 });
 
@@ -205,7 +208,7 @@ test("documents : chaque dossier dit où il est et ce qu’il contient (#228)", 
 test("durées : comme on les écrit en français (#316)", async () => {
   const delay = (x) => checkField({ name: "x", label: "Dans combien de temps", type: "delay" }, x);
   for (const [said, sent] of [["2h", "2h"], ["2 h", "2h"], ["2H", "2h"], ["1h30", "1h30m"], ["1 h 30 min", "1h30m"], ["30 min", "30m"], ["30min", "30m"], ["30m", "30m"], ["90 s", "90s"], ["7 jours", "168h"], ["7j", "168h"], ["1 jour 2 h", "26h"], ["2 semaines", "336h"], ["1h30m", "1h30m"], ["72h", "72h"]]) assert.equal(delay(said), sent, said);
-  for (const bad of ["30", "h", "2 h trente", "-2h", "1,5 h", "2 jours et demi", "--yes"]) assert.throws(() => delay(bad), /durée invalide/, bad);
+  for (const bad of ["30", "h", "2 h trente", "-2h", "1,5 h", "2 jours et demi", "--yes", "0 jour", "0 h"]) assert.throws(() => delay(bad), /durée invalide/, bad);
   // Un réveil relu puis enregistré sans rien changer garde sa durée exacte.
   const wake = (interval_seconds) => ({ id: ID, agent_id: ID, kind: "every", enabled: true, interval_seconds, expiry_seconds: 259_200 });
   for (const [seconds, shown, sent] of [[5400, "1 h 30 min", "1h30m"], [86_400, "1 jour", "24h"], [90, "1 min 30 s", "1m30s"]]) {

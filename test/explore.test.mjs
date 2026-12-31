@@ -209,3 +209,43 @@ test("ticket confié à personne : on le dit, et un agent se choisit d’un clic
   action.run(), await tick();
   assert.match(p.dlg.innerHTML, /Attribuer/);
 });
+
+test("changer de rubrique : une réponse en retard ne remplace pas la nouvelle page, et on relit en revenant (#74)", async (t) => {
+  let late = null;
+  const wake = (n) => ({ title: "Réveils", blocks: [{ type: "text", label: "", text: `Lecture ${n}` }] });
+  const p = await page(t, "projets", { "/read/projects": { rows: [] }, "/read/issues": () => new Promise((r) => (late = () => r({ rows: [ticket(1)], total: 1, next: null }))), "/read/wakeups-active": () => wake(p2.asked.filter((x) => x.startsWith("/read/wakeups")).length) }), p2 = p;
+  await p.explore.show("tickets"), await tick();
+  await p.explore.show("reveils/avenir"), await tick();
+  late(), await tick();
+  assert.doesNotMatch(p.rows(), /ABC-1/);
+  assert.match(p.detail.innerHTML, /Lecture 1/);
+  await p.explore.show("projets"), await tick();
+  await p.explore.show("reveils/avenir"), await tick();
+  assert.match(p.detail.innerHTML, /Lecture 2/);
+});
+
+test("commentaires : une suite arrivée après un changement de ticket ne s’y colle pas (#82)", async (t) => {
+  let late;
+  const talk = (who, next) => ({ blocks: [{ type: "comments", label: "Commentaires", empty: "", items: [{ id: "c", who: { text: who }, at: null, text: `Mot de ${who}`, tags: [] }] }], whole: true, ...(next ? { next: { recent: 60 }, more: "Plus" } : {}) });
+  const p = await page(t, "tickets/t1/commentaires", {
+    "/read/issues": pager(), "/read/issue?": (x) => ({ id: "t", title: x, blocks: [], do: [] }), "/read/issue-comments": (x) => (x.includes("recent") ? new Promise((r) => (late = () => r(talk("un")))) : talk(x.includes("t1") ? "un" : "deux", x.includes("t1"))),
+  });
+  assert.match(p.detail.innerHTML, /Mot de un/);
+  await p.click({ next: "" });
+  await p.click({ go: "tickets/t2/commentaires" });
+  assert.match(p.detail.innerHTML, /Mot de deux/);
+  late(), await tick();
+  assert.match(p.detail.innerHTML, /Mot de deux/);
+});
+
+test("ticket créé sans responsable : le flux du projet a pu le donner à quelqu’un (#151)", async (t) => {
+  const p = await page(t, "tickets", { "/read/issues": pager(), "/do/issue-create": { ok: true, id: "t9", key: "ABC-9", taken: true } }), form = p.dlg.querySelector("form");
+  form.elements = new Proxy({}, { get: (o, k) => (o[k] ??= { value: "", dataset: {} }) });
+  form.querySelector("[type=submit]").lastChild = {};
+  const make = form.querySelector.bind(form);
+  form.querySelector = (s) => Object.assign(make(s), { children: [], querySelectorAll: () => [] });
+  await p.explore.act({ action: "issue-create" });
+  form.elements.title.value = "Écrire";
+  form.fire("submit"), await tick();
+  assert.equal(p.says.at(-1)[0], "ABC-9 créé.");
+});

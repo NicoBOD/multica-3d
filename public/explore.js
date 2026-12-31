@@ -414,9 +414,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   async function loadNext(b) {
     b.disabled = true;
     const isFirst = currentTab() === section.tabs[0];
-    const cur = isFirst ? detail : tabView;
+    const cur = isFirst ? detail : tabView, mine = loadItem.n;
     try {
       const more = await get(currentTab().read, { id: itemId, ...cur.next });
+      if (mine !== loadItem.n) return; // une autre fiche, ou la même relue, a pris la place
       const last = cur.blocks.at(-1), n = last.items.length;
       if (more.whole) isFirst ? (detail = more) : (tabView = more);
       else last.items.push(...more.blocks.at(-1).items), (cur.next = more.next);
@@ -455,6 +456,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       shown = [];
       list = null;
       readAt = 0;
+      run++; // la liste de l'ancienne rubrique peut encore arriver
+      loadItem.of = null; // sa fiche se relit si l'on revient : elle a pu changer
       el.classList.toggle("no-list", paper(s));
       if (s.pages) renderPages();
       else if (!paper(s)) renderListHead(), loadList();
@@ -610,7 +613,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // Le formulaire ouvert a-t-il une saisie à perdre ?
   let unsaved = () => false;
-  let sending = false; // un formulaire est parti : sa fenêtre attend la réponse
+  let sending = null; // le formulaire parti : sa fenêtre attend la réponse
   /** Question posée dans le formulaire, à la place de ses boutons. */
   function ask(text, yes, no) {
     const form = dlg.querySelector("form"), footer = form.querySelector("footer");
@@ -632,7 +635,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     }));
   }
   async function leave() {
-    if (sending) {
+    if (sending?.isConnected) {
       const box = dlg.querySelector("footer > [role=alert]");
       box.className = "muted", box.hidden = false; // un message ordinaire passerait sous la fenêtre
       return void (box.textContent = "Envoi en cours : la fenêtre se fermera toute seule.");
@@ -821,14 +824,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     };
     /** L'envoi en cours se voit sur le bouton. */
     const wait = (on) => {
-      sending = on;
+      if (on || sending === form) sending = on ? form : null;
       submit.disabled = on;
       submit.setAttribute("aria-busy", on);
       submit.lastChild.textContent = on ? " Envoi…" : ` ${verb}`;
     };
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (submit.disabled) return;
+      if (submit.disabled || sending === form) return;
       const box = form.querySelector("footer > [role=alert]");
       wait(true);
       box.hidden = true;
@@ -878,7 +881,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   /** Un ticket créé depuis un autre écran n'y est pas forcément visible : on donne de quoi l'ouvrir, ou de quoi le faire avancer. */
   function tellTicket(d, params, r) {
     const name = r.key ?? "Ticket";
-    if (!params.assignee) return toast(`${name} créé, mais personne ne s’en charge.`, true, { ms: 12_000, action: { label: "Choisir un agent", run: () => openAction({ action: "issue-assign", with: { id: r.id }, owner: {}, onDone: d.onDone }) } });
+    if (!params.assignee && !r.taken) return toast(`${name} créé, mais personne ne s’en charge.`, true, { ms: 12_000, action: { label: "Choisir un agent", run: () => openAction({ action: "issue-assign", with: { id: r.id }, owner: {}, onDone: d.onDone }) } });
     toast(`${name} créé.`, true, d.onDone ? { action: { label: "Ouvrir", run: () => onIssue(r.id) } } : {});
   }
 
@@ -980,12 +983,14 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if ("reload" in s) {
       options.clear();
       fillFilters();
+      if (!section.pages) return loadList({ keep: true });
       loadItem.stale = loadItem.fresh = true;
-      return section.pages ? loadItem() : loadList({ keep: true });
+      return loadItem();
     }
     if ("reloadItem" in s) {
+      if (inlineOf() || !(section.tabs || section.pages)) return loadList({ keep: true }); // sa fiche est dans la liste
       loadItem.stale = loadItem.fresh = true;
-      return section.tabs || section.pages ? loadItem() : loadList({ keep: true });
+      return loadItem();
     }
     if ("clear" in s) {
       filters[section.id] = {};

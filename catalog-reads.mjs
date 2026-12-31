@@ -253,7 +253,7 @@ export const READS = {
     calls: (p) => ({ got: ["issue", "comment", "list", "{id}", p.recent ? opt("--recent", "recent") : "--recent=30", "--full"] }),
     spare: "--full", // sans elle, Multica replie les discussions résolues ; une version plus ancienne ne la connaît pas
     view: ({ got }, c) => {
-      const all = c.rows(got, "comments").filter((x) => x.type !== "system"), asked = c.params.recent ?? 30, more = asked < 500 && all.filter((x) => !x.parent_id).length >= asked;
+      const talk = c.rows(got, "comments"), all = talk.filter((x) => x.type !== "system"), asked = c.params.recent ?? 30, more = asked < 500 && talk.filter((x) => !x.parent_id).length >= asked;
       return {
         blocks: [{
           type: "comments", label: "Commentaires", empty: "Aucun commentaire.", note: more ? `Les ${asked} discussions les plus récentes.` : null,
