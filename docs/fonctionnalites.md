@@ -45,6 +45,7 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 
 ![L’accueil, avec l’explication de « Automatismes »](entrees.jpg)
 
+- **« Discuter »** est le seul endroit où parler à un agent : tous vos échanges avec lui s’y retrouvent, [avec ou sans jeton](configuration.md#suivre-discuter-et-répondre-en-direct).
 - **« Créer »** (touche N) réunit tout ce qui commence quelque chose : confier un travail, discuter, réunir des agents, programmer une tâche.
 - **Une explication sur chaque bouton**, et sur les principaux champs : restez une demi-seconde dessus, ou allez-y avec Tab. Elle dit à quoi il sert, puis prévient s’il lance un agent, consomme ou efface pour de bon.
 - **« Explique-moi »** (touche F1) sert surtout au doigt : touchez un élément, son rôle s’affiche au lieu de l’action. Échap ou « Arrêter » pour finir.

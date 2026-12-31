@@ -640,19 +640,13 @@ const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note
 // Sous une fiche ticket, la liste ne se verrait pas : la fiche lui laisse la place.
 $("#todo-btn").addEventListener("click", () => (issueDrawer.isOpen ? (uncover(), todo.open()) : todo.toggle()));
 
-// ---------- discuter avec un agent, sans ticket ----------
+// ---------- discuter avec un agent ----------
 const chat = lazy(() => import("./chat.js"), (m) => m.createChat($("#chat"), {
   api, toast,
   getData: () => data,
   getAuth: () => panel.auth,
   login: () => panel.login(),
   onAgent: (id) => (setSide("agents"), select(id, view === "3d")),
-  onTicket: (id) => {
-    setSide("agents");
-    select(id, view === "3d");
-    if (!canSee(panel.auth)) return panel.login();
-    panel.showTab(id, "chat");
-  },
 }), { open: false, close: nop, authChanged: nop }, { onError });
 /** Une réponse est arrivée ailleurs qu'à l'écran. La bulle n'est pas forcément chargée : elle ne vient que si l'on veut lire. */
 window.addEventListener("multica:direct", async ({ detail: d }) => {
@@ -1564,7 +1558,7 @@ function openSpotMenu({ agentId, x, y }) {
          <div class="sm-sub">${esc(owner.machine)} · ${esc(owner.provider)} · ${STATE_TXT[owner.state]}</div>
          <div class="sm-actions">
            <button type="button" class="primary" data-sm="new" data-id="${owner.id}" title="Écris un ticket pour lui : il s’y met dès l’envoi.">${icon("plus")} Nouveau ticket</button>
-           <button type="button" data-sm="chat" data-id="${owner.id}" title="Pose-lui une question, sans créer de ticket.">${icon("message-circle")} Discuter</button>
+           <button type="button" data-sm="chat" data-id="${owner.id}" title="Pose-lui une question, ou retrouve vos échanges.">${icon("message-circle")} Discuter</button>
            <button type="button" data-sm="activity" data-id="${owner.id}" title="Ouvre sa fiche, avec ses dernières exécutions.">${icon("history")} Activité</button>
          </div>
          <div class="sm-sep">ou lancer un autre agent ici</div>`
@@ -1572,7 +1566,7 @@ function openSpotMenu({ agentId, x, y }) {
     <select class="sm-pick" aria-label="Agent">${opts}</select>
     <div class="sm-actions">
       <button type="button" class="primary" data-sm="new" title="Écris un ticket pour l’agent choisi : il s’y met dès l’envoi.">${icon("plus")} Nouveau ticket</button>
-      <button type="button" data-sm="chat" title="Pose une question à l’agent choisi, sans créer de ticket.">${icon("message-circle")} Discuter</button>
+      <button type="button" data-sm="chat" title="Pose une question à l’agent choisi, ou retrouve vos échanges.">${icon("message-circle")} Discuter</button>
       <button type="button" data-sm="activity" title="Ouvre la fiche de l’agent choisi.">${icon("user")} Voir l’agent</button>
     </div>`;
   spotMenu.hidden = false;

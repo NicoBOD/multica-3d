@@ -18,7 +18,7 @@ Le serveur est à la racine (`*.mjs`), l’interface dans `public/`, les essais 
 - `cli.mjs` appelle la commande `multica`, sans passer par un shell : dix programmes au plus à la fois, dont six pour les lectures du bureau lui-même.
 - `ticket.mjs` lit et modifie la fiche d’un ticket, `files.mjs` reçoit et rend les fichiers joints, `find.mjs` fait la recherche ; côté page, `public/ticket*.js`.
 - `rhythm.mjs` décide quand relire Multica, `health.mjs` dit s’il répond, `static.mjs` compresse les fichiers, pose les en-têtes de protection et sert le code sous une adresse qui porte son empreinte (`/v-1a2b3c4d5e/app.js`) : le navigateur le garde sans rien redemander, et une page ouverte sait qu’une nouvelle version est servie (`public/update.js`). Un script écrit dans une page HTML y est reconnu à son empreinte ; un gestionnaire en ligne (`onclick="…"`) serait refusé par le navigateur.
-- `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions. `answers.mjs` met en forme les questions à choix et les réglages proposés par les agents ; seules les réponses aux questions demandent le jeton.
+- `multica-api.mjs`, `direct.mjs` et `chats.mjs` ne servent qu’avec un jeton : suivi en direct et discussions. Sans lui, `public/chat.js` écrit dans un ticket réservé à l’agent (`admin.mjs`). `answers.mjs` met en forme les questions à choix et les réglages proposés par les agents ; seules les réponses aux questions demandent le jeton.
 - `push.mjs`, `phone.mjs` et `public/sw.js` : notifications et icône sur téléphone, sans bibliothèque.
 - `cat-names.mjs` et `feats.mjs` gardent le nom des chats et les réussites des agents.
 - `board.mjs` lit les tickets du tableau Kanban et déplace les cartes ; `public/board*.js` les dessine.
@@ -94,7 +94,7 @@ Les commentaires du code d’origine sont restés en portugais, pour pouvoir rep
 - Arrêt automatique facultatif quand plus personne ne regarde.
 - Fiche complète des tickets, avec fichiers, mentions, travail en direct, clavier et « Annuler ».
 - Recherche dans les tickets, les documents et les projets.
-- Écoute de Multica en direct et discussions sans ticket, en option.
+- Écoute de Multica en direct et discussions sans ticket, en option ; sinon, un ticket réservé par agent.
 - Accueil sans 3D, icône et notifications pour le téléphone.
 - Mobilier dessiné par le code, visages variés, saisons, lumière des pièces.
 - Coursier, chats à caresser, souvenirs, fêtes, surprise du jour, sons, photo et vidéo.

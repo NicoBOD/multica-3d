@@ -1,5 +1,5 @@
 // Administração pelo painel (só com login): editar agentes, skills, copiar,
-// arquivar; conversa com o agente; chats do Multica; criar, editar e excluir
+// arquivar; conversa com o agente; criar, editar e excluir
 // tarefas agendadas e seus horários.
 //
 // Toda escrita passa pela CLI `multica`. Campos aceitos são uma lista
@@ -175,21 +175,6 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     return { ...issueSummary(issue), ...(refused ? { refused } : {}) };
   }
 
-  // ---------- chats do Multica (só leitura: as respostas do agente) ----------
-
-  async function chats(agentId) {
-    const runs = await multica(["agent", "tasks", agentId, "--limit", "60"]);
-    const sessions = new Map();
-    for (const r of Array.isArray(runs) ? runs : []) {
-      if (r.kind !== "chat") continue;
-      const key = r.chat_session_id || r.id;
-      const s = sessions.get(key) ?? { id: key, by: r.attribution?.initiator?.name ?? null, runs: [] };
-      s.runs.push({ id: r.id, status: r.status, at: r.created_at, completedAt: r.completed_at });
-      sessions.set(key, s);
-    }
-    return { sessions: [...sessions.values()].slice(0, 15) };
-  }
-
   // ---------- tarefas agendadas ----------
 
   const refuse = (msg) => Object.assign(new Error(msg), { status: 400 });
@@ -301,10 +286,6 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       const issue = await sendMessage(m[1], agentName ?? "agent", whole(text, "Message trop long", TALK_MAX), again);
       if (!issue.refused) onStart(m[1], "Discute avec toi");
       return ok(res, { issue }), true;
-    }
-    if ((m = /^\/api\/agents\/([^/]+)\/chats$/.exec(path)) && !POST) {
-      if (!ID.test(m[1])) return bad(res, GONE), true;
-      return ok(res, await chats(m[1])), true;
     }
 
     // Visual do agente no escritório (uniforme, pele, cabelo).

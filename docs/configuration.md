@@ -51,7 +51,7 @@ Le fichier `.env` accepte toutes les [variables ci-dessous](#réglages). Sur un 
 
 ## Suivre, discuter et répondre en direct
 
-En option, le bureau peut écouter Multica au lieu de le relire : un agent qui commence ou finit bouge aussitôt, et les notifications partent tout de suite. Vous pouvez aussi **discuter avec un agent sans créer de ticket** : bouton « Discuter » sur sa fiche, ou Ctrl+K. La réponse s’écrit sous vos yeux, et vous pouvez l’arrêter. Enfin, vous **répondez en un clic** aux questions à choix des agents.
+En option, le bureau peut écouter Multica au lieu de le relire : un agent qui commence ou finit bouge aussitôt, et les notifications partent tout de suite. Vous pouvez aussi **discuter avec un agent sans créer de ticket** : bouton « Discuter » sur sa fiche, ou Ctrl+K. La réponse s’écrit sous vos yeux, et vous pouvez l’arrêter. Sans jeton, le même bouton marche aussi, mais vos échanges s’écrivent dans un ticket réservé, un par agent. Quand vous ajoutez le jeton, ce ticket reste à relire dans la liste des discussions de l’agent. Enfin, vous **répondez en un clic** aux questions à choix des agents.
 
 1. Dans Multica, ouvrez **Paramètres → Accès développeur → Jetons API** et créez un jeton. Il commence par `mul_` et ne s’affiche qu’une fois.
 2. Donnez-le au bureau par la variable `MULTICA_TOKEN`, dans un fichier lisible par vous seul (celui de `EnvironmentFile`, par exemple). Ajoutez `MULTICA_URL` si la commande `multica` ne connaît pas l’adresse de votre serveur.
@@ -110,7 +110,7 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : en haut de la page et sur la page de connexion (sans ce réglage, « Bureau des agents »), titre de l’onglet, icône du téléphone, enseigne, polo et photos. Logo : adresse d’une image |
 | `DOCS_URL` | le guide sur GitHub | Dossier où mènent les liens « Voir comment faire » et « Guide du bureau » : l’adresse qui contient `configuration.md` et `telephone.md`, pour une copie du projet |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
-| `TALK_FILE` | `data/talks.json` | Ticket de conversation de chaque agent, gardé sur la machine |
+| `TALK_FILE` | `data/talks.json` | Ticket où s’écrivent vos échanges avec chaque agent quand le bureau n’a pas de jeton, gardé sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, exécutions réussies par jour et traduction française, gardés sur la machine |
 | `SESSION_FILE` | `data/sessions.json` | Sessions fermées avant l’heure, gardées sur la machine |
 | `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `SEEN_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, points déjà annoncés, clés et appareils des notifications, gardés sur la machine |
