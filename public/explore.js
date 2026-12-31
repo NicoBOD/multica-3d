@@ -502,7 +502,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       return `<fieldset data-list="${f.name}"><legend>${esc(f.label)}${optional(f, editing)}</legend><div class="x-checks"${f.ref ? ` data-ref="${f.ref}" data-value="${esc(JSON.stringify(on))}"` : ""}>${[...(f.options ? on.filter((v) => !f.options.some(([k]) => k === v)).map((v) => checkHtml(f.name, v, v, true)) : []), ...(f.options ?? []).map(([k, l]) => checkHtml(f.name, k, l, on.includes(k)))].join("") || '<span class="muted">Chargement…</span>'}</div></fieldset>`;
     }
     const none = noBlank(f, value, editing) ? "" : esc(blankOf(f, editing));
-    if (f.ref) return `<label>${label}<select ${name}${req} data-ref="${f.ref}" data-value="${esc(value ?? "")}" data-empty="${none}"><option value="">Chargement…</option></select></label>`;
+    if (f.ref) return `<label>${label}<select ${name}${req} data-ref="${f.ref}" data-value="${esc(value ?? "")}" data-empty="${none}"><option value="">Chargement…</option></select>${f.alone ? `<small class="muted x-alone" data-alone="${f.name}" role="status">${esc(f.alone)}</small>` : ""}</label>`;
     if (f.options) return `<label>${label}<select ${name}${req}>${none && `<option value="">${none}</option>`}${isBlank(value) || f.options.some(([k]) => k === value) ? "" : `<option value="${esc(value)}" selected>Valeur actuelle</option>`}${f.options.map(([k, l]) => `<option value="${esc(k)}"${k === value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     if (f.type === "long" || f.code) return `<label>${label}<textarea ${name}${req}${ph} rows="${f.rows ?? 5}"${f.code ? ' class="x-code" spellcheck="false"' : ""}>${esc(value ?? "")}</textarea></label>`;
     if (f.type === "moment") return `<label>${label}<input type="datetime-local" ${name}${req} value="${esc(toWall(value))}" data-at="${esc(value ?? "")}" /></label>`;
@@ -719,6 +719,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
           for (const x of box.querySelectorAll("input, select, textarea")) x.disabled = !ok;
         }
         if (ok) on.push(f), (now[f.name] = current(f));
+        if (f.alone) form.querySelector(`[data-alone="${f.name}"]`).hidden = !isBlank(now[f.name]);
       }
       return { now, on };
     };
@@ -829,6 +830,13 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     toast(`${r.updated} sur ${r.updated + r.unchanged + left} : ${left > 1 ? `${left} tickets n’ont` : "un ticket n’a"} pas pu être traité${left > 1 ? "s" : ""}${why ? ` : ${why}` : ""}.`, false);
   }
 
+  /** Un ticket créé depuis un autre écran n'y est pas forcément visible : on donne de quoi l'ouvrir, ou de quoi le faire avancer. */
+  function tellTicket(d, params, r) {
+    const name = r.key ?? "Ticket";
+    if (!params.assignee) return toast(`${name} créé, mais personne ne s’en charge.`, true, { ms: 12_000, action: { label: "Choisir un agent", run: () => openAction({ action: "issue-assign", with: { id: r.id }, owner: {}, onDone: d.onDone }) } });
+    toast(`${name} créé.`, true, d.onDone ? { action: { label: "Ouvrir", run: () => onIssue(r.id) } } : {});
+  }
+
   async function send(d, a, params, { typedName, rethrow = false, sure = false } = {}) {
     let r;
     try {
@@ -840,6 +848,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (r.ask) return r;
     if (r.file) saveFile(r.file);
     if (a.batch) tellBatch(a, r);
+    else if (d.action === "issue-create" && r.id) tellTicket(d, params, r);
     else toast(r.note ?? a.done ?? "C’est fait.", !r.note);
     options.clear();
     onChanged();

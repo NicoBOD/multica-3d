@@ -140,3 +140,9 @@ test("noms : une rubrique ne lit que les listes dont elle montre un nom (#78)", 
   assert.deepEqual((await run(() => o.read("issues", {}))).sort(), ["agent list", "issue list"]);
   for (const k of Object.keys(ACTIONS)) assert.ok(TOUCHES[k.split("-")[0]], `${k} : quelles listes change-t-il ?`);
 });
+
+test("ticket créé : son numéro revient, pour pouvoir l’ouvrir (#151)", async () => {
+  const { act } = office({ "issue create": { id: ID, identifier: "ABC-7", title: "secret" } });
+  assert.deepEqual(await act("issue-create", { title: "T" }), { ok: true, id: ID, key: "ABC-7" });
+  assert.ok(ACTIONS["issue-create"].fields.find((f) => f.name === "assignee").alone);
+});

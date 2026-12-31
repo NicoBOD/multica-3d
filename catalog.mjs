@@ -368,7 +368,7 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       }
     }
     done(); // après la suite : relue avant, la tâche resterait affichée sans horaire
-    return { ok: true, id, ...(note ? { note } : {}) };
+    return { ok: true, id, ...(name === "issue-create" && id && made.identifier ? { key: clean(made.identifier) } : {}), ...(note ? { note } : {}) };
   }
 
   /** Ce que l'interface doit connaître pour dessiner les menus et les formulaires. */

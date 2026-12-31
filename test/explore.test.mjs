@@ -191,3 +191,21 @@ test("formulaire : un texte trop long est annoncé, jamais coupé (#76)", async 
   assert.match(p.said.textContent, /Titre : 200 caractères au maximum, et ce texte en compte 201/);
   assert.ok(!p.asked.includes("/do/folder-create"));
 });
+
+test("ticket confié à personne : on le dit, et un agent se choisit d’un clic (#151)", async (t) => {
+  const p = await page(t, "tickets", { "/read/issues": pager(), "/do/issue-create": { ok: true, id: "t9", key: "ABC-9" }, "/do/issue-assign": { ok: true, id: "t9" } });
+  const form = p.dlg.querySelector("form");
+  form.elements = new Proxy({}, { get: (o, k) => (o[k] ??= { value: "", dataset: {} }) });
+  form.querySelector("[type=submit]").lastChild = {};
+  p.dlg.querySelector = (s) => (s === "form" ? form : null);
+  const make = form.querySelector.bind(form);
+  form.querySelector = (s) => Object.assign(make(s), { children: [], querySelectorAll: () => [] });
+  const done = [];
+  await p.explore.act({ action: "issue-create", with: { title: "Écrire l’accueil" } }, { onDone: () => done.push(1) });
+  form.elements.title.value = "Écrire l’accueil";
+  form.fire("submit"), await tick();
+  const [said, , { action }] = p.says.at(-1);
+  assert.deepEqual([said, action.label, done.length], ["ABC-9 créé, mais personne ne s’en charge.", "Choisir un agent", 1]);
+  action.run(), await tick();
+  assert.match(p.dlg.innerHTML, /Attribuer/);
+});

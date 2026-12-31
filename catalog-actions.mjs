@@ -16,7 +16,7 @@
 //
 // Champs : more = sous « Plus d'options » ; only = selon le choix d'un champ placé avant ;
 // aside = réglage de l'envoi, pas une modification ; lines = une valeur par ligne ; cols = lignes à remplir ;
-// empty = nom du choix vide.
+// empty = nom du choix vide ; alone = ce qu'il faut savoir tant que rien n'est choisi.
 
 import { ACTOR, bad, choose, byType, emptied, file, joined, many, mark, markOfOptions, markOfSteps, on, oneLine, opt, paired, split, tail } from "./catalog-fields.mjs";
 import { TIMEZONE } from "./config.mjs";
@@ -205,7 +205,7 @@ export const ACTIONS = {
     hint: "Attribué à un agent et « À faire », le ticket démarre aussitôt.",
     fields: [
       text("title", "Titre", { ...must, max: 200 }), long("description", "Consignes", { max: 60_000 }),
-      field("assignee", "Responsable", "person", { ref: "assignees" }), field("status", "Statut", "slug", { ref: "statuses", value: "todo" }),
+      field("assignee", "Responsable", "person", { ref: "assignees", alone: "Personne ne s’en chargera : choisis un agent ou une équipe pour que le travail commence." }), field("status", "Statut", "slug", { ref: "statuses", value: "todo" }),
       pick("priority", "Priorité", PRIORITIES), ref("project", "Projet", "projects"),
       field("parent", "Ticket parent", "issue", { placeholder: "ABC-123" }), field("start", "Début", "day", plus), field("due", "Échéance", "day"), JOINED,
       field("blockedBy", "Attendre ces tickets (un par ligne)", "issue", { ...lines, placeholder: "ABC-123", ...plus }), stage, prAuto,

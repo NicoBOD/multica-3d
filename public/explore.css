@@ -160,6 +160,8 @@ dialog.x-dlg { width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: 
 .x-dlg fieldset { margin: 0; padding: 0; border: 0; }
 .x-dlg legend { padding: 0 0 6px; font-size: var(--sm); font-weight: 500; }
 .x-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.x-alone { display: block; margin-top: 4px; font-size: var(--xs); }
+.x-alone[hidden] { display: none; }
 .x-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--sm); cursor: pointer; }
 .x-confirm { display: flex; gap: 10px; padding: 10px 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); }
 .x-confirm.bad { background: var(--bad-soft); color: var(--bad); }
