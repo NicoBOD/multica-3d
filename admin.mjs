@@ -268,9 +268,9 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       await multica(["agent", "skills", "set", m[1], "--skill-ids", skillIds.join(",")]);
       return ok(res), true;
     }
-    if ((m = /^\/api\/agents\/([^/]+)\/(archive|restore)$/.exec(path)) && POST) {
+    if ((m = /^\/api\/agents\/([^/]+)\/archive$/.exec(path)) && POST) {
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
-      await multica(["agent", m[2], m[1]]);
+      await multica(["agent", "archive", m[1]]);
       changed("agent");
       return ok(res), true;
     }

@@ -81,9 +81,12 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
     return { runs: runRows, issues: list.map((i) => ({ ...issueSummary(i), project: i.project_id ?? null, by: i.creator_id ? `${i.creator_type}:${i.creator_id}` : null })) };
   }
 
+  const STEPS = 150;
+  /** Les dernières étapes d'une exécution ; cut : combien d'étapes plus anciennes ne sont pas rendues. */
   async function messages(runId) {
     const raw = await multica(["issue", "run-messages", runId]);
-    return (Array.isArray(raw) ? raw : []).slice(-150).map((m) => {
+    const all = Array.isArray(raw) ? raw : [];
+    return { cut: Math.max(0, all.length - STEPS), messages: all.slice(-STEPS).map((m) => {
       if (m.type === "text") return { type: "text", seq: m.seq, at: m.created_at, text: clean(m.content).slice(0, 4000) };
       if (m.type === "tool_use") {
         const input = m.input?.command ?? m.input?.description ?? JSON.stringify(m.input ?? {});
@@ -91,7 +94,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       }
       if (m.type === "tool_result") return { type: "result", seq: m.seq, at: m.created_at, text: clean(m.output).slice(0, 1200) };
       return { type: m.type, seq: m.seq, at: m.created_at, text: "" };
-    });
+    }) };
   }
 
   async function schedule(id, { canAct }) {
@@ -169,7 +172,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       }
       if ((m = /^\/api\/runs\/([^/]+)\/messages$/.exec(path)) && req.method === "GET") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
-        return send(res, 200, { messages: await messages(m[1]) }), true;
+        return send(res, 200, await messages(m[1])), true;
       }
       if ((m = /^\/api\/schedules\/([^/]+)$/.exec(path)) && req.method === "GET") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;

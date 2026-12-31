@@ -41,7 +41,7 @@ export const titleOf = (i) => i.issue?.title || i.schedule?.title || i.title || 
 export const draftKey = (i) => (i.issue ? `ticket:${i.issue.id}` : `point:${i.key}`);
 
 export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, onIssue, onSchedule, onOpen, onChanged, onNew, onCount, onList = () => {}, covered = () => false }) {
-  let items = null, later = []; // dernière réponse de /api/todo
+  let items = null, later = [], rest = null; // dernière réponse de /api/todo
   let error = "";
   let sig = "", known = null; // résumé et points de la lecture précédente
   let current = null, wish = null, menu = false, showLater = false, wanted = false; // wish : le point demandé, pas encore dans la liste reçue ; wanted : on lit la liste même panneau fermé (page d'accueil)
@@ -73,11 +73,13 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   const find = (key) => items?.find((i) => i.key === key);
 
   function count() {
-    onCount(summary().filter((i) => !isLocal(i.key) && !busy.has(i.key)).length);
+    onCount(summary().filter((i) => !isLocal(i.key) && !busy.has(i.key)).length, Boolean(getData()?.todo?.more));
   }
   function take(answer) {
-    items = answer.items ?? [], later = answer.later ?? [], error = "";
+    items = answer.items ?? [], later = answer.later ?? [], rest = answer.rest ?? null, error = "";
   }
+  /** Ce que Multica garde en plus de cette liste, en une ligne. */
+  const restLine = () => (rest ? `<p class="muted small">Il y en a d’autres dans Multica : ${[rest.messages ? `${rest.messages} message${rest.messages > 1 ? "s" : ""} plus ancien${rest.messages > 1 ? "s" : ""}` : "", rest.tickets ? "des tickets au-delà des 500 premiers" : ""].filter(Boolean).join(" et ")}.</p>` : "");
   async function load() {
     if (!canSee(getAuth())) return render();
     const mine = ++loading;
@@ -199,7 +201,7 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
     rows.innerHTML = `${n || error || items === null ? "" : restScene({ handled, next: put[0] ? `Prochain rappel ${whenText(put[0].later.until)}.` : "" })}${n > 1 ? Object.entries(KINDS).map(([k, v]) => {
       const some = all.filter((i) => i.kind === k);
       return some.length ? `<h3 class="section-title">${v.title} <span class="count">${some.length}</span></h3><ul>${some.map((i) => line(i)).join("")}</ul>` : "";
-    }).join("") : ""}${put.length ? `<button type="button" class="wide td-put" data-td="toggle-later" aria-expanded="${showLater}">${icon("clock")} ${put.length} remis à plus tard</button>${showLater ? `<ul>${put.map(asideLine).join("")}</ul>` : ""}` : ""}`;
+    }).join("") : ""}${restLine()}${put.length ? `<button type="button" class="wide td-put" data-td="toggle-later" aria-expanded="${showLater}">${icon("clock")} ${put.length} remis à plus tard</button>${showLater ? `<ul>${put.map(asideLine).join("")}</ul>` : ""}` : ""}`;
   }
 
   // ---------- gestes ----------

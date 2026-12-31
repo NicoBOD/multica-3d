@@ -148,7 +148,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
         <select name="bulk" aria-label="Nouveau statut">${statusOptions().map(([k, l]) => `<option value="${k}" ${k === bulkTo ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
         <button type="button" class="primary" data-h="bulk">Appliquer le statut</button><button type="button" data-h="unselect">Vider la sélection</button>
         ${left().length ? `<p class="h-err" role="status">Restés cochés, car Multica ne les a pas changés : ${left().slice(0, 12).map((r) => `<b>${esc(r.identifier)}</b> (${esc(r.reason)})`).join(", ")}${left().length > 12 ? ` et ${left().length - 12} autres` : ""}.</p>` : ""}</div>`);
-  const banner = () => (tab === "issues" && found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.items.length} résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind">${icon("x")} effacer</button></div>` : "");
+  const banner = () => (tab === "issues" && found ? `<div class="h-found">${icon("search")} ${found.loading ? "Recherche" : `${found.more ? "Les " : ""}${found.items.length} ${found.more ? "premiers " : ""}résultat${found.items.length > 1 ? "s" : ""}`} pour « ${esc(found.q)} » dans les titres, descriptions et commentaires <button type="button" data-h="unfind">${icon("x")} effacer</button></div>` : "");
 
   /** Cartões de resumo (últimas 24 h) e alerta de falta de créditos. */
   function summary(st) {
@@ -359,8 +359,8 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     filterBy((e.target.value = ""));
     render();
     try {
-      const { issues } = await api(`/api/manage/search?q=${encodeURIComponent(text)}`);
-      if (mine === asked) found = { q: text, items: issues };
+      const { issues, more } = await api(`/api/manage/search?q=${encodeURIComponent(text)}`);
+      if (mine === asked) found = { q: text, items: issues, more };
     } catch (err) {
       if (mine !== asked) return;
       found = null;

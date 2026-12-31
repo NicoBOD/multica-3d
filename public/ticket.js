@@ -271,7 +271,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
   }
   function renderTab() {
     const live = d.runs.some((r) => r.live), n = d.comments.filter((c) => !c.deleted).length;
-    const tabs = [["talk", `${icon("message-circle")}<span>Discussion</span> <b>${n}${d.more ? "+" : ""}</b>`], ["runs", live ? `<i class="tk-pulse"></i><span>En direct</span>` : `${icon("play")}<span>Exécutions</span> <b>${d.runs.length}</b>`], ["time", `${icon("history")}<span>Chronologie</span>`]];
+    const tabs = [["talk", `${icon("message-circle")}<span>Discussion</span> <b>${n}${d.more ? "+" : ""}</b>`], ["runs", live ? `<i class="tk-pulse"></i><span>En direct</span>` : `${icon("play")}<span>Exécutions</span> <b>${d.runs.length}${d.runsMore ? "+" : ""}</b>`], ["time", `${icon("history")}<span>Chronologie</span>`]];
     keep("tabs", tabs.map(([k, l]) => `<button type="button" role="tab" data-ok data-k="tab" data-id="${k}" aria-selected="${tab === k}" tabindex="${tab === k ? 0 : -1}">${l}</button>`).join(""));
     if (parts.body.dataset.tab !== tab) (parts.body.innerHTML = ""), (parts.body.dataset.tab = tab), (parts.body.sig = null);
     const back = holding(parts.body);
@@ -284,7 +284,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     if (!d.runs.length) return void patch(parts.body, [{ key: "none", html: `<p class="muted">${d.runsError ? "Les exécutions n’ont pas pu être lues. Appuie sur « Relire »." : "Aucun agent n’a encore travaillé sur ce ticket."}</p>` }]);
     const back = holding(parts.body);
     // L'en-tête change souvent ; la zone des étapes reste la même, avec son défilement et ses détails ouverts.
-    patch(parts.body, [...(d.runsError ? [{ key: "late", html: late("Les exécutions n’ont pas pu être relues"), cls: "tk-note" }] : []), ...d.runs.map((r) => ({ key: r.id, html: `<div class="tk-top"></div><div class="tk-steps" tabindex="0" aria-label="Étapes" hidden></div>` }))], "tk-run");
+    patch(parts.body, [...(d.runsError ? [{ key: "late", html: late("Les exécutions n’ont pas pu être relues"), cls: "tk-note" }] : []), ...d.runs.map((r) => ({ key: r.id, html: `<div class="tk-top"></div><div class="tk-steps" tabindex="0" aria-label="Étapes" hidden></div>` })), ...(d.runsMore ? [{ key: "rest", html: `<p class="muted">${d.runsMore > 1 ? `${d.runsMore} exécutions plus anciennes sont` : "Une exécution plus ancienne est"} dans Multica.</p>`, cls: "tk-note" }] : [])], "tk-run");
     for (const r of d.runs) {
       const [top, list] = parts.body.querySelector(`[data-key="${CSS.escape(r.id)}"]`).children;
       patch(top, [{ key: "top", html: view.run(r, { shown: shown.has(r.id), can: can() }) }]);

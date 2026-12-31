@@ -71,7 +71,7 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 | --- | --- | --- |
 | `PORT` / `HOST` | `3050` / `127.0.0.1` | Adresse d’écoute |
 | `ALLOWED_HOSTS` | tous, sauf bureau local sans mot de passe (voir plus haut) | Seuls noms acceptés dans l’adresse, en plus de `localhost`, séparés par des virgules (ex. `multica.3d`) |
-| `IDLE_EXIT_MINUTES` | jamais | Éteint le serveur après ce nombre de minutes sans onglet ouvert, pour un usage à la demande |
+| `IDLE_EXIT_MINUTES` | jamais | Éteint le serveur après ce nombre de minutes sans onglet ouvert, pour un usage à la demande (voir plus bas) |
 | `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
 | `MULTICA_BIN` | `multica` | Chemin de la CLI |
 | `MULTICA_WORKSPACE_ID` | celui de la CLI | Espace de travail affiché |
@@ -113,4 +113,16 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 
 Pour soulager la machine ou le serveur Multica, augmentez `FAST_SECONDS` (10 par exemple) et choisissez la qualité « Très légère » dans les réglages ⚙️.
 
-Le dossier `deploy/` contient un modèle de service systemd et un script de mise à jour facultatif.
+## S’éteindre quand personne ne regarde
+
+`IDLE_EXIT_MINUTES=30` éteint le bureau après 30 minutes sans onglet ouvert. **Rien ne le rallume tout seul** : recharger la page ne suffit pas, il faut le relancer sur sa machine.
+
+- **Sur votre ordinateur** : relancez-le comme d’habitude (`npm start`, ou votre raccourci).
+- **Avec le service systemd de `deploy/`** : remplacez `Restart=always` par `Restart=on-failure`. Avec `always`, systemd le rallume cinq secondes après chaque arrêt, et chaque démarrage relit tout Multica : c’est pire que de le laisser allumé. Rallumez-le ensuite avec `sudo systemctl start <service>`.
+- **Pour qu’une visite le rallume**, il faut un relais qui garde l’adresse ouverte et démarre le service à la première demande, comme [`systemd-socket-proxyd`](https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html). Ce montage n’est pas fourni.
+
+Sans cette option, un bureau que personne ne regarde ne lit déjà Multica qu’une fois par minute (`REST_SECONDS`), et `REST_SECONDS=600` le ramène à une fois toutes les dix minutes. C’est le plus simple dans la plupart des cas.
+
+## Le service systemd
+
+Le dossier `deploy/` contient un modèle de service systemd et un script de mise à jour facultatif. Le modèle prévient d’abord le bureau, puis lui laisse finir l’action en cours (`KillMode=mixed`, `TimeoutStopSec=30`) : ajoutez ces deux lignes à un service déjà installé.

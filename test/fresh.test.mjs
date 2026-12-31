@@ -63,7 +63,6 @@ test("mettre en pause, changer un statut, archiver des échecs : l'état demand�
     d.rule({ rend: { "issue status": {} } });
     const id = "abcd0000-0000-4000-8000-000000000001";
     for (let i = 0; i < 3; i++) await d.post(`/api/issues/${id}/status`, { status: "done" });
-    await d.post("/api/manage/bulk-status", { ids: ["TASK-1", "TASK-2"], status: "done" });
     await d.get("/api/office?after=1");
     assert.equal(count(d.since(from), "runtime list"), 1);
     // Archiver ne regarde que le bureau : aucune commande, et la réponse le montre aussitôt.

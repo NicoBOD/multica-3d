@@ -129,7 +129,8 @@ export function createTicket({ multica: cli, clean = (t) => String(t ?? ""), fil
     return {
       issue: issueOf(issue, access), comments: all.map((c) => comment(c, { ...access, me, asked })), linked: linked(), commentsError: comments === null,
       // La limite compte les discussions, pas les messages : autant de discussions que demandé, il y en a sans doute d'autres.
-      more: all.filter((c) => !c.parent_id).length >= n && n < 500, runs: list(runs, "runs", "tasks").slice(0, MAX_RUNS).map(run), runsError: runs === null,
+      more: all.filter((c) => !c.parent_id).length >= n && n < 500, full: n >= 500 && all.filter((c) => !c.parent_id).length >= n,
+      runs: list(runs, "runs", "tasks").slice(0, MAX_RUNS).map(run), runsMore: Math.max(0, list(runs, "runs", "tasks").length - MAX_RUNS), runsError: runs === null,
     };
   }
   /** Ce qui change peu et se lit après : parent, sous-tickets, pull requests, flux du projet, consommation. */

@@ -582,7 +582,7 @@ const EQUIVALENT = {
 test("couverture : chaque commande de Multica est dans l'interface, au terminal ou a son équivalent", async () => {
   const read = (f) => readFile(new URL(f, import.meta.url), "utf8");
   const commands = (await read("./multica-0.17.4.txt")).split("\n").filter((l) => l && !l.startsWith("#"));
-  const sources = ["catalog-reads", "catalog-actions", "catalog", "server", "actions", "admin", "manage", "meetings", "history", "today", "context", "statuses", "board", "todo", "usage", "garden"];
+  const sources = ["catalog-reads", "catalog-actions", "catalog", "server", "actions", "admin", "manage", "ticket", "meetings", "history", "today", "context", "statuses", "board", "todo", "usage", "garden"];
   const text = (await Promise.all(sources.map((f) => read(`../${f}.mjs`).catch(() => "")))).join("\n");
   const used = [...text.matchAll(/\[\s*("[a-z][a-z-]*"(?:\s*,\s*"[a-z][a-z-]*")*)/g)].map((m) => m[1].replaceAll('"', "").split(/\s*,\s*/).join(" "));
   const terminal = TERMINAL.flatMap((t) => t.commands.map((c) => c.replace(/^multica | --.*$/g, "")));

@@ -33,6 +33,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
   let items = [];
   let readAt = -Infinity;
   let known = null; // clés de la lecture précédente, gardées dans file : null tant que rien n'a jamais été lu
+  let beyond = { messages: 0, tickets: false }; // ce que Multica a en plus de la liste
   let turns = 0, shown = 0; // numéro de la dernière lecture lancée, et de celle que montre la liste
   let kept = "", filling = null;
   let lastAsked = []; // derniers messages lus, gardés si la boîte de réception ne répond pas
@@ -86,12 +87,13 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     for (const [id, a] of Object.entries(raw.agents ?? {})) if (ID.test(id) && a && (a.id === null || ID.test(a.id))) agentOf.set(id, { at: a.at, id: a.id });
   }
 
-  /** Tickets dans ces statuts, page par page (500 au plus). */
+  /** Tickets dans ces statuts, page par page (500 au plus). out.more : il en reste. */
   async function listed(keys) {
     const out = [];
     for (let page = 0; page < 5; page++) {
       const res = await multica(["issue", "list", "--status", keys.join(","), "--limit", "100", "--offset", String(page * 100), "--fields", "id,identifier,title,status,assignee_type,assignee_id,updated_at"]);
       out.push(...(res.issues ?? []));
+      out.more = Boolean(res.has_more);
       if (!res.has_more) break;
     }
     return out;
@@ -181,7 +183,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     }
     next.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || String(b.at).localeCompare(String(a.at)));
     if (turn < shown) return []; // une lecture partie après celle-ci a déjà répondu : elle a raison
-    shown = turn, lastAsked = box, items = next;
+    shown = turn, lastAsked = box, items = next, beyond = { messages: Math.max(0, alone - MESSAGES), tickets: Boolean(urgent.more || review.more) };
     aside.tidy(new Set(next.flatMap((i) => [i.key, i.over])), asleep, asleepAt, from);
     // Un ticket reparti puis revenu s'annonce de nouveau, un point remis à plus tard aussi, le moment venu.
     const now_ = active(), fresh = known ? now_.filter((i) => !known.has(i.key) && URGENT.has(i.kind)) : [];
@@ -201,6 +203,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     return {
       count: items.length,
       urgent: items.filter((i) => URGENT.has(i.kind)).length,
+      ...(beyond.messages || beyond.tickets ? { more: true } : {}),
       items: items.map((i) => ({ key: i.key, ...(i.over ? { over: i.over } : {}), kind: i.kind, agentId: i.agentId, ref: i.issue?.identifier ?? null, at: i.at })),
     };
   }
@@ -213,7 +216,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     return [...mine, ...there].sort((a, b) => a.later.until.localeCompare(b.later.until));
   }
   const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
-  const list = () => ({ items: active(), later: putAside(), tz });
+  const list = () => ({ items: active(), later: putAside(), tz, ...(beyond.messages || beyond.tickets ? { rest: beyond } : {}) });
 
   /** Cache un point jusqu'à une date. Dans Multica si le point y est, sinon dans le bureau. */
   async function snooze(item, until) {

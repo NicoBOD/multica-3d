@@ -607,11 +607,11 @@ const todo = createTodoPanel($("#todo"), {
     notices.tell(items, nameOf, data?.todo?.urgent);
     for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
   },
-  onCount: (n) => {
+  onCount: (n, more) => {
     $("#todo-count").hidden = !n;
-    $("#todo-count").textContent = n;
+    $("#todo-count").textContent = more ? `${n}+` : n;
     phone?.badge(n);
-    $("#todo-btn").setAttribute("aria-label", n ? `À toi de jouer : ${n} point${n > 1 ? "s" : ""}` : "À toi de jouer");
+    $("#todo-btn").setAttribute("aria-label", n ? `À toi de jouer : ${more ? "plus de " : ""}${n} point${n > 1 ? "s" : ""}` : "À toi de jouer");
   },
 });
 const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => todo.open() });
@@ -958,7 +958,7 @@ function connectLive() {
     es.close();
     clearTimeout(refreshTimer);
     $("#error").hidden = false;
-    $("#error").textContent = "Le bureau est arrêté. Recharge la page pour le rallumer.";
+    $("#error").textContent = "Le bureau est arrêté. Relance-le sur sa machine, puis recharge la page. S’il se rallume à la demande chez toi, recharger suffit.";
   });
   es.onerror = () => {
     if (es !== stream) return;

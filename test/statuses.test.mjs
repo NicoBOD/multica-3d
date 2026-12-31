@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { createStatuses } from "../statuses.mjs";
-import { createManage } from "../manage.mjs";
+import { createActions } from "../actions.mjs";
 import { isOpenStatus, setStatuses, statusClass, statusLabel, statusOptions } from "../public/statuses.js";
 
 const LIST = [
@@ -32,21 +32,18 @@ test("CLI sans la commande : les statuts de base restent valables", async () => 
   assert.equal(s.has("in_review"), true);
 });
 
-test("changement de statut en lot : accepte un statut personnalisé connu, refuse les autres", async () => {
-  const calls = [];
-  const statuses = createStatuses({ multica: async () => LIST });
+test("changer un statut : accepte un statut personnalisé connu, refuse les autres", async () => {
+  const calls = [], statuses = createStatuses({ multica: async () => LIST }), ID = "abcd0000-0000-4000-8000-000000000001";
   await statuses.refresh();
-  const m = createManage({ multica: async (args) => (calls.push(args), ""), redact: (x) => x, statuses });
+  const handle = createActions({ multica: async (args) => (calls.push(args), {}), redact: String, onChange: () => {}, demo: true, statuses });
   const post = async (status) => {
-    const out = {};
-    const url = new URL("http://x/api/manage/bulk-status");
-    await m.handle({ method: "POST" }, {}, url.pathname, url, { readJson: async () => ({ ids: ["TASK-1"], status }), send: (_r, code, body) => Object.assign(out, { code, body }) });
-    return out;
+    let code;
+    await handle({ method: "POST", headers: { "x-painel": "1" }, socket: {}, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ status })); } }, { writeHead: (c) => (code = c), end: () => {} }, new URL(`http://x/api/issues/${ID}/status`));
+    return code;
   };
-  assert.deepEqual((await post("revue_securite")).body, { ok: ["TASK-1"], failed: [] });
-  assert.ok(calls[0].includes("revue_securite"));
-  await assert.rejects(post("ancien"), /Statut invalide/);
-  assert.equal(calls.length, 1);
+  assert.equal(await post("revue_securite"), 200);
+  assert.equal(await post("ancien"), 400);
+  assert.deepEqual(calls, [["issue", "status", ID, "revue_securite"]]);
 });
 
 test("libellés : français pour la base, nom de Multica pour les autres", () => {

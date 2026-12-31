@@ -33,10 +33,12 @@ export function createChats({ link, why = () => "", clean = (t) => String(t ?? "
     const last = s.last_message;
     return { id: s.id, agentId: s.agent_id, title: line(s.title, 120), at: last?.created_at ?? s.updated_at ?? s.created_at ?? null, unread: Boolean(s.has_unread), last: last ? line(plain(last.content).replace(/ ([,.])/g, "$1"), 140) : "", mine: last?.role === "user" };
   }
+  const SHOWN = 60;
+  /** { sessions, more } ; more : combien de discussions plus anciennes ne sont pas rendues. */
   async function list(api, agentId) {
-    const all = (await api("GET", "/api/chat/sessions")) ?? [];
-    return all.filter((s) => isId(s?.id) && isId(s.agent_id) && !s.is_project_main && (!agentId || s.agent_id === agentId)).map(session)
-      .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
+    const all = ((await api("GET", "/api/chat/sessions")) ?? []).filter((s) => isId(s?.id) && isId(s.agent_id) && !s.is_project_main && (!agentId || s.agent_id === agentId)).map(session)
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return { sessions: all.slice(0, SHOWN), more: Math.max(0, all.length - SHOWN) };
   }
 
   const files = (l) => (Array.isArray(l) ? l.map((f) => line(f.filename ?? f.name, 120)).filter(Boolean).slice(0, 10) : []);
@@ -72,7 +74,7 @@ export function createChats({ link, why = () => "", clean = (t) => String(t ?? "
       if (path === "/api/chat" && req.method === "GET") {
         const agent = url.searchParams.get("agent");
         if (agent && !isId(agent)) throw oops(400, "Agent inconnu.");
-        return say(200, { on: true, sessions: await list(api, agent) });
+        return say(200, { on: true, ...(await list(api, agent)) });
       }
       if (path === "/api/chat" && req.method === "POST") {
         const { agentId } = await readJson(req);

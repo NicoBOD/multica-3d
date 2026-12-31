@@ -26,7 +26,7 @@ const newKey = () => globalThis.crypto?.randomUUID?.() ?? "10000000-1000-4000-80
  * getData, getAuth, login, toast : ceux de app.js. onTicket(id) ouvre la conversation par ticket ; onAgent(id) sa fiche.
  */
 export function createChat(el, { api, getData, getAuth, login, toast, onTicket, onAgent }) {
-  let agentId = null, sessions = null, current = null, talk = null, off = null, error = "", busy = false, listing = false;
+  let agentId = null, sessions = null, unlisted = 0, current = null, talk = null, off = null, error = "", busy = false, listing = false;
   let timer = null, soon = null, turn = 0, key = null, sent = null, older = false, readTo = null, lost = null; // lost : un envoi raté hors de vue
   let stopping = false; // « Arrêter » : « wait » tant que l'exécution n'est pas connue, puis « sent »
   const drafts = () => `agent:${agentId}:discussion`;
@@ -52,7 +52,7 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
     if (e) return e.status === 401 || e.status === 403 ? lock(e.message) : fail(e);
     if (!r.on) return (off = r.why || "off"), draw();
     off = null, error = "";
-    sessions = r.sessions;
+    sessions = r.sessions, unlisted = r.more ?? 0;
     if (agentId && !current && !listing && sessions.length) return open(sessions[0].id);
     draw();
   }
@@ -124,6 +124,7 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
   const row = (s) => `<button type="button" class="ch-row${s.unread ? " unread" : ""}" data-open="${s.id}" data-agent="${s.agentId}">${agentId ? "" : agent(s.agentId) ? face(agent(s.agentId)) : icon("message-circle")}<span><b>${esc(s.title || "Discussion")}</b><small>${[agentId ? "" : esc(agent(s.agentId)?.name ?? "Agent parti"), s.last && `${s.mine ? "Toi : " : ""}${esc(s.last)}`].filter(Boolean).join(" · ")}</small></span><time>${esc(when(s.at))}</time></button>`;
   const bubble = (m) => (m.role === "note" ? `<p class="ch-note">${esc(m.text)}</p>` : `<div class="ch-msg ${m.role === "user" ? "mine" : "theirs"}${m.failed ? " failed" : ""}" data-id="${esc(m.id)}">${m.text ? markdown(m.text) : ""}${(m.files ?? []).map((f) => `<p class="ch-file">${icon("file-text")} ${esc(f)} <small>à ouvrir dans Multica</small></p>`).join("")}${m.failed ? `<p class="ch-bad">${icon("circle-alert")} ${esc(m.failed)}</p>` : ""}<time>${esc(when(m.at))}</time></div>`);
 
+  const rest = () => (unlisted ? `<p class="ch-note">${unlisted > 1 ? `${unlisted} discussions plus anciennes sont` : "Une discussion plus ancienne est"} dans Multica.</p>` : "");
   function body() {
     if (off) return offText();
     if (error && !talk && !sessions) return `<div class="ch-empty"><p class="error">${esc(error)}</p><button type="button" data-c="retry">Réessayer</button></div>`;
@@ -131,9 +132,9 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
     if (!agentId) {
       const all = getData()?.agents ?? [];
       return `<label class="ch-pick">Avec qui ?<select data-c="pick"><option value="">Choisis un agent</option>${[...all].sort((a, b) => a.name.localeCompare(b.name)).map(option).join("")}</select></label>
-        ${sessions.length ? `<h3>Tes discussions</h3>${sessions.map(row).join("")}` : `<p class="ch-note">Aucune discussion pour l’instant.</p>`}`;
+        ${sessions.length ? `<h3>Tes discussions</h3>${sessions.map(row).join("")}${rest()}` : `<p class="ch-note">Aucune discussion pour l’instant.</p>`}`;
     }
-    if (listing) return sessions.map(row).join("");
+    if (listing) return sessions.map(row).join("") + rest();
     if (!current) return `<div class="ch-empty">${icon("message-circle")}<p>Pose une question, demande un avis, confie une petite chose à ${esc(agent()?.name ?? "cet agent")}. Aucun ticket n’est créé.</p><p class="muted">Les personnes qui ont le mot de passe de ce bureau peuvent lire cette discussion.</p></div>`;
     if (!talk) return `<p class="ch-note">Chargement…</p>`;
     // Une ligne par message : seul ce qui est nouveau s'écrit, et se lit à voix haute.
