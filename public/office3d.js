@@ -58,7 +58,7 @@ import { createRites } from "./rites.js";
 import { SOLE, waiting } from "./poses.js";
 import { dayAt } from "./beds.js";
 import { quranCorner, verseWall } from "./quran.js";
-import { BED_DX, BED_DZ, BENCH_DZ, BENCH_N, CONF_MAX, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, plan, restingOf, rowAt, workedToday } from "./floorplan.js";
+import { BED_DX, BED_DZ, BENCH_DZ, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, plan, rowAt, workedToday } from "./floorplan.js";
 
 // Logo oficial para os letreiros (carrega junto com os modelos).
 const LOGO = new Image();
@@ -691,8 +691,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   // Façades et enseignes (voir outside.js) : elles changent sans que l'étage soit rebâti.
   const fronts = createOutside({ lights: rio.cityMats, night: () => rio.palette.city, walls, level: () => view.level, muslim: isMuslim, hide: () => discreet, roofAt: ELEV + WALL_H + 0.5, base: ELEV, redraw: () => (applyMode(), loop.wake()) });
+  /** Le plan de chaque bâtiment, tel qu'il serait bâti pour ces agents. */
+  function plansOf(groups) {
+    const dormN = Math.min(DORM_MAX, (data?.schedules ?? []).filter((s) => s.status === "active").length);
+    return groups.map((g, i) => ({ g, p: plan(g.vis, { compact: g.compact, dormN: i === 0 ? dormN : 0, confN: meetingsOf(g.vis).length, prayer: isMuslim() ? prayerRooms.get(g.key) : null, rooms: interior().rooms }) }));
+  }
+  /** Ce qui oblige à rebâtir : la taille, la place et la capacité des salles, et le nom affiché du bâtiment. */
+  const shapeOf = ({ g, p }) => [g.key, g.name, g.name && g.vis.agents.length, p.W, p.D, p.all.map((r) => [r.id, r.x, r.z, r.w, r.d, r.benches, r.sets, r.cap, r.n, r.per, r.rows, r.menRows])];
   /** Monta todos os prédios lado a lado (fileiras na orla) e liga cada um ao seu grupo. */
-  function buildAll(groups) {
+  function buildAll(plans) {
     planted = 0, fronts.clear();
     const gone = sites.flatMap((s) => [s.group, s.tower]);
     for (const g of gone) g.traverse((o) => o.userData.isLabel && o.element.remove());
@@ -706,11 +713,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     for (const v of verses.splice(0)) v.tex.dispose();
     fountains = [];
     confBoards = [];
-    const dormN = Math.min(DORM_MAX, (data?.schedules ?? []).filter((s) => s.status === "active").length);
     dormBeds = [], drawBeds = null;
-    const plans = groups.map((g, i) => ({ g, p: plan(g.vis, { compact: g.compact, dormN: i === 0 ? dormN : 0, confN: meetingsOf(g.vis).length, prayer: isMuslim() ? prayerRooms.get(g.key) : null, rooms: interior().rooms }) }));
     // Fileiras: até ~300 de largura; a de trás fica mais para o fundo.
-    const GAP = 24, MAXW = groups.length > 1 ? 300 : 1e9;
+    const GAP = 24, MAXW = plans.length > 1 ? 300 : 1e9;
     const rows = [];
     let row = [], w = 0;
     for (const it of plans) {
@@ -1583,7 +1588,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         return { key: k, name: groupName(k), vis: { agents, machines }, compact: campus.mode === "bairro" };
       })
       .filter((g) => g.vis.agents.length || campus.mode === "um")
-      .sort((a, b) => b.vis.agents.length - a.vis.agents.length);
+      .sort((a, b) => b.vis.agents.length - a.vis.agents.length || (a.key < b.key ? -1 : 1)); // jamais selon l'ordre reçu
   }
 
   /** Agentes que entram na planta: os do filtro, por máquina ou num escritório único. */
@@ -1728,6 +1733,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
   }
 
+  let hidden = false, missed = false; // scène en pause ; des lectures l'attendent
   let modelsOk = false;
   let pending = null;
   let late = false, rush = false; // des agents restent à créer ; on les veut tous maintenant
@@ -1743,36 +1749,20 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       return;
     }
     data = next;
+    // Un autre écran est affiché : on retient la dernière lecture, la scène se met à jour en y revenant.
+    if (hidden && layout) return void (missed = true);
     // Journée revue : le plan est calculé une fois pour toute la journée (shape), puis ne bouge plus.
     const shape = data.shape ? { ...data, agents: data.shape } : data;
     vis = viewOf(shape);
     const groups = groupsOf(shape);
-    const key = JSON.stringify([
-      campus,
-      groups.map((g) => [g.key, g.vis.agents.map((a) => a.id)]),
-      vis.agents.map((a) => [a.id, a.machine, a.squad]),
-      groups.map((g) => Math.max(1, Math.ceil(g.vis.agents.filter((a) => a.state === "working").length / BENCH_N))),
-      vis.machines.map((m) => [m.name, m.online]),
-      Math.ceil(vis.agents.filter((a) => a.state === "blocked").length / 8),
-      Math.ceil(vis.agents.filter((a) => a.state === "offline").length / 6),
-      Math.ceil(vis.agents.filter((a) => a.state === "idle" && !workedToday(a)).length / 8),
-      isMuslim()
-        ? groups.map((g) => {
-            // Assez de tapis pour tous ceux qui sont disponibles : ils se retrouvent là à chaque prière.
-            const r = prayerPlan(g.vis.agents.filter((a) => a.state === "idle"), prayerRooms.get(g.key));
-            prayerRooms.set(g.key, r);
-            return [r.per, r.rows, r.menRows];
-          })
-        : Math.ceil(vis.agents.filter((a) => a.state === "idle" && workedToday(a)).length / 8),
-      isMuslim() ? [(rite ??= rites.state()).decor, rite.table, rite.tea, interior().floor, interior().walls] : null,
-      interior().rooms,
-      Math.min(DORM_MAX, (data.schedules ?? []).filter((s) => s.status === "active").length),
-      groups.map((g) => Math.min(CONF_MAX, Math.max(1, meetingsOf(g.vis).length))),
-    ]);
+    // Assez de tapis pour tous ceux qui sont disponibles : ils se retrouvent là à chaque prière.
+    if (isMuslim()) for (const g of groups) prayerRooms.set(g.key, prayerPlan(g.vis.agents.filter((a) => a.state === "idle"), prayerRooms.get(g.key)));
+    const plans = plansOf(groups);
+    const key = JSON.stringify([plans.map(shapeOf), isMuslim() ? [(rite ??= rites.state()).decor, rite.table, rite.tea, interior().floor, interior().walls] : null]);
     const first = !layout;
     if (key !== update.key) {
       update.key = key;
-      buildAll(groups);
+      buildAll(plans);
       // Planta nova: cada avatar vai direto para o novo lugar (sem atravessar paredes que já não existem).
       for (const av of avatars.values()) {
         av.placed = false;
@@ -3037,7 +3027,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     /** Pausa o desenho enquanto a cena não está visível (economiza CPU/GPU). */
     setPaused(on) {
       if (lost) return; // la page va être rechargée
+      hidden = Boolean(on);
       if (!on) last = clock.getElapsedTime(); // sem salto de animação ao voltar
+      if (!on && missed) (missed = false), update(data);
       loop.pause(Boolean(on));
     },
     setDoze(v) {

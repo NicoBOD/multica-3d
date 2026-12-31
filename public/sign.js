@@ -106,17 +106,20 @@ function paint(sign, inks, plan, h, picture) {
   return c;
 }
 
-let loaded = { src: null, img: null, ready: null };
+let loaded = { src: null, img: null, failed: false, waiting: [] };
 /** Image à mettre à la place d'un logo dessiné, une fois prête : celle de l'utilisateur, ou celle de l'installation. */
 function pictureOf(src, done) {
   if (!src) return null;
   if (loaded.src !== src) {
-    const img = new Image();
+    const img = new Image(), mine = (loaded = { src, img: null, failed: false, waiting: [] });
+    /** Prévient toutes les enseignes qui attendaient cette image. */
+    const tell = () => { if (loaded === mine) for (const f of mine.waiting.splice(0)) f(); };
     if (/^https?:/.test(src)) img.crossOrigin = "anonymous"; // sans quoi la carte graphique la refuserait
-    loaded = { src, img: null };
-    img.onload = () => loaded.src === src && ((loaded.img = img), done());
+    img.onload = () => ((mine.img = img), tell());
+    img.onerror = () => ((mine.failed = true), tell()); // image illisible : le logo dessiné prend sa place
     img.src = src;
-  } else if (!loaded.img) return null;
+  }
+  if (!loaded.img && !loaded.failed) loaded.waiting.push(done);
   return loaded.img;
 }
 
@@ -126,7 +129,9 @@ function pictureOf(src, done) {
  */
 export function buildSign(sign, style, { h, room, rich = 1, legs = 0, changed = () => {} }) {
   const inks = inksOf(sign.color, style), root = new THREE.Group(), owned = [], own = (o) => (owned.push(o), o), flat = sign.look === "lettres", neon = sign.look === "neon";
-  const picture = pictureOf(sign.logo === "image" ? signImage() : sign.logo === "marque" ? ownBrand : null, changed), logo = sign.logo !== "aucun" && (sign.logo !== "image" || signImage());
+  const picture = pictureOf(sign.logo === "image" ? signImage() : sign.logo === "marque" ? ownBrand : null, changed);
+  if (sign.logo === "image" && signImage() && loaded.failed) sign = { ...sign, logo: "marque" };
+  const logo = sign.logo !== "aucun" && (sign.logo !== "image" || signImage());
   const plan = layout({ text: sign.text, line: sign.line, logo }, measure, { max: room / h });
   plan.line = sign.line;
   const w = plan.width * h, points = [384, 512, 640][rich] ?? 512, map = own(new THREE.CanvasTexture(paint(sign, inks, plan, h > 3 ? points : points / 2, picture)));
