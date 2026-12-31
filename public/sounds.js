@@ -36,7 +36,7 @@ export function createSounds({ ears, visible }) {
     if (worker === null) {
       try {
         worker = new Worker("/soundscape.js", { type: "module" });
-        worker.onmessage = ({ data }) => keep(data.name, data.wave);
+        worker.onmessage = ({ data }) => store(data.name, data.wave);
         worker.onerror = () => ((worker = false), here());
       } catch {
         worker = false;
@@ -46,8 +46,8 @@ export function createSounds({ ears, visible }) {
     else here();
   }
   /** Sans worker : le même calcul, dans la page. */
-  const here = () => asked && setTimeout(() => keep(asked, SOUNDS[asked].make()), 0);
-  function keep(name, wave) {
+  const here = () => asked && setTimeout(() => store(asked, SOUNDS[asked].make()), 0);
+  function store(name, wave) {
     asked = null;
     const buffer = ctx.createBuffer(1, wave.length, RATE);
     buffer.copyToChannel(wave, 0);
