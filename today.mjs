@@ -4,8 +4,15 @@
 // hora quando a leitura rápida vê um agente terminar uma tarefa.
 
 export const OK = new Set(["completed", "succeeded", "done"]);
-const BAD = new Set(["failed", "error"]);
-const LIVE = new Set(["running", "dispatched"]);
+export const BAD = new Set(["failed", "error"]);
+export const LIVE = new Set(["running", "dispatched"]);
+
+/** Une erreur de Multica (texte ou objet) en une ligne courte ; null s'il n'y en a pas. */
+export const short = (v, n = 280) => {
+  if (v == null) return null;
+  const s = typeof v === "string" ? v : (v.message ?? v.error ?? JSON.stringify(v));
+  return String(s).replace(/\s+/g, " ").trim().slice(0, n) || null;
+};
 
 /** Le jour (AAAA-MM-JJ) d'une date dans un fuseau. Un seul formateur : en créer un par date bloque le serveur. */
 export function dayIn(tz) {
@@ -21,7 +28,7 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
   let day = dayOf(now());
   let byAgent = new Map(); // agentId → { runs, ok, failed, lastAt }
   let reading = null;
-  let runsOf = new Map(); // agentId → exécutions récentes, réduites, pour revoir une journée
+  let runsOf = new Map(); // agentId → exécutions récentes, réduites : rows pour revoir une journée, list pour l'Historique
   let readAt = null;
 
   const empty = () => ({ runs: 0, ok: 0, failed: 0, lastAt: null });
@@ -42,6 +49,8 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
   }
 
   const slim = (r) => ({ id: r.id, issue: r.issue_id ?? null, kind: r.kind, status: r.status, start: r.started_at ?? r.dispatched_at, end: r.completed_at ?? null });
+  const line = (r) => ({ ...slim(r), at: r.created_at ?? r.dispatched_at ?? r.started_at ?? null, error: short(r.error), by: r.attribution?.initiator?.name ?? null });
+  const keep = (list) => ({ full: list.length >= limit, rows: list.filter((r) => r.started_at ?? r.dispatched_at).map(slim), list: list.filter((r) => r.id).map(line) });
 
   /**
    * Les exécutions d'une journée (AAAA-MM-JJ), dans l'ordre. from = heure du plus ancien souvenir
@@ -85,6 +94,7 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     reading = (async () => {
       day = dayOf(now());
       const next = new Map(), runs = new Map();
+      let read = 0;
       for (let i = 0; i < agentIds.length; i += batch) {
         await Promise.all(
           agentIds.slice(i, i + batch).map(async (id) => {
@@ -93,7 +103,8 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
               const list = Array.isArray(res) ? res : (res.tasks ?? res.runs ?? []);
               const c = countRuns(list);
               if (c.runs) next.set(id, c);
-              runs.set(id, { full: list.length >= limit, rows: list.filter((r) => r.started_at ?? r.dispatched_at).map(slim) });
+              runs.set(id, keep(list));
+              read++;
             } catch {
               if (byAgent.has(id)) next.set(id, byAgent.get(id)); // mantém o que já sabia
               if (runsOf.has(id)) runs.set(id, runsOf.get(id));
@@ -103,10 +114,13 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
       }
       byAgent = next;
       runsOf = runs;
-      readAt = new Date(now()).toISOString();
+      if (read || !agentIds.length) readAt = new Date(now()).toISOString(); // Multica muet : ce qu'on sait garde son heure
     })().finally(() => (reading = null));
     return reading;
   }
+
+  /** Tout ce que Multica a rendu, agent par agent, non masqué ; full : il peut avoir des exécutions plus anciennes. */
+  const known = () => [...runsOf].map(([agent, { list, full }]) => ({ agent, list, full }));
 
   /** Relit un seul agent : il vient de finir, on veut savoir si c'est réussi. */
   async function reread(id) {
@@ -114,7 +128,7 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     const res = await multica(["agent", "tasks", id, "--limit", String(limit)]);
     const list = Array.isArray(res) ? res : (res.tasks ?? res.runs ?? []), c = countRuns(list);
     if (dayOf(now()) === day && c.runs) byAgent.set(id, c);
-    runsOf.set(id, { full: list.length >= limit, rows: list.filter((r) => r.started_at ?? r.dispatched_at).map(slim) });
+    runsOf.set(id, keep(list));
   }
 
   /** A leitura rápida viu o agente terminar: conta já, sem esperar a próxima releitura. */
@@ -143,5 +157,5 @@ export function createToday({ multica, refreshMs = 5 * 60_000, batch = 6, limit 
     return setInterval(tick, refreshMs);
   }
 
-  return { refresh, reread, finished, of, start, countRuns, dayRuns, successes, successesBy, dayOf, get ready() { return readAt !== null; } };
+  return { refresh, reread, finished, of, start, countRuns, dayRuns, known, successes, successesBy, dayOf, get readAt() { return readAt; }, get ready() { return readAt !== null; } };
 }

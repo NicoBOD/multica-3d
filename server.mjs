@@ -815,9 +815,9 @@ function onScheduleStart(scheduleId) {
   const s = snapshot?.schedules.find((x) => x.id === scheduleId);
   if (s?.agentId) markStarting(s.agentId, `⏰ ${s.title}`);
 }
-const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE });
+const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: refreshNow, initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key });
 await meetings.load();
-const history = createHistory({ multica, redact, getSnapshot: () => snapshot });
+const history = createHistory({ multica, redact, getSnapshot: () => snapshot, today });
 const board = createBoard({ multica, clean: (t) => redactSecrets(redact(t)), onChange: refreshSoon });
 const files = createFiles({ multica });
 const ticket = createTicket({ multica, files, clean: (t) => redactSecrets(redact(t)), linked: () => Boolean(line), onChange: refreshSoon, onStart });

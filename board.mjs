@@ -366,6 +366,11 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
       const since = q.get("epoch") === epoch ? Number(q.get("since")) || 0 : 0;
       return send(res, 200, answer(since)), true;
     }
+    // Statuts, flux et projets seuls : de quoi prévenir qu'un agent va démarrer, sans lire les tickets.
+    if (path === "/api/board/meta" && req.method === "GET") {
+      if (!meta || now() - metaAt > META) await readMeta();
+      return send(res, 200, { meta }), true;
+    }
     const v = /^\/api\/board\/view\/([^/]+)$/.exec(path);
     if (v && req.method === "GET") {
       if (!UUID.test(v[1])) throw bad("Vue invalide.");

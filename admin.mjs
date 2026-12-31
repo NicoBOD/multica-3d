@@ -5,6 +5,7 @@
 // Toda escrita passa pela CLI `multica`. Campos aceitos são uma lista
 // fechada; segredos (env, MCP) não são lidos nem escritos por aqui.
 
+import { refusedIn } from "./cli.mjs";
 import { TIMEZONE } from "./config.mjs";
 import { cronOk, splitTz } from "./public/cron.js";
 import { isTool } from "./public/trade.js";
@@ -128,8 +129,8 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});
     const mention = `[@${String(agentName).replace(/[[\]]/g, "")}](mention://agent/${agentId}) `;
-    await withTempFile(mention + text + FOOTER, (file) => multica(["issue", "comment", "add", issue.id, "--content-file", file, "--allow-external-file"]));
-    return issueSummary(issue);
+    const refused = refusedIn(await withTempFile(mention + text + FOOTER, (file) => multica(["issue", "comment", "add", issue.id, "--content-file", file, "--allow-external-file"]))).includes(agentId);
+    return { ...issueSummary(issue), ...(refused ? { refused } : {}) };
   }
 
   // ---------- chats do Multica (só leitura: as respostas do agente) ----------
@@ -257,7 +258,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       const { text, agentName } = await readJson(req);
       if (!String(text ?? "").trim()) return bad(res, "Écris le message."), true;
       const issue = await sendMessage(m[1], agentName ?? "agent", String(text).slice(0, 20000));
-      onStart(m[1], "💬 Conversation depuis le panneau");
+      if (!issue.refused) onStart(m[1], "💬 Conversation depuis le panneau");
       return ok(res, { issue }), true;
     }
     if ((m = /^\/api\/agents\/([^/]+)\/chats$/.exec(path)) && !POST) {

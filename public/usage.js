@@ -1,8 +1,10 @@
 // Consommation : ce que chaque agent a lu et écrit (jetons), et l'équivalent au tarif public.
 // Les nombres viennent de /api/usage. Un montant est toujours une estimation, jamais une facture.
 import { api } from "./agent-panel.js";
+import { closeOutside } from "./dismiss.js";
 import { face } from "./faces.js";
 import { icon } from "./icons.js";
+import { keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
 import { canSee } from "./readonly.js";
 
@@ -66,7 +68,9 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
       }).join("")}</div><p class="u-tip" aria-live="polite">Passe sur un jour pour voir le détail.</p></figure>`;
   }
 
-  function render() {
+  /** Les nombres arrivent après l'ouverture : le bouton utilisé garde la main. */
+  const render = () => keepFocus(dlg, draw, ".close");
+  function draw() {
     const head = `<header><h2>Consommation${data ? ` de ${monthName()}` : ""}</h2><button type="button" class="close" data-u="close" aria-label="Fermer">${icon("x")}</button></header>`;
     if (!data) {
       dlg.innerHTML = `${head}<p class="${error ? "error" : "muted"}">${error ? esc(error) : "Lecture en cours…"}</p>`;
@@ -102,12 +106,12 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
   };
   dlg.addEventListener("pointerover", tell);
   dlg.addEventListener("focusin", tell);
+  closeOutside(dlg);
   dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) return dlg.close();
     const b = e.target.closest("[data-u]");
     if (!b) return;
     if (b.dataset.u === "close") dlg.close();
-    if (b.dataset.u === "sort") (sort = b.dataset.k), render(), dlg.querySelector(`[data-k="${sort}"]`)?.focus();
+    if (b.dataset.u === "sort") (sort = b.dataset.k), render();
     if (b.dataset.u === "agent") dlg.close(), onAgent(b.dataset.id);
   });
 

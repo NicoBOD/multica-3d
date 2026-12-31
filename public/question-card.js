@@ -112,7 +112,7 @@ export function createQuestionCards(root, { of, send, close, toast }) {
       for (const part of [...it.ask.items.map((q) => q.id), "note"]) dropDraft(key(id, part));
       picks.delete(id), going.set(id, { step: "sent" });
     } catch (e) {
-      const why = e.message.replace(/^Échec : /, "");
+      const why = e.message;
       e.gone ? going.delete(id) : going.set(id, { step: "error", why });
       if (e.gone || !cardOf(id)) toast(why, false, { ms: 8000 });
     }

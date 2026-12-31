@@ -1,6 +1,7 @@
 // « Préparer mon Multica » : la liste de ce qui irait avec la disposition, à cocher. Rien n'est coché d'avance,
 // et rien n'est créé avant « Créer ». Ce qui existe déjà est reconnu à son nom et ne se crée pas deux fois.
 import { api } from "./agent-panel.js";
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { PACKS, offerOf, orderOf } from "./packs.js";
 import { stepsOf } from "./templates.js";
@@ -70,7 +71,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
         if (got?.missing) say(r, `${got.missing} Ajoute-le dans Automatismes.`, true), kept++;
         else say(r, "Créé.");
       } catch (e) {
-        say(r, `Pas créé : ${e.message.replace(/^Échec : /, "")}`, true);
+        say(r, `Pas créé : ${e.message}`, true);
       }
     }
     busy = false, count();
@@ -79,8 +80,11 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
     onDone();
     if (made === list.length && !kept) dlg.close(), toast(made > 1 ? `${made} éléments créés dans Multica.` : "Créé dans Multica.");
   }
-  dlg.addEventListener("click", (e) => (e.target === dlg || e.target.closest("[data-close]")) && !busy && dlg.close());
-  dlg.addEventListener("cancel", (e) => busy && e.preventDefault());
+  /** Rien n'est gardé d'une fois sur l'autre : des cases cochées ou un texte écrit ne se perdent pas sans question. */
+  const mayLeave = () => !busy && (!rows.some((r) => !r.done && (li(r).querySelector("input").checked || li(r).querySelector(".prep-blank input")?.value.trim())) || confirm("Fermer sans rien créer ? Tes choix seront perdus."));
+  dlg.addEventListener("click", (e) => e.target.closest("[data-close]") && mayLeave() && dlg.close());
+  closeOutside(dlg, () => mayLeave() && dlg.close());
+  dlg.addEventListener("cancel", (e) => mayLeave() || e.preventDefault());
   dlg.addEventListener("change", count);
   dlg.addEventListener("submit", (e) => (e.preventDefault(), submit()));
 
