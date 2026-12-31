@@ -53,7 +53,7 @@ test("un fichier tronqué est mis de côté et le journal le dit ; un arrêt dem
   assert.equal((await post()).status, 200);
   assert.deepEqual(Object.keys((await readJson(at("acks.json"))).runs), [id]);
   const over = new Promise((ok) => s.child.once("exit", (code, signal) => ok([code, signal])));
-  s.child.kill("SIGTERM");
+  s.askStop();
   assert.deepEqual(await over, [0, null], "l'arrêt est soigné même sans IDLE_EXIT_MINUTES");
 });
 

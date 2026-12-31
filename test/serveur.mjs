@@ -13,11 +13,15 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const KEEP = ["PATH", "Path", "PATHEXT", "SystemRoot", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "TZ", "NODE_V8_COVERAGE"];
 const base = Object.fromEntries(KEEP.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
 
+// Windows n'a pas de signal d'arrêt : « kill » y coupe net. Le serveur d'essai reçoit alors l'arrêt par un message, comme Ctrl+C le lui donnerait.
+const WINDOWS = process.platform === "win32";
+const LISTEN = WINDOWS ? ["--import", `data:text/javascript,${encodeURIComponent('process.on("message", (s) => process.emit(s)); process.channel.unref();')}`] : [];
+
 /** port 0 : un port libre, donné par le système, pour que deux suites lancées en même temps ne se gênent pas. */
 export async function launch(port, env = {}, { root = here("../") } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "bureau-essai-"));
-  const child = spawn(process.execPath, ["server.mjs"], {
-    cwd: root, stdio: ["ignore", "pipe", "pipe"],
+  const child = spawn(process.execPath, [...LISTEN, "server.mjs"], {
+    cwd: root, stdio: ["ignore", "pipe", "pipe", ...(WINDOWS ? ["ipc"] : [])],
     env: { ...base, PROFIL: "poste", HOST: "127.0.0.1", PORT: String(port), MULTICA_BIN: here("faux-multica.mjs"), FAUX_DIR: dir, ...Object.fromEntries(FILES.map((f) => [f, join(dir, `${f}.json`)])), ...env },
   });
   let log = "";
@@ -67,6 +71,8 @@ export async function launch(port, env = {}, { root = here("../") } = {}) {
         return [];
       }
     },
+    /** Demande l'arrêt soigné, celui d'un redémarrage du service. */
+    askStop: () => void (WINDOWS ? child.send("SIGTERM") : child.kill("SIGTERM")),
     async stop() {
       child.kill("SIGKILL"), await ended;
       await clear(dir);
@@ -79,7 +85,7 @@ export async function clear(dir, tries = 40) {
     try {
       return rmSync(dir, { recursive: true, force: true });
     } catch (e) {
-      if (e.code !== "ENOTEMPTY" || !--tries) throw e;
+      if (!["ENOTEMPTY", "EBUSY", "EPERM"].includes(e.code) || !--tries) throw e;
       await new Promise((r) => setTimeout(r, 50));
     }
   }
