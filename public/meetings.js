@@ -192,7 +192,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
           <div class="meet-card">
             <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(statusLabel(m.status))}</small></div>
             ${people(m)}
-            ${m.absent ? `<p class="meet-absent">${icon("circle-alert")}<span>Multica n’a pas appelé ${esc(said(m.absent))}.</span><button type="button" data-recall="${m.id}">Rappeler</button></p>` : ""}
+            ${m.absent ? `<p class="meet-absent">${icon("circle-alert")}<span>Multica n’a pas appelé ${esc(said(m.absent))}.</span><button type="button" data-recall="${m.id}" title="Les appelle de nouveau dans le ticket de la réunion : ils se mettent au travail">Rappeler</button></p>` : ""}
             ${see(m)}
             <form class="meet-msg" data-form="${m.id}"><textarea rows="1" placeholder="Message à tous les participants…" data-msg="${m.id}">${esc(draftOf(`reunion:${m.id}`))}</textarea>
               <button type="submit" data-send="${m.id}">${icon("send")} Envoyer</button>

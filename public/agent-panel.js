@@ -40,6 +40,9 @@ function duration(a, b) {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 }
 
+/** Le serveur fait commencer ses erreurs par « Échec : » ; chaque écran a déjà son propre début, on ne garde donc que la raison. */
+export const plainError = (text) => String(text).replace(/^Échec : (.)/, (_, c) => c.toUpperCase());
+
 export async function api(path, body, { keepalive = false } = {}) {
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
@@ -48,7 +51,7 @@ export async function api(path, body, { keepalive = false } = {}) {
     body: body ? JSON.stringify(body) : undefined, keepalive, // vrai : la demande survit à la fermeture de la page
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error ?? `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
+  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
   return json;
 }
 

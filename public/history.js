@@ -255,7 +255,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
   }
   /** Le bouton du bas : d'abord les lignes déjà lues, puis ce que Multica a de plus ancien. */
   function next(n, st, busy, hunt) {
-    const say = (text) => `<button type="button" class="wide" data-h="more" ${busy ? `aria-busy="true"` : ""}>${icon("chevron-down")} ${text}</button>`;
+    const say = (text) => `<button type="button" class="wide" data-h="more" title="Ajoute des lignes plus anciennes en bas de la liste" ${busy ? `aria-busy="true"` : ""}>${icon("chevron-down")} ${text}</button>`;
     if (n > limit) return say(`Montrer la suite (${limit} sur ${n})`);
     if (hunt || !st?.items.length) return "";
     if (busy) return drawn.more ? say("Chargement…") : "";

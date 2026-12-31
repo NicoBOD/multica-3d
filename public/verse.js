@@ -1,5 +1,7 @@
 // Verset du jour (mode muslim) : le texte du cadre de la salle de prière, et la fenêtre pour le lire.
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
+import { keepFocus } from "./keep-focus.js";
 import { LOCALE } from "./locale.js";
 import { civil } from "./prayer.js";
 import { settings } from "./rites.js";
@@ -81,7 +83,9 @@ export function createVerse({ onChange = () => {} } = {}) {
   let shift = 0;
   watchers.add(() => (onChange(), dlg.open && render()));
 
-  function render() {
+  /** La traduction peut arriver après l'ouverture : le bouton utilisé garde la main. */
+  const render = () => keepFocus(dlg, draw, '[data-v="next"]');
+  function draw() {
     const p = today(shift), fr = frenchOf(p, french?.verses);
     const day = new Date(Date.now() + shift * DAY).toLocaleDateString(LOCALE, { timeZone: settings.place.tz, weekday: "long", day: "numeric", month: "long" });
     dlg.innerHTML = `<header><div><h2>Verset du jour</h2><p>${shift ? esc(day) : "Aujourd’hui"}</p></div><button type="button" class="close" data-v="close" aria-label="Fermer">${icon("x")}</button></header>
@@ -90,14 +94,13 @@ export function createVerse({ onChange = () => {} } = {}) {
       <div class="v-nav"><button type="button" data-v="prev">${icon("chevron-left")} Jour précédent</button>${shift ? `<button type="button" data-v="today">Aujourd’hui</button>` : ""}<button type="button" data-v="next">Jour suivant ${icon("chevron-right")}</button></div>
       <p class="v-note">Arabe : <a href="${esc(SOURCE.page(p.page))}" target="_blank" rel="noopener">${esc(SOURCE.label)}</a>, vérifié avec <a href="${esc(SOURCE.textUrl)}" target="_blank" rel="noopener">${esc(SOURCE.text)}</a>.${fr ? ` Traduction : ${esc(french.translator)}.` : ""}</p>`;
   }
+  closeOutside(dlg);
   dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) return dlg.close();
     const act = e.target.closest("[data-v]")?.dataset.v;
     if (!act) return;
     if (act === "close") return dlg.close();
     shift = act === "today" ? 0 : shift + (act === "next" ? 1 : -1);
     render();
-    dlg.querySelector(`[data-v="${act === "today" ? "next" : act}"]`)?.focus();
   });
   return {
     open() {

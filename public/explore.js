@@ -4,6 +4,7 @@
 import { api } from "./agent-panel.js";
 import { setPlace } from "./extras.js";
 import { face } from "./faces.js";
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
@@ -749,13 +750,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // ---------- événements ----------
 
-  // Un texte sélectionné à la souris peut finir hors du cadre : seul un appui commencé sur le fond ferme.
-  let pressed = null;
-  dlg.addEventListener("pointerdown", (e) => (pressed = e.target));
-  dlg.addEventListener("click", (e) => {
-    if (e.target.closest("[data-close]")) return dlg.close();
-    if (e.target === dlg && pressed === dlg) leave();
-  });
+  dlg.addEventListener("click", (e) => e.target.closest("[data-close]") && dlg.close());
+  closeOutside(dlg, () => leave());
   dlg.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
     e.preventDefault();

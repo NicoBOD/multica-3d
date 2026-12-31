@@ -2,6 +2,7 @@
 // gardé aussitôt dans ce navigateur (voir me.js).
 import * as THREE from "three";
 import { animate } from "./avatar.js";
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { HAIRS, OUTFITS, SKINS, hex } from "./looks.js";
 import { BEARDS, CLOTHS, HAIR, SHAPES, TOPS, buildMe, readMe, saveMe } from "./me.js";
@@ -85,8 +86,8 @@ export function createMePanel({ onChange = () => {}, onWalk = () => {} } = {}) {
     dlg.querySelector(".me-fields").innerHTML = fields();
     dlg.querySelector(`select[data-me="${key}"], button[data-me="${key}"][data-value="${value}"]`)?.focus();
   }
+  closeOutside(dlg);
   dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) return dlg.close();
     const b = e.target.closest("button");
     if (b?.dataset.meAct === "close") dlg.close();
     else if (b?.dataset.meAct === "walk") dlg.close(), onWalk();
