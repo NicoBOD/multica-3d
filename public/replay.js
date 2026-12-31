@@ -1,6 +1,7 @@
 // Revoir une journée en accéléré : les agents rejouent leurs exécutions dans le bureau.
 // La première partie est du calcul pur (testé) ; la seconde, la barre de lecture.
 import { icon } from "./icons.js";
+import { keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
 
 const MIN = 60_000, DAY = 86_400_000;
@@ -184,7 +185,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
     const max = Math.max(1, ...(day?.bins ?? [0])), date = day?.date ?? today(), wait = loading || !day;
     const name = new Date(`${date}T12:00:00Z`).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
     const total = day?.runs.length ?? 0, who = new Set(day?.runs.map((r) => r.agent)).size;
-    el.innerHTML = `<div class="rp-top">
+    keepFocus(el, () => (el.innerHTML = `<div class="rp-top">
         <button type="button" class="primary rp-play" data-rp="play" ${wait || !total ? "disabled" : ""} aria-label="Lecture">${icon(playing ? "pause" : "play")}</button>
         <b class="rp-time">${wait ? "--:--" : hm(t)}</b>
         <span class="rp-day"><button type="button" class="icon-btn" data-rp="prev" aria-label="Jour précédent" title="Jour précédent">${icon("chevron-left")}</button><span>${esc(name)}</span><button type="button" class="icon-btn" data-rp="next" aria-label="Jour suivant" title="Jour suivant" ${date >= today() ? "disabled" : ""}>${icon("chevron-right")}</button></span>
@@ -194,7 +195,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
       <div class="rp-line"><div class="rp-bins" aria-hidden="true">${(day?.bins ?? Array(96).fill(0)).map((n) => `<i style="height:${n ? Math.max(8, (n / max) * 100) : 0}%"></i>`).join("")}</div>
         <i class="rp-head"></i><input type="range" min="0" max="${day ? Math.round((day.to - day.from) / MIN) : 1440}" step="1" value="0" aria-label="Heure de la journée" ${wait || !total ? "disabled" : ""} /></div>
       <div class="rp-foot"><span class="rp-hours">${[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h} h</span>`).join("")}</span></div>
-      <p class="rp-note">${wait ? "" : `${total ? `${total} exécution${total > 1 ? "s" : ""} par ${who} agent${who > 1 ? "s" : ""}, jusqu’à ${max} en même temps` : "Rien à revoir"}${note ? `. ${note}` : ""}`}</p>`;
+      <p class="rp-note">${wait ? "" : `${total ? `${total} exécution${total > 1 ? "s" : ""} par ${who} agent${who > 1 ? "s" : ""}, jusqu’à ${max} en même temps` : "Rien à revoir"}${note ? `. ${note}` : ""}`}</p>`), '[data-rp="prev"]');
     if (day && !loading) frame();
   }
 

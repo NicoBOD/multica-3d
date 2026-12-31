@@ -53,7 +53,7 @@ export function createFacadePanel({ office, say, toast = say }) {
   const swatches = () => Object.entries(COLORS).map(([id, label]) => { const k = inksOf(id, style()); return radio("color", id, facade().sign.color === id, `<span class="fa-ink" style="background:${k.bg};color:${k.ink}"><i style="background:${k.accent}"></i>${INKS[id] ? "Aa" : "Auto"}</span>`, label, "fa-tile"); }).join("");
   const chips = (name, list, value) => Object.entries(list).map(([id, label]) => radio(name, id, value === id, `<span>${label}</span>`, label, "fa-chip")).join("");
   /** En mode muslim, ses façades viennent d'abord, puis celles du mode classique, chacune sous son titre. */
-  const heading = (list, i) => { const own = (s) => !FACADES.normal.includes(s.id); return isMuslim() && (i === 0 || own(list[i]) !== own(list[i - 1])) ? `<h4>${own(list[i]) ? "Orientales" : "Classiques"}</h4>` : ""; };
+  const heading = (list, i) => { const own = (s) => !FACADES.normal.includes(s.id); return isMuslim() && (i === 0 || own(list[i]) !== own(list[i - 1])) ? `<h3>${own(list[i]) ? "Orientales" : "Classiques"}</h3>` : ""; };
   function draw(into) {
     el = into;
     const { sign } = facade(), list = stylesOf(isMuslim()), views = [["facade", "Ensemble"], ["enseigne", "Enseigne"], ["entree", "Entrée"]];

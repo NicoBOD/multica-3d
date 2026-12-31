@@ -13,3 +13,14 @@ export function createDismiss(menus, root = document) {
     for (const m of menus) if (m.isOpen() && !e.target.closest?.(`${m.inside}, ${ABOVE}`)) m.close();
   }, { capture: true, passive: true });
 }
+
+/**
+ * Un clic sur le fond ferme la fenêtre, si l'appui a commencé et fini dessus : un texte sélectionné à la
+ * souris peut déborder du cadre, et le navigateur dit alors que le clic est sur la fenêtre elle-même.
+ */
+export function closeOutside(dlg, close = () => dlg.close()) {
+  let out = false;
+  dlg.addEventListener("pointerdown", (e) => (out = e.target === dlg));
+  dlg.addEventListener("pointerup", (e) => (out &&= e.target === dlg));
+  dlg.addEventListener("click", (e) => out && e.target === dlg && close());
+}

@@ -2,6 +2,7 @@
 // rápida (Ctrl+K), links diretos (#a=, #s=, #p=) e atalhos de teclado.
 
 import { face } from "./faces.js";
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { arrange, mark, score } from "./find.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -205,8 +206,9 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     const p = e.target.closest("[data-p]")?.dataset.p;
     if (p === "again") return typed(), input.focus();
     if (p === "login") return dlg.close(), login();
-    if (e.target === dlg || e.target.closest(".p-top .icon-btn")) dlg.close();
+    if (e.target.closest(".p-top .icon-btn")) dlg.close();
   });
+  closeOutside(dlg);
   dlg.addEventListener("close", () => (clearTimeout(timer), turn++));
 
   return {

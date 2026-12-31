@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
+import { refusedIn } from "./cli.mjs";
 import { hostAllowed, readHosts } from "./config.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
 import { sendJson } from "./static.mjs";
@@ -99,7 +100,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
     const [runs, issues] = await Promise.all([
       multica(["agent", "tasks", agentId, "--limit", "15"]),
       multica(["issue", "list", "--assignee-id", agentId, "--limit", "20", "--sort", "created_at", "--direction", "desc",
-        "--fields", "id,identifier,title,status,updated_at"]),
+        "--fields", "id,identifier,title,status,updated_at,project_id,creator_type,creator_id"]),
     ]);
     const list = issues.issues ?? [];
     const byId = new Map(list.map((i) => [i.id, i]));
@@ -123,7 +124,7 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         };
       }),
     );
-    return { runs: runRows, issues: list.map(issueSummary) };
+    return { runs: runRows, issues: list.map((i) => ({ ...issueSummary(i), project: i.project_id ?? null, by: i.creator_id ? `${i.creator_type}:${i.creator_id}` : null })) };
   }
 
   async function messages(runId) {
@@ -262,11 +263,11 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         if (!ID.test(m[1]) || !String(text ?? "").trim()) return send(res, 400, { error: "Écris la consigne." }), true;
         // A menção é o que acorda o agente: comentário sem menção não dispara run.
         const mention = agentId && ID.test(agentId) ? `[@${String(agentName ?? "agent").replace(/[[\]]/g, "")}](mention://agent/${agentId}) ` : "";
-        await withTempFile(mention + String(text) + FOOTER, (file) =>
+        const refused = refusedIn(await withTempFile(mention + String(text) + FOOTER, (file) =>
           multica(["issue", "comment", "add", m[1], "--content-file", file, "--allow-external-file"]),
-        );
-        if (mention) onStart(agentId, "Répond à un commentaire");
-        return send(res, 200, { ok: true }), true;
+        )).includes(agentId);
+        if (mention && !refused) onStart(agentId, "Répond à un commentaire");
+        return send(res, 200, { ok: true, ...(refused ? { refused } : {}) }), true;
       }
       if ((m = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path)) && req.method === "POST") {
         if (!ID.test(m[1])) return send(res, 400, { error: "identifiant invalide" }), true;
@@ -279,9 +280,9 @@ export function createActions({ multica, redact, onChange, onStart = () => {}, o
         return send(res, 200, { ok: true }), true;
       }
       if ((m = /^\/api\/issues\/([^/]+)\/status$/.exec(path)) && req.method === "POST") {
-        const { status } = await readJson(req);
+        const { status, noStart } = await readJson(req);
         if (!ID.test(m[1]) || !statuses.has(status)) return send(res, 400, { error: "statut invalide" }), true;
-        await multica(["issue", "status", m[1], status]);
+        await multica(["issue", "status", m[1], status, ...(noStart === true ? ["--no-start"] : [])]);
         return send(res, 200, { ok: true }), true;
       }
       if (meetings && (await meetings.handle(req, res, path, { readJson, send, withTempFile, clean }))) return true;

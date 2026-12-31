@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
-import { createDismiss } from "../public/dismiss.js";
+import { closeOutside, createDismiss } from "../public/dismiss.js";
 
 /** Une page de poche : chaque cible connaît les sélecteurs de ses parents. */
 function page(names) {
@@ -38,4 +38,20 @@ test("réglages : le menu ne dépasse jamais l'écran, il défile", async () => 
   const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8"), rule = css.match(/\n\.settings-pop \{([^}]*)\}/)[1];
   assert.match(rule, /max-height: calc\(100dvh - \d+px\)/);
   assert.match(rule, /overflow-y: auto/);
+});
+
+test("fenêtres : un clic sur le fond ferme, une sélection qui déborde non (#59)", () => {
+  const heard = {}, dlg = { addEventListener: (type, run) => (heard[type] = run) }, field = {};
+  let closed = 0;
+  closeOutside(dlg, () => closed++);
+  const press = (down, up) => (heard.pointerdown({ target: down }), heard.pointerup({ target: up }), heard.click({ target: down === up ? down : dlg }));
+  press(field, dlg), press(dlg, field), press(field, field);
+  assert.equal(closed, 0);
+  press(dlg, dlg);
+  assert.equal(closed, 1);
+});
+
+test("fenêtres : aucune n'oublie de vérifier où l'appui a commencé", async () => {
+  const dir = new URL("../public/", import.meta.url);
+  for (const f of (await readdir(dir)).filter((x) => x.endsWith(".js") && x !== "dismiss.js")) assert.doesNotMatch(await readFile(new URL(f, dir), "utf8"), /e\.target === dlg/, f);
 });

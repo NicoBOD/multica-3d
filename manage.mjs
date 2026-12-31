@@ -127,6 +127,10 @@ export function createManage({ multica, redact, statuses = BASE_STATUSES }) {
       title: text(i.title, 300),
       status: i.status,
       assignee: i.assignee_type === "agent" ? i.assignee_id : null,
+      assigneeType: i.assignee_type ?? null,
+      owner: i.assignee_id ? `${i.assignee_type}:${i.assignee_id}` : null,
+      by: i.creator_id ? `${i.creator_type}:${i.creator_id}` : null,
+      project: i.project_id, // absent si la recherche ne le dit pas : la page prévient alors dans le doute
       match: i.match_source ?? null,
       createdAt: i.created_at ?? null,
       activityAt: i.last_activity_at ?? i.updated_at ?? i.created_at,

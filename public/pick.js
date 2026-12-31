@@ -104,8 +104,8 @@ export function pick(anchor, { title, options, value = null, multi = false, plac
 }
 
 /** Une question avec ses réponses : [{ label, tone, run }], la plus sûre d'abord. Seule, une action qui ne se défait pas ne prend pas la main : c'est « Ne rien faire ». */
-export function ask(anchor, { text, hint = "", choices }) {
-  const { box, close, place } = popup(anchor, "tk-ask");
+export function ask(anchor, { text, hint = "", choices, onClose }) {
+  const { box, close, place } = popup(anchor, "tk-ask", { onClose });
   box.setAttribute("role", "alertdialog"), box.setAttribute("aria-label", text);
   box.innerHTML = `<p>${icon("circle-alert")}<span>${esc(text)}${hint ? `<small>${esc(hint)}</small>` : ""}</span></p><div>${choices.map((c, k) => `<button type="button" data-n="${k}" class="${c.tone ?? ""}">${esc(c.label)}</button>`).join("")}<button type="button" data-n="-1">Ne rien faire</button></div>`;
   box.addEventListener("click", (e) => {

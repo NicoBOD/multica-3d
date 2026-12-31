@@ -2,6 +2,7 @@
 // Le même contenu sert à l'écran de la scène (canvas) et à la fenêtre où tout se clique.
 import { face } from "./faces.js";
 import { drawGlance } from "./glance.js";
+import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { muralOf } from "./mural-data.js";
 
@@ -114,8 +115,8 @@ export function createMural({ getData, onIssue, onAgent, onProject, onTodo }) {
       ${col("Attend une réponse", m.waits, "Rien ne bloque.", (i) => `<li><button type="button" class="mu-row" data-mu="todo">${who(i.agentId)}<span><span class="mu-t">${i.label}${i.ref ? ` · ${esc(i.ref)}` : ""}</span><span class="mu-n">${esc(i.who || "Aucun agent")}</span></span></button></li>`)}
       ${col("En cours", m.doing, "Personne n’est au travail.", (d) => `<li><button type="button" class="mu-row" data-mu="issue" data-id="${esc(d.id)}">${who(d.agentId)}<span><span class="mu-t">${esc(d.title)}</span><span class="mu-n">${esc(d.ref)}, ${esc(d.who)}</span></span></button></li>`)}</div>`;
   }
+  closeOutside(dlg);
   dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) return dlg.close();
     const b = e.target.closest("[data-mu]");
     if (!b) return;
     dlg.close();
