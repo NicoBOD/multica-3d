@@ -2,6 +2,7 @@
 // et rien n'est créé avant « Créer ». Ce qui existe déjà est reconnu à son nom et ne se crée pas deux fois.
 import { api } from "./agent-panel.js";
 import { closeOutside } from "./dismiss.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { icon } from "./icons.js";
 import { ASK } from "./tips.js";
 import { PACKS, offerOf, orderOf } from "./packs.js";
@@ -29,6 +30,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
     const agents = [...(getData()?.agents ?? [])].sort((a, b) => a.name.localeCompare(b.name));
     dlg.innerHTML = `<form method="dialog">${head(l)}
       <p class="muted">Coche ce que tu veux créer dans Multica. Tout se modifie ensuite, dans Automatismes et dans Réglages pour les statuts.</p>
+      ${noAgent(getData()) ? firstAgent(getData()) : ""}
       ${pack.need ? `<p class="prep-need">${icon("circle-alert")}<span>${esc(pack.need)}</span></p>` : ""}
       ${Object.keys(GROUPS).map((k) => [k, rows.filter((r) => r.kind === k)]).filter(([, list]) => list.length).map(([k, list]) => `<fieldset><legend>${GROUPS[k]}<small class="muted">${HINT[k]}</small></legend>${list.some((r) => r.unread) ? lost : ""}<ul>${list.map(line).join("")}</ul></fieldset>`).join("")}
       <label><span>Agent qui s’en charge</span><select name="agent"><option value="">Choisir…</option>${agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${offNote(a)}</option>`).join("")}</select><small class="muted">Obligatoire pour une tâche planifiée. Sans choix, une action rapide s’adresse au responsable du ticket.</small></label>

@@ -44,6 +44,7 @@
     </script>
   </head>
   <body>
+    <button type="button" id="skip" title="Saute les barres du haut et la liste">Aller au contenu</button>
     <header class="topbar">
       <div class="brand">
         <img src="/brand/logo.svg" alt="" width="30" height="30" />
@@ -89,8 +90,10 @@
               <label class="set-row" data-tip="meteo"><span>Météo<small id="weather-note" aria-live="polite"></small></span><select id="weather"></select></label>
               <p class="set-help" id="weather-help" hidden></p>
               <label class="set-row" data-tip="batiment"><span>Bâtiment</span><select id="campus"><option value="sede">Siège · tous</option></select></label>
+              <button type="button" id="campus-go" class="wide" title="Montre ce bâtiment, dans la vue en 3D" hidden>Appliquer</button>
               <label class="set-row" data-tip="decor"><span>Décor</span><select id="theme"><option value="premium">Toit-terrasse</option><option value="classico">Front de mer</option><option value="minimal">Sans décor (léger)</option></select></label>
               <label class="set-row" data-tip="avatars"><span>Personnages</span><select id="avatar-style"><option value="pessoa">Humains</option><option value="robo">Robots</option></select></label>
+              <button type="button" id="avatar-go" class="wide" title="La page se recharge ; ce choix est déjà gardé" hidden>Recharger la page pour les voir</button>
               <label class="set-row switch-row" data-tip="maquettef"><span>Effet maquette<small>Flou léger devant et derrière, en Belle et Maximale</small></span><input type="checkbox" id="miniature" class="switch" role="switch" /></label>
             </details>
             <details class="set-more">

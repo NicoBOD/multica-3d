@@ -31,7 +31,7 @@ export const wordless = (el) => !(el.innerText ?? el.textContent ?? "").trim();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 /** Au doigt, une fenêtre ouverte cache le bouton « Explique-moi » de la barre : elle a le sien, à côté de sa croix. */
-export const ASK = `<button type="button" class="icon-btn ask-here" data-ask data-tip="explique" aria-label="Explique-moi">${icon("circle-question-mark")}</button>`;
+export const ASK = `<button type="button" class="icon-btn ask-here" data-explain data-tip="explique" aria-label="Explique-moi">${icon("circle-question-mark")}</button>`;
 
 /** here() = la clé de l'écran affiché, pour ce qui n'a pas d'explication à lui. */
 export function createTips({ button, here, load = () => import("./tips-data.js") }) {
@@ -144,7 +144,7 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
   addEventListener("blur", hide);
 
   // ---------- « Explique-moi » : l'élément touché s'explique au lieu d'agir ----------
-  const free = (e) => bar?.contains(e.target) || button.contains(e.target) || e.target.closest?.("[data-ask]") || bubble?.contains(e.target);
+  const free = (e) => bar?.contains(e.target) || button.contains(e.target) || e.target.closest?.("[data-explain]") || bubble?.contains(e.target);
   // Un bouton éteint n'envoie pas de clic : c'est pourtant lui qu'on veut comprendre.
   const dimmed = (e) => document.elementsFromPoint?.(e.clientX, e.clientY).find((x) => x.closest?.(":disabled"));
   const block = (e) => free(e) || (e.type !== "pointerdown" && e.preventDefault(), e.stopImmediatePropagation());
@@ -188,7 +188,7 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     if (on) ready();
   }
   button.addEventListener("click", () => ask());
-  document.addEventListener("click", (e) => e.target.closest?.("[data-ask]") && ask());
+  document.addEventListener("click", (e) => e.target.closest?.("[data-explain]") && ask());
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && shown) return hide(); // et Échap garde son effet habituel
     if (e.key === "F1") e.preventDefault(), ask();

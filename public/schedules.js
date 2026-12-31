@@ -1,6 +1,7 @@
 // Tarefas agendadas (autopilots do Multica): lista lateral, agenda das
 // próximas 24 h e painel de cada tarefa com histórico e ações.
 import { finder } from "./find.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { icon } from "./icons.js";
 import { api } from "./agent-panel.js";
 import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron, splitTz } from "./cron.js";
@@ -220,6 +221,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
     el.hidden = false;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
       <h2 id="sched-titre">Nouvelle tâche planifiée</h2>
+      ${noAgent(getData()) ? firstAgent(getData()) : ""}
       <form class="sched-form"><div class="tpl-at"></div>
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
         <label>Agent responsable<select name="agentId" required><option value="">Choisir…</option>${agentOptions()}</select></label>

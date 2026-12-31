@@ -3,6 +3,7 @@
 
 import { icon } from "./icons.js";
 import { ASK } from "./tips.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
@@ -135,7 +136,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
         </div>
         <div class="meet-chosen"></div>
         <input class="meet-search" aria-label="Chercher un agent" placeholder="Chercher un agent…" value="${esc(filterText)}" />
-        <ul class="meet-list">${listItems()}</ul>
+        ${noAgent(getData()) ? firstAgent(getData()) : `<ul class="meet-list">${listItems()}</ul>`}
         <footer>
           <small class="muted">${opts.pair ? "Les deux discutent dans le même fil ; le premier coordonne." : "Crée un ticket avec l’ordre du jour pour le coordinateur et appelle les autres par mention, dans le même fil."}</small>
           <button type="submit" class="primary">${icon("users-round")} Lancer ${opts.pair ? "la conversation" : "la réunion"}</button>
@@ -144,7 +145,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
     drawPicked();
     dlg.querySelector(".meet-search").oninput = (e) => {
       filterText = e.target.value;
-      dlg.querySelector(".meet-list").innerHTML = listItems();
+      if (dlg.querySelector(".meet-list")) dlg.querySelector(".meet-list").innerHTML = listItems();
       drawPicked();
     };
     dlg.querySelector("form").onsubmit = (e) => {

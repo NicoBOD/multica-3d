@@ -25,6 +25,7 @@ import { createSounds, soundsOn, soundsVolume } from "./sounds.js";
 import { settings as prayerSettings } from "./rites.js";
 import { WEATHER_MODES, createForecast, setWeatherMode, weatherMode } from "./weather.js";
 import { scenesOn, surpriseOn } from "./delights.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { createHome } from "./home.js";
 import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
@@ -347,6 +348,12 @@ function leaveSheets(to) {
   if (selectedId && !to.startsWith(`agents/${selectedId}`)) select(null);
   if (sched.id && !to.startsWith(`planifiees/${sched.id}`) && !sched.dirty) selectSchedule(null);
 }
+/** « Aller au contenu » : saute les barres et la liste, vers la vue affichée. */
+$("#skip").addEventListener("click", () => {
+  const to = view === "3d" ? $("#places button") : $({ "2d": "#grid2d" }[view] ?? `#${view}`);
+  if (view !== "3d") to.tabIndex = -1;
+  to.focus({ preventScroll: true });
+});
 /** « board » ou « multica/projets » : une page des entrées (voir entries.js). */
 function openPage(page) {
   const [v, place] = page.split("/");
@@ -425,7 +432,7 @@ function renderSide() {
     .filter((g) => g.agents.length);
   redraw($("#agent-list"), groups.length
     ? groups.map((g) => `<li class="group"><i class="dot ${g.k}"></i>${g.label}<span class="count">${g.agents.length}</span></li>${g.agents.map(agentRow).join("")}`).join("")
-    : `<li class="empty">Aucun agent trouvé.</li>`);
+    : `<li class="empty">Aucun agent ${noAgent(data) ? "pour l’instant" : "trouvé"}.</li>`);
 }
 
 /** Colonnes de consommation de la vue Liste, quand elle est connue. */
@@ -448,7 +455,7 @@ function renderMain() {
         <td class="num">${a.today?.runs ?? 0}</td>${usageCells(a.id)}</tr>`;
     redraw($("#grid2d"), `<table class="list"><thead><tr><th>Agent</th><th>État</th><th>Travail en cours</th><th>Équipe</th><th class="num">Aujourd’hui</th>${usage?.ready ? `<th class="num">Jetons du mois</th><th class="num"><button type="button" class="link" data-usage title="Voir la consommation de tous les agents">Tarif public</button></th>` : ""}</tr></thead>${groups
       .map(({ m, agents }) => `<tbody><tr class="machine"><th colspan="${usage?.ready ? 7 : 5}"><i class="dot ${m.online ? "working" : "offline"}"></i>${esc(m.name)} <small>${agents.length} agent${agents.length > 1 ? "s" : ""}${m.online ? "" : ", machine éteinte"}</small></th></tr>${agents.map(row).join("")}</tbody>`)
-      .join("")}</table>${groups.length ? "" : `<div class="a-none"><p>Aucun agent ne correspond.</p><button type="button" data-unsearch>${icon("x")} Tout afficher</button></div>`}`);
+      .join("")}</table>${groups.length ? "" : noAgent(data) ? firstAgent(data) : `<div class="a-none"><p>Aucun agent ne correspond.</p><button type="button" data-unsearch>${icon("x")} Tout afficher</button></div>`}`);
   } else if (view === "agenda") {
     keepFocus($("#agenda"), () => schedUi.renderAgenda($("#agenda"), { data, query, filter: schedFilter, selectedId: sched.id }));
   }
@@ -616,9 +623,9 @@ board = lazy(() => import("./board.js"), (m) => m.createBoard($("#board"), {
   onChanged: () => refreshNow(),
 }), { hide: nop, sync: nop, reload: nop, authChanged: nop, escape: () => false }, { el: $("#board"), onError });
 // ---------- à toi de jouer ----------
-const nameOf = (id) => data?.agents.find((a) => a.id === id)?.name ?? null;
+const nameOf = (id) => (liveData ?? data)?.agents.find((a) => a.id === id)?.name ?? null;
 const todo = createTodoPanel($("#todo"), {
-  getData: () => data,
+  getData: () => liveData, // toujours le direct : pendant une journée revue aussi, une question attend une réponse
   getAuth: () => panel.auth,
   login: () => panel.login(),
   toast,
@@ -641,8 +648,8 @@ const todo = createTodoPanel($("#todo"), {
   onNew: (items) => {
     const [i] = items;
     toast(items.length > 1 ? `${items.length} nouveaux points t’attendent.` : `${nameOf(i.agentId) ?? "Un ticket"} ${saysOf(i.kind)}${i.ref ? ` (${i.ref})` : ""}.`);
-    notices.tell(items, nameOf, data?.todo?.urgent);
-    for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
+    notices.tell(items, nameOf, liveData?.todo?.urgent);
+    if (!replay.active) for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
   },
   onCount: (n, more) => {
     $("#todo-count").hidden = !n;
@@ -818,8 +825,8 @@ function renderFollow(s) {
   el.hidden = !a;
   if (!a) return;
   el.innerHTML = `${face(a)}<span>${s.eyes ? "Tu vois par les yeux de" : "Tu suis"} <b>${esc(a.name)}</b></span>
-    <button type="button" data-fb="${s.eyes ? "follow" : "eyes"}">${icon(s.eyes ? "locate-fixed" : "eye")} ${s.eyes ? "Voir l’agent" : "Voir par ses yeux"}</button>
-    <button type="button" data-fb="stop">${icon("x")} Arrêter</button>`;
+    <button type="button" data-fb="${s.eyes ? "follow" : "eyes"}" aria-label="${s.eyes ? "Voir l’agent" : "Voir par ses yeux"}">${icon(s.eyes ? "locate-fixed" : "eye")}<span>${s.eyes ? "Voir l’agent" : "Voir par ses yeux"}</span></button>
+    <button type="button" data-fb="stop" aria-label="Arrêter de suivre">${icon("x")}<span>Arrêter</span></button>`;
 }
 $("#follow-bar").addEventListener("click", (e) => {
   const act = e.target.closest("[data-fb]")?.dataset.fb;
@@ -1045,12 +1052,13 @@ function apply(json) {
   mural.refresh();
   bar?.badge("meet", (data.meetings ?? []).length);
 }
-/** Pendant une journée revue, le direct continue en coulisse : seuls les compteurs du haut bougent. */
+/** Pendant une journée revue, le direct continue en coulisse : seul « À toi de jouer » suit, avec ses annonces. */
 function keepLive(json) {
   json.schedules ??= [];
   json.stale = true; // au retour, on n'annonce pas ce qui s'est passé entre-temps
   health.update(json.health);
   setStatuses(json.statuses);
+  todo.onData();
 }
 // ---------- accueil sans 3D et téléphone ----------
 phone = createPhone({
@@ -1129,7 +1137,7 @@ function renderCampusOptions() {
     sel.innerHTML = html;
     sel.dataset.html = html;
   }
-  sel.value = campusValue();
+  if ($("#campus-go").hidden) sel.value = campusValue(); // un choix attend « Appliquer » : une lecture ne le défait pas
 }
 function setCampusValue(v, show = true) {
   const [mode, groupBy, ...rest] = v.split(":");
@@ -1141,7 +1149,12 @@ function setCampusValue(v, show = true) {
   if (office.mode === "facade" && mode === "um") office.setMode("interior");
   changed();
 }
-$("#campus").addEventListener("change", (e) => setCampusValue(e.target.value));
+// Au clavier, chaque flèche change la valeur d'une liste fermée : on lit les choix, puis « Appliquer » agit une seule fois.
+let arrows = false;
+for (const type of ["keydown", "pointerdown"]) $("#campus").addEventListener(type, () => (arrows = type === "keydown"));
+const applyCampus = () => (($("#campus-go").hidden = true), setCampusValue($("#campus").value));
+$("#campus").addEventListener("change", () => (arrows ? ($("#campus-go").hidden = $("#campus").value === campusValue()) : applyCampus()));
+$("#campus-go").addEventListener("click", () => (applyCampus(), $("#campus").focus({ preventScroll: true })));
 
 // ---------- qualidade ----------
 const QUALITY_HELP = {
@@ -1159,10 +1172,12 @@ $("#doze-after").addEventListener("change", (e) => office.setDoze(e.target.value
 $("#miniature").checked = office.miniature;
 $("#miniature").addEventListener("change", (e) => office.setMiniature(e.target.checked));
 $("#avatar-style").value = localStorage.getItem("painel-avatar") === "robo" ? "robo" : "pessoa";
+const avatarWas = $("#avatar-style").value;
 $("#avatar-style").addEventListener("change", (e) => {
   localStorage.setItem("painel-avatar", e.target.value);
-  location.reload(); // recria os avatares no estilo escolhido
+  $("#avatar-go").hidden = e.target.value === avatarWas;
 });
+$("#avatar-go").addEventListener("click", () => location.reload()); // recria os avatares no estilo escolhido
 
 // ---------- mode muslim ----------
 function syncMuslim() {
@@ -1284,6 +1299,14 @@ bar = createEntries($("#views"), $("#subnav"), {
     chat: () => chat.show(),
     meet: () => newMeeting((data?.meetings ?? []).length > 0),
   },
+});
+// Le geste proposé partout où il manque un agent : la fenêtre ouverte n'aurait rien pu faire sans lui.
+document.addEventListener("click", (e) => {
+  const first = e.target.closest?.("[data-first]")?.dataset.first;
+  if (!first) return;
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  if (first === "machines") openPage("multica/machines");
+  else create(MAKE.find((m) => m.id === "agent"));
 });
 const make = createMenu($("#new-btn"), $("#new-menu"), {
   draw: () => MAKE.map((m) => `<button type="button" data-make="${m.id}" data-tip="${m.tip}">${icon(m.icon)}<span>${m.label}${m.note ? `<small>${m.note}</small>` : ""}</span></button>`).join(""),

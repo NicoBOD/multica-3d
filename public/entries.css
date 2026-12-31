@@ -11,6 +11,12 @@
 /* Pages de l'entrée ouverte */
 .subnav { flex: none; position: relative; z-index: 21; display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; background: var(--panel); border-bottom: 1px solid var(--line); }
 .subnav::-webkit-scrollbar { display: none; }
+/* La barre a une suite : son bord s'estompe, et une flèche y mène. */
+.sub-more { display: none; position: sticky; right: -12px; flex: none; align-self: stretch; margin: 0 -12px 0 auto; padding-left: 26px; align-items: center; background: linear-gradient(to right, transparent, var(--panel) 24px); }
+.subnav.more .sub-more { display: flex; }
+.subnav .sub-more button { min-width: 40px; padding: 0 6px; color: var(--text); }
+#skip { position: absolute; left: 8px; top: -60px; z-index: 100; }
+#skip:focus { top: 8px; }
 .sub-name { flex: none; font-size: var(--sm); font-weight: 600; }
 .sub-pages, .sub-tools { display: flex; flex: none; gap: 2px; }
 .sub-pages { flex: 1 0 auto; }
@@ -51,6 +57,12 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .asking, .asking :is(button, summary, label, input, select, textarea, a, canvas) { cursor: help !important; }
 .asking [data-tip]:hover, .tip-lit { outline: 2px solid #c8921f; outline-offset: 1px; }
 
+/* Aucun agent encore */
+.first-agent { display: grid; justify-items: start; gap: 10px; }
+.first-agent p { margin: 0; max-width: 62ch; }
+.first-agent b { display: block; font-size: var(--md); }
+.first-agent code { user-select: all; }
+
 /* Raccourcis du clavier */
 .keys-cols { columns: 2 260px; column-gap: 32px; margin: 14px 0; }
 .keys-cols section { break-inside: avoid; margin-bottom: 14px; }
@@ -90,6 +102,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
   .views button .i { width: 21px; height: 21px; }
   .views button[aria-current] { background: var(--bar-2); color: var(--bar-text); }
   .subnav { gap: 8px; min-height: 48px; padding: 0 8px; }
+  .sub-more { right: -8px; margin-right: -8px; }
   .drop { position: static; }
   #new-menu { position: fixed; inset: auto 0 var(--tabs); width: auto; max-width: none; max-height: 76dvh; padding: 12px 10px 14px; border-radius: 16px 16px 0 0; }
 }

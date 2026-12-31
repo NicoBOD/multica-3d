@@ -4,6 +4,7 @@
 import { api } from "./agent-panel.js";
 import { setPlace, setPlaceName } from "./address.js";
 import { face } from "./faces.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
@@ -223,6 +224,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
          ${all.length > rows.length ? `<button type="button" class="wide" data-show>Afficher la suite (${rows.length} sur ${all.length})</button>` : list.next ? `<button type="button" class="wide" data-more>Afficher la suite${list.total ? ` (${list.rows.length} sur ${list.total})` : ""}</button>` : ""}
          ${list.trouble ? `<p class="error small" role="alert">La suite n’a pas pu être lue : ${esc(list.trouble)}</p>` : ""}
          ${list.note ? `<p class="muted small">${esc(list.note)}</p>` : ""}`
+      : !filtered && NEEDS.includes(section.id) && noAgent(getData()) ? `<div class="x-empty">${firstAgent(getData())}</div>`
       : `<div class="x-empty"><p>${list.note ? esc(list.note) : filtered ? "Rien ne correspond à cette recherche." : "Rien ici pour l’instant."}</p>${filtered ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
   }
 
@@ -730,6 +732,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     dlg.innerHTML = `<form method="dialog">
       <header><h2>${esc(title)}</h2>${ASK}<button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
       ${a.hint ? `<p class="muted">${esc(a.hint)}</p>` : ""}
+      ${d.action === "issue-create" && noAgent(getData()) ? firstAgent(getData()) : ""}
       ${open.filter((f) => !f.more).map(draw).join("")}
       ${extra.length ? `<details class="x-extra"${showExtra ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>${extra.map(draw).join("")}</div></details>` : ""}
       ${a.confirm ? `<p class="x-confirm${a.tone === "danger" ? " bad" : ""}">${icon(a.tone === "danger" ? "triangle-alert" : "circle-alert")}<span>${esc(a.confirm)}</span></p>` : ""}
@@ -1110,6 +1113,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   };
 }
 
+const NEEDS = ["tickets", "agents", "planifiees", "equipes"]; // vides tant qu'il n'y a pas d'agent
 // Début du nom des actions de chaque rubrique, pour les montrer même sans droit de lecture.
 const FAMILIES = { tickets: ["issue", "comment", "wakeup"], projets: ["project"], vues: ["view"], reception: ["inbox"], agents: ["agent"], equipes: ["squad"], competences: ["skill"], machines: ["runtime"], planifiees: ["schedule"], rapides: ["quick"], flux: ["workflow"], documents: ["doc", "folder"], depots: ["repo"], statuts: ["status"], etiquettes: ["label"], proprietes: ["property"] };
 

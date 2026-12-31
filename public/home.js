@@ -2,6 +2,7 @@
 // et la recherche. Le bureau 3D n'est chargé que si on le demande.
 import { api } from "./agent-panel.js";
 import { face } from "./faces.js";
+import { firstAgent, noAgent } from "./first-agent.js";
 import { icon } from "./icons.js";
 import { layout } from "./layouts.js";
 import { LOCALE, TZ } from "./locale.js";
@@ -19,7 +20,7 @@ export function createHome(el, { getData, getAuth, login, onTodo, onRetry, onAge
   let day = null, dayError = "", readAt = 0, reading = false, sig = {};
   el.innerHTML = `<div class="hm"><header class="hm-hello"><h2></h2><p></p><div class="hm-layout"></div></header>
     <button type="button" class="hm-search" data-hm="search">${icon("search")}<span>Chercher un ticket, un agent…</span></button>
-    <form class="hm-ask"><label for="hm-ask">Que veux-tu faire ?</label><div><textarea id="hm-ask" rows="1" maxlength="60000" placeholder="Écris ta demande avec tes mots…"></textarea><button type="submit" class="primary" disabled>${icon("send")}<span>Confier</span></button></div><div class="hm-ideas"></div></form>
+    <form class="hm-ask"><label for="hm-ask">Que veux-tu faire ?</label><div><textarea id="hm-ask" rows="1" maxlength="60000" placeholder="Écris ta demande avec tes mots…"></textarea><button type="submit" class="primary" disabled>${icon("send")}<span>Confier</span></button></div><div class="hm-ideas"></div></form><section class="hm-start" aria-label="Pour commencer" hidden></section>
     <section class="hm-todo" aria-label="À toi de jouer"></section><section class="hm-work" aria-label="Au travail"></section>
     <section class="hm-done" aria-label="Dernières activités"></section>
     <section class="hm-more"><button type="button" class="wide hm-3d" data-hm="office">${icon("box")}<span><b>Ouvrir le bureau en 3D</b><small>Plus lourd : mieux vaut être en Wi-Fi</small></span>${icon("chevron-right")}</button><div class="hm-install"></div></section></div>`;
@@ -73,6 +74,10 @@ export function createHome(el, { getData, getAuth, login, onTodo, onRetry, onAge
     put(".hm-hello p", now.toLocaleDateString(LOCALE, { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()));
     drawLayout();
     if (!d) return put(".hm-todo", `<p class="muted">En attente du bureau…</p>`);
+    // Sans agent, une demande n'aboutirait pas : la première étape prend sa place.
+    const start = noAgent(d);
+    $(".hm-ask").hidden = $(".hm-work").hidden = start, $(".hm-start").hidden = !start;
+    put(".hm-start", start ? firstAgent(d) : "");
     drawTodo(), drawWork(), drawDone();
     put(".hm-install", install?.() ?? "");
   }
