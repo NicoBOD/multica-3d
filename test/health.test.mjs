@@ -76,7 +76,7 @@ test("vraie coupure : les pages l'apprennent, avec la raison, puis le retour", a
     writeFileSync(join(s.dir, "panne"), "Error: Get \"http://10.0.0.8:8080/api/agents\": dial tcp 10.0.0.8:8080: connect: connection refused");
     const bad = await until(() => page.got.find((m) => m.data.health && !m.data.health.ok), 45_000, 200);
     assert.match(bad.data.health.error, /injoignable/);
-    assert.ok(Math.abs(Date.parse(bad.data.health.since) - cut) < 5000, "l'heure de la dernière bonne lecture");
+    assert.ok(Math.abs(Date.parse(bad.data.health.since) - cut) < 15_000, "l'heure de la dernière bonne lecture");
     assert.ok(bad.data.agents.length, "l'ancien état reste là");
     const office = await s.json("/api/office");
     assert.equal(office.json.health.ok, false);

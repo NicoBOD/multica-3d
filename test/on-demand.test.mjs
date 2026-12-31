@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { request } from "node:http";
 import { hostAllowed, readHosts, readIdleMinutes } from "../config.mjs";
+import { launch } from "./serveur.mjs";
 
 test("sans ALLOWED_HOSTS, tous les noms passent", () => {
   assert.equal(readHosts(""), null);
@@ -22,32 +21,34 @@ test("IDLE_EXIT_MINUTES : absent ou invalide = jamais d'arrêt", () => {
   assert.equal(readIdleMinutes("15"), 15);
 });
 
-const get = (port, path, host = "localhost") =>
-  new Promise((ok, ko) => request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => ok(res)).on("error", ko).end());
-async function start(port, env) {
-  const child = spawn(process.execPath, ["server.mjs"], { env: { ...process.env, DEMO: "1", HOST: "127.0.0.1", PORT: String(port), ...env } });
-  await new Promise((ok) => child.stdout.once("data", ok));
-  return { child, ended: new Promise((ok) => child.once("exit", (code) => ok(code))) };
-}
+const as = (host) => ({ headers: { host } });
 
 test("un nom inconnu est refusé, un onglet ouvert reçoit l'annonce de l'arrêt", async () => {
-  const { child, ended } = await start(3061, { ALLOWED_HOSTS: "multica.3d", IDLE_EXIT_MINUTES: "5" });
-  assert.equal((await get(3061, "/", "evil.example")).statusCode, 403);
-  assert.equal((await get(3061, "/", "multica.3d")).statusCode, 200);
-  const events = await get(3061, "/api/events", "multica.3d");
-  let body = "";
-  events.on("data", (d) => (body += d));
-  child.kill("SIGTERM");
-  assert.equal(await ended, 0);
-  assert.match(body, /event: stopped/);
+  const s = await launch(0, { DEMO: "1", ALLOWED_HOSTS: "multica.3d", IDLE_EXIT_MINUTES: "5" });
+  try {
+    assert.equal((await s.text("/", as("evil.example"))).status, 403);
+    assert.equal((await s.text("/", as("multica.3d"))).status, 200);
+    const events = await s.ask("/api/events", as("multica.3d"));
+    let body = "";
+    events.on("data", (d) => (body += d));
+    s.child.kill("SIGTERM");
+    assert.equal(await s.ended, 0);
+    assert.match(body, /event: stopped/);
+  } finally {
+    await s.stop();
+  }
 });
 
 test("s'éteint tout seul quand plus aucun onglet n'est ouvert", async () => {
-  const { child, ended } = await start(3062, { IDLE_EXIT_MINUTES: "0.02" });
-  const events = await get(3062, "/api/events");
-  events.resume();
-  await new Promise((ok) => setTimeout(ok, 2500));
-  assert.equal(child.exitCode, null, "un onglet ouvert le garde allumé");
-  events.destroy();
-  assert.equal(await ended, 0);
+  const s = await launch(0, { DEMO: "1", IDLE_EXIT_MINUTES: "0.02" });
+  try {
+    const events = await s.ask("/api/events");
+    events.resume();
+    await new Promise((ok) => setTimeout(ok, 2500));
+    assert.equal(s.child.exitCode, null, "un onglet ouvert le garde allumé");
+    events.destroy();
+    assert.equal(await s.ended, 0);
+  } finally {
+    await s.stop();
+  }
 });

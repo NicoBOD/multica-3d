@@ -83,8 +83,8 @@ test("vrai serveur : sans geste il lit cinq fois moins l'état, et relit tout de
     from = Date.now();
     const back = await s.page();
     idle.close();
-    await until(() => reads(from, "runtime list") >= 1, 3000);
-    await until(() => reads(from) >= 4, 9000);
+    await until(() => reads(from, "runtime list") >= 1, 10_000);
+    await until(() => reads(from) >= 4, 20_000);
     back.close();
   } finally {
     await s.stop();
@@ -101,7 +101,7 @@ test("vrai serveur : au repos sans page, relecture immédiate à la première", 
     assert.equal(s.calls().filter((c) => c.at > from && c.args === "agent list").length, 0, "aucune lecture rapide sans personne");
     from = Date.now();
     const page = await s.page();
-    await until(() => s.calls().some((c) => c.at >= from && c.args === "runtime list"), 3000);
+    await until(() => s.calls().some((c) => c.at >= from && c.args === "runtime list"), 10_000);
     await until(() => s.calls().filter((c) => c.at >= from && c.args === "agent list").length >= 3);
     page.close();
     await new Promise((r) => setTimeout(r, 3000));

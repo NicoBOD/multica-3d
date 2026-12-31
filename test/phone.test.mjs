@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import "./three.mjs";
 import { GOODBYE, manifest } from "../phone.mjs";
+import { launch } from "./serveur.mjs";
 
 globalThis.localStorage ??= { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); } };
 const { createStandIn } = await import("../public/office-later.js");
@@ -193,21 +193,20 @@ test("manifeste : les icônes annoncées existent, la marque de l'installation s
 });
 
 test("avant la connexion : le nom et l'icône seulement ; après PHONE_APP=0, un service worker qui s'efface", async () => {
-  const run = async (port, env, look) => {
-    const child = spawn(process.execPath, ["server.mjs"], { cwd: new URL("..", import.meta.url), env: { ...process.env, HOST: "127.0.0.1", PORT: String(port), ...env } });
-    await new Promise((ok) => child.stdout.once("data", ok));
+  const run = async (env, look) => {
+    const s = await launch(0, env);
     try {
-      await look((path, o) => fetch(`http://127.0.0.1:${port}${path}`, o));
+      await look((path, o) => fetch(`http://127.0.0.1:${s.port}${path}`, o));
     } finally {
-      child.kill("SIGKILL");
+      await s.stop();
     }
   };
-  await run(3064, { DEMO: "1", ADMIN_PASSWORD_HASH: "scrypt$00$00" }, async (get) => {
+  await run({ DEMO: "1", ADMIN_PASSWORD_HASH: "scrypt$00$00" }, async (get) => {
     const m = await get("/manifest.webmanifest");
     assert.deepEqual([m.status, m.headers.get("content-type").split(";")[0]], [200, "application/manifest+json"]);
     assert.deepEqual(await Promise.all(["/brand/icon-192.png", "/sw.js", "/home.js", "/api/push"].map(async (p) => (await get(p)).status)), [200, 401, 401, 401]);
   });
-  await run(3065, { DEMO: "1", PHONE_APP: "0" }, async (get) => {
+  await run({ DEMO: "1", PHONE_APP: "0" }, async (get) => {
     assert.match(await (await get("/sw.js")).text(), /unregister/);
     const push = await (await get("/api/push")).json();
     assert.deepEqual([push.available, push.key], [false, null]);
