@@ -154,6 +154,8 @@ export const TIPS = {
   valider: t("Valider", "Dit que le travail te convient et fait avancer le ticket."),
   yeux: t("Par ses yeux", "Regarde le bureau depuis la place de l’agent."),
   nouvelletache: t("Nouvelle tâche planifiée", "Écris la consigne, choisis l’agent et l’horaire.", { note: "Chaque départ consomme, même si tu n’es pas là." }),
+  tachemodifier: t("Modifier la tâche", "Change la consigne, l’horaire, le responsable ou le projet."),
+  tachesupprimer: t("Supprimer la tâche", "Efface la tâche et ses horaires.", { note: "On ne peut pas revenir en arrière. La pause la garde." }),
   filtretaches: t("Filtrer les tâches", "Toutes, seulement celles qui partent, ou seulement celles en pause."),
   quifaitquoi: t("Qui fait quoi", "Tous les agents en une page : leur état, leur travail en cours et leur équipe, machine par machine."),
   aujourdhui: t("Aujourd’hui", "Ce qui t’attend, qui travaille et ce qui vient de finir."),
@@ -177,8 +179,6 @@ export const TIPS = {
   ressources: t("Ressources", "Les dépôts et les dossiers que les agents de ce projet peuvent utiliser."),
   membres: t("Membres", "Les personnes et les agents qui en font partie."),
   fichiers: t("Fichiers", "Les modèles et exemples que l’agent lit avec cette compétence."),
-  declencheurs: t("Déclencheurs", "Ce qui lance la tâche : un horaire, ou un appel venu d’un autre service."),
-  livraisons: t("Appels reçus", "Les appels d’autres services, et ce qu’ils ont lancé."),
   versions: t("Historique", "Les anciennes versions du document. Tu peux revenir à l’une d’elles."),
   commentaires: t("Commentaires", "Les remarques laissées ici par toi, l’équipe ou les agents."),
   profil: t("Mon profil", "Ce que les agents savent de toi."),
@@ -297,18 +297,8 @@ const ACTS = {
   "squad-member-remove": t("Retirer de l’équipe", "Le membre quitte l’équipe, sans être supprimé."),
   "squad-delete": t("Supprimer l’équipe", "L’équipe disparaît, ses agents restent.", { note: "On ne peut pas revenir en arrière." }),
   "new-schedule": t("Nouvelle tâche planifiée", "Écris la consigne, choisis l’agent et l’horaire.", { note: "Chaque départ consomme, même si tu n’es pas là." }),
-  "schedule-create": t("Toutes les options", "Pour les cas particuliers : projet, abonnés, titre des tickets."),
-  "schedule-edit": t("Modifier la tâche", "Change la consigne, l’agent ou ce qu’elle produit."),
-  "schedule-run": t("Lancer maintenant", "Fait un essai complet tout de suite, sans changer l’horaire.", { note: "L’agent travaille pour de vrai." }),
-  "schedule-pause": t("Mettre en pause", "La tâche garde ses réglages mais ne part plus."),
-  "schedule-resume": t("Reprendre", "La tâche repart aux heures prévues.", { note: "Chaque départ consomme." }),
-  "schedule-trigger-add": t("Ajouter un horaire", "Un départ de plus. Cinq champs, comme « 0 9 * * 1-5 » : du lundi au vendredi à 9 h."),
-  "schedule-trigger-edit": t("Modifier l’horaire", "Change le moment du départ."),
-  "schedule-trigger-on": t("Activer", "Ce déclencheur lance de nouveau la tâche."),
-  "schedule-trigger-off": t("Désactiver", "Ce déclencheur ne lance plus la tâche. Les autres continuent."),
+  "schedule-trigger-edit": t("Nom et événements", "Choisis à quels appels la tâche répond."),
   "schedule-trigger-rotate": t("Changer l’adresse secrète", "À faire si l’adresse a été vue par quelqu’un d’autre.", { note: "L’ancienne cesse de marcher aussitôt." }),
-  "schedule-trigger-delete": t("Supprimer le déclencheur", "Cet horaire ou cet appel extérieur disparaît.", { note: "On ne peut pas revenir en arrière." }),
-  "schedule-delete": t("Supprimer la tâche", "Efface la tâche et ses horaires.", { note: "On ne peut pas revenir en arrière. La pause la garde." }),
   "quick-create": t("Nouvelle action rapide", "Enregistre une demande fréquente, pour la lancer en un clic sur un ticket."),
   "quick-edit": t("Modifier l’action", "Change sa consigne ou l’agent qui s’en charge."),
   "quick-run": t("Lancer sur un ticket", "Choisis le ticket : la consigne s’y ajoute en message.", { note: "L’agent visé se met au travail." }),
@@ -378,7 +368,7 @@ const ACTS = {
 for (const [k, v] of Object.entries(ACTS)) TIPS[`do:${k}`] = v;
 
 // Onglets d'une fiche : « tab:<id> ». La plupart portent le nom de leur sujet.
-const TABS = "resume commentaires executions chronologie etiquettes proprietes abonnes tokens questions tickets progression activite ressources membres flux competences mcp fichiers declencheurs livraisons infos chef arretes profil";
+const TABS = "resume commentaires executions chronologie etiquettes proprietes abonnes tokens questions tickets progression activite ressources membres flux competences mcp fichiers infos chef arretes profil";
 const ALSO = { "sous-tickets": "soustickets", "pull-requests": "pr", reveils: "reveil", consommation: "conso", historique: "versions", avenir: "reveils" };
 for (const k of TABS.split(" ")) TIPS[`tab:${k}`] = TIPS[k];
 for (const [k, key] of Object.entries(ALSO)) TIPS[`tab:${k}`] = TIPS[key];
@@ -409,10 +399,10 @@ export const WHERE = [
   ["nouveauticket", '[data-act="give"], .new-task [type="submit"]'], ["archiver", '[data-act="archive"]'],
   ["fcoordination", '[data-for^="squad"] [name="instructions"]'], ["fetape", '[data-for^="workflow"] [name="instructions"]'], ["instructions", '[name="instructions"]'], ["fchef", '[name="leader"]'], ["machine", '[name="runtimeId"], [name="runtime"]'], ["modele", '[name="model"], [name="thinkingLevel"], [name="thinking"]'], ["enmemetemps", '[name="maxConcurrent"], [name="max"]'], ["quiappelle", '[name="permission"], [name="access"]'], ["competences", ".cfg-skills input"], ["mcp", '[name="mcp"], [name="mcpConfig"]'],
   // Les tâches planifiées
-  ["horaire", '[name="cron"], .when-pick, .trig'], ["sortie", '#sched-detail [name="mode"], [data-for^="schedule"] [name="mode"]'], ["do:schedule-edit", '#sched-detail [data-act="edit"]'], ["do:schedule-delete", '#sched-detail [data-act="delete"]'], ["essai", '[data-act="trigger"]'], ["pause", '[data-act="pause"], [data-act="resume"]'], ["filtretaches", '[data-f="active"], [data-f="paused"]'], ["planifiees", ".arow, .sched"],
+  ["horaire", '[name="cron"], .when-pick, .trig'], ["sortie", '#sched-detail [name="mode"]'], ["tachemodifier", '#sched-detail [data-act="edit"]'], ["tachesupprimer", '#sched-detail [data-act="delete"]'], ["essai", '[data-act="trigger"]'], ["pause", '[data-act="pause"], [data-act="resume"]'], ["filtretaches", '[data-f="active"], [data-f="paused"]'], ["planifiees", ".arow, .sched"],
   // Les rubriques de Multica et leurs formulaires
   ["ligne", ".x-row"], ["chercherliste", ".x-search, .b-search, .h-search"], ["plusfiltres", ".x-more, .x-filters"], ["plusactions", ".x-menu > summary"], ["fiche", "[data-sheet]"], ["entableau", "[data-board]"],
-  ["fplus", ".x-extra > summary"], ["fnepaslancer", '.x-dlg [name="noStart"]'], ["ftitre", '[name="title"]'], ["fconsignes", '[data-for="issue-create"] [name="description"], [data-for^="schedule"] [name="description"], #sched-detail [name="description"], [name="prompt"]'], ["do:issue-describe", '[data-for="issue-describe"] [name="description"]'], ["do:profile-edit", '[data-for="profile-edit"] textarea'], ["fdescription", '[name="description"]'], ["fnom", '[name="name"]'], ["fvalider", '.x-dlg [type="submit"], .cfg [type="submit"], .cfg-copy [type="submit"], .cfg-skills [type="submit"]'],
+  ["fplus", ".x-extra > summary"], ["fnepaslancer", '.x-dlg [name="noStart"]'], ["ftitre", '[name="title"]'], ["fconsignes", '[data-for="issue-create"] [name="description"], #sched-detail [name="description"], [name="prompt"]'], ["do:issue-describe", '[data-for="issue-describe"] [name="description"]'], ["do:profile-edit", '[data-for="profile-edit"] textarea'], ["fdescription", '[name="description"]'], ["fnom", '[name="name"]'], ["fvalider", '.x-dlg [type="submit"], .cfg [type="submit"], .cfg-copy [type="submit"], .cfg-skills [type="submit"]'],
   ["actualiser", "[data-reload], [data-reload-item]"], ["lire", ".close, [data-close], .feed-close, .sm-close"],
   ["agent", ".agent, .list tr[data-id], .hm-work .hm-row"], ["encours", ".hm-work"], ["activites", ".hm-done"], ["todo", ".hm-todo, #todo"], ["demande", ".hm-ask"], ["recherche", ".hm-search, dialog.palette"], ["bureau3d", ".hm-3d"],
   ["scene", "#scene"], ["discuter", "#chat"], ["reunion", ".meet-dlg"], ["fil", "#feed"], ["connectermultica", "#multica-link"],

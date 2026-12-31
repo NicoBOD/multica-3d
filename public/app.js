@@ -326,7 +326,7 @@ function setView(v, place) {
 function leaveSheets(to) {
   to ??= "";
   if (selectedId && !to.startsWith(`agents/${selectedId}`)) panel.dirty ? sayKept() : select(null);
-  if (sched.id && !to.startsWith(`planifiees/${sched.id}`)) sched.dirty ? sayKept() : selectSchedule(null);
+  if (sched.id) sched.dirty ? sayKept() : selectSchedule(null);
 }
 const sayKept = () => toast("Cette fiche reste ouverte : tes changements n’y sont pas enregistrés.", false);
 /** « Aller au contenu » : saute les barres et la liste, vers la vue affichée. */
@@ -561,9 +561,10 @@ const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer
   login: () => panel.login(),
   onClose: () => selectSchedule(null),
   onAgent: (id) => (selectSchedule(null), showAgent(id)),
-  onFull: (id) => (selectSchedule(null), setView("multica", `planifiees/${id}`)),
+  onProject: (id) => (selectSchedule(null), setView("multica", `projets/${id}`)),
+  onForm: (d, onDone) => explore.act(d, { onDone: () => (onDone(), refreshNow()) }),
   toast,
-  onChanged: () => refreshNow(),
+  onChanged: () => (refreshNow(), explore.changed("schedule")),
 }), { id: null, dirty: false, refresh: nop, authChanged: nop, show: only((id) => id) }, { onError });
 
 function createSchedule() {
@@ -592,7 +593,7 @@ const explore = lazy(() => import("./explore.js"), (m) => m.createExplore($("#mu
   onBoard: (id) => (setView("board"), board.openProject(id)),
   onBoardView: (id) => (setView("board"), board.openView(id)),
   onChanged: () => (refreshNow(), board?.reload()),
-}), { commands: () => [], authChanged: nop }, { el: $("#multica"), onError });
+}), { commands: () => [], authChanged: nop, changed: nop }, { el: $("#multica"), onError });
 // ---------- tableau des tickets ----------
 board = lazy(() => import("./board.js"), (m) => m.createBoard($("#board"), {
   getData: () => data,

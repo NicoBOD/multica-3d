@@ -1,6 +1,7 @@
 // Changer un ticket sur place : chaque champ ouvre un choix filtrable, l'effet se voit tout de suite,
 // et « Annuler » reste proposé huit secondes. Un agent ne se lance jamais sans qu'on l'ait dit.
 import { api } from "./agent-panel.js";
+import { choices } from "./choices.js";
 import { notDone } from "./sender.js";
 import { starterOf } from "./mentions.js";
 import { ask, onScreen, pick, typeIn } from "./pick.js";
@@ -9,14 +10,6 @@ import { PRIORITY, prio, propText } from "./ticket-view.js";
 import { OFF, WAITS } from "./work.js";
 import { plainDay, quickDays, readDay, todayIs } from "./when.js";
 
-const kept = new Map(); // listes de choix, gardées une minute
-export function choices(kind, { fresh = false } = {}) {
-  const hit = kept.get(kind);
-  if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.list;
-  const list = api(`/api/catalog/options/${kind}`).then((r) => r.options).catch((e) => (kept.delete(kind), Promise.reject(e)));
-  kept.set(kind, { at: Date.now(), list });
-  return list;
-}
 /**
  * Suit un champ de date jusqu'à une seule valeur : `done(date)` à Entrée, en quittant le champ ou après un choix
  * dans le calendrier ; `done(null)` avec Échap. Au clavier, le navigateur annonce chaque chiffre qui donne

@@ -105,14 +105,18 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
     }) };
   }
 
+  const RUNS = 12;
+  /** Ses cinquante derniers départs, en une commande. Seuls les douze premiers lisent leur ticket : une commande chacun. */
   async function schedule(id, { canAct }) {
-    const [got, runs] = await Promise.all([multica(["autopilot", "get", id]), multica(["autopilot", "runs", id])]);
-    const ap = got.autopilot ?? got;
-    const rows = (runs.runs ?? []).slice(0, 12);
+    const [got, runs] = await Promise.all([multica(["autopilot", "get", id]), multica(["autopilot", "runs", id, "--limit", "50"])]);
+    const ap = got.autopilot ?? got, rows = runs.runs ?? [];
     const issues = await Promise.all(
-      rows.map((r) => (r.issue_id ? multica(["issue", "get", r.issue_id]).catch(() => null) : null)),
+      rows.slice(0, RUNS).map((r) => (r.issue_id ? multica(["issue", "get", r.issue_id]).catch(() => null) : null)),
     );
     return {
+      worker: ap.assignee_id ? `${ap.assignee_type === "squad" ? "squad" : "agent"}:${ap.assignee_id}` : "",
+      project: ap.project_id ?? "", subscribers: (ap.subscribers ?? []).map((x) => x.user_id).filter(Boolean),
+      pauseReason: clean(ap.pause_reason ?? "").slice(0, 200),
       description: clean(ap.description ?? "").slice(0, 40_000),
       titleTemplate: clean(ap.issue_title_template ?? ""),
       // Le texte exact, pour le modifier : masqué ou coupé, il écraserait l'original.
@@ -125,7 +129,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
         completedAt: r.completed_at,
         failure: r.failure_reason ? clean(r.failure_reason).slice(0, 300) : null,
         acked: acks?.has(r.id) ?? false,
-        issue: issues[i] ? issueSummary(issues[i]) : null,
+        issue: issues[i] ? issueSummary(issues[i]) : null, issueId: r.issue_id ?? null,
       })),
     };
   }

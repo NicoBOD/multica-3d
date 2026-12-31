@@ -199,18 +199,42 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     return s;
   }
 
-  async function scheduleTriggers(id) {
+  /** `masked` : pour qui ne peut que lire. L'adresse secrète d'un appel extérieur ne sort jamais. */
+  async function scheduleTriggers(id, masked) {
     const res = await multica(["autopilot", "trigger-list", id]);
-    return (res.triggers ?? []).map((t) => ({ id: t.id, kind: t.kind, cron: t.cron_expression, tz: t.timezone, enabled: t.enabled, nextRunAt: t.next_run_at }));
+    return (res.triggers ?? []).map((t) => {
+      const filters = t.kind === "webhook" ? (t.event_filters ?? []) : [];
+      return {
+        id: t.id, kind: t.kind, label: masked ? clean(t.label ?? "") : (t.label ?? ""), cron: t.cron_expression, tz: t.timezone, enabled: t.enabled, nextRunAt: t.next_run_at, lastAt: t.last_fired_at ?? null,
+        ...(filters.length ? { only: clean(filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", ")).slice(0, 300) } : {}),
+        ...(filters.length && !masked ? { filters: filters.map((f) => ({ event: f.event, actions: (f.actions ?? []).join(", "), ...(f.conditions?.length ? { conditions: f.conditions } : {}) })) } : {}),
+      };
+    });
+  }
+
+  /** Le responsable, un agent ou une équipe, écrit « agent:… » ou « squad:… » ; agentId seul reste compris. */
+  function ownerArgs({ worker, agentId }) {
+    const [kind, who] = String(worker ?? `agent:${agentId ?? ""}`).split(":"), flag = { agent: "--agent", squad: "--squad-id" }[kind];
+    if (!flag || !ID.test(who ?? "")) throw refuse("Ce responsable n’existe plus. Choisis-en un autre dans la liste.");
+    return [flag, who];
+  }
+  /** Projet et membres prévenus : vides, ils s'effacent (à la création, il n'y a rien à effacer). */
+  function moreArgs({ project, subscribers }, { fresh = false } = {}) {
+    if (project && !ID.test(project)) throw refuse("Ce projet n’existe plus. Choisis-en un autre dans la liste.");
+    if (subscribers !== undefined && !(Array.isArray(subscribers) && subscribers.length <= 200 && subscribers.every((x) => ID.test(x)))) throw refuse("Un de ces membres n’existe plus. Rouvre la fiche.");
+    return [
+      ...(project !== undefined && (project || !fresh) ? [`--project=${project}`] : []),
+      ...(subscribers?.length ? subscribers.map((x) => `--subscriber=${x}`) : subscribers && !fresh ? ["--clear-subscribers"] : []),
+    ];
   }
 
   async function createSchedule(b) {
     if (!String(b.title ?? "").trim()) throw Object.assign(new Error("Indique le titre."), { status: 400 });
-    if (!ID.test(b.agentId ?? "")) throw Object.assign(new Error("Choisis l’agent."), { status: 400 });
+    if (!b.worker && !b.agentId) throw refuse("Choisis qui s’en charge.");
     if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("Choisis ce qui se passe à chaque fois : un ticket, ou une exécution sans ticket."), { status: 400 });
     const at = b.cron ? timing(b.cron, b.tz || TIMEZONE) : null;
-    const args = ["autopilot", "create", "--title", whole(b.title, "Titre", 200), "--agent", b.agentId, "--mode", b.mode,
-      "--description", whole(b.description, "Consignes", 60_000)];
+    const args = ["autopilot", "create", "--title", whole(b.title, "Titre", 200), ...ownerArgs(b), "--mode", b.mode,
+      "--description", whole(b.description, "Consignes", 60_000), ...moreArgs(b, { fresh: true })];
     if (b.mode === "create_issue" && b.titleTemplate) args.push("--issue-title-template", whole(b.titleTemplate, "Titre des tickets", 200));
     const created = await multica(args);
     const ap = created.autopilot ?? created;
@@ -229,10 +253,8 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     const args = ["autopilot", "update", id];
     if (b.title !== undefined) args.push("--title", whole(b.title, "Titre", 200));
     if (b.description !== undefined) args.push("--description", whole(b.description, "Consignes", 60_000));
-    if (b.agentId !== undefined) {
-      if (!ID.test(b.agentId)) throw Object.assign(new Error("Cet agent n’existe plus. Choisis-en un autre dans la liste."), { status: 400 });
-      args.push("--agent", b.agentId);
-    }
+    if (b.worker !== undefined || b.agentId !== undefined) args.push(...ownerArgs(b));
+    args.push(...moreArgs(b));
     if (b.mode !== undefined) {
       if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("Choisis ce qui se passe à chaque fois : un ticket, ou une exécution sans ticket."), { status: 400 });
       args.push("--mode", b.mode);
@@ -332,9 +354,9 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     }
     if ((m = /^\/api\/schedules\/([^/]+)\/triggers$/.exec(path))) {
       if (!ID.test(m[1])) return bad(res, GONE), true;
-      if (!POST) return ok(res, { triggers: await scheduleTriggers(m[1]) }), true;
-      const { cron, tz } = await readJson(req);
-      await multica(["autopilot", "trigger-add", m[1], "--kind", "schedule", ...timing(cron ?? "", tz || TIMEZONE)]);
+      if (!POST) return ok(res, { triggers: await scheduleTriggers(m[1], masked) }), true;
+      const { cron, tz, label } = await readJson(req);
+      await multica(["autopilot", "trigger-add", m[1], "--kind", "schedule", ...timing(cron ?? "", tz || TIMEZONE), ...(label ? [`--label=${whole(label, "Nom", 80)}`] : [])]);
       changed("autopilot", m[1]);
       return ok(res), true;
     }
@@ -342,10 +364,11 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (!ID.test(m[1]) || !ID.test(m[2])) return bad(res, GONE), true;
       if (m[3]) await multica(["autopilot", "trigger-delete", m[1], m[2]], { json: false });
       else {
-        const { cron, tz, enabled } = await readJson(req);
+        const { cron, tz, enabled, label } = await readJson(req);
         // Seulement ce qui a changé : un fuseau envoyé d'office déplacerait l'heure de départ.
         const args = ["autopilot", "trigger-update", m[1], m[2], ...timing(cron, tz)];
         if (enabled !== undefined) args.push(`--enabled=${Boolean(enabled)}`);
+        if (label !== undefined) args.push(`--label=${whole(label, "Nom", 80)}`);
         if (args.length === 4) return bad(res, "Rien n’a changé."), true;
         await multica(args);
       }

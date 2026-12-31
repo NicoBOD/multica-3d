@@ -628,53 +628,12 @@ export const READS = {
     },
   },
 
-  // ---------- tâches planifiées ----------
+  // ---------- tâches planifiées (leur fiche est public/schedules.js) ----------
   schedules: {
     params: [{ name: "status", type: "enum", options: [["active", ""], ["paused", ""]] }],
     calls: { list: ["autopilot", "list", opt("--status", "status")] },
     view: ({ list }, c) => ({
       rows: c.rows(list, "autopilots").map((a) => ({ id: a.id, title: c.text(a.title, 200), badge: a.status === "active" ? { tag: "Active", tone: "ok" } : { tag: "En pause", tone: "muted" }, sub: [c.who(a.assignee_type, a.assignee_id), a.next_run_at && a.status === "active" ? { prefix: "prochaine ", date: a.next_run_at } : null].filter(Boolean) })),
-    }),
-  },
-  schedule: {
-    params: [id],
-    calls: { got: ["autopilot", "get", "{id}"] },
-    view: ({ got }, c) => {
-      const a = got.autopilot ?? got;
-      const w = { id: a.id };
-      return {
-        id: a.id, title: c.text(a.title, 200), name: c.text(a.title, 200), badge: a.status === "active" ? { tag: "Active", tone: "ok" } : { tag: "En pause", tone: "muted" },
-        blocks: [
-          facts(["Responsable", c.who(a.assignee_type, a.assignee_id)], ["À chaque fois", { create_issue: "Crée un ticket", run_only: "Exécute sans ticket" }[a.execution_mode]], ["Projet", c.project(a.project_id)], ["Prochaine", a.status === "active" ? date(a.next_run_at) : null], ["Dernière", date(a.last_run_at)], ["Dernier résultat", runTag(a.last_run_status)], ["Mise en pause", c.text(a.pause_reason, 200)], ["Titre des tickets", c.text(a.issue_title_template, 200)], ["Membres prévenus", a.subscribers?.length ? { list: a.subscribers.map((x) => c.who("member", x.user_id)) } : null]),
-          { type: "text", label: "Consignes", text: c.text(a.description, 40_000), empty: "Aucune consigne.", markdown: true },
-        ],
-        values: { title: c.raw(a.title), description: c.raw(a.description), mode: a.execution_mode ?? "", worker: actor(a.assignee_type, a.assignee_id), project: a.project_id ?? "", subscribers: (a.subscribers ?? []).map((x) => x.user_id), template: c.raw(a.issue_title_template) },
-        do: [...(a.status === "active" ? [{ action: "schedule-run", with: w }] : []), { action: "schedule-edit", with: w }, { action: a.status === "active" ? "schedule-pause" : "schedule-resume", with: w }, { action: "schedule-delete", with: w }],
-      };
-    },
-  },
-  "schedule-triggers": {
-    params: [id],
-    calls: { got: ["autopilot", "trigger-list", "{id}"] },
-    view: ({ got }, c) => ({
-      blocks: [rowsBlock("Déclencheurs", c.rows(got, "triggers").map((t) => {
-        const w = { id: c.params.id, trigger: t.id };
-        const hook = t.kind === "webhook";
-        return {
-          id: t.id, title: c.text(t.label, 80) || (hook ? "Appel extérieur" : cronText(t.cron_expression)), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
-          sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.label ? `${lower(cronText(t.cron_expression))}, ` : ""}fuseau ${t.timezone ?? "UTC"}`, t.event_filters?.length ? `seulement ${c.text(t.event_filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", "), 300)}` : null, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
-          values: { cron: t.cron_expression ?? "", tz: t.timezone ?? "", label: c.raw(t.label), filters: (t.event_filters ?? []).map((f) => ({ event: f.event, actions: (f.actions ?? []).join(", "), ...(f.conditions?.length ? { conditions: f.conditions } : {}) })) },
-          do: [{ action: "schedule-trigger-edit", with: { ...w, kind: hook ? "webhook" : "schedule" } }, { action: t.enabled ? "schedule-trigger-off" : "schedule-trigger-on", with: w }, ...(hook ? [{ action: "schedule-trigger-rotate", with: w }] : []), { action: "schedule-trigger-delete", with: w }],
-        };
-      }), "Aucun déclencheur.")],
-      do: [{ action: "schedule-trigger-add", with: { id: c.params.id } }],
-    }),
-  },
-  "schedule-runs": {
-    params: [id],
-    calls: { got: ["autopilot", "runs", "{id}", "--limit=50"] },
-    view: ({ got }, c) => ({
-      blocks: [rowsBlock("Exécutions", c.rows(got, "runs").map((r) => ({ id: r.id, title: { schedule: "À l’heure prévue", manual: "Lancée à la main", webhook: "Sur un appel extérieur", api: "Par un programme" }[r.source] ?? "Exécution", badge: runTag(r.status), sub: [r.failure_reason ? c.text(r.failure_reason, 300) : null].filter(Boolean), at: r.triggered_at ?? r.created_at, open: r.issue_id ? { section: "tickets", id: r.issue_id } : null })), "N’a pas encore tourné.", { note: "Les 50 dernières." })],
     }),
   },
   "schedule-deliveries": {
@@ -1087,7 +1046,7 @@ export const SECTIONS = [
   { group: "Équipe", id: "equipes", label: "Équipes", icon: "users-round", what: "Des agents qui se partagent le travail sous un chef.", list: "squads", create: ["squad-create"], tabs: [{ id: "resume", label: "Résumé", read: "squad" }, { id: "membres", label: "Membres", read: "squad-members" }] },
   { group: "Équipe", id: "competences", label: "Compétences", icon: "book-open", what: "Les savoir-faire que tu donnes aux agents.", list: "skills", search: "Chercher une compétence…", create: ["skill-create", "skill-import"], filters: [{ name: "source", label: "Où chercher", options: [["", "Mes compétences"], ["public", "Compétences publiques"]] }], tabs: [{ id: "resume", label: "Contenu", read: "skill" }, { id: "fichiers", label: "Fichiers", read: "skill-files" }, { id: "etiquettes", label: "Étiquettes", read: "skill-labels" }] },
   { group: "Équipe", id: "machines", label: "Machines", icon: "laptop", what: "Les ordinateurs et les outils d’IA qui font tourner les agents.", list: "machines", tabs: [{ id: "resume", label: "Résumé", read: "machine" }, { id: "consommation", label: "Consommation", read: "machine-usage" }, { id: "activite", label: "Activité", read: "machine-activity" }] },
-  { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule", "schedule-create"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }], tabs: [{ id: "resume", label: "Résumé", read: "schedule" }, { id: "declencheurs", label: "Déclencheurs", read: "schedule-triggers" }, { id: "executions", label: "Exécutions", read: "schedule-runs" }, { id: "livraisons", label: "Appels reçus", read: "schedule-deliveries" }] },
+  { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }] },
   { group: "Automatismes", id: "rapides", label: "Actions rapides", icon: "zap", what: "Des consignes prêtes, à lancer sur un ticket.", list: "quick", create: ["quick-create"], filters: [{ ...archived, options: [["", "Actives"], ["true", "Archivées"]] }], tabs: [{ id: "resume", label: "Résumé", read: "quick-one" }] },
   { group: "Automatismes", id: "flux", label: "Flux de travail", icon: "workflow", what: "Les étapes d’un ticket et qui prend le relais.", list: "workflows", create: ["workflow-create"], tabs: [{ id: "resume", label: "Étapes", read: "workflow" }] },
   {

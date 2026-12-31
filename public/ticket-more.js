@@ -3,7 +3,8 @@
 import { icon } from "./icons.js";
 import { wakes } from "./mentions.js";
 import { ask, pick } from "./pick.js";
-import { act, choices } from "./ticket-edit.js";
+import { choices } from "./choices.js";
+import { act } from "./ticket-edit.js";
 import { tomorrowAt } from "./when.js";
 
 const KEEP = 5 * 60_000; // la liste change rarement : une lecture toutes les cinq minutes au plus

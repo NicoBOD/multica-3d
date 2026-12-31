@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { createActions, hashPassword } from "../actions.mjs";
 import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron } from "../public/cron.js";
 import "./three.mjs";
@@ -189,21 +187,52 @@ test("lancer une tâche en pause : le refus de Multica se lit en français", asy
   assert.match(body.error, /en pause/);
 });
 
-test("rubriques : le fuseau proposé est celui du bureau, et l'horaire part avec la création", async () => {
-  const read = `import { ACTIONS } from "./catalog-actions.mjs"; console.log(["schedule-create", "schedule-trigger-add", "wakeup-new"].map((a) => ACTIONS[a].fields.find((f) => f.name === "tz").value).join())`;
-  const zones = execFileSync(process.execPath, ["--input-type=module", "-e", read], { cwd: fileURLToPath(new URL("../", import.meta.url)), env: { ...process.env, TIMEZONE: "Africa/Casablanca" } });
-  assert.equal(String(zones).trim(), "Africa/Casablanca,Africa/Casablanca,Africa/Casablanca");
-  const params = { title: "Veille", mode: "create_issue", worker: `agent:${ID}`, description: "Lis.", cron: "0 9 * * *", tz: "Europe/Paris" };
+test("créer une tâche planifiée : équipe, projet, membres prévenus et fuseau partent avec elle (#118)", async () => {
+  const P = "22222222-2222-4333-8444-555555555555", M = "33333333-2222-4333-8444-555555555555";
+  const task = { title: "Veille", worker: `squad:${ID}`, mode: "create_issue", description: "Lis.", cron: "0 9 * * *", tz: "Africa/Casablanca" };
   const seen = [], { call, calls } = await desk({ onChange: () => seen.push(calls.at(-1)[1]) });
-  assert.deepEqual((await call("/api/catalog/do/schedule-create", { params })).body, { ok: true, id: ID });
+  assert.equal((await call("/api/schedules", { ...task, project: P, subscribers: [M] })).body.id, ID);
   const [made, timed] = calls.slice(-2);
-  assert.ok(made[1] === "create" && !made.some((x) => /cron|timezone/.test(x)));
+  assert.equal(after(made, "--squad-id"), ID);
+  assert.ok(made.includes(`--project=${P}`) && made.includes(`--subscriber=${M}`) && !made.includes("--agent"));
+  assert.equal(after(timed, "--timezone"), "Africa/Casablanca");
   assert.deepEqual(seen, ["trigger-add"], "le bureau ne relit qu'une fois l'horaire posé");
-  assert.deepEqual(timed, ["autopilot", "trigger-add", ID, "--kind=schedule", "--cron=0 9 * * *", "--timezone=Europe/Paris"]);
-  const ko = await desk({ answers: { "autopilot trigger-add": refusal("Error: no") } });
-  const { status, body } = await ko.call("/api/catalog/do/schedule-create", { params });
-  assert.equal(status, 200);
-  assert.match(body.note, /créée, mais pas son horaire/);
+  await call("/api/schedules", { ...task, cron: "", project: "", subscribers: [] });
+  assert.equal(calls.at(-1).some((x) => /project|subscriber/.test(x)), false, "rien à vider dans une tâche neuve");
+  const n = calls.length;
+  for (const bad of [{ worker: `member:${ID}` }, { worker: "" }, { worker: "agent:--yes" }, { project: "../x" }, { subscribers: ["--yes"] }, { subscribers: ID }]) assert.equal((await call("/api/schedules", { ...task, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal(calls.length, n);
+});
+
+test("modifier une tâche planifiée : ce qui est vidé se vide, le reste ne bouge pas (#118)", async () => {
+  const { call, calls } = await desk(), path = `/api/schedules/${ID}/update`;
+  await call(path, { project: "", subscribers: [] });
+  assert.deepEqual(calls.at(-1), ["autopilot", "update", ID, "--project=", "--clear-subscribers"]);
+  await call(path, { titleTemplate: "" });
+  assert.deepEqual(calls.at(-1), ["autopilot", "update", ID, "--issue-title-template", ""]);
+  await call(path, { worker: `agent:${TRIG}` });
+  assert.deepEqual(calls.at(-1), ["autopilot", "update", ID, "--agent", TRIG]);
+});
+
+test("fiche d'une tâche planifiée : projet, membres, et tous les départs sans lire tous leurs tickets (#118)", async () => {
+  const runs = Array.from({ length: 30 }, (_, k) => ({ id: `r${k}`, status: "completed", issue_id: `i${k}` }));
+  const { call, calls } = await desk({ answers: { "autopilot get": { autopilot: { id: ID, title: "T", assignee_type: "squad", assignee_id: TRIG, project_id: "p1", subscribers: [{ user_id: "m1" }], pause_reason: "Trop d’échecs" } }, "autopilot runs": { runs }, "issue get": { id: "i", identifier: "ABC-1", title: "X", status: "done" } } });
+  const some = (await call(`/api/schedules/${ID}`)).body;
+  assert.deepEqual([some.worker, some.project, some.subscribers, some.pauseReason, some.runs.length], [`squad:${TRIG}`, "p1", ["m1"], "Trop d’échecs", 30]);
+  assert.deepEqual([some.runs[29].issueId, some.runs[29].issue], ["i29", null]);
+  assert.equal(calls.filter((c) => c[0] === "issue").length, 12);
+});
+
+test("appels extérieurs : leur adresse et leur secret ne sortent jamais, leurs filtres se lisent (#118)", async () => {
+  const S = "SECRET-QUI-NE-SORT-PAS", hook = { id: TRIG, kind: "webhook", label: "contact@exemple.test", enabled: true, webhook_url: S, webhook_path: S, webhook_token: S, signing_secret_hint: S, event_filters: [{ event: "push", actions: ["a", "b"], conditions: [{ path: "ref", op: "equals", value: "main" }] }] };
+  const answers = { "autopilot trigger-list": { triggers: [hook] } };
+  for (const open of [false, true]) {
+    const { call } = await desk(open ? { password: null, openRead: true, answers } : { answers });
+    const { body } = await call(`/api/schedules/${ID}/triggers`), [t] = body.triggers;
+    assert.doesNotMatch(JSON.stringify(body), new RegExp(S));
+    assert.equal(t.only, "push (a, b)");
+    assert.deepEqual([t.label, t.filters?.[0].actions], open ? ["(e-mail)", undefined] : ["contact@exemple.test", "a, b"], "le texte exact ne va qu'à qui peut le modifier");
+  }
 });
 
 test("le bureau : une équipe responsable garde son nom, un agent éteint ne « commence » pas", { skip: process.platform === "win32" }, async (t) => {

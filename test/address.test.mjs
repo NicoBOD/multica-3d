@@ -9,6 +9,8 @@ test("adresse : tout ce qui est ouvert s'y lit, et se relit (#60)", () => {
   assert.equal(format({ view: "3d" }, "3d"), "", "la vue d'ouverture ne s'écrit pas");
   assert.equal(parse(format({ view: "home", building: "sede2" }, "home")).view, "home", "sauf avec un bâtiment, qui sinon ouvrirait la 3D");
   assert.equal(parse(format({ view: "multica", place: "projets/x/tickets" }, "3d")).place, "projets/x/tickets");
+  const task = parse("#v=multica&m=planifiees/x1");
+  assert.deepEqual([task.place, task.sched, parse("#v=multica&m=planifiees").sched], ["planifiees", "x1", null], "l'ancienne page d'une tâche mène à sa fiche (#118)");
   assert.deepEqual([parse("#t").todo, parse("#t=question:4").todo, parse("#t=DEMO-1").todo, parse("#t=DEMO-1").ticket], ["1", "question:4", null, "DEMO-1"]);
 });
 

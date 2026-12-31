@@ -9,7 +9,8 @@ export function parse(hash) {
   const h = new URLSearchParams(hash.replace(/^#/, ""));
   // #t ou #t=1 : « À toi de jouer » ; #t=question:… : ce point ; #t=ABC-123 : ce ticket.
   const t = h.has("t") ? h.get("t") || "1" : null, point = t === "1" || t?.includes(":");
-  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m"), todo: point ? t : null, ticket: point ? null : t };
+  const [section, task] = (h.get("m") ?? "").split("/"), old = section === "planifiees" && task; // une tâche planifiée avait là sa page : elle n'a plus qu'une fiche
+  return { agent: h.get("a"), sched: h.get("s") ?? (old || null), building: h.get("p"), view: h.get("v"), place: old ? section : h.get("m"), todo: point ? t : null, ticket: point ? null : t };
 }
 /** base : la vue d'ouverture de cet écran. Elle ne s'écrit pas, sauf avec un bâtiment, qui sinon ouvrirait la 3D. */
 export function format(state, base) {

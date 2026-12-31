@@ -135,16 +135,6 @@ const AGENT_ARGS = [
   opt("--service-tier", "tier"), opt("--conversation-starters", "starters"), opt("--custom-args", "extra"), opt("--runtime-config", "config"),
 ];
 
-const SCHEDULE_FIELDS = [
-  pick("mode", "À chaque fois", [["create_issue", "Créer un ticket"], ["run_only", "Exécuter sans ticket"]], must), field("worker", "Confiée à", "actor", { ref: "workers", ...must }), long("description", "Consignes", { ...must, max: 60_000, rows: 8 }),
-  ref("project", "Projet", "projects", clear), ref("subscribers", "Membres prévenus", "members", { list: true, ...clear, ...plus }),
-  text("template", "Titre des tickets créés ({{date}} donne le jour)", { max: 200, ...clear, ...plus }),
-];
-const SCHEDULE_ARGS = [
-  opt("--mode", "mode"), byType({ agent: "--agent", squad: "--squad-id" }, "worker"), opt("--description", "description"), opt("--project", "project"),
-  many("--subscriber", "subscribers", { clear: "--clear-subscribers" }), opt("--issue-title-template", "template"),
-];
-
 const WAKE_FIELDS = [
   pick("kind", "Type de réveil", [["at", "Une date"], ["every", "Un intervalle"], ["cron", "Un horaire"], ["event", "Un événement"], ["until", "Une condition"]], { ...must, fixed: true }),
   ref("agent", "Agent à réveiller", "agents", must),
@@ -448,40 +438,17 @@ export const ACTIONS = {
   "squad-member-remove": { label: "Retirer", icon: "x", done: "Membre retiré de l’équipe.", confirm: "Retirer ce membre de l’équipe ?", fields: [fixed("id"), fixed("member"), pick("type", "Type", [["agent", "Agent"], ["member", "Personne"]], { ...must, fixed: true })], args: ["squad", "member", "remove", "{id}", opt("--member-id", "member"), opt("--type", "type")] },
   "squad-delete": { label: "Supprimer l’équipe", icon: "trash-2", tone: "danger", done: "Équipe supprimée.", confirm: "L’équipe disparaît. Ses agents restent.", typed: typed("le nom de l’équipe", ["squad", "get", "{id}"]), fields: [fixed("id")], args: ["squad", "delete", "{id}"] },
 
-  // ---------- tâches planifiées ----------
-  "schedule-create": {
-    label: "Nouvelle tâche, toutes les options", icon: "sliders-horizontal", done: "Tâche créée.", hint: "Sans horaire, la tâche ne part pas toute seule. « 0 9 * * 1-5 » = du lundi au vendredi à 9 h.",
-    fields: [text("title", "Titre", { ...must, max: 200 }), ...SCHEDULE_FIELDS.slice(0, 3), field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", { placeholder: "0 9 * * 1-5" }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE, ...plus }), ...SCHEDULE_FIELDS.slice(3)],
-    args: ["autopilot", "create", opt("--title", "title"), ...SCHEDULE_ARGS],
-    then: { when: "cron", args: ["autopilot", "trigger-add", "{id}", "--kind=schedule", opt("--cron", "cron"), opt("--timezone", "tz")], fail: "La tâche est créée, mais pas son horaire. Ajoute-le dans l’onglet « Déclencheurs »" },
-  },
-  "schedule-edit": {
-    label: "Modifier", icon: "pencil", diff: true, done: "Tâche modifiée.",
-    fields: [fixed("id"), text("title", "Titre", { max: 200 }), ...SCHEDULE_FIELDS.map((f) => ({ ...f, required: undefined, more: undefined }))], args: ["autopilot", "update", "{id}", opt("--title", "title"), ...SCHEDULE_ARGS],
-  },
-  "schedule-run": { label: "Lancer maintenant", icon: "play", tone: "primary", done: "Tâche lancée.", confirm: "Lancer cette tâche maintenant ?", fields: [fixed("id")], args: ["autopilot", "trigger", "{id}"] },
-  "schedule-pause": { label: "Mettre en pause", icon: "pause", done: "Tâche en pause.", confirm: "La tâche s’arrête jusqu’à ce que tu la reprennes.", fields: [fixed("id")], args: ["autopilot", "update", "{id}", "--status=paused"] },
-  "schedule-resume": { label: "Reprendre", icon: "play", done: "Tâche reprise.", fields: [fixed("id")], args: ["autopilot", "update", "{id}", "--status=active"] },
-  "schedule-trigger-add": {
-    label: "Ajouter un horaire", icon: "plus", done: "Horaire ajouté.", hint: "Cinq champs : minute, heure, jour du mois, mois, jour de la semaine. « 0 9 * * 1-5 » = du lundi au vendredi à 9 h.",
-    fields: [fixed("id"), field("cron", "Horaire", "cron", { placeholder: "0 9 * * 1-5", ...must }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE }), text("label", "Nom", { max: 80 })],
-    args: ["autopilot", "trigger-add", "{id}", "--kind=schedule", opt("--cron", "cron"), opt("--timezone", "tz"), opt("--label", "label")],
-  },
+  // ---------- tâches planifiées : seulement les appels extérieurs, le reste est dans admin.mjs ----------
   "schedule-trigger-edit": {
-    label: "Modifier", icon: "pencil", diff: true, done: "Déclencheur modifié.",
-    fields: [fixed("id"), fixed("trigger"), pick("kind", "Type", [["schedule", "Horaire"], ["webhook", "Appel extérieur"]], { ...must, fixed: true }), field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", when("kind", "schedule")), field("tz", "Fuseau horaire", "zone", when("kind", "schedule")),
-      text("label", "Nom", { max: 80, ...clear }), field("filters", "Événements acceptés (vide : tous)", "filters", { ...HOOK, ...clear, ...when("kind", "webhook") })],
-    args: ["autopilot", "trigger-update", "{id}", "{trigger}", opt("--cron", "cron"), opt("--timezone", "tz"), opt("--label", "label"), file("--event-filters-file", "filters", { clear: "--clear-event-filters" })],
+    label: "Modifier", icon: "pencil", diff: true, done: "Appel extérieur modifié.",
+    fields: [fixed("id"), fixed("trigger"), text("label", "Nom", { max: 80, ...clear }), field("filters", "Événements acceptés (vide : tous)", "filters", { ...HOOK, ...clear })],
+    args: ["autopilot", "trigger-update", "{id}", "{trigger}", opt("--label", "label"), file("--event-filters-file", "filters", { clear: "--clear-event-filters" })],
   },
-  "schedule-trigger-on": { label: "Activer", icon: "play", done: "Déclencheur activé.", fields: [fixed("id"), fixed("trigger")], args: ["autopilot", "trigger-update", "{id}", "{trigger}", "--enabled=true"] },
-  "schedule-trigger-off": { label: "Désactiver", icon: "pause", done: "Déclencheur désactivé.", fields: [fixed("id"), fixed("trigger")], args: ["autopilot", "trigger-update", "{id}", "{trigger}", "--enabled=false"] },
   "schedule-trigger-rotate": {
     label: "Changer l’adresse secrète", icon: "refresh-cw", tone: "danger", done: "Adresse changée. Lis la nouvelle dans Multica.",
     confirm: "L’ancienne adresse cesse de marcher aussitôt. La nouvelle n’est pas affichée ici : elle se lit dans Multica.",
     fields: [fixed("id"), fixed("trigger")], args: ["autopilot", "trigger-rotate-url", "{id}", "{trigger}", "--yes"],
   },
-  "schedule-trigger-delete": { label: "Supprimer", icon: "trash-2", tone: "danger", done: "Déclencheur supprimé.", confirm: "Supprimer ce déclencheur pour de bon ?", json: false, fields: [fixed("id"), fixed("trigger")], args: ["autopilot", "trigger-delete", "{id}", "{trigger}"] },
-  "schedule-delete": { label: "Supprimer la tâche", icon: "trash-2", tone: "danger", done: "Tâche planifiée supprimée.", confirm: "La tâche et ses horaires disparaissent pour de bon.", json: false, typed: typed("le titre de la tâche", ["autopilot", "get", "{id}"], "title"), fields: [fixed("id")], args: ["autopilot", "delete", "{id}"] },
 
   // ---------- actions rapides ----------
   "quick-create": {

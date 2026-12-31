@@ -178,7 +178,6 @@ export function createDemoCatalog({ agents, issues }) {
       case "agent get": { const g = got(byId(agents, c)); const i = agents.indexOf(g); return { ...g, status: "idle", model: i % 3 ? "" : "modele-precis", instructions: `# Ton rôle\n\n${g.description}\n\n## Règles\n\n- Pose une question si une information manque\n- Termine par un résumé court`, max_concurrent_tasks: 2 + (i % 3), permission_mode: i % 3 === 2 ? "private" : "public_to", invocation_targets: i % 3 === 2 ? [] : i % 3 ? [{ target_type: "member", target_id: members[1].user_id }] : [{ target_type: "workspace" }], thinking_level: i % 2 ? "" : "high", service_tier: "", custom_args: i % 5 ? [] : ["--verbose"], runtime_config: {}, conversation_starters: i ? [] : [{ label: "Prépare la réunion", prompt: "Prépare l’ordre du jour de la réunion de lundi." }], custom_env_key_count: i % 4, has_custom_env: i % 4 > 0, created_at: ago(1800 - i * 10), skills: skills.slice(0, 1 + (i % 3)) }; }
       case "agent skills": return c === "list" ? skills.slice(0, 1 + (agents.findIndex((x) => x.id === d) % 3)).map((s) => ({ ...s, enabled: true })) : undefined;
       case "agent mcp": return c === "list" ? [{ ...mcp[0], enabled: true }] : undefined;
-      case "autopilot deliveries": return { deliveries: [], total: 0 };
       case "issue search": {
         if (!args.includes("--")) return undefined;
         const q = String(args.at(-1)).toLowerCase();
