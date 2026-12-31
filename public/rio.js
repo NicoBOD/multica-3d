@@ -106,10 +106,11 @@ function windowTextures(cols, rows, litRatio, seed = 1) {
 
 /**
  * Le ciel, la mer et le sol sont là tout de suite ; le reste (montagnes, rue, arbres, gens, médina) est
- * construit par étapes, entre les images (voir stages.js). onReady() : tout ce monde est en place.
+ * construit par étapes, entre les images (voir stages.js). shown = faux « Sans décor ». onReady() : tout ce monde est en place.
  */
-export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
+export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = () => {} }) {
   const root = new THREE.Group();
+  root.visible = shown;
   scene.add(root);
   const shiny = []; // matières qui reflètent le ciel
   const townWalls = []; // murs clairs de la ville, assombris la nuit
@@ -430,7 +431,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       o.setWorld(islam ? "islam" : "rio"), o.setMasks(masks), o.setNight(current.city), (street = o);
     });
     if (!grass) site.add("arbres", plantTrees);
-    if (!islam) loadCity();
+    if (!islam && root.visible) loadCity();
     if (!vehicles) site.add("voitures", roll);
     if (!boats) site.add("barques", function* () { boats = createBoats(root); });
     if (!crowds[name]) site.add(`gens ${name}`, () => peopleOf(name));
@@ -512,6 +513,11 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
 
   return {
     root,
+    /** Montre ou cache tout le décor ; les immeubles arrivent la première fois qu'on le montre. */
+    show(on) {
+      root.visible = on;
+      if (on && started && !islam) loadCity();
+    },
     shiny,
     cityMats,
     windowTextures,
@@ -636,6 +642,12 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
         current = applyTime(fixedHour ?? liveHour());
       }
       if (camera) setEye(camera.position);
+      // Heure réelle, relue toutes les 20 s environ, même « Sans décor » : elle règle aussi la lumière du bureau.
+      if (fixedHour == null && t - lastHourCheck > 20) {
+        lastHourCheck = t;
+        if (root.visible && season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
+        current = applyTime(liveHour());
+      }
       if (!root.visible) return; // « Sans décor » : rien ne bouge derrière
       lookFrom(camera);
       if (!lean) {
@@ -659,12 +671,6 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       wind.force.value += (0.7 + air.grey * 0.7 + air.rain * 0.6 - wind.force.value) * Math.min(1, dt);
       grass?.tick(camera);
       street?.tick(t, !camera || camera.position.distanceTo(viewAt.set(SQUARE.x, 0, SQUARE.z)) < 150);
-      // Hora real: recalcula a cada ~20 s.
-      if (fixedHour == null && t - lastHourCheck > 20) {
-        lastHourCheck = t;
-        if (season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
-        current = applyTime(liveHour());
-      }
       boats?.tick(t);
       // Bondinho: cada cabine vai e volta no seu trecho.
       for (const c of cabins) {

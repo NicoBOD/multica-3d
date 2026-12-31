@@ -495,7 +495,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   const rites = given ?? createRites(); // heures de prière et temps forts (mode muslim)
   let rite = isMuslim() ? rites.state() : null; // l'instant présent, relu à chaque image
   let riteSig = "";
-  const rio = createRio(scene, { hemi, sun, ambient, onReady: settled });
+  let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
+  THEME = themeOf(themeName);
+  const rio = createRio(scene, { hemi, sun, ambient, shown: THEME.city, onReady: settled });
   rio.cityMats.push([lampGlow, 1.1]);
   const glowing = createRoomLight(); // soleil des baies et lampes du soir (voir roomlight.js)
   const glowLevel = () => (glowing.setLevel(view.level === "eco" ? 0 : view.level === "legere" ? 1 : 2), setMatter(view.detail > 0));
@@ -509,10 +511,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   setMosqueLevel(view.level);
   rio.setDetail(view.detail, view.lean), (view.onEase = rio.setEase);
   glowLevel();
-  let themeName = THEMES[localStorage.getItem("painel-tema")] ? localStorage.getItem("painel-tema") : "premium";
-  THEME = themeOf(themeName);
   host.dataset.theme = themeName;
-  rio.root.visible = THEME.city;
   if (isMuslim()) rio.setWorld("islam"), rio.setClock(rites.hour);
   if (!THEME.city) scene.background = new THREE.Color(isMuslim() ? 0xe6dcc6 : 0xdfe3e0);
 
@@ -2972,7 +2971,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       themeName = THEMES[name] ? name : "premium";
       THEME = themeOf(themeName);
       localStorage.setItem("painel-tema", themeName);
-      rio.root.visible = THEME.city;
+      rio.show(THEME.city);
       scene.background = THEME.city ? null : new THREE.Color(isMuslim() ? 0xe6dcc6 : 0xdfe3e0);
       host.dataset.theme = themeName;
       update.key = null;
