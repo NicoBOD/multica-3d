@@ -362,7 +362,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
 .search { position: relative; display: block; margin: 12px 12px 8px; }
-.search .i { position: absolute; left: 10px; top: 8px; color: var(--muted); }
+.search .i { position: absolute; left: 10px; inset-block: 0; margin-block: auto; color: var(--muted); }
 .search input { width: 100%; padding-left: 34px; }
 #filters { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px; border-bottom: 1px solid var(--line); }
 #filters .segmented button { padding: 3px 6px; }
@@ -783,9 +783,11 @@ dialog.palette .hint { padding: 8px 16px 12px; border-top: 1px solid var(--line)
   .h-row { grid-template-columns: 3.5rem 1fr; }
   .h-row > :nth-child(n + 3) { grid-column: 2; }
 }
-/* Une fiche ouverte sur une tablette : l'agenda se serre à côté, ses boutons ne passent pas dessous. */
-@container stage (min-width: 700px) and (max-width: 900px) {
-  #stage:has(.drawer:not([hidden])) #agenda { right: 458px; padding: 16px 12px; }
+/* Une fiche ouverte : l'agenda se serre à côté, ses boutons ne passent pas dessous, à toutes les largeurs. */
+@container stage (min-width: 700px) { #stage:has(.drawer:not([hidden])) #agenda { right: 458px; } }
+#stage:has(.drawer:not([hidden])) #grid2d th button { visibility: hidden; } /* dernière colonne, toujours sous la fiche */
+@container stage (min-width: 700px) and (max-width: 1300px) {
+  #stage:has(.drawer:not([hidden])) #agenda { padding: 16px 12px; }
   #stage:has(.drawer:not([hidden])) .agenda-top { flex-wrap: wrap; }
   #stage:has(.drawer:not([hidden])) .arow { grid-template-columns: minmax(0, 1fr) auto; }
   #stage:has(.drawer:not([hidden])) .arow > :nth-child(3) { display: none; }
