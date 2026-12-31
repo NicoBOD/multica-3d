@@ -8,6 +8,8 @@ import { holdFocus, keepFocus } from "./keep-focus.js";
 import { dateAt } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { put, syncRows } from "./reread.js";
+import { canSee } from "./readonly.js";
+import { notDone } from "./sender.js";
 import { WAITS, isOff, offNote } from "./work.js";
 import { guideLink } from "./guide.js";
 
@@ -31,8 +33,9 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
   let agentId = null, sessions = null, unlisted = 0, current = null, talk = null, off = null, error = "", busy = false, listing = false;
   let timer = null, soon = null, turn = 0, key = null, sent = null, older = false, readTo = null, lost = null; // lost : un envoi raté hors de vue
   // paper : l'échange par ticket est à l'écran. { write : on y écrit (sans jeton), issue, busyTo : jusqu'à quand le relire souvent }
-  let paper = null;
+  let paper = null, reads = 0; // reads : une lecture dépassée par une plus récente est oubliée
   const tickets = new Map(); // agent → son ticket de discussion, cherché à l'ouverture de la liste seulement
+  const seeking = new Set();
   let stopping = false; // « Arrêter » : « wait » tant que l'exécution n'est pas connue, puis « sent »
   const drafts = () => `agent:${agentId}:discussion`;
   const agent = (id = agentId) => getData()?.agents.find((a) => a.id === id);
@@ -66,33 +69,32 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
   }
   /** L'échange par ticket : ses commentaires, montrés comme des messages. */
   async function loadPaper() {
-    const who = agentId, got = await mine(() => api(`/api/agents/${who}/conversation`));
-    if (!got || !paper) return;
+    const who = agentId, n = ++reads, got = await mine(() => api(`/api/agents/${who}/conversation`));
+    if (!got || !paper || n !== reads) return;
     const [r, e] = got;
     if (e) return fail(e);
     const was = talk;
     error = "", paper.issue = r.issue;
     tickets.set(who, r.issue ? { issue: r.issue, last: r.messages.at(-1) } : null);
-    talk = { older: null, messages: r.messages, pending: r.working ? { live: true, text: "", doing: "Au travail pour te répondre…", queued: [] } : null };
+    talk = { older: null, messages: r.messages, pending: r.working && paper.write ? { live: true, text: "", doing: "Au travail pour te répondre…", queued: [] } : null };
     draw(!was);
     next();
   }
-  /** Une fois par agent : a-t-il un ticket de discussion d'avant le jeton ? */
+  /** Une fois par agent : a-t-il un ticket de discussion d'avant le jeton ? null : non ; false : la recherche a raté. */
   async function findPaper() {
     const who = agentId;
-    if (tickets.get(who) !== undefined) return;
-    const got = await mine(() => api(`/api/agents/${who}/conversation`));
-    if (!got) return;
-    const [r, e] = got;
-    if (e) toast(e.message, false), tickets.set(who, undefined); // raté : cherché de nouveau à la prochaine ouverture
-    else tickets.set(who, r.issue ? { issue: r.issue, last: r.messages.at(-1) } : null);
-    if (listing) draw();
+    if (tickets.get(who) || tickets.get(who) === null || seeking.has(who)) return;
+    seeking.add(who);
+    const r = await api(`/api/agents/${who}/conversation`).catch(() => null);
+    seeking.delete(who);
+    tickets.set(who, r ? r.issue && { issue: r.issue, last: r.messages.at(-1) } : false);
+    if (listing && agentId === who) draw();
   }
   async function loadTalk() {
     if (paper) return loadPaper();
     if (!current) return;
-    const got = await mine(() => api(`/api/chat/${current}`));
-    if (!got) return;
+    const n = ++reads, got = await mine(() => api(`/api/chat/${current}`));
+    if (!got || n !== reads) return;
     const [r, e] = got;
     if (e) return e.status === 404 ? ((current = talk = null), loadList()) : fail(e);
     error = "";
@@ -144,10 +146,11 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     const a = agent(), s = sessions?.find((x) => x.id === current);
     const ready = !off && sessions, t = paper?.issue;
     const about = paper ? (t ? `Dans le ticket ${t.identifier}` : "Dans un ticket") : current ? s?.title || "Discussion" : listing ? "Tes discussions" : "Nouvelle discussion";
-    head.innerHTML = `${a ? `<button type="button" class="ch-who" data-c="agent" title="Voir la fiche de cet agent">${face(a, a.state)}<span><b>${esc(a.name)}</b><small>${esc(about)}</small></span></button>` : `<div class="ch-who">${icon("message-circle")}<span><b>Discuter</b><small>Une question, un avis</small></span></div>`}
+    const html = `${a ? `<button type="button" class="ch-who" data-c="agent" title="Voir la fiche de cet agent">${face(a, a.state)}<span><b>${esc(a.name)}</b><small>${esc(about)}</small></span></button>` : `<div class="ch-who">${icon("message-circle")}<span><b>Discuter</b><small>Une question, un avis</small></span></div>`}
       ${t ? `<button type="button" class="icon-btn" data-wrun="" data-wissue="${esc(t.id)}" title="Ouvrir le ticket ${esc(t.identifier)}" aria-label="Ouvrir le ticket ${esc(t.identifier)}">${icon("clipboard-list")}</button>` : ""}
       ${ready && a ? `<button type="button" class="icon-btn" data-c="list" aria-pressed="${listing}" title="Tes discussions avec cet agent" aria-label="Tes discussions avec cet agent">${icon("history")}</button><button type="button" class="icon-btn" data-c="new" title="Nouvelle discussion" aria-label="Nouvelle discussion">${icon("plus")}</button>` : ""}
       <button type="button" class="icon-btn" data-c="close" title="Fermer (Échap)" aria-label="Fermer">${icon("x")}</button>`;
+    keepFocus(head, () => put(head, html));
   }
   const row = (s) => `<button type="button" class="ch-row${s.unread ? " unread" : ""}" data-open="${s.id}" data-agent="${s.agentId}">${agentId ? "" : agent(s.agentId) ? face(agent(s.agentId)) : icon("message-circle")}<span><b>${esc(s.title || "Discussion")}</b><small>${[agentId ? "" : esc(agent(s.agentId)?.name ?? "Agent parti"), s.last && `${s.mine ? "Toi : " : ""}${esc(s.last)}`].filter(Boolean).join(" · ")}</small></span><time>${esc(when(s.at))}</time></button>`;
   const bubble = (m) => (m.role === "note" ? `<p class="ch-note">${esc(m.text)}</p>` : `<div class="ch-msg ${m.role === "user" ? "mine" : "theirs"}${m.failed ? " failed" : ""}" data-id="${esc(m.id)}">${m.text ? markdown(m.text) : ""}${m.cut ? "<p><i>(la suite est dans le ticket)</i></p>" : ""}${(m.files ?? []).map((f) => `<p class="ch-file">${icon("file-text")} ${esc(f)} <small>à ouvrir dans Multica</small></p>`).join("")}${m.failed ? `<p class="ch-bad">${icon("circle-alert")} ${esc(m.failed)}</p>` : ""}<time>${esc(when(m.at))}</time></div>`);
@@ -156,9 +159,10 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
   /** Le ticket d'avant le jeton, dernier de la liste. */
   function paperRow() {
     const t = tickets.get(agentId);
+    if (t === false) return `<div class="ch-empty"><p>Vos échanges d’avant n’ont pas pu être cherchés.</p><button type="button" data-c="seek">Réessayer</button></div>`;
     return t ? `<button type="button" class="ch-row" data-c="paper" title="Vos échanges d’avant, à relire">${icon("clipboard-list")}<span><b>Dans le ticket ${esc(t.issue.identifier)}</b><small>${t.last ? `${t.last.role === "user" ? "Toi : " : ""}${esc(t.last.text.replace(/\s+/g, " ").slice(0, 140))}` : ""}</small></span><time>${esc(when(t.last?.at))}</time></button>` : "";
   }
-  const paperNote = () => (paper.write ? `Vos échanges s’écrivent dans un ticket réservé, où ils restent. ${off === "off" ? `Pour discuter sans ticket, il faut un jeton d’accès Multica. ${guideLink("direct")}.` : ""}` : "Vos échanges d’avant, dans un ticket. Pour lui écrire, reviens à tes discussions.");
+  const paperNote = () => (paper.write ? `Vos échanges s’écrivent dans un ticket réservé, où ils restent. ${off === "off" ? `Pour discuter sans ticket, il faut un jeton d’accès Multica. ${guideLink("direct")}.` : ""}` : off ? `Vos échanges avec cet agent, dans un ticket. ${getAuth().enabled ? "Pour lui écrire, connecte-toi." : `Pour lui écrire, le bureau a besoin d’un mot de passe administrateur. ${guideLink("actions")}.`}` : "Vos échanges d’avant, dans un ticket. Pour lui écrire, reviens à tes discussions.");
   function body() {
     if (off && !paper && (agentId || off !== "off")) return offText();
     if (error && !talk && !sessions) return `<div class="ch-empty"><p class="error">${esc(error)}</p><button type="button" data-c="retry">Réessayer</button></div>`;
@@ -174,7 +178,7 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     // Une ligne par message : seul ce qui est nouveau s'écrit, et se lit à voix haute.
     return [
       ...(paper ? [{ key: "paper", html: `<p class="ch-note">${paperNote()}</p>` }] : []),
-      ...(paper && !talk.messages.length ? [{ key: "none", html: `<p class="ch-note">Aucun message pour l’instant. Le premier crée le ticket.</p>` }] : []),
+      ...(paper && !talk.messages.length ? [{ key: "none", html: `<p class="ch-note">Aucun message pour l’instant.${paper.write ? " Le premier crée le ticket." : ""}</p>` }] : []),
       ...(talk.older ? [{ key: "older", html: `<button type="button" class="ch-older" data-c="older">Voir les messages plus anciens</button>` }] : []),
       ...talk.messages.map((m) => ({ key: m.id, html: bubble(m) })), ...(talk.pending ? pending(talk.pending) : []),
       ...(error ? [{ key: "error", html: `<p class="ch-note error">${esc(error)}</p>` }] : []),
@@ -189,6 +193,7 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     const text = off === "lock" ? (auth.enabled ? "Connecte-toi pour discuter avec les agents." : `Pour discuter ici, le bureau a besoin d’un mot de passe administrateur. ${guideLink("actions")}.`)
       : esc(off);
     return `<div class="ch-empty">${icon("message-circle")}<p>${text}</p>${off === "lock" && auth.enabled ? `<button type="button" class="primary" data-c="login">Se connecter</button>` : ""}
+      ${off === "lock" ? "" : `<button type="button" data-c="retry">Réessayer</button>`}
       ${off !== "lock" && agentId ? `<p class="muted">En attendant, tu peux lui parler dans un ticket.</p><button type="button" class="primary" data-c="ticket">${icon("clipboard-list")} Écrire dans un ticket</button>` : ""}</div>`;
   }
   function lock() {
@@ -201,10 +206,13 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     const near = log.scrollTop + log.clientHeight >= log.scrollHeight - 60, html = body();
     let moved = false;
     keepFocus(log, () => (moved = Array.isArray(html) ? syncRows(log, html) : put(log, html)));
-    if (moved && (bottom || (near && current && !listing))) log.scrollTop = log.scrollHeight;
+    if (moved && (bottom || (near && (current || paper) && !listing))) log.scrollTop = log.scrollHeight;
+    const hid = form.hidden;
     form.hidden = !agentId || (paper ? !paper.write : Boolean(off) || listing || !sessions);
     input.placeholder = `Écris à ${agent()?.name ?? "l’agent"}…${touch ? "" : " Maj+Entrée : à la ligne"}`;
     sync();
+    // Le champ vient d'apparaître : la main y va, sauf si elle est partie ailleurs entre-temps.
+    if (hid && !form.hidden && !touch && (el.contains(document.activeElement) || document.activeElement === document.body)) input.focus({ preventScroll: true });
   }
   function sync() {
     go.disabled = busy || !input.value.trim();
@@ -223,6 +231,7 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     turn++, clearTimeout(timer);
     paper = { write, issue: null, busyTo: 0 }, current = talk = null, listing = older = stopping = false, sent = null, error = "";
     draw();
+    if (!write && (el.contains(document.activeElement) || document.activeElement === document.body)) log.focus({ preventScroll: true });
     loadPaper();
   }
   function fresh() {
@@ -260,9 +269,9 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
       if (key === mark) key = null;
       if (lost?.key === mark) lost = null; // parti : le même texte, plus tard, sera un nouveau message
       // Écrit pendant l'envoi : ce n'est pas ce qui vient de partir, on le garde.
-      for (const d of [`agent:${who}:discussion`, `agent:${who}:conversation`]) if (draftOf(d).trim() === text) dropDraft(d);
+      if (draftOf(`agent:${who}:discussion`).trim() === text) dropDraft(`agent:${who}:discussion`);
       if (agentId === who && input.value.trim() === text) input.value = ""; // même bulle refermée puis rouverte entre-temps
-      if (t !== turn) return;
+      if (t !== turn) return void (byTicket && agentId === who && paper?.write && !el.hidden && ((paper.busyTo = Date.now() + 90_000), loadPaper())); // rouverte entre-temps : elle le montre
       sent = { text, at: new Date(Date.now() - 5000).toISOString(), stopped: false };
       // Le message s'affiche sans attendre la relecture.
       talk = { older: null, ...talk, messages: [...(talk?.messages ?? []), { id: "envoi", role: "user", text, at: new Date().toISOString() }], pending: talk?.pending ?? (asleep ? null : { runId: queued ? null : runId, live: true, text: "", doing: "", queued: [], at: new Date().toISOString() }) };
@@ -270,10 +279,10 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
       if (byTicket) return void loadTalk();
       loadTalk().then(() => mine(() => api(`/api/chat?agent=${who}`))).then((r) => r?.[0]?.on && ((sessions = r[0].sessions), drawHead()));
     } catch (e) {
-      if (t === turn) return (error = `${e.message} Ton message est gardé ici.`), draw(true), toast("Message non envoyé. Il est toujours dans la zone de texte.", false);
+      lost = { who, text, key: mark }; // le même texte, renvoyé même après avoir fermé la bulle, garde sa clé : jamais deux messages
+      if (t === turn) return (error = `${e.message} Ton message est gardé ici.`), draw(true), toast(e.unsure ? "Ton message est peut-être arrivé. Il est toujours dans la zone de texte." : "Message non envoyé. Il est toujours dans la zone de texte.", false);
       // La bulle est fermée, ou montre une autre discussion : on le dit quand même, avec de quoi y revenir.
-      lost = { who, text, key: mark };
-      toast(`Ton message à ${name} n’est pas parti : ${e.message}`, false, { ms: 12_000, action: { label: "Revenir", run: () => (show(who, id), giveBack(text)) } });
+      toast(notDone(`Ton message à ${name} n’est pas parti`, e), false, { ms: 12_000, action: { label: "Revenir", run: () => (show(who, id), giveBack(text)) } });
     } finally {
       busy = false;
       sync();
@@ -317,10 +326,11 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     else if (act === "list") (listing = !listing), paper && (turn++, (paper = talk = null)), draw(), listing ? findPaper() : current && !talk ? loadTalk() : null;
     else if (act === "agent") onAgent(agentId);
     else if (act === "login") login();
+    else if (act === "seek") tickets.delete(agentId), draw(), findPaper();
     else if (act === "ticket" || act === "paper") onPaper(act === "ticket");
     else if (act === "stop") stop();
     else if (act === "older") more();
-    else if (act === "retry") (error = ""), draw(), paper ? loadPaper() : (loadList(), loadTalk());
+    else if (act === "retry") (error = ""), (off = paper ? off : null), draw(), paper ? loadPaper() : (loadList(), loadTalk());
   });
   el.addEventListener("change", (e) => e.target.matches("[data-c=pick]") && e.target.value && show(e.target.value));
   form.addEventListener("submit", (e) => (e.preventDefault(), send()));
@@ -338,13 +348,15 @@ export function createChat(el, { api, getData, getAuth, login, toast, onAgent })
     if (id !== agentId) sessions = null;
     agentId = id, current = session, talk = paper = null, off = null, error = "", listing = older = stopping = false, sent = null, key = null;
     el.hidden = false;
-    input.value = id ? draftOf(drafts()) || draftOf(`agent:${id}:conversation`) : ""; // la seconde : écrite dans l'ancien onglet « Discussion »
-    if (!getAuth().auth) return lock(), enter();
+    const before = id && draftOf(`agent:${id}:conversation`); // écrit dans l'ancien onglet « Discussion » : repris une fois
+    if (before) draftOf(drafts()) || keepDraft(drafts(), before), dropDraft(`agent:${id}:conversation`);
+    input.value = id ? draftOf(drafts()) : "";
+    if (!getAuth().auth) return id && canSee(getAuth()) ? ((off = "lock"), onPaper(false)) : lock(), enter();
     draw();
     if (session) loadTalk();
     loadList();
-    if (id && !touch) input.focus({ preventScroll: true });
-    else enter();
+    enter();
+    if (id && !touch && !form.hidden) input.focus({ preventScroll: true });
   }
   /** Rien à écrire encore : la main va au moins à la bulle, qui s'annonce, et Tab mène à son premier choix. */
   const enter = () => el.contains(document.activeElement) || el.focus({ preventScroll: true });

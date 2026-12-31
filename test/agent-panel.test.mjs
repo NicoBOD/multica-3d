@@ -118,10 +118,10 @@ test("connexion : sans réponse, on ne dit pas « pas de mot de passe », et on 
 });
 
 /** La bulle « Discuter », connectée, avec une discussion ouverte. */
-async function bubble(answers, session = "s1", more = {}) {
+async function bubble(answers, session = "s1", more = {}, auth = READY) {
   const calls = [], says = [], el = node(), id = "a1";
   const api = (path, body) => (calls.push([path, body]), Promise.resolve(answers(path, body)));
-  const chat = createChat(el, { api, getData: () => ({ agents: [{ ...agent(id, "Un"), ...more }] }), getAuth: () => READY, login() {}, toast: (m, good, o) => says.push([m, good, o]), onAgent() {} });
+  const chat = createChat(el, { api, getData: () => ({ agents: [{ ...agent(id, "Un"), ...more }] }), getAuth: () => auth, login() {}, toast: (m, good, o) => says.push([m, good, o]), onAgent() {} });
   chat.show(id, session);
   await new Promise((r) => setTimeout(r, 5));
   const form = el.querySelector("form"), input = form.querySelector("textarea");
@@ -254,6 +254,65 @@ test("discuter avec le jeton : l'ancien ticket se cherche à l'ouverture de la l
   assert.equal(b.form.hidden, true, "un seul fil où écrire");
   await b.click("new");
   assert.equal(b.form.hidden, false);
+  b.stop();
+});
+
+const noToken = (p, body) => (p.endsWith("/conversation") ? (body ? { issue: TALK.issue } : TALK) : { on: false, why: "" });
+test("discuter sans jeton : une réponse qui arrive s'amène à l'écran (#117)", async () => {
+  let talk = TALK;
+  const b = await bubble((p) => (p.endsWith("/conversation") ? talk : { on: false, why: "" }), null);
+  await pause();
+  Object.assign(b.log, { clientHeight: 500, scrollHeight: 500, scrollTop: 0 });
+  talk = { ...TALK, messages: [...TALK.messages, { id: "c2", role: "agent", text: "Voilà.", at: "2026-12-30T10:02:00Z" }] };
+  await b.click("retry"), await pause();
+  assert.equal(b.log.scrollTop, 500);
+  b.stop();
+});
+
+test("discuter : le brouillon de l'ancien onglet est repris une fois, puis ne revient plus (#117)", async (t) => {
+  const { draftOf, keepDraft, dropDraft } = await import("../public/drafts.js");
+  t.after(() => (dropDraft("agent:a1:conversation"), dropDraft("agent:a1:discussion")));
+  keepDraft("agent:a1:conversation", "Commencé hier");
+  const b = await bubble(noToken, null);
+  await pause();
+  assert.equal(b.input.value, "Commencé hier");
+  b.input.value = "Commencé hier, fini ce matin", b.input.fire("input"), b.form.fire("submit"), await pause();
+  b.chat.close(), b.chat.show("a1"), await pause();
+  assert.deepEqual([b.input.value, draftOf("agent:a1:conversation")], ["", ""]);
+  b.stop();
+});
+
+test("discuter : un envoi raté garde sa clé même si l'on ferme la bulle avant de renvoyer (#117)", async () => {
+  const b = await bubble((p, body) => (body ? Promise.reject(Object.assign(new Error("Pas de réponse."), { unsure: true })) : noToken(p)), null);
+  await pause();
+  b.input.value = "Une seule fois", b.form.fire("submit"), await pause();
+  assert.match(b.says[0][0], /peut-être arrivé/);
+  b.chat.close(), b.chat.show("a1"), await pause();
+  b.input.value = "Une seule fois", b.form.fire("submit"), await pause();
+  const [one, two] = conversation(b).flatMap(([, x]) => (x ? [x.again] : []));
+  assert.ok(one);
+  assert.equal(one, two);
+  b.stop();
+});
+
+test("discuter : la recherche de l'ancien ticket ne part pas deux fois, et un échec se dit (#117)", async () => {
+  let ko = true, go;
+  const b = await bubble((p) => (p.endsWith("/conversation") ? (ko ? new Promise((_, no) => (go = no)) : TALK) : { on: true, sessions: [] }), null);
+  await pause();
+  await b.click("list"), await b.click("list"), await b.click("list");
+  assert.equal(conversation(b).length, 1);
+  go(new Error("panne")), await pause();
+  assert.match(b.log.innerHTML, /pas pu être cherchés[^]*data-c="seek"/);
+  ko = false, await b.click("seek"), await pause();
+  assert.match(b.log.innerHTML, /ESS-7/);
+  b.stop();
+});
+
+test("discuter en lecture ouverte : le ticket se lit, sans pouvoir y écrire (#117)", async () => {
+  const b = await bubble(noToken, null, {}, { enabled: false, auth: false, read: true });
+  await pause();
+  assert.deepEqual([conversation(b).length, b.form.hidden], [1, true]);
+  assert.equal(b.calls.some(([p]) => p.startsWith("/api/chat")), false, "les discussions privées ne se demandent pas");
   b.stop();
 });
 
