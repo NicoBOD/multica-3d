@@ -25,7 +25,7 @@ DEMO=1 npm start
 
 Ouvrez <http://127.0.0.1:3050>. Sous Windows (PowerShell), la dernière ligne devient `$env:DEMO=1; npm start`.
 
-Ajoutez `DEMO_WRITE=1` pour essayer aussi d’écrire dans les tickets : rien n’est enregistré.
+Ajoutez `DEMO_WRITE=1` pour essayer aussi d’écrire dans les tickets : rien n’est enregistré. Un bureau de démonstration peut rester allumé : ses dates avancent avec les jours.
 
 ## C’est quoi, Multica ?
 
@@ -58,10 +58,13 @@ Un réglage transforme le bureau en médina au pied de l’Atlas : salle de pri�
 ## Brancher à votre espace Multica
 
 1. Installez la [CLI Multica](https://multica.ai), puis connectez-vous avec `multica login`.
-2. Lancez le bureau :
+2. Lancez le bureau avec `npm start`, puis ouvrez <http://127.0.0.1:3050>.
+
+Il montre l’espace de travail choisi dans la CLI. Pour un autre espace, `multica workspace list` donne son identifiant :
 
 ```bash
-MULTICA_WORKSPACE_ID=<identifiant-de-votre-espace> npm start
+MULTICA_WORKSPACE_ID=<identifiant> npm start            # Linux et macOS
+$env:MULTICA_WORKSPACE_ID="<identifiant>"; npm start    # Windows (PowerShell)
 ```
 
 **Il est en lecture seule par défaut** : vous regardez, rien ne change dans Multica. Les tickets, l’historique et les réunions demandent une connexion. Pour tout lire sans mot de passe sur votre propre ordinateur, ajoutez `OPEN_READ=1`. Ce réglage est ignoré si le serveur écoute le réseau (`HOST`), ou dès qu’un mot de passe est défini. Ne le placez jamais derrière un relais ou un tunnel : le bureau ne peut pas toujours les reconnaître.
@@ -83,6 +86,7 @@ Avant d’ouvrir le bureau à d’autres machines, lisez [À savoir avant d’ex
 | --- | --- |
 | [Fonctionnalités](docs/fonctionnalites.md) | Chaque écran, les raccourcis clavier, l’aménagement, les réglages d’image |
 | [Configuration](docs/configuration.md) | Mot de passe, suivi en direct, exposition sur le réseau, toutes les variables |
+| [Installer sur un serveur](docs/serveur.md) | Service systemd, adresse, mises à jour automatiques |
 | [Sur votre téléphone](docs/telephone.md) | Icône et notifications |
 | [Mode muslim](docs/mode-muslim.md) | Décors, heures de prière, calendrier, verset du jour |
 | [Architecture](docs/architecture.md) | Le rôle de chaque fichier, les essais, les écarts avec le projet d’origine |
