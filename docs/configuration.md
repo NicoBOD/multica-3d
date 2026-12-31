@@ -93,6 +93,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
 | `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : titre de l’onglet, icône du téléphone, enseigne, polo et photos (le titre « Bureau des agents » ne change pas). Logo : adresse d’une image |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
+| `TALK_FILE` | `data/talks.json` | Ticket de conversation de chaque agent, gardé sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
 | `SESSION_FILE` | `data/sessions.json` | Sessions fermées avant l’heure, gardées sur la machine |
 | `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, clés et appareils des notifications, gardés sur la machine |
