@@ -35,18 +35,19 @@ function office() {
   };
 }
 
-/** Ouvre le bureau comme le fait la page : { scene, data, run(images), settle(), spy }. */
-export async function open({ mode = "normal", quality = "belle", hour = 12, origins = false } = {}) {
+/** Ouvre le bureau comme le fait la page : { scene, host, data, run(images), settle(), spy }. */
+export async function open({ mode = "normal", quality = "belle", hour = 12, origins = false, handlers = {}, prepare = () => {} } = {}) {
   const spy = await install({ store: { "painel-qualidade": quality, ...(mode === "muslim" ? { "painel-muslim": "oui" } : {}) }, origins });
+  prepare();
   const { createOffice } = await import("../public/office3d.js"), { loading } = await import("../public/models.js");
-  const scene = createOffice(document.createElement("div"), { onSelect() {} }), touch = () => dispatchEvent(new Event("wheel"));
+  const host = document.createElement("div"), scene = createOffice(host, { onSelect() {}, ...handlers }), touch = () => dispatchEvent(new Event("wheel"));
   const run = (n) => { for (let i = 0; i < n; i++) touch(), step(); };
   /** Laisse arriver les modèles, lus en parallèle sur le disque. */
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok)), run(1); };
   await loading, await settle();
   const data = office();
   scene.update(data), scene.setSchedules(data.schedules), scene.setHour(hour);
-  return { scene, data, run, settle, spy };
+  return { scene, host, data, run, settle, spy };
 }
 
 /** Mesure une liste de vues : { vue: { triangles, calls, who } }, moyennes par image. */

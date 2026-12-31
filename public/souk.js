@@ -3,7 +3,7 @@
 // Repère local : la rue suit l'axe z, l'entrée côté route est en +z.
 import * as THREE from "three";
 import { garland } from "./feast.js";
-import { GOLD, at, box, crescent, dome, domeTiles, gate, lantern, lazy, mat, mesh, zelligeBandMat } from "./muslim.js";
+import { GOLD, at, box, dome, domeTiles, gate, lantern, lazy, mat, mesh, zelligeBandMat } from "./muslim.js";
 import { createPeople, hash } from "./people.js";
 import { SOLE, actPose, newPose, walkPose } from "./poses.js";
 
@@ -211,7 +211,7 @@ export function createSouk(lights) {
   for (const [z, ry] of [[END, 0], [-END, Math.PI]]) {
     const door = at(gate(5, 5.2), 0, 0.05, z), name = at(sign(), 0, 5.05, z + (ry ? -0.18 : 0.18));
     name.rotation.y = ry;
-    still.add(door, name, at(crescent(0.3), 0, 6.5, z));
+    still.add(door, name); // la porte a déjà son croissant
   }
   for (let i = 0; i < 6; i++) {
     const z = i * STEP - HALF, a = z - 3.72, b = z + 3.72;

@@ -6,6 +6,7 @@ import * as THREE from "three";
 
 const EYE = 1.9;
 const BACK = 4.3, SHOULDER = 0.6; // vue de derrière : recul, et petit décalage par-dessus l'épaule
+export const FAR = 420; // recul de la caméra, au plus, pour un bâtiment
 const FOV = { orbit: 40, walk: 62 };
 /** Touches physiques : ZQSD sur un clavier français, WASD sur un clavier américain. */
 const KEYS = {
@@ -14,6 +15,12 @@ const KEYS = {
   Equal: "in", NumpadAdd: "in", Minus: "out", NumpadSubtract: "out",
 };
 const up = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Les touches bougent la scène quand le focus est sur la page, la barre du haut, la scène ou ses boutons. Dans un
+ * panneau (son en-tête compris), une liste ou un menu, elles restent au navigateur : une fiche défile avec les flèches.
+ */
+export const steers = (el) => !el || el.tagName === "BODY" || (Boolean(el.closest(".topbar, #subnav, #scene, #places, #nav-pad, #nav-help, #follow-bar")) && !el.closest(".settings-pop, .menu"));
 
 /**
  * floorAt(x, z) = hauteur du sol visé (étage ou rue) ; stand(x, z, y) = { x, y, z } où l'on peut
@@ -28,12 +35,12 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
   controls.zoomToCursor = true;
   controls.dampingFactor = 0.09;
   controls.minDistance = 4;
-  controls.maxDistance = 420;
+  controls.maxDistance = FAR;
 
   let flight = null;
   let free = false; // l'utilisateur a pris la main : la caméra suit la hauteur du sol
   let walking = false;
-  const eye = { yaw: 0, pitch: 0, goal: null, pace: 0 };
+  const eye = { yaw: 0, pitch: 0, goal: null, route: [], pace: 0 }; // goal = où l'on marche ; route = les points suivants
   // La personne qui se promène : ses yeux, son allure et vers où elle marche. La caméra est à ses yeux, ou derrière elle.
   const body = new THREE.Vector3(), me = { speed: 0, face: 0, back: 0, room: 1 };
   let behind = false;
@@ -127,7 +134,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
     else if (eye.goal) {
       step.set(eye.goal.x - body.x, 0, eye.goal.z - body.z);
       const left = step.length();
-      if (left < 0.15) eye.goal = null;
+      if (left < 0.15) eye.goal = eye.route.shift() ?? null;
       step.setLength(Math.min(left, speed * Math.min(1.6, 0.4 + left * 0.5)));
     }
     const { x, z } = body, at = stand(x + step.x, z + step.z, body.y - EYE);
@@ -192,25 +199,29 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
   }
 
   // Regarder autour de soi, à pied.
+  // Un seul doigt à la fois : le premier posé, ou celui qui reste quand on le lève.
   let drag = null;
+  const grab = (e) => (drag = { id: e.pointerId, x: e.clientX, y: e.clientY });
   dom.addEventListener("pointerdown", (e) => {
-    if (!walking) return;
-    drag = { x: e.clientX, y: e.clientY };
+    if (!walking || drag) return;
+    grab(e);
     dom.setPointerCapture(e.pointerId);
   });
   dom.addEventListener("pointermove", (e) => {
-    if (!walking || !drag || flight) return;
+    if (!walking || flight) return;
+    if (!drag) return void (e.pointerType === "touch" && grab(e));
+    if (e.pointerId !== drag.id) return;
     eye.yaw += (e.clientX - drag.x) * 0.0042;
     eye.pitch = THREE.MathUtils.clamp(eye.pitch + (e.clientY - drag.y) * 0.0034, -1.1, 1.1);
-    drag = { x: e.clientX, y: e.clientY };
+    grab(e);
   });
-  for (const type of ["pointerup", "pointercancel"]) dom.addEventListener(type, () => (drag = null));
+  for (const type of ["pointerup", "pointercancel"]) dom.addEventListener(type, (e) => e.pointerId === drag?.id && (drag = null));
   dom.addEventListener("wheel", (e) => {
     if (!walking) return;
     e.preventDefault();
     const k = -Math.sign(e.deltaY) * 2.2;
     const from = eye.goal ?? body;
-    eye.goal = { x: from.x - Math.sin(eye.yaw) * k, z: from.z - Math.cos(eye.yaw) * k };
+    eye.goal = { x: from.x - Math.sin(eye.yaw) * k, z: from.z - Math.cos(eye.yaw) * k }, (eye.route = []);
   }, { passive: false });
 
   /** Bouton maintenu ou relâché. */
@@ -220,7 +231,10 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
       wanted.add(action);
     } else wanted.delete(action);
   }
-  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || document.querySelector("dialog[open]");
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || document.querySelector("dialog[open]") || !steers(where());
+  let pressed = null; // dernier endroit cliqué : du texte ne prend pas le focus, mais son panneau défile quand même
+  addEventListener("pointerdown", (e) => (pressed = e.target), { capture: true, passive: true });
+  const where = () => (document.activeElement !== document.body ? document.activeElement : pressed?.isConnected && pressed.checkVisibility?.() ? pressed : null);
   addEventListener("keydown", (e) => {
     fast = e.shiftKey;
     const action = KEYS[e.code];
@@ -245,8 +259,8 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
       f.subVectors(camera.position, controls.target).applyAxisAngle(up, a);
       camera.position.copy(controls.target).add(f);
     },
-    /** À pied : marcher jusqu'à ce point du sol. */
-    goTo: (p) => (eye.goal = { x: p.x, z: p.z }),
+    /** À pied : marcher en suivant ces points du sol. */
+    goTo: (...way) => (eye.goal = way.shift(), eye.route = way),
     get walking() {
       return walking;
     },

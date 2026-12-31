@@ -175,7 +175,7 @@ Un test compare la liste des commandes de la CLI à celle du bureau : une comman
 - **Le bouton « Se déplacer »** affiche des flèches à l’écran et rappelle les gestes. Votre choix est gardé.
 - **À la souris** : glisser pour avancer, clic droit et glisser pour tourner, molette pour s’approcher, double-clic pour aller à un endroit précis.
 - **Au clavier** : flèches ou ZQSD.
-- **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, Échap pour en sortir.
+- **À pied** : le bouton « Visiter à pied » (ou la touche V) place la caméra à hauteur d’yeux, à l’intérieur comme dehors. Un clic au sol suffit pour y aller, par les portes et les allées ; Échap pour en sortir. Les cloisons arrêtent, les meubles non.
 - **Avec votre personnage** : pendant la visite à pied, le bouton « De dos » (ou la touche Y) montre votre personnage au lieu de regarder par ses yeux. Sa fiche règle le prénom, la silhouette, les cheveux et la tenue, avec qamis, djellaba, burnous ou hijab en mode muslim. Les agents que vous croisez vous saluent par votre prénom. Cette fiche reste dans votre navigateur.
 
 ## Prendre une photo ou une vidéo
@@ -272,3 +272,5 @@ En qualité « Belle », votre réglage ne change pas, mais le bureau s’allèg
 Ce qui est loin est toujours dessiné plus simplement, et ce qui est derrière vous ne l’est pas du tout. À l’ouverture, le bureau et les agents apparaissent d’abord, puis la ville et les montagnes se posent autour.
 
 Le bureau ne redessine que ce qu’il faut, quand il le faut. En qualité « Belle », il affiche environ 60 images par seconde pendant que vous vous déplacez, 20 quand vous regardez sans toucher à rien, 12 quand une autre fenêtre est active depuis une minute et 5 après dix minutes sans geste. Le premier geste rend aussitôt la pleine cadence et fait tout relire. Après 5 minutes sans geste, la 3D se met en veille : la dernière image reste affichée, plus rien n’est dessiné et la liste des agents continue de se mettre à jour. Le délai se règle dans ⚙️ (1, 5, 15 minutes ou jamais), et rien ne s’endort pendant une journée revue, une réunion filmée, un agent suivi ou un tournage. Dans un onglet caché ou en vue « Liste », la 3D est en pause. Chaque image est dessinée du premier plan vers le fond, ciel en dernier : ce qui est caché derrière un mur ou un meuble n’est presque plus calculé.
+
+Si votre système demande de réduire les animations, la scène reste immobile : les agents sont directement à leur place, le décor ne bouge pas, et une image n’est redessinée que quand quelque chose change.
