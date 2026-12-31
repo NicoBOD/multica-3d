@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 globalThis.localStorage ??= { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); } };
-const { createVisits, finished, phrase } = await import("../public/visits.js");
+const { createEndings, createVisits, finished, phrase } = await import("../public/visits.js");
 const { muralOf } = await import("../public/mural-data.js");
 
 const setup = (over = {}) => {
@@ -69,4 +69,14 @@ test("tableau mural : objectifs, réponses attendues, travaux en cours", () => {
   assert.equal(m.waits.length, 1);
   assert.equal(m.doing.length, 1);
   assert.deepEqual(muralOf({ agents: [] }), { goals: [], waits: [], doing: [] });
+});
+test("fin d'une tâche : sans résultat connu, elle attend, puis se dit arrêtée (#214)", () => {
+  let t = 0;
+  const endings = createEndings(() => t), at = (state, today) => [{ id: "a", state, work: [], today }], one = { runs: 1, ok: 1, failed: 0, lastAt: "x" }, two = { ...one, runs: 2, lastAt: "y" };
+  assert.deepEqual(endings(at("working", one), at("idle", two)), []);
+  assert.deepEqual(endings(at("idle", two), at("idle", two)), []);
+  t = 21_000;
+  assert.equal(endings(at("idle", two), at("idle", two))[0].kind, "stopped");
+  assert.deepEqual(endings(at("idle", two), at("idle", two)), []);
+  assert.equal(endings(at("working", two), at("idle", { ...two, failed: 1 }))[0].kind, "missed");
 });

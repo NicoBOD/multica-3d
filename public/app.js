@@ -27,7 +27,7 @@ import { scenesOn, surpriseOn } from "./delights.js";
 import { createHome } from "./home.js";
 import { createBack, createPhone } from "./phone.js";
 import { forget, opened } from "./recent.js";
-import { VISIT_MODES, finished, setVisitMode, visitMode } from "./visits.js";
+import { VISIT_MODES, createEndings, setVisitMode, visitMode } from "./visits.js";
 import { createPresence } from "./presence.js";
 import { buildOf, createUpdate } from "./update.js";
 import { createDismiss } from "./dismiss.js";
@@ -35,6 +35,7 @@ import { ENTRIES, MAKE, pageOf } from "./entries.js";
 import { createEntries } from "./entries-bar.js";
 import { LAYOUTS, layout, setLayout } from "./layouts.js";
 import { createMenu } from "./menu.js";
+import { createToast } from "./toast.js";
 import { ask, pick } from "./pick.js";
 import { createUndo } from "./undo.js";
 import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
@@ -82,26 +83,7 @@ function elapsed(iso) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** Message bref. action = { label, run } ajoute un bouton (« Annuler »…) ; ms = durée d'affichage. Rend une fonction qui le retire. */
-function toast(msg, ok = true, { action = null, ms = action ? 8000 : 4000 } = {}) {
-  const t = document.createElement("div"), close = () => (clearTimeout(timer), t.remove());
-  t.className = `toast ${ok ? "" : "bad"}`;
-  t.setAttribute("role", ok ? "status" : "alert");
-  t.textContent = msg;
-  if (action) {
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
-    b.addEventListener("click", () => (close(), action.run()));
-    t.append(b);
-  }
-  // Une rafale (six agents démarrent ensemble) ne couvre pas l'écran : les plus anciens cèdent la place, sauf un « Annuler ».
-  const plain = [...document.querySelectorAll(".toast:not(:has(button))")];
-  for (const o of plain.slice(0, Math.max(0, plain.length + 1 - (matchMedia("(max-width: 560px)").matches ? 2 : 4)))) o.remove();
-  document.body.appendChild(t);
-  // Les messages encore affichés montent d'un cran, au lieu de se recouvrir.
-  for (const o of document.querySelectorAll(".toast")) if (o !== t) o.style.translate = `0 ${(parseFloat(o.style.translate.split(" ")[1]) || 0) - t.offsetHeight - 8}px`;
-  const timer = setTimeout(close, ms);
-  return close;
-}
+const toast = createToast();
 
 // ---------- écrans chargés à la demande (voir lazy.js) ----------
 const nop = () => {}, shut = { close: nop, active: false };
@@ -154,6 +136,7 @@ let photo = null; // mode photo et vidéo, créé plus bas
 let home = null, phone = null; // accueil sans 3D et application du téléphone, créés plus bas
 let bar = null, section = null; // barre des entrées, et rubrique de Multica ouverte
 let replay = null, film = null; // journée revue et réunion filmée, créées plus bas
+const endings = createEndings(); // les fins de travail, une fois leur résultat connu
 let liveData = null; // la dernière vraie lecture (pendant une journée revue, « data » montre le passé)
 
 // ---------- relógio do Rio e hora da cena ----------
@@ -603,7 +586,7 @@ const todo = createTodoPanel($("#todo"), {
   },
   onNew: (items) => {
     const [i] = items;
-    toast(items.length > 1 ? `${items.length} nouveaux points t’attendent.` : `${nameOf(i.agentId) ?? "Un ticket"} ${saysOf(i.kind)}${i.ref ? ` (${i.ref})` : ""}.`);
+    toast(items.length > 1 ? `${items.length} nouveaux points t’attendent.` : `${nameOf(i.agentId) ?? "Un ticket"} ${saysOf(i.kind)}${i.ref ? ` (${i.ref})` : ""}.`, true, { news: true });
     notices.tell(items, nameOf, data?.todo?.urgent);
     for (const n of items) office.visit({ key: n.key, agentId: n.agentId, kind: n.kind, ref: n.ref });
   },
@@ -988,11 +971,10 @@ function apply(json) {
   office.setSchedules(data.schedules);
   garden?.update(data.garden);
   renderCampusOptions();
-  const ends = before && !before.stale ? finished(before.agents, data.agents) : [];
+  const ends = before && !before.stale ? endings(before.agents, data.agents).filter((v) => v.kind !== "stopped") : [];
   office.delights.ended(ends);
   for (const v of ends) office.visit(v);
-  const unread = feed.onData(data, Boolean(before?.stale || json.stale));
-  bar?.badge("feed", $("#feed").hidden ? unread : 0);
+  feed.onData(data, Boolean(before?.stale || json.stale));
   applyHashOnce();
   applyOfficeFilter();
   renderStats();
@@ -1229,7 +1211,9 @@ const feed = createFeed($("#feed"), {
     select(id, true);
   },
   onSchedule: (id) => selectSchedule(id),
-  toast: (...a) => issueDrawer.isOpen || toast(...a), // pendant la lecture d’un ticket, le compteur suffit
+  onUnread: (n) => bar?.badge("feed", n),
+  // Un départ ne coupe aucune lecture : le compteur suffit. Un blocage se dit partout, sauf sur un ticket ouvert.
+  toast: (text, ok, o) => (ok ? ["3d", "home"].includes(view) && !sheet() && !document.querySelector("dialog[open]") : !issueDrawer.isOpen) && toast(text, ok, o),
 });
 
 // ---------- cinq entrées, menu « Créer », explications ----------
@@ -1238,7 +1222,7 @@ bar = createEntries($("#views"), $("#subnav"), {
   open: openPage,
   tools: {
     list: () => toggleSide(),
-    feed: () => (feed.toggle(), bar.badge("feed", 0)),
+    feed: () => feed.toggle(),
     usage: () => usage.open(),
     replay: () => openReplay(),
     chat: () => chat.show(),

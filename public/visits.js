@@ -13,7 +13,9 @@ const PATIENCE = { done: 90, urgent: 600 }; // au-delà, la nouvelle n'en est pl
 
 const taskOf = (a) => a?.work?.find((w) => !w.queued) ?? a?.work?.[0] ?? null;
 
-/** Ce que deux lectures successives ont à annoncer : les agents qui viennent de finir. */
+const grew = (now, was, k) => (now?.[k] ?? 0) > (was?.[k] ?? 0);
+
+/** Ce que deux lectures successives ont à annoncer : les agents qui viennent de finir. kind vaut null tant que le résultat n'est pas connu. */
 export function finished(before, after) {
   const prev = new Map((before ?? []).map((a) => [a.id, a]));
   const out = [];
@@ -21,9 +23,27 @@ export function finished(before, after) {
     const b = prev.get(a.id);
     if (!b || b.state !== "working" || a.state !== "idle") continue;
     const w = taskOf(b), issue = w?.issue ?? null;
-    out.push({ agentId: a.id, kind: (a.today?.failed ?? 0) > (b.today?.failed ?? 0) ? "missed" : "done", issue: issue && { id: issue.id, ref: issue.identifier }, chat: w?.kind === "chat" });
+    out.push({ agentId: a.id, kind: grew(a.today, b.today, "failed") ? "missed" : grew(a.today, b.today, "ok") ? "done" : null, issue: issue && { id: issue.id, ref: issue.identifier }, chat: w?.kind === "chat" });
   }
   return out;
+}
+const PENDING = 20_000; // au-delà, le résultat ne viendra plus
+
+/**
+ * Les mêmes fins, rendues une fois leur résultat connu : le bureau voit l'agent s'arrêter, puis relit deux ou trois
+ * secondes plus tard comment c'est allé. Ni réussite ni échec (annulé, ou jamais su) : « stopped ».
+ */
+export function createEndings(now = () => Date.now()) {
+  const waiting = new Map(); // agentId → { end, was, at }
+  return (before, after) => {
+    const out = [], agents = new Map((after ?? []).map((a) => [a.id, a]));
+    for (const [id, { end, was, at }] of waiting) {
+      const today = agents.get(id)?.today, kind = grew(today, was, "failed") ? "missed" : grew(today, was, "ok") ? "done" : (today?.lastAt ?? null) !== (was?.lastAt ?? null) || now() - at > PENDING ? "stopped" : null;
+      if (kind) waiting.delete(id), out.push({ ...end, kind });
+    }
+    for (const end of finished(before, after)) end.kind ? out.push(end) : waiting.set(end.agentId, { end, was: agents.get(end.agentId).today, at: now() });
+    return out;
+  };
 }
 
 /** La phrase dite en arrivant. */

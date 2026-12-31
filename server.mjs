@@ -661,7 +661,7 @@ function tend() {
 const ending = new Map(); // agent → relecture prévue
 function harvest(id) {
   clearTimeout(ending.get(id));
-  ending.set(id, setTimeout(() => (ending.delete(id), today.reread(id).then(tend, () => {})), 2500));
+  ending.set(id, setTimeout(() => (ending.delete(id), today.reread(id).then(tend).then(broadcast, () => {})), 2500)); // un échec se dit aussi, sans attendre la lecture suivante
 }
 const catNames = createCatNames({ file: dataFile("cats.json", "CAT_FILE"), onChange: () => broadcast() });
 await catNames.load();
