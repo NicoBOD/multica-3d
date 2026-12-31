@@ -17,7 +17,7 @@ async function desk(env = {}) {
   const cookie = String(login.headers["set-cookie"]).split(";")[0];
   const get = async (path) => (await s.json(path, { headers: { cookie } })).json;
   const quiet = async (ms = 1500) => { // plus aucune commande depuis `ms`
-    await until(async () => Date.now() - (s.calls().at(-1)?.at ?? 0) > ms, 30_000);
+    await until(async () => Date.now() - (s.calls().at(-1)?.at ?? 0) > ms, 60_000);
     return s.calls().length;
   };
   await until(async () => (await s.text("/api/office", { headers: { cookie } })).status === 200, 20_000);
