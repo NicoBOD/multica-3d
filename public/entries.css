@@ -98,6 +98,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
   .tk-write:not(:focus-within):has(textarea:placeholder-shown):not(:has(.tk-tray > *)) .tk-tools { display: none; } /* rien d'écrit : une seule ligne */
 }
 @media (max-height: 520px) and (max-width: 560px) { body { --tabs: calc(46px + env(safe-area-inset-bottom)); } .topbar .views { padding-top: 2px; } }
+@media (max-width: 340px) { .topbar .lbl { overflow: visible; letter-spacing: -0.05em; } }
 @media (prefers-reduced-motion: reduce) { .tip.on { animation: none; } }
 
 /* Thèmes de contraste de Windows : les fonds de couleur disparaissent. Les couleurs du système les remplacent,

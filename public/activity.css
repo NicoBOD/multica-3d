@@ -179,10 +179,15 @@ body.replaying #stage:has(#nav-pad:not([hidden])) { --pad: 164px; }
   .rp-cap { order: 1; flex: 1 0 100%; }
 }
 @container deck (max-width: 480px) {
+  .rp-top { gap: 6px; }
+  .rp-top .segmented { flex: 0 1 auto; width: auto; }
+  .rp-top .segmented button { padding-inline: 4px; }
+  .rp-top [data-rp="close"] { margin-left: auto; }
   .rp-day { order: 1; flex: 1 0 100%; justify-content: space-between; }
   .rp-cap { display: -webkit-box; min-height: 2.9em; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .rp-hours span:nth-child(even) { display: none; }
 }
+@container deck (max-width: 320px) { .rp-top .segmented { order: 2; flex: 1 0 100%; max-width: none; } }
 .rp-line { position: relative; height: 40px; margin-top: 10px; }
 .rp-bins { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 1px; border-bottom: 1px solid var(--line-2); }
 .rp-bins i { flex: 1; border-radius: 2px 2px 0 0; background: var(--line-2); }
