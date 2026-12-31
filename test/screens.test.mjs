@@ -111,6 +111,19 @@ test("un lien vers un autre ticket, suivi depuis une fiche, l'ouvre, avec sa fl�
   $('#issue-detail [data-k="close"]').click();
 });
 
+test("depuis une fiche ticket, une tâche à programmer ou « À toi de jouer » ne s'ouvre pas derrière elle", async () => {
+  const { id } = (await json("/api/board")).issues[0], sheet = $("#issue-detail");
+  goTo(id), await until(() => text("#issue-detail .tk-title"));
+  $("#new-btn").click(), $$("#new-menu button").find((b) => /Programmer une tâche/.test(flat(b))).click();
+  await until(() => $('#sched-detail [name="agentId"]'));
+  assert.deepEqual([sheet.hidden, $("#sched-detail").hidden], [true, false]);
+  goTo(id), await until(() => text("#issue-detail .tk-title"));
+  $("#todo-btn").click();
+  assert.deepEqual([sheet.hidden, $("#todo").hidden], [true, false]);
+  $('#todo [data-td="close"]').click();
+  assert.deepEqual(wrong, []);
+});
+
 test("changer de page ou « Retour » ferme une fiche, jamais des changements pas enregistrés", async () => {
   const field = () => $('#sched-detail .sched-edit [name="title"]'), box = $("#sched-detail"), back = () => ((globalThis.location.hash = "#v=agenda"), globalThis.dispatchEvent(new Event("popstate")));
   $('[data-entry="auto"]').click(), $('[data-page="agenda"]').click();

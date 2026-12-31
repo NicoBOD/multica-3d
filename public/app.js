@@ -546,6 +546,8 @@ const issueDrawer = lazy(() => import("./ticket.js"), (m) => m.createTicketSheet
   onChanged: () => (refreshNow(), board.reload()),
   onRead: (i) => opened({ kind: "issue", id: i.id, key: i.identifier, title: i.title }), // en tête de la recherche rapide
 }), { close: nop, authChanged: nop, isOpen: false }, { onError });
+/** La fiche ticket couvre les autres : ce que l'on ouvre depuis le haut de la page s'y cacherait. */
+const uncover = () => issueDrawer.isOpen && issueDrawer.close();
 // Tema do cenário (⚙️): premium (padrão), orla clássica ou minimalista.
 $("#theme").value = office.theme;
 $("#theme").onchange = (e) => {
@@ -566,6 +568,7 @@ const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer
 
 function createSchedule() {
   if (!panel.auth.auth) return panel.login();
+  uncover();
   selectedId = schedId = null;
   changed();
   office.setSelected(null);
@@ -633,9 +636,9 @@ const todo = createTodoPanel($("#todo"), {
     $("#todo-btn").setAttribute("aria-label", n ? `À toi de jouer : ${more ? "plus de " : ""}${n} point${n > 1 ? "s" : ""}` : "À toi de jouer");
   },
 });
-const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => todo.open() });
+const notices = createNotices({ row: $("#notify-row"), input: $("#notify"), note: $("#notify-note"), getAuth: () => panel.auth, toast, onOpen: () => (uncover(), todo.open()) });
 // Sous une fiche ticket, la liste ne se verrait pas : la fiche lui laisse la place.
-$("#todo-btn").addEventListener("click", () => (issueDrawer.isOpen ? (issueDrawer.close(), todo.open()) : todo.toggle()));
+$("#todo-btn").addEventListener("click", () => (issueDrawer.isOpen ? (uncover(), todo.open()) : todo.toggle()));
 
 // ---------- discuter avec un agent, sans ticket ----------
 const chat = lazy(() => import("./chat.js"), (m) => m.createChat($("#chat"), {
@@ -1360,9 +1363,9 @@ const palette = createPalette({
       ...machines.map((m) => ({ key: `um:machine:${m}`, name: `Bâtiment de ${m}` })),
     ];
   },
-  onAgent: showAgent,
+  onAgent: (id) => (uncover(), showAgent(id)),
   onSchedule: (id) => {
-    selectSchedule(id);
+    uncover(), selectSchedule(id);
     if (view === "3d") office.focusSchedule(id);
   },
   onBuilding: (k) => setCampusValue(k),
@@ -1379,7 +1382,7 @@ const palette = createPalette({
   getLast: () => (data?.agents ?? []).map((a) => ({ type: "Discuter", icon: "message-circle", label: `Discuter avec ${a.name}`, run: () => chat.show(a.id) })),
   actions: () => [
     ...commands({ make: create, open: openPage, tool: (id) => (id === "list" ? (TOOLS.list.on.includes(view) || setView("2d"), setSidebar(true)) : bar.use(id)) }),
-    { icon: "hand", label: "À toi de jouer : ce qui attend ta réponse", run: () => todo.open() },
+    { icon: "hand", label: "À toi de jouer : ce qui attend ta réponse", run: () => (uncover(), todo.open()) },
     { icon: "clipboard-list", label: "Tableau du bureau : objectifs, blocages, tickets en cours", run: () => mural.open() },
     { icon: "clipboard-list", label: "Préparer mon Multica : actions rapides, tâches et étapes prêtes", run: () => prepareIt() },
     { icon: "layout-grid", label: "Changer de disposition : essentiel, développement, marketing, réseaux sociaux, serveurs", run: () => (setView("home"), chooseLayout($("[data-hm=layout]"))) },

@@ -161,6 +161,14 @@ test("service worker : un fichier à empreinte vient de la copie, et une nouvell
   assert.deepEqual([...w.store.keys()], ["/", "/pas-de-version.js"]);
 });
 
+test("service worker : la première page à empreinte efface les fichiers nus de la version d'avant", async () => {
+  const w = await worker(), nav = { mode: "navigate" };
+  w.store.set("/", page('<script type="module" src="/app.js"></script>')), w.store.set("/app.js", page("vieux", "text/javascript")), w.store.set("/brand/logo.svg", page("", "image/svg+xml"));
+  w.net = async () => page('<script type="module" src="/v-aaaaaaaaaa/app.js"></script>');
+  await w.get("/", nav);
+  assert.deepEqual([...w.store.keys()], ["/", "/brand/logo.svg"]);
+});
+
 test("service worker : un message illisible ou une adresse d'ailleurs donnent la notification neutre", async () => {
   const w = await worker();
   await w.push("{cassé"), await w.push(JSON.stringify({ title: "T", url: "https://ailleurs.test/" })), await w.push(JSON.stringify({ url: "//ailleurs.test" }));
