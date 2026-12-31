@@ -16,6 +16,7 @@ import { arrivals, lateness, merge } from "./ticket-read.js";
 import { createView, esc, late, patch, still, threadsOf } from "./ticket-view.js";
 import { isEnded } from "./statuses.js";
 import { createUndo } from "./undo.js";
+import { isOff } from "./work.js";
 import { ago, lasted, when } from "./when.js";
 
 const HELP = [["S", "Statut"], ["A", "Responsable"], ["P", "Priorité"], ["R", "Répondre au dernier message"], ["C", "Écrire un nouveau message"], ["Q", "Lancer une action rapide"], ["G", "Glisser une consigne à l’agent au travail"], ["E", "Suivre les exécutions"], ["Z", "Annuler la dernière action"], ["Ctrl + Entrée", "Envoyer"], ["Échap", "Fermer"]];
@@ -345,7 +346,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
   }
 
   // ---------- modifier ----------
-  const editor = createEditor({ get: () => d, render: () => (render(), composer?.refresh()), nameOf, portrait, people: () => folk, toast, undo, onChanged, reload });
+  const editor = createEditor({ get: () => d, render: () => (render(), composer?.refresh()), nameOf, portrait, people: () => folk, off: (w) => w?.type === "agent" && isOff(agentOf(w.id)), toast, undo, onChanged, reload });
   const more = createMore({
     get: () => d, nameOf, toast, onForm, onFull, once: editor.once,
     onRan: (i) => {

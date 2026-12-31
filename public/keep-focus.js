@@ -18,3 +18,11 @@ export function keepFocus(root, draw, ...instead) {
   next?.focus({ preventScroll: true });
   if (caret && next?.matches("input, textarea")) next.setSelectionRange(...caret);
 }
+
+/** Retient ce qui a la main, avant d'ouvrir une fiche. Rend de quoi la lui redonner, à lui ou à son remplaçant si la liste s'est redessinée. */
+export function holdFocus(doc = document) {
+  const at = doc.activeElement;
+  if (!at || at === doc.body) return () => {};
+  const key = at.id ? `#${CSS.escape(at.id)}` : Object.keys(at.dataset ?? {}).length ? keyOf(at) : null;
+  return () => (at.isConnected ? at : key && doc.querySelector(key))?.focus({ preventScroll: true });
+}

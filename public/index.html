@@ -192,9 +192,9 @@
           <button type="button" class="primary">J’ai compris</button>
         </div>
         <div id="feed" class="feed" hidden></div>
-        <div id="todo" class="drawer" hidden></div>
-        <div id="detail" class="drawer" hidden></div>
-        <div id="sched-detail" class="drawer" hidden></div>
+        <div id="todo" class="drawer" role="region" aria-labelledby="todo-titre" hidden></div>
+        <div id="detail" class="drawer" role="region" aria-labelledby="detail-nom" tabindex="-1" hidden></div>
+        <div id="sched-detail" class="drawer" role="region" aria-labelledby="sched-titre" tabindex="-1" hidden></div>
         <aside id="issue-detail" class="issue-detail" hidden></aside>
         <section id="chat" aria-label="Discuter avec un agent" hidden></section>
         <div id="error" role="status" hidden></div>

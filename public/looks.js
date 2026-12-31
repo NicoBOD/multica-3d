@@ -14,7 +14,9 @@ export const OUTFITS = {
   flamengo: { label: "Maillot du Flamengo", pants: 0x111111 },
 };
 export const SKINS = [0xf1c9a5, 0xffdbac, 0xe0ac69, 0xd9a066, 0xc68642, 0x8d5524];
+export const SKIN_NAMES = ["Peau claire", "Peau très claire", "Peau dorée", "Peau hâlée", "Peau mate", "Peau foncée"]; // dans l'ordre de SKINS
 export const HAIRS = [0x0f0f0f, 0x2b1b0e, 0x4a2c17, 0x8b5a2b, 0xb98b5b, 0xe5c07b, 0x6e6e6e, 0xb03a2e];
+export const HAIR_NAMES = ["Cheveux noirs", "Cheveux brun foncé", "Cheveux bruns", "Cheveux châtains", "Cheveux châtain clair", "Cheveux blonds", "Cheveux gris", "Cheveux roux"]; // dans l'ordre de HAIRS
 export const hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
 
 const cache = new Map();

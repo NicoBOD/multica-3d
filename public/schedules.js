@@ -5,9 +5,13 @@ import { api } from "./agent-panel.js";
 import { cronOfPick, cronOk, cronText, occurrences, pickOf, sameCron, splitTz } from "./cron.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { LOCALE, TZ } from "./locale.js";
+import { SILENT } from "./reach.js";
 import { canSee, guard } from "./readonly.js";
 import { statusLabel } from "./statuses.js";
-import { WAITS, isOff, offNote } from "./work.js";
+import { WAITS, busyOn, isOff, offNote } from "./work.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
+import { ask, typeIn } from "./pick.js";
+import { createUndo } from "./undo.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -187,6 +191,8 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
   let editing = false;
   let triggers = null;
   let start = {}; // ce que le formulaire montrait à l'ouverture : seul ce qui en diffère part
+  let back = null; // ce qui avait la main avant l'ouverture
+  const undo = createUndo({ toast });
   guard(el, getAuth);
   el.addEventListener("input", (e) => e.target.type !== "checkbox" && onPick(e.target));
   el.addEventListener("change", (e) => e.target.type === "checkbox" && onPick(e.target));
@@ -208,7 +214,7 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
   function renderCreate() {
     el.hidden = false;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
-      <h2>Nouvelle tâche planifiée</h2>
+      <h2 id="sched-titre">Nouvelle tâche planifiée</h2>
       <form class="sched-form"><div class="tpl-at"></div>
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" /></label>
         <label>Agent responsable<select name="agentId" required><option value="">Choisir…</option>${agentOptions()}</select></label>
@@ -339,7 +345,8 @@ ${esc(detail.raw.description)}</textarea></label>
     const trig = s.triggers.map((t) => (t.cron ? `<code>${esc(t.cron)}</code> ${esc(t.tz ?? "")}` : esc(t.kind))).join("<br>");
     const paused = s.status === "paused", off = paused ? ` disabled title="${DOWN}"` : "";
     let body;
-    if (!auth.enabled && !auth.read) body = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur.</p>`;
+    if (auth.unknown) body = `<p class="muted">${auth.unknown === "silent" ? SILENT : "Chargement…"}</p>`;
+    else if (!auth.enabled && !auth.read) body = `<p class="muted">L’historique et les actions sont désactivés sur ce serveur.</p>`;
     else if (!canSee(auth)) body = `<button type="button" class="primary wide" data-act="login">${icon("lock")} Se connecter pour voir l’historique et les actions</button>`;
     else if (!detail) body = `<p class="muted">Chargement…</p>`;
     else if (detail.error) body = `<p class="error">${esc(detail.error)}</p>`;
@@ -361,15 +368,15 @@ ${esc(detail.raw.description)}</textarea></label>
                 ${r.issue ? `<div class="run-what">${ticketHtml(r.issue)} <span class="muted small">(${esc(statusLabel(r.issue.status))})</span></div>` : ""}
                 ${r.failure ? `<div class="error small">${esc(r.failure)}</div>` : ""}
                 ${r.status === "failed" ? `<div class="run-actions">
-                  <button type="button" data-act="trigger"${off}>${icon("repeat-2")} Relancer</button>
-                  ${r.issue && !["done", "cancelled"].includes(r.issue.status) ? `<button type="button" class="primary" data-act="issue-done" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("circle-check")} Terminer le ticket</button>
-                  <button type="button" class="danger" data-act="issue-cancel" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("ban")} Annuler le ticket</button>` : ""}
+                  <button type="button"${r.acked ? "" : ' class="primary"'} data-act="trigger"${off}>${icon("repeat-2")} Relancer</button>
+                  ${r.issue && !["done", "cancelled"].includes(r.issue.status) ? `<button type="button" data-act="issue-done" data-was="${esc(r.issue.status)}" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("circle-check")} Terminer le ticket</button>
+                  <button type="button" class="danger" data-act="issue-cancel" data-was="${esc(r.issue.status)}" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("ban")} Annuler le ticket</button>` : ""}
                   <button type="button" data-act="ack" data-run="${r.id}" data-ack="${r.acked ? "0" : "1"}">${r.acked ? `${icon("undo-2")} Désarchiver l’échec` : `${icon("archive")} Archiver l’échec`}</button>
                 </div>` : ""}</div>`)
               .join("")
           : `<p class="muted">N’a pas encore tourné.</p>`}`;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
-      <h2>${esc(s.title)}</h2>
+      <h2 id="sched-titre">${esc(s.title)}</h2>
       <div class="meta"><span class="badge ${s.status}">${s.status === "active" ? "active" : "en pause"}</span> Tâche planifiée · ${s.mode === "create_issue" ? "crée un ticket à chaque exécution" : "exécute seulement (sans ticket)"}</div>
       <dl class="facts">
         <dt>Responsable</dt><dd>${a ? `<a href="#" data-act="agent">${esc(a.name)}</a> <small class="muted">${esc(a.machine)}${offNote(a)}</small>` : esc(ownerOf(s, new Map()) ?? "—")}</dd>
@@ -410,12 +417,6 @@ ${esc(detail.raw.description)}</textarea></label>
     else if (!triggers) el.querySelector(".trigs").innerHTML = `<p class="error">Les horaires n’ont pas pu être lus. Rouvre « Modifier » pour réessayer.</p>`;
   }
   /** Relit la fiche après un geste, sauf si une autre s'est ouverte ou si « Modifier » a commencé entre-temps. */
-  function reload(want) {
-    if (want !== id || editing) return;
-    detail = null;
-    render();
-    load();
-  }
   function edit() {
     editing = true;
     triggers = null;
@@ -423,16 +424,25 @@ ${esc(detail.raw.description)}</textarea></label>
     return loadTriggers();
   }
 
-  async function run(fn, msg) {
+  /** `undoing` défait l'action ; il est alors proposé huit secondes. */
+  async function run(fn, msg, undoing = null) {
     try {
       await fn();
-      toast(msg);
+      if (undoing) undo.offer(msg, async () => (await run(undoing, "Action annulée.")) && reread());
+      else toast(msg);
       onChanged();
       return true;
     } catch (err) {
       toast(err.message, false);
       return false;
     }
+  }
+
+  function reread() {
+    if (!id || id === "new" || editing) return; // la fiche a changé entre-temps
+    detail = null;
+    render();
+    load();
   }
 
   el.addEventListener("click", async (e) => {
@@ -451,37 +461,42 @@ ${esc(detail.raw.description)}</textarea></label>
     }
     if (act === "ack") {
       const on = b.dataset.ack === "1";
-      if (await run(() => api("/api/acks", { id: b.dataset.run, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.")) reload(want);
+      if (await run(() => api("/api/acks", { id: b.dataset.run, ack: on }), on ? "Échec archivé : il ne figure plus en attente." : "Échec désarchivé.")) reread();
       return;
     }
+    // Ce qui se défait part tout de suite, avec « Annuler » dans le message ; le reste passe par une question.
     if (act === "issue-done" || act === "issue-cancel") {
-      const status = act === "issue-done" ? "done" : "cancelled";
-      if (!confirm(`${status === "done" ? "Terminer" : "Annuler"} ${b.dataset.label}?`)) return;
-      if (await run(() => api(`/api/issues/${b.dataset.issue}/status`, { status }), `${b.dataset.label} ${status === "done" ? "terminé" : "annulé"}.`)) reload(want);
-      return;
+      const done = act === "issue-done", to = (status, more) => api(`/api/issues/${b.dataset.issue}/status`, { status, ...more });
+      const go = async () => (await run(() => to(done ? "done" : "cancelled"), `${b.dataset.label} ${done ? "terminé" : "annulé"}.`, () => to(b.dataset.was, { noStart: true }))) && reread();
+      const busy = busyOn(getData().agents, b.dataset.issue);
+      if (!busy) return go();
+      return ask(b, { text: `${busy.name} travaille encore sur ${b.dataset.label}`, hint: "Changer le statut n’arrête pas forcément son travail.", choices: [{ label: `${done ? "Terminer" : "Annuler"} le ticket`, run: go }] });
+    }
+    if (act === "pause" || act === "resume") {
+      const pause = act === "pause", sid = id;
+      const to = async (status) => (await api(`/api/schedules/${sid}/status`, { status }), (s.status = status));
+      b.disabled = true;
+      await run(() => to(pause ? "paused" : "active"), pause ? "Tâche mise en pause." : "Tâche reprise.", () => to(pause ? "active" : "paused"));
+      return reread();
     }
     if (act === "trig-del") {
       const tid = b.closest("form").dataset.trig;
-      if (!confirm("Supprimer cet horaire ?")) return;
-      if (await run(() => api(`/api/schedules/${id}/triggers/${tid}/delete`, {}), "Horaire supprimé.")) loadTriggers(tid);
-      return;
+      return ask(b, { text: "Supprimer cet horaire ?", hint: "La tâche ne partira plus à cette heure-là.", choices: [
+        { label: "Supprimer l’horaire", tone: "danger", run: async () => (await run(() => api(`/api/schedules/${want}/triggers/${tid}/delete`, {}), "Horaire supprimé.")) && loadTriggers(tid) },
+      ] });
     }
     if (act === "delete") {
-      const typed = prompt(`Supprimer efface la tâche "${s.title}" et ses horaires. Pour confirmer, tape SUPPRIMER :`);
-      if (typed !== "SUPPRIMER") return typed !== null && toast("La confirmation ne correspond pas ; rien n’a été supprimé.", false);
-      if (await run(() => api(`/api/schedules/${id}/delete`, {}), "Tâche planifiée supprimée.") && want === id) onClose();
-      return;
+      return typeIn(b, {
+        title: `Supprimer « ${s.title} » ?`, hint: "La tâche et ses horaires sont effacés pour de bon. Pour confirmer, tape SUPPRIMER.", verb: "Supprimer la tâche", tone: "danger",
+        read: (typed) => (typed === "SUPPRIMER" ? { value: typed } : { why: "Ce n’est pas le bon mot : rien n’a été supprimé." }),
+        onSave: async () => (await run(() => api(`/api/schedules/${want}/delete`, {}), "Tâche planifiée supprimée.")) && want === id && onClose(),
+      });
     }
-    const ask = { trigger: `Lancer "${s.title}" maintenant?`, pause: `Mettre en pause "${s.title}"? Elle s’arrête jusqu’à ce que tu la reprennes.`, resume: `Reprendre "${s.title}"?` }[act];
-    if (!ask || !confirm(ask)) return;
-    b.disabled = true;
+    if (act !== "trigger") return;
     const waits = isOff(getData().agents.find((x) => x.id === s.agentId));
-    const okRun = await run(
-      () => (act === "trigger" ? api(`/api/schedules/${id}/trigger`, {}) : api(`/api/schedules/${id}/status`, { status: act === "pause" ? "paused" : "active" })),
-      act === "trigger" ? (waits ? `Exécution demandée. ${WAITS}` : "Exécution lancée ; l’agent va commencer.") : act === "pause" ? "Tâche mise en pause." : "Tâche reprise.",
-    );
-    if (okRun && act !== "trigger") s.status = act === "pause" ? "paused" : "active";
-    reload(want);
+    ask(b, { text: `Lancer « ${s.title} » maintenant ?`, hint: waits ? WAITS : "L’agent se met au travail tout de suite. Cela consomme.", choices: [
+      { label: "Lancer maintenant", tone: "primary", run: async () => (await run(() => api(`/api/schedules/${want}/trigger`, {}), waits ? `Exécution demandée. ${WAITS}` : "Exécution lancée ; l’agent va commencer."), reread()) },
+    ] });
   });
 
   el.addEventListener("submit", async (e) => {
@@ -503,7 +518,7 @@ ${esc(detail.raw.description)}</textarea></label>
         const { title, agentId, mode } = body;
         if (s) Object.assign(s, title ? { title } : {}, agentId ? { agentId, squadId: null } : {}, mode ? { mode } : {});
         if (f.isConnected) editing = false; // sinon une autre fiche a été ouverte pendant l'envoi
-        reload(want);
+        if (want === id) reread();
       }
     } else if (f.classList.contains("trig")) {
       const body = trigDiff(f);
@@ -528,9 +543,16 @@ ${esc(detail.raw.description)}</textarea></label>
         editing = false;
         triggers = null;
       }
+      const inside = el.contains(document.activeElement);
+      if (next && !inside) back = holdFocus();
       id = next;
-      if (!id) return void (el.hidden = true);
+      if (!id) {
+        el.hidden = true;
+        if (inside) back?.();
+        return void (back = null);
+      }
       render();
+      if (!inside && !el.hidden) el.focus({ preventScroll: true });
       if (id !== "new" && canSee(getAuth()) && !detail) load();
     },
     create() {
@@ -538,7 +560,7 @@ ${esc(detail.raw.description)}</textarea></label>
     },
     refresh() {
       // Une tâche tout juste créée peut n'arriver qu'ici : sa fiche attendait, cachée.
-      if (id && id !== "new" && (!editing || el.hidden)) render();
+      if (id && id !== "new" && (!editing || el.hidden)) keepFocus(el, render);
     },
     authChanged() {
       detail = null;
