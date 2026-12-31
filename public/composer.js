@@ -190,7 +190,8 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
     },
     /** Les noms ou les exécutions ont changé : seule la phrase « qui travaille » se met à jour. */
     refresh() {
-      if (mode.kind !== "guide" || context().runs.some((r) => r.live && r.id === mode.run.id)) return sync();
+      // Une consigne en route garde sa place : déplacée maintenant, elle resterait dans le champ une fois envoyée.
+      if (sender.busy || mode.kind !== "guide" || context().runs.some((r) => r.live && r.id === mode.run.id)) return sync();
       // L'exécution vient de finir : la consigne en cours devient un message ordinaire, sans rien perdre.
       const text = field.value, files = tray.files, focus = document.activeElement === field;
       dropDraft(keyOf()), stock.delete(keyOf()); // elle change de place : la prochaine consigne part d'un champ vide

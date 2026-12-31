@@ -20,7 +20,15 @@ export function filterOptions(options, q) {
 export const closePick = () => open?.close();
 export const pickOpen = () => Boolean(open);
 
+/** La fiche a pu se redessiner depuis l'appui : le même bouton, celui qui est à l'écran maintenant. */
+export function onScreen(anchor) {
+  const { k, id, n } = anchor?.dataset ?? {};
+  if (!k || anchor.isConnected) return anchor;
+  return document.querySelector(Object.entries({ k, id, n }).map(([name, v]) => (v === undefined ? "" : `[data-${name}="${CSS.escape(v)}"]`)).join("")) ?? anchor;
+}
+
 function popup(anchor, cls, { onClose = () => {} } = {}) {
+  anchor = onScreen(anchor);
   open?.close();
   const box = document.createElement("div"), back = document.activeElement;
   box.className = `tk-pop ${cls}`;

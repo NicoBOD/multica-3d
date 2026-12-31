@@ -90,7 +90,7 @@ function listAt(lines, start, depth) {
   const first = ITEM.exec(lines[start]), base = first[1].length, ordered = first[3] !== undefined, items = [];
   let i = start, last = -1, empty = false;
   for (; i < lines.length; i++) {
-    const l = lines[i], inner = margin(l) >= base + 2;
+    const l = lines[i], inner = margin(l) >= base + 2 || (l[base] === "\t" && margin(l) > base); // une tabulation vaut un retrait
     if (!l.trim()) {
       empty = true;
       continue;
@@ -102,6 +102,11 @@ function listAt(lines, start, depth) {
       if ((m[3] !== undefined) !== ordered || (n === 1 && last > 1)) break;
       items.push({ n: ordered && n !== last ? n : null, width: base + l.slice(m[1].length).length - m[5].length, text: m[5], rest: [] });
       last = n;
+      const mark = FENCE.exec(m[5]); // un bloc de code ouvert sur la ligne même du point
+      if (mark) {
+        const end = Math.min(lines.length - 1, fenceEnd(lines, i, mark[2] ?? mark[3]));
+        items.at(-1).rest = lines.slice(i + 1, end + 1), (i = end);
+      }
     } else if (inner) {
       if (empty) items.at(-1).rest.push("");
       const mark = FENCE.exec(l), end = mark ? Math.min(lines.length - 1, fenceEnd(lines, i, mark[2] ?? mark[3])) : i;
@@ -113,7 +118,7 @@ function listAt(lines, start, depth) {
   let next = 1;
   const html = items.map(({ n, width, text, rest }, k) => {
     const skip = Math.min(width, margin(rest.find((l) => l.trim()) ?? "")), box = /^\[([ xX])\]\s+(.*)$/.exec(text);
-    const body = blocks(rest.map((l) => l.slice(Math.min(skip, margin(l)))), depth + 1, [box ? box[2] : text]);
+    const inside = rest.map((l) => l.slice(Math.min(skip, margin(l)))), body = FENCE.test(text) ? blocks([text, ...inside], depth + 1) : blocks(inside, depth + 1, [box ? box[2] : text]);
     const value = k && n !== null && n !== next ? ` value="${n}"` : "";
     next = (n ?? next) + 1;
     return `<li${value}>${box ? `<input type="checkbox" disabled${box[1] === " " ? "" : " checked"}> ` : ""}${body}</li>`;

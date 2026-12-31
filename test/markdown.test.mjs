@@ -42,6 +42,8 @@ test("les listes gardent leurs numéros et leurs niveaux", () => {
   assert.equal(body("- [ ] à faire\n- [x] fait"), '<ul><li><input type="checkbox" disabled> à faire</li><li><input type="checkbox" disabled checked> fait</li></ul>');
   assert.equal(body("> - a\n> - b"), "<blockquote><ul><li>a</li><li>b</li></ul></blockquote>");
   assert.equal(body("> un\n> deux"), "<blockquote>un<br>deux</blockquote>");
+  assert.equal(body("1. a\n\t- b\n\t\t- c\n2. d"), "<ol><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ol>"); // retrait par tabulation
+  assert.equal(body("- ```sh\n  ls\n  ```\n- b\n\nfin"), "<ul><li><pre>ls</pre></li><li>b</li></ul><p>fin</p>"); // code dès la ligne du point
 });
 
 test("tableaux : barre protégée ou dans du code, ligne de tirets, sans barres au bord, retour à la ligne", () => {

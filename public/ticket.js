@@ -350,7 +350,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     get: () => d, nameOf, toast, onForm, onFull, once: editor.once,
     onRan: (i) => {
       onChanged();
-      if (d?.issue?.id === i.id) showTab("talk"), load({ around: true });
+      if (i && d?.issue?.id === i.id) showTab("talk"), load({ around: true }); // la fiche a pu être fermée
     },
   });
   // ---------- répondre en un clic ----------
@@ -416,19 +416,22 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       <div class="tk-acts"><button type="button" class="primary" data-e="save">${icon("save")}<span>Enregistrer</span></button><button type="button" data-e="quit">Annuler</button><button type="button" data-e="file">${icon("paperclip")}<span>Joindre</span></button><small class="muted">Mise en forme : **gras**, ## titre, - liste</small></div></div>`;
     const box = parts.about.firstElementChild, f = box.querySelector("textarea"), err = box.querySelector(".error"), save = box.querySelector("[data-e=save]");
     f.value = draft?.text ?? was;
-    let aside = null; // le brouillon mis de côté pendant qu'on regarde la version actuelle
+    // Un brouillon repris et la version actuelle se gardent côte à côte : écrire dans l'une ne perd pas l'autre.
+    let other = draft && { text: was, from: { revision: i.revision, text: was } }, resumed = true;
+    const store = () => {
+      const x = f.value !== was ? { text: f.value, from } : other;
+      if (!x || x.text === was) dropDraft(key);
+      else if (draftOf(key) !== x.text) keepDraft(key, x.text, x.from); // seulement regardé, il garde sa date
+    };
     const swap = (b) => {
-      if (aside === null) (aside = f.value), (f.value = was), (from = { revision: i.revision, text: was });
-      else (f.value = aside), (aside = null), (from = draft.from);
-      b.textContent = aside === null ? "Voir la version actuelle" : "Revenir à mon brouillon";
-      f.focus({ preventScroll: true });
+      const shown = { text: f.value, from };
+      (f.value = other.text), (from = other.from), (other = shown), (resumed = !resumed);
+      b.textContent = resumed ? "Voir la version actuelle" : "Revenir à mon brouillon";
+      store(), f.focus({ preventScroll: true });
     };
     const tray = createTray({ tray: box.querySelector(".tk-tray"), field: f, drop: box, toast });
     const end = () => (editing.delete("desc"), (parts.about.sig = null), render(), parts.about.querySelector("[data-k=desc]")?.focus({ preventScroll: true }));
-    f.addEventListener("input", () => {
-      if (aside !== null) (aside = null), box.querySelector(".tk-resumed").remove(); // il écrit sur la version actuelle : le brouillon laisse la place
-      f.value === was ? dropDraft(key) : keepDraft(key, f.value, from);
-    });
+    f.addEventListener("input", store);
     f.addEventListener("keydown", (e) => {
       if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), f.value === was ? end() : box.querySelector("[data-e=quit]").focus();
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save.click();
@@ -437,7 +440,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       const what = e.target.closest("[data-e]")?.dataset.e;
       if (what === "file") tray.choose();
       if (what === "swap") swap(e.target.closest("button"));
-      if (what === "quit") f.value === was && !tray.files.length ? (aside === null && dropDraft(key), end()) : ask(e.target.closest("button"), { text: f.value === was ? "Fermer sans joindre le fichier ?" : "Abandonner tes changements ?", choices: [{ label: "Continuer à écrire", run: () => f.focus() }, { label: "Abandonner", tone: "danger", run: () => (dropDraft(key), end()) }] });
+      if (what === "quit") f.value === was && !tray.files.length ? (store(), end()) : ask(e.target.closest("button"), { text: f.value === was ? "Fermer sans joindre le fichier ?" : "Abandonner tes changements ?", choices: [{ label: "Continuer à écrire", run: () => f.focus() }, { label: "Abandonner", tone: "danger", run: () => ((f.value = was), store(), end()) }] });
       if (what !== "save" || save.disabled) return;
       const sent = f.value, text = sent.trim();
       if (!text && was.trim()) return void ((err.hidden = false), (err.textContent = "Multica ne sait pas vider une description d’ici : laisse au moins un mot."));
@@ -448,7 +451,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       try {
         await reload.during((async () => {
           if (wrote) await act("issue-describe", { id: i.id, description: text, ...(from.revision ? { revision: from.revision } : {}) }), (saved = true);
-          if (aside === null && draftOf(key) === sent) dropDraft(key); // écrit pendant l'envoi : ce n'est pas ce qui vient de partir
+          if (draftOf(key) === sent) dropDraft(key); // écrit pendant l'envoi : ce n'est pas ce qui vient de partir
           if (tray.files.length) await api(`/api/ticket/${encodeURIComponent(i.id)}/files`, { files: await uploadAll(tray.files) });
         })());
         if (here()) end();
@@ -457,7 +460,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       } catch (e2) {
         const why = e2.message.replace(/^Échec : /, "").replace(/[\s.]*$/, ""), half = saved && wrote;
         // Le texte est déjà dans Multica : le prochain essai n'envoie que le fichier.
-        if (half) (was = sent), box.querySelector(".tk-resumed")?.remove(), onChanged(), await load();
+        if (half) (was = sent), (other = null), box.querySelector(".tk-resumed")?.remove(), onChanged(), await load();
         if (half && d?.issue?.id === i.id) from = { revision: d.issue.revision, text: was };
         if (half) back();
         const says = half ? `La description est enregistrée, mais pas le fichier : ${why}.` : !wrote ? `Le fichier n’est pas joint : ${why}.` : `Pas enregistré : ${why}. Ton texte est gardé.`;
@@ -486,10 +489,10 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
       b.disabled = true;
       try {
         await act("issue-create", { title, parent: i.identifier ?? i.id, status: "todo", ...(i.projectId ? { project: i.projectId } : {}) });
-        dropDraft(key), (f.value = "");
+        if (f.value.trim() === title) dropDraft(key), (f.value = ""); // le titre suivant, déjà commencé, reste
         onChanged();
         const a = await api(`/api/ticket/${encodeURIComponent(i.id)}/around`);
-        if (d?.issue?.id === i.id) {
+        if (d?.issue?.id === i.id && form.isConnected) {
           d.around = a;
           // La liste se met à jour sous le champ, sans le redessiner.
           const next = document.createElement("div");

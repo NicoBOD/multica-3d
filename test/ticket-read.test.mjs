@@ -88,6 +88,13 @@ test("changer de statut : on n'attend que si un agent peut démarrer, et le dern
   arrive({ parked: ["backlog"], flow: [] });
   await Promise.all(all);
   assert.deepEqual(sent, ["done", "in_progress"]);
+  // un choix fait sur un autre ticket ne retire pas celui qui attend encore
+  const wait = (id) => Object.assign(data, { issue: { id, identifier: id, status: "blocked", who: agent, projectId: "p" }, around: null, aroundReady: new Promise((ok) => (arrive = ok)) });
+  sent.length = 0, wait("un");
+  const first = editor.setStatus("in_progress"), go = arrive;
+  wait("deux"), editor.setStatus("done"), go({ parked: ["backlog"], flow: [] });
+  await first;
+  assert.deepEqual(sent, ["done", "in_progress"]);
   globalThis.fetch = real;
 });
 

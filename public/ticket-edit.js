@@ -2,7 +2,7 @@
 // et « Annuler » reste proposé huit secondes. Un agent ne se lance jamais sans qu'on l'ait dit.
 import { api } from "./agent-panel.js";
 import { starterOf } from "./mentions.js";
-import { ask, pick, typeIn } from "./pick.js";
+import { ask, onScreen, pick, typeIn } from "./pick.js";
 import { isEnded, statusClass, statusLabel, statusOptions } from "./statuses.js";
 import { PRIORITY, prio, propText } from "./ticket-view.js";
 import { plainDay, quickDays, readDay, todayIs } from "./when.js";
@@ -64,9 +64,9 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
   const here = () => get().issue, id = () => here().id, label = () => here().identifier;
 
   // ---------- statut ----------
-  let turn = 0; // le dernier statut demandé : un choix plus récent remplace celui qui attend encore
+  let turn = null; // le dernier statut demandé : un choix plus récent, sur le même ticket, remplace celui qui attend encore
   async function setStatus(to, anchor) {
-    const i = here(), from = i.status, mine = ++turn;
+    const i = here(), from = i.status, mine = (turn = { id: i.id });
     if (to === from) return;
     const live = get().runs.filter((r) => r.live);
     let { around } = get();
@@ -75,7 +75,7 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
       anchor?.setAttribute("aria-busy", "true");
       around = await get().aroundReady;
       anchor?.removeAttribute("aria-busy");
-      if (mine !== turn) return;
+      if (mine !== turn && turn.id === i.id) return;
     }
     const go = (noStart) => change(i, { status: to }, () => act("issue-status", { id: i.id, status: to, noStart }), {
       say: `${i.identifier} : ${statusLabel(to)}.`, ...(noStart ? { back: () => act("issue-status", { id: i.id, status: from, noStart: true }) } : {}),
@@ -164,13 +164,13 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
       onPick(o) {
         if (o.value !== "cal") return onPick(o.value || null);
         const input = Object.assign(document.createElement("input"), { type: "date", value: value ?? today, min: "1900-01-01", max: "2199-12-31", className: "tk-cal" });
-        const r = anchor.getBoundingClientRect();
+        const r = onScreen(anchor).getBoundingClientRect();
         input.style.left = `${r.left}px`, (input.style.top = `${r.bottom}px`);
         document.body.append(input);
         dateOnce(input, (d) => {
           const good = d && input.validity.valid, left = document.activeElement === input;
           input.remove();
-          if (left && anchor.isConnected) anchor.focus({ preventScroll: true });
+          if (left) onScreen(anchor).focus({ preventScroll: true });
           if (d !== null && !good) toast("Date incomplète : rien n’a changé.", false);
           else if (d && d !== (value ?? null)) onPick(d);
         });
