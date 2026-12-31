@@ -431,7 +431,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
   const here = (id = itemId) => (!section ? "" : section.pages ? path(section.id, tab) : path(section.id, id, id && id === itemId ? tab : null));
 
   function go(place, { focus = false } = {}) {
-    let [sid, id = null, tid = null] = String(place ?? "").split("/").map((x) => decodeURIComponent(x));
+    const [sid, id = null, tid = null] = String(place ?? "").split("/").map((x) => decodeURIComponent(x));
     const s = sectionOf(sid) ?? section ?? catalog.sections[0];
     const changed = s !== section;
     section = s;
@@ -440,7 +440,6 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       itemId = null;
       tab = s.pages.find((p) => p.id === id)?.id ?? s.pages[0].id;
     } else {
-      if (id && s.sheet === "schedule") onSchedule(id), (id = null); // l'ancienne adresse d'une tâche planifiée
       itemId = id;
       if (!id) announce.of = null;
       tab = s.tabs?.find((t) => t.id === tid && t.read)?.id ?? s.tabs?.[0].id ?? null;

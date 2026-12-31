@@ -326,7 +326,7 @@ function setView(v, place) {
 function leaveSheets(to) {
   to ??= "";
   if (selectedId && !to.startsWith(`agents/${selectedId}`)) panel.dirty ? sayKept() : select(null);
-  if (sched.id && !to.startsWith(`planifiees/${sched.id}`)) sched.dirty ? sayKept() : selectSchedule(null);
+  if (sched.id) sched.dirty ? sayKept() : selectSchedule(null);
 }
 const sayKept = () => toast("Cette fiche reste ouverte : tes changements n’y sont pas enregistrés.", false);
 /** « Aller au contenu » : saute les barres et la liste, vers la vue affichée. */

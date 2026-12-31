@@ -218,10 +218,8 @@ test("fiche d'une tâche planifiée : projet, membres, et tous les départs sans
   const runs = Array.from({ length: 30 }, (_, k) => ({ id: `r${k}`, status: "completed", issue_id: `i${k}` }));
   const { call, calls } = await desk({ answers: { "autopilot get": { autopilot: { id: ID, title: "T", assignee_type: "squad", assignee_id: TRIG, project_id: "p1", subscribers: [{ user_id: "m1" }], pause_reason: "Trop d’échecs" } }, "autopilot runs": { runs }, "issue get": { id: "i", identifier: "ABC-1", title: "X", status: "done" } } });
   const some = (await call(`/api/schedules/${ID}`)).body;
-  assert.deepEqual([some.worker, some.project, some.subscribers, some.pauseReason, some.runs.length, some.more], [`squad:${TRIG}`, "p1", ["m1"], "Trop d’échecs", 12, true]);
-  calls.length = 0;
-  const every = (await call(`/api/schedules/${ID}?all`)).body;
-  assert.deepEqual([every.runs.length, every.more, every.runs[29].issueId, every.runs[29].issue], [30, false, "i29", null]);
+  assert.deepEqual([some.worker, some.project, some.subscribers, some.pauseReason, some.runs.length], [`squad:${TRIG}`, "p1", ["m1"], "Trop d’échecs", 30]);
+  assert.deepEqual([some.runs[29].issueId, some.runs[29].issue], ["i29", null]);
   assert.equal(calls.filter((c) => c[0] === "issue").length, 12);
 });
 

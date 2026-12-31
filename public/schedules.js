@@ -188,7 +188,7 @@ function onPick(target) {
 
 // ---------- painel da tarefa ----------
 
-const DRAFTS = ["title", "worker", "description", "mode", "titleTemplate", "cron"];
+const DRAFTS = ["title", "worker", "description", "mode", "titleTemplate", "cron", "project", "tz"], FEW = 12; // FEW : les départs montrés d'abord
 const DOWN = "Multica ne lance pas une tâche en pause : reprends-la d’abord.";
 
 export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onAgent, onProject = () => {}, onForm = () => {}, toast, onChanged = () => {} }) {
@@ -197,8 +197,9 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
   let editing = false;
   let triggers = null;
   let start = {}; // ce que le formulaire montrait à l'ouverture : seul ce qui en diffère part
-  let calls = null; // les appels extérieurs reçus, lus quand on les déplie : { items } ou { error }
-  const names = {}; // projets et membres, par identifiant, lus seulement si la tâche en a
+  let starts = null; // ce qui la lance, lu quand on le déplie : { items, calls } ou { error }
+  let every = false; // tous ses départs, pas seulement les douze derniers
+  const names = {}; // projets et membres, par identifiant, lus seulement si la tâche en a ; false : illisibles
   let back = null; // ce qui avait la main avant l'ouverture
   const undo = createUndo({ toast });
   guard(el, getAuth);
@@ -214,11 +215,11 @@ export function createScheduleDrawer(el, { getData, getAuth, login, onClose, onA
       .map((a) => `<option value="agent:${a.id}"${`agent:${a.id}` === sel ? " selected" : ""}>${esc(a.name)} · ${esc(a.machine)}${offNote(a)}</option>`)
       .join("");
   /** Le responsable d'aujourd'hui, quand la liste des agents ne le contient pas : sans lui, le premier de la liste serait choisi. */
-  const otherOwner = (v, s) => (!v.worker || (getData()?.agents ?? []).some((a) => `agent:${a.id}` === v.worker) ? "" : `<option value="${esc(v.worker)}" selected>${esc((s && ownerOf(s, new Map())) ?? "Responsable actuel, absent de la liste")}</option>`);
+  const otherOwner = (v, s) => (!s || (getData()?.agents ?? []).some((a) => `agent:${a.id}` === v.worker) ? "" : `<option value="${esc(v.worker)}" selected>${esc((s && ownerOf(s, new Map())) ?? "Responsable actuel, absent de la liste")}</option>`);
   /** Les réglages d'une tâche : le même formulaire pour en créer une et pour la modifier. `v` : ses valeurs ; `s` : la tâche, si elle existe. */
   const fieldsHtml = (v, s = null, more = "") => `
         <label>Titre<input name="title" required maxlength="200" placeholder="Ex. : Rapport hebdomadaire des prospects" value="${esc(v.title)}" /></label>
-        <label>Responsable<select name="worker" required>${s ? "" : `<option value="">Choisir…</option>`}${otherOwner(v, s)}${agentOptions(v.worker)}</select></label>
+        <label>Responsable<select name="worker"${s ? "" : " required"}>${s ? "" : `<option value="">Choisir…</option>`}${otherOwner(v, s)}${agentOptions(v.worker)}</select></label>
         <label>Consignes<textarea name="description" rows="8" ${s ? "" : "required "}placeholder="Ce que l’agent doit faire à chaque exécution">
 ${esc(v.description)}</textarea></label>
         <div class="grid2">
@@ -226,10 +227,10 @@ ${esc(v.description)}</textarea></label>
           <label>Titre des tickets<input name="titleTemplate" maxlength="200" placeholder="Rapport {{date}}" value="${esc(v.titleTemplate)}" /></label>
         </div>
         ${more}
-        <details class="x-extra"${v.project || v.subscribers?.length ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>
-          <label>Projet<select name="project"><option value="">Aucun</option>${v.project ? `<option value="${esc(v.project)}" selected>Projet actuel</option>` : ""}</select></label>
+        <details class="x-extra"${v.project || v.subscribers?.length || (!s && v.tz !== TZ) ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>
+          <label>Projet<select name="project"><option value="">Aucun</option>${v.project ? `<option value="${esc(v.project)}" selected>Projet actuel</option>` : ""}</select></label><div data-projects hidden></div>
           <div class="sched-who" role="group" aria-label="Membres prévenus"><b>Membres prévenus</b><div data-who><p class="muted small">Chargement…</p></div></div>
-          ${s ? "" : `<label>Fuseau horaire<input name="tz" value="${esc(TZ)}" placeholder="Europe/Paris" autocomplete="off" spellcheck="false" /></label>`}
+          ${s ? "" : `<label>Fuseau horaire<input name="tz" value="${esc(v.tz)}" placeholder="Europe/Paris" autocomplete="off" spellcheck="false" /></label>`}
         </div></details>`;
   /** Les listes lues à Multica arrivent après le formulaire : rien de ce qui y est déjà choisi ne bouge. */
   function fillLists(form, v) {
@@ -239,52 +240,50 @@ ${esc(v.description)}</textarea></label>
       const was = v.kept?.worker;
       if (was && !f.value && [...f.options].some((x) => x.value === was)) f.value = was;
     }, () => {}); // sans elles, les agents restent
-    const more = form.querySelector(".x-extra"), who = form.querySelector("[data-who]");
-    let read = false;
+    const more = form.querySelector(".x-extra"), who = form.querySelector("[data-who]"), trouble = form.querySelector("[data-projects]");
+    const again = (say) => `<p class="error small">${say}</p><button type="button" data-lists>Réessayer</button>`;
+    let asked = null, hired = null; // projets et membres : demandés, sauf échec
     const fill = () => {
-      if (read || !more.open) return;
-      read = true;
-      const lost = (box, say) => () => ((read = false), (box.innerHTML = `<p class="error small">${say}</p><button type="button" data-lists>Réessayer</button>`));
-      choices("projects").then((list) => {
+      if (!more.open) return;
+      asked ??= choices("projects").then((list) => {
         const f = form.elements.project, now = f.value;
         f.innerHTML = `<option value="">Aucun</option>${now && !list.some((o) => o.value === now) ? `<option value="${esc(now)}">Projet actuel, absent de la liste</option>` : ""}${list.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}`;
-        f.value = now;
-      }, () => {});
-      choices("members").then((list) => {
+        (f.value = now), (trouble.hidden = true);
+      }, () => ((asked = null), (trouble.innerHTML = again("Les projets n’ont pas pu être lus.")), (trouble.hidden = false)));
+      hired ??= choices("members").then((list) => {
         const on = new Set(v.subscribers ?? []), gone = [...on].filter((x) => !list.some((o) => o.value === x));
-        who.innerHTML = list.map((o) => `<label class="check inline"><input type="checkbox" name="subscriber" value="${esc(o.value)}"${on.has(o.value) ? " checked" : ""} /> ${esc(o.label)}</label>`).join("")
-          + gone.map((x) => `<label class="check inline"><input type="checkbox" name="subscriber" value="${esc(x)}" checked /> Membre absent de la liste</label>`).join("") || `<p class="muted small">Personne d’autre dans cet espace.</p>`;
-      }, lost(who, "Les membres n’ont pas pu être lus."));
+        who.innerHTML = [...list, ...gone.map((x) => ({ value: x, label: "Membre absent de la liste" }))].map((o) => `<label class="check inline"><input type="checkbox" name="subscriber" value="${esc(o.value)}"${on.has(o.value) ? " checked" : ""} /> ${esc(o.label)}</label>`).join("") || `<p class="muted small">Personne d’autre dans cet espace.</p>`;
+      }, () => ((hired = null), (who.innerHTML = again("Les membres n’ont pas pu être lus."))));
     };
     more.addEventListener("toggle", fill);
-    who.addEventListener("click", (e) => e.target.closest("[data-lists]") && fill());
+    more.addEventListener("click", (e) => e.target.closest("[data-lists]") && fill());
     fill();
   }
   const peopleOf = (form) => [...form.querySelectorAll('[name="subscriber"]:checked')].map((x) => x.value).sort().join();
   /** Les valeurs du formulaire. Les membres n'y sont qu'une fois leur liste lue : absents, ils ne changent pas. */
   const valuesOf = (form) => ({
-    ...Object.fromEntries([...DRAFTS, "project"].filter((n) => form.elements[n]).map((n) => [n, form.elements[n].value])),
+    ...Object.fromEntries(DRAFTS.filter((n) => form.elements[n]).map((n) => [n, form.elements[n].value])),
     ...(form.querySelector('[name="subscriber"]') ? { subscribers: peopleOf(form) } : {}),
   });
 
   function renderCreate() {
+    // Ce qui est écrit reste sur ce navigateur tant que la tâche n'est pas créée.
+    const kept = (n) => draftOf(`planifiee:${n}`), was = { ...Object.fromEntries(DRAFTS.map((n) => [n, kept(n)])), tz: kept("tz") || TZ, subscribers: kept("subscribers").split(",").filter(Boolean) };
     el.hidden = false;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
       <h2 id="sched-titre">Nouvelle tâche planifiée</h2>
       ${noAgent(getData()) ? firstAgent(getData()) : ""}
-      <form class="sched-form"><div class="tpl-at"></div>${fieldsHtml({ title: "", description: "", titleTemplate: "" }, null, `${pickHtml("", { byHand: true })}`)}
+      <form class="sched-form"><div class="tpl-at"></div>${fieldsHtml(was, null, pickHtml(was.cron, { byHand: true }))}
         <button type="submit" class="primary wide">${icon("alarm-clock")} Créer la tâche planifiée</button>
       </form>`;
     el.querySelector(".close").onclick = onClose;
     const form = el.querySelector("form");
-    // Ce qui est écrit reste sur ce navigateur tant que la tâche n'est pas créée.
-    for (const n of DRAFTS) {
-      const was = draftOf(`planifiee:${n}`);
-      if (was && (form.elements[n].tagName !== "SELECT" || [...form.elements[n].options].some((o) => o.value === was))) form.elements[n].value = was;
-    }
-    setPick(form.querySelector(".when-pick"), form.elements.cron.value);
-    fillLists(form, { kept: { worker: draftOf("planifiee:worker") } });
-    form.addEventListener("input", (e) => DRAFTS.includes(e.target.name) && keepDraft(`planifiee:${e.target.name}`, e.target.name === "mode" && e.target.value === "create_issue" ? "" : e.target.value));
+    setPick(form.querySelector(".when-pick"), was.cron);
+    fillLists(form, { ...was, kept: was });
+    form.addEventListener("input", ({ target: { name, value } }) => {
+      if (name === "subscriber") keepDraft("planifiee:subscribers", peopleOf(form));
+      else if (DRAFTS.includes(name)) keepDraft(`planifiee:${name}`, value === { mode: "create_issue", tz: TZ }[name] ? "" : value);
+    });
     Promise.all([import("./templates.js"), import("./packs.js")]).then(([{ bindChips, chipsHtml }, { models }]) => {
       const list = models("schedules");
       form.querySelector(".tpl-at").outerHTML = chipsHtml(list, icon, esc);
@@ -303,9 +302,10 @@ ${esc(v.description)}</textarea></label>
       try {
         const out = await api("/api/schedules", {
           title: f.title.value, worker: f.worker.value, description: f.description.value, mode: f.mode.value,
-          titleTemplate: f.titleTemplate.value, cron, tz, project: f.project.value, subscribers: peopleOf(form).split(",").filter(Boolean),
+          titleTemplate: f.titleTemplate.value, cron, tz, project: f.project.value,
+          subscribers: form.querySelector('[name="subscriber"]') ? peopleOf(form).split(",").filter(Boolean) : was.subscribers,
         });
-        for (const n of DRAFTS) dropDraft(`planifiee:${n}`);
+        for (const n of [...DRAFTS, "subscribers"]) dropDraft(`planifiee:${n}`);
         toast(out.missing ? `${out.missing} Ajoute-le ici.` : "Tâche planifiée créée.", !out.missing);
         onChanged();
         if (id !== "new" || !form.isConnected) return; // une autre fiche a été ouverte pendant l'envoi
@@ -330,12 +330,13 @@ ${esc(v.description)}</textarea></label>
   }
 
   const placeHtml = (zone, label = "") => `<div class="grid2"><label>Fuseau horaire<input name="tz" value="${esc(zone)}" placeholder="Europe/Paris" autocomplete="off" spellcheck="false" /></label><label>Nom (facultatif)<input name="label" maxlength="80" value="${esc(label)}" placeholder="Ex. : Matin" /></label></div>`;
+  const hookSays = (t) => `Lancé par une adresse secrète, jamais affichée ici.${t.only ? ` Seulement : ${t.only}.` : ""}${t.lastAt ? ` Dernier appel : ${when(t.lastAt)}.` : ""}`;
   const trigsHtml = () => (triggers
     ? triggers.length
       ? triggers
           .map((t) => `<form class="trig" data-trig="${esc(t.id)}">
               ${t.kind === "schedule" ? `${pickHtml(splitTz(t.cron).cron)}${placeHtml(zoneOf(t), t.label)}`
-                : `<span>${icon("link")} <b>${esc(t.label || (t.kind === "webhook" ? "Appel extérieur" : "Autre déclencheur"))}</b></span>${t.kind === "webhook" ? `<small class="muted">Lancé par une adresse secrète, jamais affichée ici.${t.only ? ` Seulement : ${esc(t.only)}.` : ""}${t.lastAt ? ` Dernier appel : ${esc(when(t.lastAt))}.` : ""}</small>` : ""}`}
+                : `<span>${icon("link")} <b>${esc(t.label || (t.kind === "webhook" ? "Appel extérieur" : "Autre déclencheur"))}</b></span>${t.kind === "webhook" ? `<small class="muted">${esc(hookSays(t))}</small>` : ""}`}
               <div class="row"><label class="check inline"><input type="checkbox" name="enabled" ${t.enabled ? "checked" : ""}/> actif</label>
               <button type="submit">Enregistrer</button>${t.kind === "webhook" ? `<button type="button" data-act="hook-edit" data-tip="do:schedule-trigger-edit">${icon("pencil")} Nom et événements</button><button type="button" class="danger" data-act="hook-rotate" data-tip="do:schedule-trigger-rotate">Changer l’adresse secrète</button>` : ""}<button type="button" class="danger" data-act="trig-del">Supprimer</button></div></form>`)
           .join("")
@@ -406,8 +407,8 @@ ${esc(v.description)}</textarea></label>
         ${detail.description ? `<div class="section-title">Consignes</div><div class="desc-box">${esc(detail.description)}</div>` : ""}
         <div class="section-title">Historique des exécutions</div>
         ${detail.runs.length
-          ? detail.runs
-              .map((r) => `<div class="run ${r.status === "failed" ? (r.acked ? "acked" : "failed") : ""}"><div class="run-top"><span class="pill">${runTag(r.status)}${r.status === "failed" && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${esc(when(r.at))} · ${SOURCE[r.source] ?? "autre départ"}</small></div>
+          ? detail.runs.slice(0, every ? undefined : FEW)
+              .map((r) => `<div class="run ${r.status === "failed" ? (r.acked ? "acked" : "failed") : ""}" data-start="${esc(r.id)}"><div class="run-top"><span class="pill">${runTag(r.status)}${r.status === "failed" && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${esc(when(r.at))} · ${SOURCE[r.source] ?? "autre départ"}</small></div>
                 ${r.issue ? `<div class="run-what">${ticketHtml(r.issue)} <span class="muted small">(${esc(statusLabel(r.issue.status))})</span></div>` : r.issueId ? `<div class="run-what"><button type="button" class="link" data-wrun="" data-wissue="${esc(r.issueId)}">Ouvrir le ticket</button></div>` : ""}
                 ${r.failure ? `<div class="error small">${esc(r.failure)}</div>` : ""}
                 ${r.status === "failed" ? `<div class="run-actions">
@@ -416,9 +417,9 @@ ${esc(v.description)}</textarea></label>
                   <button type="button" class="danger" data-act="issue-cancel" data-was="${esc(r.issue.status)}" data-issue="${r.issue.id}" data-label="${esc(r.issue.identifier)}">${icon("ban")} Annuler le ticket</button>` : ""}
                   <button type="button" data-act="ack" data-run="${r.id}" data-ack="${r.acked ? "0" : "1"}">${r.acked ? `${icon("undo-2")} Désarchiver l’échec` : `${icon("archive")} Archiver l’échec`}</button>
                 </div>` : ""}</div>`)
-              .join("") + (detail.more ? `<button type="button" class="wide" data-act="older" title="Jusqu’aux cinquante dernières">Voir les exécutions plus anciennes</button>` : "")
+              .join("") + (every || detail.runs.length <= FEW ? "" : `<button type="button" class="wide" data-act="older" title="Jusqu’aux cinquante dernières">Voir les ${detail.runs.length - FEW} exécutions d’avant</button>`)
           : `<p class="muted">Pas encore d’exécution.</p>`}
-        ${s.triggers.some((t) => t.kind === "webhook") ? `<details class="sched-calls"${calls ? " open" : ""}><summary title="Ce que d’autres services ont envoyé à cette tâche">Appels reçus</summary>${callsHtml()}</details>` : ""}`;
+        <details class="sched-starts"${starts ? " open" : ""}><summary title="Ses horaires et ses appels extérieurs, même arrêtés">Ce qui la lance</summary><div>${startsHtml()}</div></details>`;
     el.innerHTML = `<button class="close" type="button" aria-label="Fermer">${icon("x")}</button>
       <h2 id="sched-titre">${esc(s.title)}</h2>
       <div class="meta"><span class="badge ${s.status}">${s.status === "active" ? "active" : "en pause"}</span> Tâche planifiée · ${s.mode === "create_issue" ? "crée un ticket à chaque fois" : "s’exécute sans ticket"}</div>
@@ -436,42 +437,41 @@ ${esc(v.description)}</textarea></label>
       ${body}`;
     el.querySelector(".close").onclick = onClose;
     dress(el);
-    el.querySelector(".sched-calls")?.addEventListener("toggle", (e) => (e.target.open ? calls ?? loadCalls() : (calls = null)));
+    el.querySelector(".sched-starts")?.addEventListener("toggle", (e) => (e.target.open ? starts ?? loadStarts() : (starts = null)));
     const form = el.querySelector(".sched-edit");
     if (form) (start = { ...valuesOf(form), subscribers: [...detail.subscribers].sort().join() }), drawTriggers(), fillLists(form, detail);
   }
 
-  const nameIn = (kind, id) => (names[kind] ? names[kind].get(id) ?? "absent de la liste" : "…");
+  const nameIn = (kind, id) => (names[kind] ? names[kind].get(id) ?? "absent de la liste" : names[kind] === false ? "nom illisible pour l’instant" : "…");
   /** Le nom du projet et des membres prévenus : deux listes lues seulement si la tâche en a, et déjà gardées une minute. */
   function loadNames() {
     for (const [kind, need] of [["projects", detail.project], ["members", detail.subscribers?.length]]) {
-      if (need) choices(kind).then((list) => new Map(list.map((o) => [o.value, o.label])), () => new Map()).then((map) => {
+      if (need) choices(kind).then((list) => new Map(list.map((o) => [o.value, o.label])), () => false).then((map) => {
         names[kind] = map;
         if (id && id !== "new" && !editing) keepFocus(el, render);
       });
     }
   }
-  const callsHtml = () => (!calls ? "" : calls.error ? `<p class="error small">${esc(calls.error)}</p>` : !calls.items ? `<p class="muted">Chargement…</p>` : calls.items.length
-    ? calls.items.map((c) => `<div class="run"><div class="run-top"><span>${esc(c.title)}</span>${c.badge ? `<span class="pill">${esc(c.badge.tag)}</span>` : ""}<small class="muted">${esc(when(c.at))}</small></div>${c.sub?.length ? `<small class="muted">${esc(c.sub.join(" · "))}</small>` : ""}</div>`).join("")
-    : `<p class="muted">Aucun appel reçu.</p>`);
-  async function loadCalls() {
-    const want = id;
-    calls = {};
-    const got = await api(`/api/catalog/read/schedule-deliveries?id=${want}`).then((r) => ({ items: r.blocks[0].items }), (e) => ({ error: e.message }));
-    if (want !== id || !calls) return; // une autre fiche, ou refermé entre-temps
-    calls = got;
+  const callsHtml = ({ items, error }) => `<div class="section-title">Appels reçus</div>${error ? `<p class="error small">${esc(error)}</p>` : items.length
+    ? items.map((c) => `<div class="run"><div class="run-top"><span>${esc(c.title)}</span>${c.badge ? `<span class="pill">${esc(c.badge.tag)}</span>` : ""}<small class="muted">${esc(when(c.at))}</small></div>${c.sub?.length ? `<small class="muted">${esc(c.sub.join(" · "))}</small>` : ""}</div>`).join("")
+    : `<p class="muted">Aucun appel reçu.</p>`}`;
+  /** Les horaires et les appels extérieurs, arrêtés compris : la liste des tâches, elle, ne connaît que ceux qui marchent. */
+  const startsHtml = () => (starts?.error ? `<p class="error small">${esc(starts.error)}</p>` : !starts?.items ? `<p class="muted">Chargement…</p>`
+    : (starts.items.length ? starts.items.map((t) => `<div class="run"><div class="run-top"><b>${esc(t.label || (t.kind === "schedule" ? cronText(t.cron) : t.kind === "webhook" ? "Appel extérieur" : "Autre déclencheur"))}</b><span class="pill">${t.enabled ? "Actif" : "Arrêté"}</span></div>
+        <small class="muted">${esc([t.kind === "schedule" && t.label && cronText(t.cron), t.kind === "schedule" && zoneOf(t), t.kind === "webhook" && hookSays(t), t.kind === "schedule" && t.lastAt && `Dernier départ : ${when(t.lastAt)}`].filter(Boolean).join(" · "))}</small></div>`).join("") : `<p class="muted">Rien : la tâche ne part qu’à la main.</p>`) + (starts.calls ? callsHtml(starts.calls) : ""));
+  async function loadStarts() {
+    const want = id, mine = (starts = {}), errorOf = (e) => ({ error: e.message });
+    const got = await api(`/api/schedules/${want}/triggers`).then((r) => ({ items: r.triggers }), errorOf);
+    if (got.items?.some((t) => t.kind === "webhook")) got.calls = await api(`/api/catalog/read/schedule-deliveries?id=${want}`).then((r) => ({ items: r.blocks[0].items }), errorOf);
+    if (starts !== mine) return; // une autre fiche, ou refermé entre-temps
+    starts = got;
     if (!editing) keepFocus(el, render);
   }
 
-  async function load({ all = false } = {}) {
-    const want = id;
-    try {
-      const d = await api(`/api/schedules/${want}${all ? "?all" : ""}`);
-      if (want === id) detail = d;
-    } catch (e) {
-      if (want === id) detail = { error: e.message };
-    }
-    if (want !== id) return;
+  async function load() {
+    const want = id, d = await api(`/api/schedules/${want}`).catch((e) => ({ error: e.message }));
+    if (want !== id || editing) return; // une autre fiche, ou « Modifier » ouvert entre-temps : ce qui est écrit reste
+    detail = d;
     render();
     if (!detail.error) loadNames();
   }
@@ -492,7 +492,7 @@ ${esc(v.description)}</textarea></label>
   /** Relit la fiche après un geste, sauf si une autre s'est ouverte ou si « Modifier » a commencé entre-temps. */
   function edit() {
     editing = true;
-    triggers = null;
+    triggers = starts = null; // relu en sortant : il a pu changer
     render();
     return loadTriggers();
   }
@@ -527,10 +527,16 @@ ${esc(v.description)}</textarea></label>
     if (act === "login") return login();
     if (act === "agent") return onAgent(s.agentId);
     if (act === "project") return onProject(detail.project);
-    if (act === "older") return (b.disabled = true), load({ all: true });
+    if (act === "older") {
+      const first = detail.runs[FEW]?.id;
+      every = true, render();
+      const row = el.querySelector(`[data-start="${CSS.escape(first)}"]`), to = row?.querySelector("button") ?? row;
+      if (to === row && row) row.tabIndex = -1;
+      return to?.focus({ preventScroll: true });
+    }
     if (act === "hook-edit" || act === "hook-rotate") {
       const t = triggers.find((x) => x.id === b.closest("form").dataset.trig);
-      return onForm({ action: act === "hook-edit" ? "schedule-trigger-edit" : "schedule-trigger-rotate", with: { id, trigger: t.id }, owner: { name: t.label || "Appel extérieur", values: { label: t.label, filters: t.filters ?? [] } } }, () => want === id && loadTriggers(t.id));
+      return onForm({ action: act === "hook-edit" ? "schedule-trigger-edit" : "schedule-trigger-rotate", with: { id, trigger: t.id }, owner: { name: t.label || "Appel extérieur", values: { label: t.label, filters: t.filters ?? [] } } }, () => want === id && loadTriggers());
     }
     if (act === "edit") return detail?.raw ? edit() : login(); // sans droit d'agir, le serveur ne rend pas le texte exact
     if (act === "cancel-edit") {
@@ -558,9 +564,9 @@ ${esc(v.description)}</textarea></label>
       return reread();
     }
     if (act === "trig-del") {
-      const tid = b.closest("form").dataset.trig;
-      return ask(b, { text: "Supprimer cet horaire ?", hint: "La tâche ne partira plus à cette heure-là.", choices: [
-        { label: "Supprimer l’horaire", tone: "danger", run: async () => (await run(() => api(`/api/schedules/${want}/triggers/${tid}/delete`, {}), "Horaire supprimé.")) && loadTriggers(tid) },
+      const tid = b.closest("form").dataset.trig, hook = triggers.find((x) => x.id === tid)?.kind === "webhook";
+      return ask(b, { text: hook ? "Supprimer cet appel extérieur ?" : "Supprimer cet horaire ?", hint: hook ? "Son adresse secrète est perdue pour de bon : le service qui l’emploie ne lancera plus la tâche." : "La tâche ne partira plus à cette heure-là.", choices: [
+        { label: hook ? "Supprimer l’appel extérieur" : "Supprimer l’horaire", tone: "danger", run: async () => (await run(() => api(`/api/schedules/${want}/triggers/${tid}/delete`, {}), hook ? "Appel extérieur supprimé." : "Horaire supprimé.")) && loadTriggers(tid) },
       ] });
     }
     if (act === "delete") {
@@ -605,7 +611,7 @@ ${esc(v.description)}</textarea></label>
       if (body.tz === "") return f.elements.tz.focus(), toast("Indique le fuseau horaire, par exemple Europe/Paris.", false);
       if (body.cron !== undefined && !timeOk(f)) return;
       const t = triggers.find((x) => x.id === f.dataset.trig);
-      if (await send(`triggers/${f.dataset.trig}`, body, "Horaire enregistré.")) Object.assign(t, body), loadTriggers(f.dataset.trig);
+      if (await send(`triggers/${f.dataset.trig}`, body, t.kind === "webhook" ? "Appel extérieur enregistré." : "Horaire enregistré.")) Object.assign(t, body), loadTriggers(f.dataset.trig);
     } else if (f.classList.contains("trig-add")) {
       if (!timeOk(f)) return;
       const cron = f.elements.cron.value.trim(), tz = f.elements.tz.value.trim(), label = f.elements.label.value.trim();
@@ -621,7 +627,8 @@ ${esc(v.description)}</textarea></label>
     show(next) {
       if (next && next === id && editing && !el.hidden) return; // déjà ouverte : ce qui est écrit reste
       if (next !== id) {
-        detail = calls = null;
+        detail = starts = null;
+        every = false;
         editing = false;
         triggers = null;
       }

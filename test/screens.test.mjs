@@ -195,6 +195,55 @@ test("tâches planifiées : une seule fiche et un seul formulaire, depuis la rub
   $("#sched-detail .close").click();
 });
 
+/** Ouvre un volet comme le navigateur : ici, il ne le dit pas tout seul. */
+const unfold = (x) => ((x.open = true), x.dispatchEvent(new Event("toggle")));
+const reply = (json, status = 200) => new Response(JSON.stringify(json), { status });
+
+test("fiche d'une tâche planifiée : anciens départs, déclencheur arrêté et panne se lisent (#118)", async () => {
+  const [task] = (await json("/api/office")).schedules, real = await json(`/api/schedules/${task.id}`), M = "70000000-0000-4000-8000-000000000001";
+  const runs = Array.from({ length: 20 }, (_, k) => ({ id: `r${k}`, status: "completed", at: "2026-12-01T08:00:00Z", issue: null, issueId: k > 11 ? `i${k}` : null }));
+  net = (path) => (path === `/api/schedules/${task.id}` ? reply({ ...real, runs, project: M, subscribers: [M] }) : /options\/(projects|members)/.test(path) ? reply({ error: "panne" }, 502)
+    : path.endsWith("/triggers") ? reply({ triggers: [{ id: M, kind: "webhook", label: "Nouvel article", enabled: false, only: "article" }] }) : path.includes("schedule-deliveries") ? reply({ blocks: [{ items: [{ title: "article", at: null }] }] }) : null);
+  $('[data-entry="auto"]').click(), $('[data-page="multica/planifiees"]').click();
+  (await until(() => $(`#multica [data-item="${task.id}"]`))).click();
+  await until(() => /illisible/.test(text("#sched-detail")));
+  assert.doesNotMatch(text("#sched-detail"), /absent de la liste/, "une panne n'est pas une suppression");
+  assert.equal($$("#sched-detail [data-start]").length, 12);
+  $('#sched-detail [data-act="older"]').click();
+  assert.equal($$("#sched-detail [data-start]").length, 20);
+  assert.equal(page.activeElement?.dataset.wissue, "i12", "la main passe à la première ligne ajoutée");
+  unfold($("#sched-detail .sched-starts"));
+  await until(() => /Nouvel article.*Arrêté.*Appels reçus.*article/.test(text("#sched-detail .sched-starts")));
+  net = null, $("#sched-detail .close").click();
+});
+
+test("tâche planifiée : ce qu'on écrit ne s'efface pas, et un brouillon revient entier (#118)", async () => {
+  const [task] = (await json("/api/office")).schedules;
+  $('[data-entry="auto"]').click(), $('[data-page="multica/planifiees"]').click();
+  (await until(() => $(`#multica [data-item="${task.id}"]`))).click();
+  (await until(() => $('#sched-detail [data-act="edit"]'))).click();
+  const field = () => $('#sched-detail .sched-edit [name="description"]');
+  write(await until(field), "Consigne à moitié écrite");
+  globalThis.dispatchEvent(new Event("bureau:retour"));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(field().value, "Consigne à moitié écrite");
+  $('#sched-detail [data-act="cancel-edit"]').click(), $("#sched-detail .close").click();
+  const open = async () => ($('#multica [data-tip="do:new-schedule"]').click(), until(() => $("#sched-detail .sched-form:not(.sched-edit)")));
+  let form = await open();
+  unfold(form.querySelector(".x-extra"));
+  await until(() => form.querySelector('[name="subscriber"]') && form.querySelectorAll('[name="project"] option').length > 2);
+  const project = form.querySelectorAll('[name="project"] option')[1].value, who = form.querySelector('[name="subscriber"]');
+  write(form.querySelector('[name="title"]'), "Veille"), write(form.querySelector('[name="project"]'), project), write(form.querySelector('[name="tz"]'), "America/New_York");
+  (who.checked = true), who.dispatchEvent(new Event("input", { bubbles: true }));
+  $("#sched-detail .close").click(), (form = await open());
+  await until(() => form.querySelector('[name="subscriber"]'));
+  assert.deepEqual(["title", "project", "tz"].map((n) => form.querySelector(`[name="${n}"]`).value), ["Veille", project, "America/New_York"]);
+  assert.equal(form.querySelector(`[name="subscriber"][value="${who.value}"]`).checked, true);
+  assert.equal(form.querySelector(".x-extra").open, true, "un réglage différent se voit");
+  for (const [n, v] of [["title", ""], ["project", ""], ["tz", ""]]) write(form.querySelector(`[name="${n}"]`), v);
+  $("#sched-detail .close").click();
+});
+
 test("chaque bouton affiché a son explication : historique, agent, tâche planifiée, ticket (#325)", async () => {
   const { TIPS, WHERE } = await import("../public/tips-data.js"), { tipOf } = await import("../public/tips.js"), mute = new Set();
   const away = (x) => Boolean(x && (x.hidden || away(x.parentElement)));
