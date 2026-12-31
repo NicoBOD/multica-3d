@@ -2,7 +2,7 @@
 // Dès l'appui, sans attendre le relâchement : tourner la vue le ferme aussi. Le clic garde son effet,
 // alors un seul appui passe d'un menu à l'autre ou ouvre l'agent visé.
 
-const ABOVE = "dialog, .toast"; // posés par-dessus un menu, ils n'en font pas sortir
+const ABOVE = "dialog, .toast, #tip, #ask-btn, .ask-bar"; // posés par-dessus un menu, ils n'en font pas sortir ; « Explique-moi » doit pouvoir expliquer ce qu'il contient
 
 /**
  * menus : [{ inside, isOpen(), close() }] ; inside = sélecteur de ce qui fait partie du menu, bouton compris

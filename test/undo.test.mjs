@@ -78,3 +78,15 @@ test("la relecture ne remplace que ce qui a changé", () => {
   assert.deepEqual(box.children, [two]);
   delete globalThis.document;
 });
+
+test("annuler : la touche Z vaut tant que le message est là, même au-delà de huit secondes (#39)", () => {
+  let now = 0, shown = true, back = 0;
+  const undo = createUndo({ now: () => now, toast: (_t, _ok, { action }) => (assert.equal(action.key, "Z"), Object.assign(() => (shown = false), { shown: () => shown })) });
+  undo.offer("Fait.", () => back++);
+  now = 60_000; // la souris est restée dessus
+  assert.ok(undo.last());
+  assert.equal(back, 1);
+  undo.offer("Encore.", () => back++);
+  now += 60_000, shown = false;
+  assert.equal(undo.last(), false);
+});

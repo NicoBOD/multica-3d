@@ -431,6 +431,7 @@ async function buildSnapshot() {
     pollSeconds: POLL_SECONDS,
     fastSeconds: FAST_SECONDS,
     machines: [...machines.values()].filter((m) => out.some((a) => a.machine === m.name)),
+    linked: machines.size, // avec ou sans agent : sans machine, on ne peut pas en créer
     agents: out,
     schedules: withSquads(schedules),
     statuses: statuses.list(),

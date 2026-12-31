@@ -4,6 +4,7 @@ import { face } from "./faces.js";
 import { drawGlance } from "./glance.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
+import { keepFocus } from "./keep-focus.js";
 import { muralOf } from "./mural-data.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -110,10 +111,10 @@ export function createMural({ getData, onIssue, onAgent, onProject, onTodo }) {
     sig = next;
     const col = (title, list, none, row) => `<section><h3>${title} <span class="count">${list.length || ""}</span></h3>${list.length ? `<ul>${list.map(row).join("")}</ul>` : `<p class="muted">${none}</p>`}</section>`;
     const who = (id) => (agents.has(id) ? face(agents.get(id)) : `<span class="td-ic">${icon("clipboard-list")}</span>`);
-    dlg.innerHTML = `<header><h2>Tableau du bureau</h2><button type="button" class="close" data-mu="close" aria-label="Fermer">${icon("x")}</button></header><div class="mural-cols">
+    keepFocus(dlg, () => (dlg.innerHTML = `<header><h2>Tableau du bureau</h2><button type="button" class="close" data-mu="close" aria-label="Fermer">${icon("x")}</button></header><div class="mural-cols">
       ${col("Objectifs", m.goals, "Aucun projet en cours dans Multica.", (g) => `<li><button type="button" data-mu="project" data-id="${esc(g.id)}"><span class="mu-t">${esc(g.title)}</span><span class="mu-n">${g.done} ticket${g.done > 1 ? "s" : ""} sur ${g.total}</span><i class="u-part"><i style="width:${Math.round(g.part * 100)}%"></i></i></button></li>`)}
       ${col("Attend une réponse", m.waits, "Rien ne bloque.", (i) => `<li><button type="button" class="mu-row" data-mu="todo" data-id="${esc(i.key)}">${who(i.agentId)}<span><span class="mu-t">${i.label}${i.ref ? ` · ${esc(i.ref)}` : ""}</span><span class="mu-n">${esc(i.who || "Aucun agent")}</span></span></button></li>`)}
-      ${col("En cours", m.doing, "Personne n’est au travail.", (d) => `<li><button type="button" class="mu-row" data-mu="issue" data-id="${esc(d.id)}">${who(d.agentId)}<span><span class="mu-t">${esc(d.title)}</span><span class="mu-n">${esc(d.ref)}, ${esc(d.who)}</span></span></button></li>`)}</div>`;
+      ${col("En cours", m.doing, "Personne n’est au travail.", (d) => `<li><button type="button" class="mu-row" data-mu="issue" data-id="${esc(d.id)}">${who(d.agentId)}<span><span class="mu-t">${esc(d.title)}</span><span class="mu-n">${esc(d.ref)}, ${esc(d.who)}</span></span></button></li>`)}</div>`), ".close");
   }
   closeOutside(dlg);
   dlg.addEventListener("click", (e) => {

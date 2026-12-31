@@ -82,8 +82,12 @@
   padding: 6px 8px 6px 6px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--sm); white-space: nowrap;
 }
 #follow-bar .face { width: 30px; height: 30px; }
-#follow-bar button { min-height: 30px; padding: 3px 10px; }
+#follow-bar > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+#follow-bar button { flex: none; min-height: 30px; padding: 3px 10px; }
 #follow-bar button:last-child { margin-left: -4px; }
+
+#stage:has(.drawer:not([hidden])) #follow-bar { left: calc((100% - 458px) / 2); max-width: calc(100% - 486px); } /* à côté de la fiche, pas dessous */
+@container stage (max-width: 560px) { #follow-bar button { width: 40px; min-height: 40px; padding: 0; } #follow-bar button span { display: none; } }
 
 /* ---------- agent venu te voir ---------- */
 #scene .tag.visit { display: flex; z-index: 9998 !important; }

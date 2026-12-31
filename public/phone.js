@@ -18,7 +18,8 @@ async function idOf(endpoint) {
 }
 
 /**
- * Le geste « retour » d'Android ferme la fiche ouverte, puis revient à l'accueil, au lieu de quitter l'application.
+ * Le geste « retour » d'Android ferme ce qui est ouvert et n'est pas dans l'adresse (une discussion, un menu…), puis
+ * revient à l'accueil, au lieu de quitter l'application. Le reste est l'affaire de l'historique (voir address.js).
  * back() fait un pas en arrière ; depth() dit s'il y a de quoi reculer. Sans CloseWatcher (iPhone…), rien ne change.
  */
 export function createBack({ depth, back, watch }) {
@@ -33,8 +34,9 @@ export function createBack({ depth, back, watch }) {
     watcher.onclose = () => ((watcher = null), (soon = setTimeout(() => ((soon = null), sync()), 60)), performance.now() - key > 200 && back());
   };
   const seen = new MutationObserver(sync);
-  for (const el of watch) seen.observe(el, { attributes: true, attributeFilter: ["hidden", "data-view"] });
+  for (const el of watch) seen.observe(el, { attributes: true, attributeFilter: ["hidden", "open", "data-view"] });
   sync();
+  return { sync };
 }
 
 /**

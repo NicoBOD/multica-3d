@@ -1,16 +1,19 @@
 // Funções de apoio: feed ao vivo (o que mudou entre atualizações), busca
-// rápida (Ctrl+K), links diretos (#a=, #s=, #p=) e atalhos de teclado.
+// rápida (Ctrl+K). O endereço da página está em address.js.
 
 import { face } from "./faces.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
 import { arrange, mark, score } from "./find.js";
+import { keepFocus } from "./keep-focus.js";
+import { put } from "./reread.js";
 import { LOCALE, TZ } from "./locale.js";
-import { named, opened, openedPlace, recents } from "./recent.js";
+import { named, opened, recents } from "./recent.js";
 import { statusClass, statusLabel } from "./statuses.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const redraw = (box, html) => keepFocus(box, () => put(box, html));
 const hm = (d = new Date()) => d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 
 // ---------- feed ao vivo ----------
@@ -18,7 +21,7 @@ const hm = (d = new Date()) => d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour
 export function createFeed(el, { onAgent, onSchedule, toast }) {
   let prev = null;
   const events = [];
-  let unread = 0;
+  let unread = 0, count = 0;
   el.innerHTML = `<div class="feed-head"><b>En direct</b><span class="muted small">depuis l’ouverture de la page</span><button type="button" class="feed-close icon-btn" aria-label="Fermer">${icon("x")}</button></div><ul class="feed-list"></ul>`;
   const list = el.querySelector(".feed-list");
   el.querySelector(".feed-close").onclick = () => (el.hidden = true);
@@ -30,16 +33,16 @@ export function createFeed(el, { onAgent, onSchedule, toast }) {
 
   let quiet = false; // après une journée revue : on note, sans tout annoncer d'un coup
   function push(ev, notify) {
-    events.unshift({ ...ev, at: new Date() });
+    events.unshift({ ...ev, at: new Date(), n: ++count });
     events.length = Math.min(events.length, 60);
     unread++;
     if (notify && !quiet) toast(ev.text, ev.kind !== "bad");
   }
 
   function render() {
-    list.innerHTML = events.length
-      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}<span>${esc(e.text)}</span></li>`).join("")
-      : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`;
+    redraw(list, events.length
+      ? events.map((e) => `<li class="ev ${e.kind}" ${e.a ? `data-a="${e.a}"` : ""} ${e.s ? `data-s="${e.s}"` : ""}><span class="t">${hm(e.at)}</span>${icon(e.icon)}${e.a || e.s ? `<button type="button" class="bare" data-at="${e.n}">${esc(e.text)}</button>` : `<span>${esc(e.text)}</span>`}</li>`).join("")
+      : `<li class="empty">Rien n’a encore changé. Les événements s’affichent ici à chaque mise à jour.</li>`);
   }
 
   return {
@@ -120,8 +123,8 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
     if (!d) return [];
     const more = getMore?.(); // une promesse tant que le code des rubriques arrive : refresh() les ajoutera
     return [
-      ...actions.map((a) => ({ type: "Action", icon: a.icon, label: a.label, run: a.run })),
-      ...getBuildings().map((b) => ({ type: "Bâtiment", icon: "building-2", label: b.name, run: () => onBuilding(b.key) })),
+      ...actions().filter((a) => q || !a.fun).map((a) => ({ type: "Action", ...a })), // le décor ne se montre que si on le cherche
+      ...(q ? getBuildings().map((b) => ({ type: "Bâtiment", icon: "building-2", label: b.name, run: () => onBuilding(b.key) })) : []),
       ...(Array.isArray(more) ? more : []),
       ...d.agents.map((a) => ({ type: "Agent", face: face(a), label: a.name, sub: `${a.machine} · ${a.provider}${a.work?.[0]?.issue ? ` · ${a.work[0].issue.identifier}` : ""}`, run: () => onAgent(a.id) })),
       ...d.schedules.map((s) => ({ type: "Planifiée", icon: "alarm-clock", label: s.title, sub: s.status === "active" ? "active" : "en pause", run: () => onSchedule(s.id) })),
@@ -224,41 +227,4 @@ export function createPalette({ getData, getBuildings, onAgent, onSchedule, onBu
       learn();
     },
   };
-}
-
-// ---------- links diretos ----------
-
-export function readHash() {
-  const h = new URLSearchParams(location.hash.slice(1));
-  // #t ou #t=1 : « À toi de jouer » ; #t=question:… : ce point ; #t=ABC-123 : ce ticket.
-  const t = h.has("t") ? h.get("t") || "1" : null, point = t === "1" || t?.includes(":");
-  return { agent: h.get("a"), sched: h.get("s"), building: h.get("p"), view: h.get("v"), place: h.get("m"), todo: point ? t : null, ticket: point ? null : t };
-}
-
-let ticket = null, last = {}; // la fiche ticket ouverte s'ajoute à l'adresse de la vue où l'on est
-export function setTicket(id) {
-  if (ticket === id) return;
-  ticket = id;
-  writeHash(last);
-}
-let place = ""; // rubrique ouverte dans la vue « Multica » : tickets/<id>/<onglet>
-export function setPlace(next) {
-  place = next;
-  openedPlace(next);
-  writeHash({ view: "multica" });
-}
-
-let base = "3d"; // vue d'ouverture sur cet écran : elle ne s'écrit pas dans l'adresse
-export const setBase = (v) => (base = v);
-export function writeHash(state) {
-  last = state;
-  const h = new URLSearchParams();
-  if (state.agent) h.set("a", state.agent);
-  if (state.sched) h.set("s", state.sched);
-  if (state.building) h.set("p", state.building);
-  if (state.view && state.view !== base) h.set("v", state.view);
-  if (state.view === "multica" && place) h.set("m", place);
-  if (ticket) h.set("t", ticket);
-  const next = h.toString() ? `#${h}` : " ";
-  if (location.hash !== next.trim()) history.replaceState(null, "", next === " " ? location.pathname + location.search : next);
 }

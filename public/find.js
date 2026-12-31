@@ -27,7 +27,7 @@ export function mark(text, q) {
 
 /** Note d'un élément du bureau : 0 = ne correspond pas ; un nom qui commence par la recherche passe devant. */
 export function score(item, q) {
-  const words = wordsOf(q), label = fold(item.label), rest = fold(`${item.key ?? ""} ${item.sub ?? ""} ${item.type}`);
+  const words = wordsOf(q), label = fold(item.label), rest = fold(`${item.key ?? ""} ${item.sub ?? ""} ${item.words ?? ""} ${item.type}`);
   if (!words.every((w) => label.includes(w) || rest.includes(w))) return 0;
   const whole = words.join(" ");
   if (fold(item.key) === whole) return 5;

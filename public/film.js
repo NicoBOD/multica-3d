@@ -1,7 +1,7 @@
 // Réunion filmée : la caméra va sur la personne qui parle, avec ce qu'elle a écrit en sous-titre.
 // Les paroles sont les vrais messages du ticket ; les nouveaux s'ajoutent tant que la fenêtre est ouverte.
 import { icon } from "./icons.js";
-import { keepFocus } from "./keep-focus.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -28,7 +28,7 @@ export const readingTime = (text) => Math.min(14, Math.max(2.8, 1 + text.length 
 
 export function createFilm(el, { api, office, onOpen, onClose, onMinutes, toast }) {
   const TRIES = 12; // une personne en chemin vers sa chaise : on la recadre pendant 18 s au plus
-  let id = null, meeting = null, takes = [], i = 0, playing = true, noRoom = false, timer = null, poll = null, aiming = null, known = 0, shot = 0, lastSpeaker = null;
+  let id = null, meeting = null, takes = [], i = 0, playing = true, noRoom = false, timer = null, poll = null, aiming = null, known = 0, shot = 0, lastSpeaker = null, back = () => {}; // back : rend la main à ce qui l'avait
   let seen = new Set(); // messages déjà ajoutés
 
   /** Ajoute les messages pas encore vus ; renvoie combien. */
@@ -43,13 +43,15 @@ export function createFilm(el, { api, office, onOpen, onClose, onMinutes, toast 
   }
 
   async function open(meetingId) {
-    if (el.hidden) onOpen();
+    const fresh = el.hidden;
+    if (fresh) (back = holdFocus()), onOpen();
     clearTimeout(timer), clearTimeout(aiming), clearInterval(poll);
     [id, meeting, takes, i, known, playing, lastSpeaker, seen] = [meetingId, null, [], 0, 0, true, null, new Set()];
     el.hidden = false;
     document.body.classList.add("filming");
     noRoom = office.film(id) === null;
     render();
+    if (fresh) el.focus({ preventScroll: true });
     try {
       const json = await api(`/api/meetings/${meetingId}/thread`);
       if (id !== meetingId) return;
@@ -140,10 +142,12 @@ export function createFilm(el, { api, office, onOpen, onClose, onMinutes, toast 
     if (el.hidden) return;
     clearTimeout(timer), clearTimeout(aiming), clearInterval(poll);
     id = null;
+    const inside = el.contains(document.activeElement);
     el.hidden = true;
     document.body.classList.remove("filming");
     office.film(null);
     onClose();
+    if (inside) back();
   }
   return {
     open, close,

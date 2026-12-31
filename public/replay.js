@@ -1,7 +1,7 @@
 // Revoir une journée en accéléré : les agents rejouent leurs exécutions dans le bureau.
 // La première partie est du calcul pur (testé) ; la seconde, la barre de lecture.
 import { icon } from "./icons.js";
-import { keepFocus } from "./keep-focus.js";
+import { holdFocus, keepFocus } from "./keep-focus.js";
 import { LOCALE, TZ } from "./locale.js";
 
 const MIN = 60_000, DAY = 86_400_000;
@@ -96,7 +96,7 @@ export function skipQuiet(day, t, hold = 0) {
 // ---------------- Barre de lecture ----------------
 
 export function createReplay(el, { api, office, getLive, single, muslim, onFrame, onOpen, onClose, toast }) {
-  let day = null, t = 0, playing = false, pace = "normal", raf = 0, last = 0, sig = "", drawn = 0, shape = null, loading = false, note = "", asked = 0;
+  let day = null, t = 0, playing = false, pace = "normal", raf = 0, last = 0, sig = "", drawn = 0, shape = null, loading = false, note = "", asked = 0, back = () => {}; // back : rend la main à ce qui l'avait
   const hold = () => PACES[pace][1] * MIN * 2.4; // environ 2,4 s à l'écran
   const hm = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { timeZone: day?.tz, hour: "2-digit", minute: "2-digit" });
   const dateOf = (offset, from = null) => new Date(Date.parse(`${from ?? new Date().toLocaleDateString("sv", { timeZone: TZ })}T12:00:00Z`) + offset * DAY).toISOString().slice(0, 10);
@@ -224,17 +224,20 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
 
   function open(date) {
     if (!getLive()) return;
-    if (el.hidden) onOpen();
+    if (el.hidden) (back = holdFocus()), onOpen();
     load(date ?? (day ? day.date : today()));
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true }); // la barre elle-même : Espace y lance et arrête la lecture
   }
   function close() {
     if (el.hidden) return;
     asked++;
     play(false);
+    const inside = el.contains(document.activeElement);
     el.hidden = true;
     day = shape = null;
     office.replay({ on: false });
     onClose();
+    if (inside) back();
   }
   return {
     open, close,

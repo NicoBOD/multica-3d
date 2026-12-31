@@ -17,8 +17,9 @@ export function since(iso, now = Date.now()) {
  * Ce que dit le bandeau : rien, ou { title, text, retry, note }. Le bureau injoignable passe avant Multica
  * muet (on n'en sait plus rien), puis la mise à jour du bureau (news) ; la version changée ne se dit qu'une fois, quand tout va bien.
  */
-export function message({ lostAt = null, health = null, seen = null, news = false }, now = Date.now()) {
+export function message({ lostAt = null, health = null, seen = null, news = false, expired = false }, now = Date.now()) {
   if (lostAt && now - lostAt >= 8000) return { title: `Le bureau ne répond plus${pad(since(lostAt, now))}`, text: "L’écran montre le dernier état connu. Vérifie que l’ordinateur du bureau est allumé et relié au réseau.", retry: true };
+  if (expired) return { title: "Ta connexion a expiré", text: "Reconnecte-toi pour continuer. L’écran garde ce que tu faisais.", login: true };
   if (health && !health.ok) return { title: `Multica ne répond plus${pad(since(health.since, now))}`, text: `${health.error ?? ""}${health.since ? " L’écran montre le dernier état connu." : ""}`.trim(), retry: true };
   if (news) return { title: "Nouvelle version du bureau", text: "Recharge la page pour l’avoir. Si tu écris quelque chose, envoie-le d’abord.", note: true, reload: true };
   if (health?.warning && seen !== health.version) return { title: "Multica a changé de version", text: health.warning, note: true };
@@ -33,18 +34,18 @@ export function status({ health = null, link = null, pollSeconds = 30 }) {
 }
 const pad = (s) => (s ? ` ${s}` : "");
 
-export function createHealth(el, { retry, store = globalThis.localStorage ?? null }) {
-  let lostAt = null, health = null, seen = null, news = false, busy = false, html = "", sure = null;
+export function createHealth(el, { retry, login = () => {}, store = globalThis.localStorage ?? null }) {
+  let lostAt = null, health = null, seen = null, news = false, expired = false, busy = false, html = "", sure = null;
   try {
     seen = store?.getItem(SEEN) ?? null;
   } catch {}
   el.classList.add("health");
 
   function draw() {
-    const m = message({ lostAt, health, seen, news });
+    const m = message({ lostAt, health, seen, news, expired });
     el.hidden = !m;
     if (!m) return void (html = "");
-    const next = `${icon(m.note ? "circle-alert" : "cloud-off")}<div><b>${esc(m.title)}</b><p>${esc(m.text)}</p></div>${m.retry ? `<button type="button" data-h="retry"${busy ? " disabled" : ""}>${busy ? "Essai…" : "Réessayer"}</button>` : m.reload ? `<button type="button" data-h="later">Plus tard</button> <button type="button" class="primary" data-h="reload">Recharger</button>` : `<button type="button" data-h="seen">Compris</button>`}`;
+    const next = `${icon(m.note ? "circle-alert" : "cloud-off")}<div><b>${esc(m.title)}</b><p>${esc(m.text)}</p></div>${m.retry ? `<button type="button" data-h="retry"${busy ? " disabled" : ""}>${busy ? "Essai…" : "Réessayer"}</button>` : m.login ? `<button type="button" class="primary" data-h="login">Se reconnecter</button>` : m.reload ? `<button type="button" data-h="later">Plus tard</button> <button type="button" class="primary" data-h="reload">Recharger</button>` : `<button type="button" data-h="seen">Compris</button>`}`;
     if (next === html) return;
     const focused = el.contains(document.activeElement);
     el.classList.toggle("note", Boolean(m.note));
@@ -54,6 +55,7 @@ export function createHealth(el, { retry, store = globalThis.localStorage ?? nul
   el.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-h]")?.dataset.h;
     if (act === "reload") return location.reload();
+    if (act === "login") return login();
     if (act === "later") (news = false), draw();
     if (act === "seen") {
       seen = health.version;
@@ -75,6 +77,13 @@ export function createHealth(el, { retry, store = globalThis.localStorage ?? nul
       if (h) health = h;
       lostAt = null, clearTimeout(sure), (sure = null);
       draw();
+    },
+    /** La session est finie, ou vient de se rouvrir. Rend vrai si cela change quelque chose. */
+    expired(on) {
+      if (on === expired) return false;
+      expired = on;
+      draw();
+      return true;
     },
     /** Le bureau sert une autre version que celle de cette page. */
     news() {

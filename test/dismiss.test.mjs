@@ -34,6 +34,12 @@ test("menus : le bouton du voisin ferme celui qui était ouvert", () => {
   assert.equal(open.size, 0);
 });
 
+test("menus : « Explique-moi » et sa bulle les laissent ouverts, pour expliquer ce qu'ils contiennent (#29, #155)", () => {
+  const { open, press } = page(MENUS);
+  open.add("settings");
+  for (const on of ["#ask-btn", ".ask-bar", "#tip"]) press(on), assert.ok(open.has("settings"), on);
+});
+
 test("réglages : le menu ne dépasse jamais l'écran, il défile", async () => {
   const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8"), rule = css.match(/\n\.settings-pop \{([^}]*)\}/)[1];
   assert.match(rule, /max-height: calc\(100dvh - \d+px\)/);
