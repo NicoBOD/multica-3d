@@ -22,7 +22,7 @@ import { createFiles } from "./files.mjs";
 import { createTicket } from "./ticket.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
-import { summarize } from "./context.mjs";
+import { redact, summarize } from "./context.mjs";
 import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { desktopNotify, readOpenRead, readProfile, rhythmOf } from "./config.mjs";
@@ -138,14 +138,6 @@ const multica = DEMO ? (args) => demoCli(args) : createCli({ bin: MULTICA, works
 function machineOf(runtime) {
   const m = /\(([^)]+)\)\s*$/.exec(runtime?.name ?? "");
   return m ? m[1] : runtime?.custom_name || runtime?.name || "Sans machine";
-}
-
-// O painel pode ficar público: e-mails e telefones citados em títulos de
-// issues ou descrições viram "f***@dominio" e "(telefone)".
-function redact(text) {
-  return String(text ?? "")
-    .replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "$1***@$2")
-    .replace(/(?<![\w.-])(?:(?:\+|00)\d{2}[\s.-]?|0)[1-9](?:[\s.-]?\d{2}){4}(?![\w-])/g, "(téléphone)");
 }
 
 function emojiOf(avatarUrl) {
@@ -830,12 +822,14 @@ await acks.load();
 
 const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
 
-createServer(async (req, res) => {
+/** Répond à une demande. Ce qu'elle lève est rattrapé par createServer : personne ne doit pouvoir éteindre le bureau. */
+async function answer(req, res) {
   if (!hostAllowed(req.headers.host, ALLOWED_HOSTS)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     return res.end("Adresse non autorisée (voir ALLOWED_HOSTS).");
   }
   lastVisit = Date.now();
+  if (!URL.canParse(req.url, "http://x")) return res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("Adresse illisible.");
   const url = new URL(req.url, "http://x");
   // Nada deste site deve aparecer em buscadores.
   res.setHeader("X-Robots-Tag", ROBOTS);
@@ -917,7 +911,13 @@ createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500);
     res.end();
   }
-}).listen(PORT, HOST, () => {
+}
+
+createServer((req, res) => answer(req, res).catch((e) => {
+  console.error(`[${new Date().toISOString()}] demande abandonnée : ${e.message}`);
+  if (!res.headersSent) res.writeHead(500);
+  res.end();
+})).listen(PORT, HOST, () => {
   console.log(`Bureau des agents sur http://${HOST}:${PORT} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
   poll().then(() => fastPoll());
   const look = () => readVersion(multica).then((v) => health.knows(v));

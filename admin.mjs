@@ -104,7 +104,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       multica(["issue", "comment", "list", issue.id, "--recent", "40"]),
     ]);
     const list = Array.isArray(comments) ? comments : (comments.comments ?? []);
-    const strip = (t) => String(t ?? "").replace(/\[@[^\]]*\]\(mention:\/\/[^)]+\)\s*/g, "").replace(FOOTER, "").replace(/\n\n---\n_(?:Envoyé depuis le panneau|Enviado pelo painel)[^_]*_\.?/g, "");
+    const strip = (t) => String(t ?? "").replace(/\[@[^[\]]*\]\(mention:\/\/[^)[]+\)\s*/g, "").replace(FOOTER, "").replace(/\n\n---\n_(?:Envoyé depuis le panneau|Enviado pelo painel)[^_]*_\.?/g, "");
     const messages = [
       { role: "user", at: full.created_at, text: clean(strip(full.description)).slice(0, 8000) },
       ...list

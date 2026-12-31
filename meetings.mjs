@@ -13,7 +13,7 @@ const OPEN = new Set(["backlog", "todo", "in_progress", "in_review", "blocked"])
 
 const dateFr = (iso, tz) => new Date(iso).toLocaleString("fr-FR", { timeZone: tz, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 /** Retire ce que le panneau ajoute aux messages : pied de page et liens de mention. */
-export const plain = (text) => String(text ?? "").replace(/\n+---\n_(Envoyé|Enviado)[^\n]*_\s*$/, "").replace(/\[(@[^\]]+)\]\(mention:\/\/[^)]*\)/g, "$1").trim();
+export const plain = (text) => String(text ?? "").replace(/\n---\n_(Envoyé|Enviado)[^\n]*_\s*$/, "").replace(/\[(@[^[\]]+)\]\(mention:\/\/[^)[]*\)/g, "$1").trim();
 
 /**
  * Compte rendu en Markdown, sans rien inventer : qui était là, les échanges dans l'ordre, et la

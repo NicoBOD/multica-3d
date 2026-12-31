@@ -107,6 +107,15 @@ test("notifications : pas de texte privé, options jamais détournées, interrup
   assert.equal(on.tell([q], () => "x"), true);
   assert.ok(calls.at(-1).includes("2 points t’attendent"), "le point retenu part avec le suivant");
 });
+test("un clic sur la notification ouvre une adresse lisible, même si PUBLIC_URL finit par une barre", () => {
+  const calls = [], heard = {};
+  const run = (cmd, args) => (calls.push([cmd, ...args]), { on: (name, fn) => ((heard[name] ??= []).push(fn), { unref() {} }), stdout: { on: (_, fn) => fn("default\n") } });
+  const on = createNotifier({ enabled: true, file: "/dev/null", run, url: "https://bureau.example/" });
+  on.tell([{ key: "k1", kind: "question", agentId: "a", issue: { identifier: "A-1", title: "Titre" }, text: "?" }], () => "Relecteur");
+  for (const fn of heard.close) fn();
+  assert.equal(calls.at(-1)[0], "xdg-open");
+  assert.match(calls.at(-1)[1], /^https:\/\/bureau\.example\/(#|$)/);
+});
 
 // ---------- répondre, terminer, reporter ----------
 import { createAside, readUntil } from "../aside.mjs";
