@@ -366,7 +366,8 @@ export function createTodoPanel(el, { getData, getAuth, login, toast, onAgent, o
   });
   el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-td]");
-    if (b) run(b.dataset.td, find(current), b);
+    // Le second clic d'un double clic tomberait sur le point suivant, déjà à la même place.
+    if (b && !(e.detail > 1 && ["done", "approve", "rerun"].includes(b.dataset.td))) run(b.dataset.td, find(current), b);
   });
   // Au clavier, sans toucher à la souris. En phase de capture : ces touches ne pilotent pas le bureau derrière.
   addEventListener("keydown", (e) => {
@@ -521,8 +522,13 @@ export function createNotices({ row, input, note, getAuth, toast, onOpen }) {
       if (server.available) await sync(); // l'ordinateur a pu échouer depuis : c'est alors au navigateur de prévenir
       if (server.available || !browserOn()) return;
       const { title, body } = noticeOf(items, nameOf, total);
-      const n = new Notification(title, { body, icon: "/brand/logo.svg", tag: "multica-3d", renotify: true });
-      n.onclick = () => (window.focus(), onOpen(), n.close());
+      const show = () => {
+        const n = new Notification(title, { body, icon: "/brand/logo.svg", tag: "multica-3d", renotify: true });
+        n.onclick = () => (window.focus(), onOpen(), n.close());
+      };
+      // Chaque onglet ouvert reçoit la même nouvelle : un seul la fait sonner.
+      if (!navigator.locks) return show();
+      await navigator.locks.request(`annonce:${items.map((i) => i.key).join()}`, { ifAvailable: true }, (first) => first && (show(), new Promise((r) => setTimeout(r, 5000))));
     },
   };
 }

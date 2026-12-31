@@ -139,6 +139,29 @@ test("redémarrage : ce qui est arrivé pendant l'arrêt s'annonce, le reste non
   assert.deepEqual(await c.todo.refresh(), []);
 });
 
+test("redémarrage pendant une panne de la boîte de réception : rien n'est annoncé deux fois, et un report tient", async (t) => {
+  const dir = await folder(t), said = quiet(t), ask = (n) => ({ id: uid(50 + n), type: "agent_question", issue_id: uid(n), title: `Ticket ${n}`, summary: "?", created_at: iso(T), actor_type: "agent", actor_id: "ag1" });
+  let down = false;
+  const multica = async (args) => {
+    if (args[1] === "snooze" || (down && args[0] === "inbox")) throw new Error("panne");
+    return args[0] === "inbox" ? (args.includes("--snoozed") ? [] : [ask(1), ask(2)]) : { issues: [], status: "in_progress" };
+  };
+  const start = async () => {
+    const todo = createTodo({ multica, now: () => T, everyMs: 0, file: join(dir, "vus.json"), aside: createAside({ now: () => T, file: join(dir, "todo.json") }) });
+    return await todo.load(), todo;
+  };
+  const a = await start();
+  await a.refresh();
+  await a.handle({ method: "POST" }, {}, "/api/todo/act", null, { send() {}, readJson: async () => ({ key: `question:${uid(52)}`, act: "later", until: iso(T + 5 * HOUR) }) });
+  await a.refresh(), await settled();
+  down = true;
+  const b = await start();
+  assert.deepEqual(await b.refresh(), []);
+  down = false;
+  assert.deepEqual([await b.refresh(), b.items().map((i) => i.key)], [[], [`question:${uid(51)}`]]);
+  assert.match(said.join(), /report dans Multica/);
+});
+
 test("une tâche planifiée en échec dit pourquoi, sans que le résumé public le dise (#112)", async () => {
   const w = office({ whyOf: (run) => (run === "r1" ? "boîte pleine, clé sk-secret" : null), clean: (s) => String(s ?? "").replace("sk-secret", "[masqué]") });
   await w.todo.refresh({ schedules: [{ id: "s1", title: "Lettre", agentId: "a", lastRun: { id: "r1", status: "failed", at: iso(T) } }, { id: "s2", title: "Autre", agentId: "a", lastRun: { id: "r2", status: "failed", at: iso(T) } }] });

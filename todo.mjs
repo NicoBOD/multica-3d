@@ -35,7 +35,7 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
   let known = null; // clés de la lecture précédente, gardées dans file : null tant que rien n'a jamais été lu
   let turns = 0, shown = 0; // numéro de la dernière lecture lancée, et de celle que montre la liste
   let kept = "", filling = null;
-  let lastAsked = []; // derniers messages lus, gardés si la boîte de réception ne répond pas
+  let lastAsked = null; // derniers messages lus, gardés si la boîte de réception ne répond pas ; null tant qu'elle n'a pas répondu
   let asleep = null, asleepAt = -Infinity; // tickets mis en attente dans Multica : ticket → { until, item }
   const said = new Map(); // ticket → { at, last } : dernier commentaire, pour ne pas le relire à chaque clic
   const agentOf = new Map(); // ticket → { at, id } : dernier agent passé sur le ticket
@@ -118,7 +118,9 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
       multica(["inbox", "list", "--unread"]).catch(() => null),
       listed(urgentKeys), listed(["in_review"]), readAsleep(),
     ]);
-    const box = inbox ? (Array.isArray(inbox) ? inbox : (inbox.items ?? inbox.notifications ?? [])) : lastAsked;
+    const box = inbox ? (Array.isArray(inbox) ? inbox : (inbox.items ?? inbox.notifications ?? [])) : (lastAsked ?? []);
+    // Au démarrage, une source muette ne dit pas que ses points ont disparu : ni oubliés, ni annoncés de nouveau.
+    const blind = inbox || lastAsked ? null : /^(question|message):/, unseen = (key) => Boolean(blind?.test(key)) || (!statuses.list().length && key.startsWith("decision:"));
     const byIssue = new Map();
     for (const i of [...urgent, ...review]) {
       const kind = i.status === "blocked" ? "blocked" : i.status === "in_review" ? "review" : "decision";
@@ -180,11 +182,13 @@ export function createTodo({ multica, clean = (t) => String(t ?? ""), statuses =
     }
     next.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || String(b.at).localeCompare(String(a.at)));
     if (turn < shown) return []; // une lecture partie après celle-ci a déjà répondu : elle a raison
-    shown = turn, lastAsked = box, items = next;
-    aside.tidy(new Set(next.flatMap((i) => [i.key, i.over])), asleep, asleepAt, from);
+    shown = turn, items = next;
+    if (inbox) lastAsked = box;
+    const present = new Set(next.flatMap((i) => [i.key, i.over]));
+    aside.tidy({ has: (key) => present.has(key) || unseen(key) }, asleep, asleepAt, from);
     // Un ticket reparti puis revenu s'annonce de nouveau, un point remis à plus tard aussi, le moment venu.
     const now_ = active(), fresh = known ? now_.filter((i) => !known.has(i.key) && URGENT.has(i.kind)) : [];
-    known = new Set(now_.flatMap((i) => (i.over ? [i.key, i.over] : [i.key])));
+    known = new Set([...[...(known ?? [])].filter(unseen), ...now_.flatMap((i) => (i.over ? [i.key, i.over] : [i.key]))]);
     // La liste se montre sans attendre les agents qui manquent : ceux des demandes d'abord, ceux des relectures ensuite.
     const lost = missing.filter((x) => now_.includes(x.it)), first = lost.filter((x) => URGENT.has(x.it.kind)).slice(0, LOOKUPS), rest = lost.filter((x) => !URGENT.has(x.it.kind)).slice(0, LOOKUPS - first.length);
     const here = new Set([...urgent, ...review].map((i) => i.id));
