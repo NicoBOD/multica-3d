@@ -229,6 +229,10 @@ main { flex: 1; display: flex; min-height: 0; }
 #scene.walking canvas { cursor: crosshair; }
 #doze { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); z-index: 11; width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 8px 14px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); color: var(--muted); font-size: var(--sm); text-align: center; pointer-events: none; }
 #doze[hidden] { display: none; }
+#lost { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 13; width: 400px; max-width: calc(100% - 28px); padding: 16px 18px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); text-align: center; }
+#lost p { margin: 0 0 12px; }
+#lost button { margin: 0 2px 4px; }
+body:not([data-view="3d"]) #lost { display: none; }
 #no-js { position: absolute; inset: 0; z-index: 60; margin: 0; padding: 48px 24px; background: var(--bg); color: var(--text); text-align: center; }
 #error { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 50; max-width: 90%; padding: 8px 14px; border: 1px solid var(--bad); border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-size: var(--sm); }
 

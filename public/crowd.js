@@ -27,7 +27,7 @@ const bikeShape = () => {
 const rim = () => weld([[new THREE.TorusGeometry(0.4, 0.028, 7, 26), 0x1d1f21], [new THREE.TorusGeometry(0.37, 0.012, 5, 26), 0xc9cdce], ...Array.from({ length: 6 }, (_, i) => [rod(0.005, 0.005, 0, 0, 0, 0.76, 4).rotateZ((i * Math.PI) / 6), 0xc9cdce])].map(([g, c]) => (g.deleteAttribute("uv"), [g, c])));
 
 export function createCrowd(root, { traffic, islam, carts = [] }) {
-  const folk = [], add = (p) => (folk.push({ i: folk.length + (islam ? 400 : 900), casual: !islam || hash(folk.length * 3.3) > (p.woman ? 0.72 : 0.5), veil: islam, bare: false, ...p, casual: p.child || (p.casual ?? (!islam || hash(folk.length * 3.3) > (p.woman ? 0.72 : 0.5))) }), folk.length - 1);
+  const folk = [], add = (p) => (folk.push({ i: folk.length + (islam ? 400 : 900), veil: islam, bare: false, ...p, casual: p.child || (p.casual ?? (!islam || hash(folk.length * 3.3) > (p.woman ? 0.72 : 0.5))) }), folk.length - 1);
   // Promeneurs : seuls, en couple ou en famille, espacés le long de chaque file.
   FILES.forEach((f, n) => {
     for (let i = 0; i < f.n; i++) {

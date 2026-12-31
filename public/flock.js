@@ -210,7 +210,8 @@ export function* flockSteps() {
     herd.flush();
 
     // Le berger suit de loin.
-    const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz), moving = d > 0.3;
+    const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz), wx = walk.x, wz = walk.z;
+    let moving = d > 0.3;
     if (moving) {
       turn(walk, Math.atan2(-dx, -dz), 1 - Math.exp(-dt * 4));
       const v = Math.min(1.7, 0.5 + d) * dt;
@@ -221,6 +222,14 @@ export function* flockSteps() {
       turn(walk, Math.atan2(-(cx - walk.x), -(cz - walk.z)), 1 - Math.exp(-dt * 2));
       if (t > walk.until) (walk.tx = cx + (rnd() - 0.5) * 18), (walk.tz = Math.min(14.5, cz + 7 + rnd() * 3));
     }
+    // Il contourne les bêtes de passage ; si elles barrent le chemin, il attend.
+    for (const b of guests) {
+      const gx = walk.x - b.x, gz = walk.z - b.z, g = Math.hypot(gx, gz) || 1, r = b.r + 0.3;
+      if (g >= r) continue;
+      const side = gz * dx - gx * dz > 0 ? 1 : -1, slip = moving ? dt * 1.2 : 0;
+      (walk.x = b.x + (gx / g) * r + (gz / g) * side * slip), (walk.z = b.z + (gz / g) * r - (gx / g) * side * slip);
+    }
+    if (moving && dt) moving = Math.hypot(walk.x - wx, walk.z - wz) > dt * 0.4;
     animate(man, moving ? "walk" : "chat", t, 3.3);
     shepherd.position.set(walk.x, SOLE * SCALE, walk.z);
     shepherd.rotation.y = walk.a;

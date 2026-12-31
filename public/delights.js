@@ -22,7 +22,7 @@ const NAP = { first: 45, every: [110, 210], stay: [60, 110] }; // sieste du chat
 
 /**
  * ctx donne la scène à lire : { scene, camera, dom, elev, cats, avatars (Map), sites(), data(), rite(), muslim(),
- * paused() (journée revue, réunion filmée), inside() (vue du bureau, pas la façade), say(av, texte, vers, t) }.
+ * paused() (journée revue, réunion filmée), still() (animations réduites), inside() (vue du bureau, pas la façade), say(av, texte, vers, t) }.
  */
 export function createDelights(ctx) {
   const { scene, camera, cats, avatars } = ctx, root = new THREE.Group();
@@ -33,6 +33,8 @@ export function createDelights(ctx) {
   const holy = () => ctx.muslim() && HOLY.has(ctx.rite()?.phase);
   /** Le moment se prête-t-il à une petite scène ? */
   const calm = () => !ctx.paused() && !holy();
+  /** Les petites scènes qui viennent toutes seules : coupées dans les réglages, ou parce que le système demande moins d'animations. */
+  const lively = () => scenesOn.get() && !ctx.still();
 
   // ---------- chats : caresses, noms et sieste ----------
   const hearts = []; // { id, at, dx, dz, tilt }
@@ -112,7 +114,7 @@ export function createDelights(ctx) {
     stickers.put("zzz", p.x + right.x * (0.15 + u * 0.25), p.y + 0.62 + u * 0.5, p.z + right.z * (0.15 + u * 0.25), 0.3, Math.min(1, u * 5, (1 - u) * 3) * 0.9);
   }
   function tickCats(t) {
-    if (t > napAt) (napAt = t + rnd(...NAP.every)), scenesOn.get() && nap();
+    if (t > napAt) (napAt = t + rnd(...NAP.every)), lively() && nap();
     if (nest) makeRoom();
     for (let i = hearts.length - 1; i >= 0; i--) {
       const h = hearts[i], k = (t - h.at) / 1.9, c = cats.get(h.id);
@@ -131,7 +133,7 @@ export function createDelights(ctx) {
   }
 
   // ---------- colis, souvenirs et fêtes ----------
-  const courier = createCourier(ctx, { stickers, calm, on: scenesOn.get }), keepsakes = createKeepsakes(ctx, root), party = createParty(ctx, { stickers, calm });
+  const courier = createCourier(ctx, { stickers, calm, on: lively }), keepsakes = createKeepsakes(ctx, root), party = createParty(ctx, { stickers, calm });
 
   // ---------- surprise du jour ----------
   const scenes = createScenes(ctx, { cats, courier, stickers }), SEEN = "painel-surprise-vue";
@@ -158,7 +160,7 @@ export function createDelights(ctx) {
     }
     if (t < dueAt || !ctx.inside()) return;
     dueAt = t + 60;
-    if (!surpriseOn.get() || party.on || kept(SEEN) === stamp()) return;
+    if (!surpriseOn.get() || ctx.still() || party.on || kept(SEEN) === stamp()) return;
     const what = surprise(surpriseOf(today(), ctx.muslim()));
     if (what) ctx.onSurprise(what.text);
   }
@@ -168,7 +170,7 @@ export function createDelights(ctx) {
   let moodAt = -1;
   const seedOf = (id) => seeds.get(id) ?? (seeds.set(id, ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 997) / 37), seeds.get(id));
   function tickMoods(t) {
-    if (!scenesOn.get() || !ctx.inside() || !calm()) return;
+    if (!lively() || !ctx.inside() || !calm()) return;
     const eye = camera.position;
     // L'humeur se relit deux fois par seconde ; entre deux, seule l'image bouge.
     if (Math.abs(t - moodAt) > 0.5) {
@@ -216,6 +218,10 @@ export function createDelights(ctx) {
     now: () => play,
     /** Remet la caméra sur la scène en cours. */
     review: () => play && ctx.look(...play.scene.view()),
+    /** Quelque chose que l'on vient de demander bouge encore. */
+    get busy() {
+      return Boolean(play || party.on || courier.active || hearts.length);
+    },
     /** Une surprise est-elle en cours ? */
     get playing() {
       return Boolean(play);
@@ -241,7 +247,7 @@ export function createDelights(ctx) {
       if (cats.root.visible) tickCats(t);
       tickMoods(t);
       courier.tick(t, dt);
-      party.tick(t, dt, scenesOn.get());
+      party.tick(t, dt, lively());
       tickSurprise(t, dt);
       stickers.end();
     },

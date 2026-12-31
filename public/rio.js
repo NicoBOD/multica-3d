@@ -106,13 +106,15 @@ function windowTextures(cols, rows, litRatio, seed = 1) {
 
 /**
  * Le ciel, la mer et le sol sont là tout de suite ; le reste (montagnes, rue, arbres, gens, médina) est
- * construit par étapes, entre les images (voir stages.js). onReady() : tout ce monde est en place.
+ * construit par étapes, entre les images (voir stages.js). shown = faux « Sans décor ». onReady() : tout ce monde est en place.
  */
-export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
+export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = () => {} }) {
   const root = new THREE.Group();
+  root.visible = shown;
   scene.add(root);
   const shiny = []; // matières qui reflètent le ciel
   const townWalls = []; // murs clairs de la ville, assombris la nuit
+  const country = []; // matières du pays (mode muslim) et leur couleur de jour, assombries la nuit
   const cityMats = []; // materiais que acendem à noite: [material, intensidade máxima]
 
   // Ciel, mer et montagnes : chacun a son fichier.
@@ -377,6 +379,23 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
 
 
   // ---------- Monde islamique (mode muslim) ----------
+  let nightId = 5e5;
+  const nightly = new Map(); // matière d'origine → la sienne, pour la nuit
+  /**
+   * Ces lieux s'assombrissent la nuit, comme le sol. Leurs matières servent parfois aussi dans le bureau, où il fait
+   * clair : chacune a une jumelle qui en hérite tout, sauf la couleur. Celles qui s'allument le soir sont déjà à eux.
+   */
+  function dusk(o) {
+    o.traverse((x) => {
+      const m = x.material;
+      if (!x.isMesh || !m.isMeshStandardMaterial || country.some(([k]) => k === m)) return;
+      if (!nightly.has(m)) {
+        const own = cityMats.some(([k]) => k === m) ? m : Object.create(m, { id: { value: nightId++ }, uuid: { value: K.generateUUID() }, color: { value: m.color.clone(), writable: true }, _listeners: { value: undefined, writable: true } });
+        nightly.set(m, own), country.push([own, m.color.clone()]);
+      }
+      x.material = nightly.get(m);
+    });
+  }
   function* buildCountry() {
     // Pré, souk, jardin et caravane : montrés ensemble, une fois tous prêts.
     const f = yield* flockSteps();
@@ -397,6 +416,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     [flock, souk, caravan, garden] = [f, k, c, g];
     for (const o of [souk, garden]) o.root.visible = islam;
     root.add(flock.root, souk.root, caravan.root, garden.root, path);
+    for (const o of [flock.root, souk.root, caravan.root, garden.root, path]) dusk(o);
     placeLots();
   }
   function* buildMedina() {
@@ -405,6 +425,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     bake(m.root);
     root.add(m.root), (m.root.visible = islam);
     m.place();
+    dusk(m.root);
     medina = m;
     groves.push({ set: patch(root, palmShape(2), m.palms), world: "islam", free: true });
     placeTrees();
@@ -430,7 +451,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       o.setWorld(islam ? "islam" : "rio"), o.setMasks(masks), o.setNight(current.city), (street = o);
     });
     if (!grass) site.add("arbres", plantTrees);
-    if (!islam) loadCity();
+    if (!islam && root.visible) loadCity();
     if (!vehicles) site.add("voitures", roll);
     if (!boats) site.add("barques", function* () { boats = createBoats(root); });
     if (!crowds[name]) site.add(`gens ${name}`, () => peopleOf(name));
@@ -468,7 +489,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
   // Temps qu'il fait : l'état affiché glisse vers celui demandé.
   const air = { sun: 1, grey: 0, clouds: 0.5, haze: 0, rain: 0 };
   let airTo = { ...air };
-  const GREY = new THREE.Color();
+  const GREY = new THREE.Color(), SHADE = new THREE.Color();
   let skyStamp = 0; // change quand le ciel change : les reflets sont alors refaits
   function applyTime(hour) {
     const p = paletteAt(hour);
@@ -498,13 +519,15 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     mountains?.lights.color.copy(WHITE).lerp(NIGHT, p.city * 0.8);
     for (const m of townWalls) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.5);
     for (const m of [land.material, sea.sand]) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.62);
+    SHADE.copy(WHITE).lerp(NIGHT, p.city * 0.62);
+    for (const [m, day] of country) m.color.copy(day).multiply(SHADE);
     for (const [m, max] of cityMats) m.emissiveIntensity = p.city * max;
     street?.setNight(p.city), vehicles?.setNight(p.city);
     skyStamp = Math.round(hour * 6) + Math.round(air.grey * 8) / 10;
     return p;
   }
 
-  let lastHourCheck = -1;
+  let lastHourCheck = 0;
   dressSeason();
   sky.setMoon(moonAge());
   let current = applyTime(rioHour());
@@ -512,9 +535,13 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
 
   return {
     root,
+    /** Montre ou cache tout le décor ; les immeubles arrivent la première fois qu'on le montre. */
+    show(on) {
+      root.visible = on;
+      if (on && started && !islam) loadCity();
+    },
     shiny,
     cityMats,
-    windowTextures,
     /** Tira árvores e prédios da cidade de dentro dos retângulos {x0,x1,z0,z1} (onde ficam os nossos prédios). */
     setMasks(rects) {
       masks = rects;
@@ -628,14 +655,20 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
     get trail() {
       return Boolean(islam && lots?.open);
     },
-    /** camera : ce qui est hors champ ne bouge pas et n'est pas dessiné. walking : l'utilisateur visite à pied. */
-    tick(t, dt = 0.016, camera = null, walking = false) {
+    /** camera : ce qui est hors champ ne bouge pas et n'est pas dessiné. walking : l'utilisateur visite à pied. rest : tout est immobile (t n'avance plus). */
+    tick(t, dt = 0.016, camera = null, walking = false, rest = false) {
       const gap = Object.keys(air).reduce((m, k) => Math.max(m, Math.abs(airTo[k] - air[k])), 0);
       if (gap > 0) {
         for (const k in air) air[k] = gap < 0.004 ? airTo[k] : air[k] + (airTo[k] - air[k]) * Math.min(1, dt * 0.9);
         current = applyTime(fixedHour ?? liveHour());
       }
       if (camera) setEye(camera.position);
+      // Heure réelle, relue toutes les 20 s environ, même « Sans décor » : elle règle aussi la lumière du bureau.
+      if (fixedHour == null && Math.abs(performance.now() - lastHourCheck) > 20_000) {
+        lastHourCheck = performance.now();
+        if (root.visible && season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
+        current = applyTime(liveHour());
+      }
       if (!root.visible) return; // « Sans décor » : rien ne bouge derrière
       lookFrom(camera);
       if (!lean) {
@@ -649,7 +682,7 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
         caravan.root.visible = lots.open && seen(c.x, c.z, 46) && (!lean || near(c, 75));
         if (caravan.root.visible || (lots.open && frame % 20 === 1)) caravan.tick(t); // hors de vue, elle avance quand même
         if (lots.open && (flock.root.visible = seen(lots.flock.x, lots.flock.z, 42))) live(lots.flock) && (flock.setGuests(walking ? [...caravan.beasts, { x: eye.x, z: eye.z, r: 2.6 }] : caravan.beasts), flock.tick(t));
-        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t);
+        if ((garden.root.visible = seen(lots.garden.x, lots.garden.z, 34)) && (garden.growing || live(lots.garden))) garden.tick(t, rest);
         // De loin, les passants du souk avancent une image sur deux.
         if ((souk.root.visible = seen(lots.souk.x, lots.souk.z, 40)) && live(lots.souk) && (frame % 2 || near(lots.souk, 60))) souk.tick(t, walking ? { x: eye.x - lots.souk.x, z: eye.z - lots.souk.z } : null);
       }
@@ -659,12 +692,6 @@ export function createRio(scene, { hemi, sun, ambient, onReady = () => {} }) {
       wind.force.value += (0.7 + air.grey * 0.7 + air.rain * 0.6 - wind.force.value) * Math.min(1, dt);
       grass?.tick(camera);
       street?.tick(t, !camera || camera.position.distanceTo(viewAt.set(SQUARE.x, 0, SQUARE.z)) < 150);
-      // Hora real: recalcula a cada ~20 s.
-      if (fixedHour == null && t - lastHourCheck > 20) {
-        lastHourCheck = t;
-        if (season === "auto" && JSON.stringify(seasonLook()) !== JSON.stringify(look)) (look = seasonLook()), placeTrees(), dressSeason(); // minuit est passé
-        current = applyTime(liveHour());
-      }
       boats?.tick(t);
       // Bondinho: cada cabine vai e volta no seu trecho.
       for (const c of cabins) {

@@ -25,15 +25,15 @@ export function lotsOf(masks = []) {
   const leave = deep > -48
     ? [[trough[0] - 7, trough[1] + 9], [20, near - 2], [-40, near - 3], [garden.x - 26, -46], [-300, -46]]
     : [[trough[0] - 6, trough[1] + 7], [trough[0] + 2, near + 1], [70, near + 3], [east, near + 5], [300, near + 5]];
-  return { open, flock, souk, garden, track: { points: [[300, near], ...come, ...leave], stop: come.length } };
+  return { open, flock, souk, garden, track: { points: [[300, near], ...come, ...leave], stop: come.length, trough } };
 }
 export const inLot = (l, x, z, pad = 0) => Math.abs(x - l.x) < l.w / 2 + pad && Math.abs(z - l.z) < l.d / 2 + pad;
 
 /**
- * Parcours adouci : { length, stop, at(d) → { x, z, a }, has(x, z, pad) }. d = distance depuis le départ,
- * a = cap (0 = vers -z, comme les personnages). stop = distance de la halte.
+ * Parcours adouci : { length, stop, trough, at(d) → { x, z, a }, has(x, z, pad) }. d = distance depuis le départ,
+ * a = cap (0 = vers -z, comme les personnages). stop = distance de la halte, trough = l'abreuvoir [x, z].
  */
-export function createTrack({ points, stop }) {
+export function createTrack({ points, stop, trough }) {
   let pts = points.map(([x, z], i) => ({ x, z, stop: i === stop }));
   for (let n = 0; n < 4; n++) {
     const next = [pts[0]];
@@ -63,6 +63,7 @@ export function createTrack({ points, stop }) {
   const X = pts.map((p) => p.x), Z = pts.map((p) => p.z), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z);
   return {
     length,
+    trough,
     stop: far[pts.findIndex((p) => p.stop)],
     at(d) {
       const [x, z] = point(d), [ax, az] = point(d - 1.4), [bx, bz] = point(d + 1.4);

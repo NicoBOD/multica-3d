@@ -180,7 +180,7 @@ body.replaying :is(#places, #prayer, #nav-help), body.filming :is(#places, #pray
 .fm-sub small { margin-left: 8px; color: var(--muted); font-size: var(--xs); font-variant-numeric: tabular-nums; }
 .fm-sub p { max-width: 74ch; margin-top: 3px; font-size: 1.0625rem; line-height: 1.5; text-wrap: pretty; }
 .fm-sub .fm-note { color: var(--muted); font-size: var(--sm); }
-.fm-ctl { display: flex; align-items: center; gap: 8px; }
+.fm-ctl, .fm-keys { display: flex; align-items: center; gap: 8px; }
 body.filming .deck { right: 14px; }
 .meet-see { display: flex; gap: 6px; margin: 8px 0; }
 .mn-text { max-height: 58vh; overflow-y: auto; padding-right: 8px; font-size: var(--sm); }

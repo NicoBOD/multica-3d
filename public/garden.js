@@ -197,7 +197,8 @@ export function createGardenScene() {
     get growing() {
       return busy;
     },
-    tick(t) {
+    /** now : les plantes prennent leur taille d'un coup. */
+    tick(t, now = false) {
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
       last = t;
       pool.userData.tick(t);
@@ -206,8 +207,8 @@ export function createGardenScene() {
       for (const p of plants) {
         if (p.now === p.want) continue;
         busy = true;
-        if ((p.wait -= dt) > 0) continue;
-        p.now = p.want ? Math.min(1, p.now + dt / 1.1) : Math.max(0, p.now - dt / 0.5);
+        if ((p.wait -= dt) > 0 && !now) continue;
+        p.now = now ? p.want : p.want ? Math.min(1, p.now + dt / 1.1) : Math.max(0, p.now - dt / 0.5);
         draw(p);
       }
       for (const s of Object.values(kinds)) if (s.dirty) {
