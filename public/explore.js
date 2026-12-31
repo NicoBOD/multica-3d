@@ -18,6 +18,7 @@ import { isCut, sameName, toCopy } from "./typed.js";
 import { ASK } from "./tips.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
+import { keyed } from "./sender.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
@@ -830,8 +831,12 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       box.hidden = true;
       try {
         const params = read();
-        for (const [name, t] of trays) if (t.files.length) params[name] = await uploadAll(t.files);
-        let r = await send(d, a, params, { typedName: typed?.value, rethrow: true });
+        const go = async (again) => {
+          const joined = {}; // un fichier est renvoyé à chaque essai : son jeton change, pas la clé
+          for (const [name, t] of trays) if (t.files.length) joined[name] = await uploadAll(t.files);
+          return send(d, a, { ...params, ...joined }, { typedName: typed?.value, rethrow: true, again });
+        };
+        let r = await (a.keyed ? keyed([d.action, params, trays.flatMap(([, t]) => t.files.map((f) => `${f.name}:${f.size}`))], go) : go());
         // Le serveur a une question de plus (des choix qui vont disparaître).
         if (r?.ask) {
           wait(false);
@@ -878,10 +883,10 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     toast(`${name} créé.`, true, d.onDone ? { action: { label: "Ouvrir", run: () => onIssue(r.id) } } : {});
   }
 
-  async function send(d, a, params, { typedName, rethrow = false, sure = false } = {}) {
+  async function send(d, a, params, { typedName, rethrow = false, sure = false, again } = {}) {
     let r;
     try {
-      r = await api(`/api/catalog/do/${d.action}`, { params, confirmed: sure || Boolean(a.confirm), typedName });
+      r = await api(`/api/catalog/do/${d.action}`, { params, confirmed: sure || Boolean(a.confirm), typedName, again });
     } catch (e) {
       if (rethrow) throw e;
       return void toast(e.message, false);

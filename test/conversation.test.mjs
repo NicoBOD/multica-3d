@@ -75,6 +75,23 @@ test("conversation : sans conversation, la recherche ne se refait pas à chaque 
   assert.equal(down.count("issue", "create"), 0);
 });
 
+test("premier message : la création arrivée malgré la coupure n'est pas suivie d'un commentaire identique (#269)", async () => {
+  let made = null;
+  const again = "0123456789abcdef0123456789abcdef", d = desk(async (args) => {
+    if (args[1] === "create") {
+      made = talk({ description: await fileOf(args, "--description-file") });
+      throw Object.assign(new Error("arrêtée"), { cmd: "multica", killed: true });
+    }
+    return args[1] === "get" ? made : args[1] === "list" || args[1] === "search" ? { issues: made ? [made] : [] } : { id: "m1" };
+  });
+  const say = (text, key) => d.ask(`/api/agents/${A}/conversation`, { text, agentName: "Essai", again: key });
+  assert.equal((await say("Bonjour, peux-tu m’aider ?", again)).status, 500);
+  const second = await say("Bonjour, peux-tu m’aider ?", again);
+  assert.deepEqual([second.status, second.body.issue.id, d.count("issue", "create"), d.count("issue", "comment", "add")], [200, T, 1, 0]);
+  await say("Bonjour, peux-tu m’aider ?", "f".repeat(32)); // redit exprès plus tard : c'est un nouveau message
+  assert.equal(d.count("issue", "comment", "add"), 1);
+});
+
 test("message trop long : refusé avec la limite, jamais coupé (#141)", async () => {
   let sent = "";
   const d = desk(async (args) => {

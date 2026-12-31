@@ -335,7 +335,7 @@ test("flux, vues et filtres : le JSON est relu clé par clé", async () => {
   const flow = await commandOf("workflow-steps", { id: ID, seen: mark([]), steps, map: [{ from: "ancien", to: "todo" }] }, BEFORE);
   assert.deepEqual(flow.args, ["workflow", "update", ID, "--steps-file=/tmp/f", "--map=ancien=todo"]);
   assert.deepEqual(JSON.parse(flow.files[0]), [{ status_key: "todo", handler: { type: "agent", id: ID }, instructions: "Lis tout.", next_status_key: "relecture" }, { status_key: "relecture", handler: { type: "squad", id: ID }, route_by_instructions: true }]);
-  for (const [bad, why] of [[[steps[0], steps[0]], /déjà dans le flux/], [[{ ...steps[0], next: "ailleurs" }], /l’étape 1, « todo », envoie ensuite vers « ailleurs », qui n’est pas une étape/], [[{ ...steps[0], secret: 1 }], /pas prévu/], [[{ status_key: "todo", handler: "none", route: true }], /choisir la suite/]]) {
+  for (const [bad, why] of [[[steps[0], steps[0]], /déjà dans le flux/], [[{ ...steps[0], next: "ailleurs" }], /l’étape 1, « À faire », envoie ensuite vers « ailleurs », qui n’est pas une étape/], [[{ ...steps[0], secret: 1 }], /pas prévu/], [[{ status_key: "todo", handler: "none", route: true }], /choisir la suite/]]) {
     await assert.rejects(commandOf("workflow-steps", { id: ID, steps: bad }), why);
   }
   const definition = { query: { statusFilters: ["todo"], assigneeFilters: [{ type: "agent", id: ID }], projectFilters: [ID] }, display: { viewMode: "board", grouping: `property:${ID}`, cardProperties: { labels: true } } };
