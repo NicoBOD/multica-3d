@@ -11,7 +11,7 @@ Le bureau s’ouvre sur un accueil sans 3D : ce qui vous attend, les agents au t
 L’icône sur l’écran d’accueil et les notifications demandent une adresse HTTPS et un mot de passe administrateur.
 
 1. **Donnez une adresse HTTPS privée au bureau.** Le plus simple est [Tailscale](https://tailscale.com) : installez-le sur l’ordinateur du bureau et sur le téléphone, avec le même compte, puis lancez `tailscale serve --bg 3050`. La commande affiche l’adresse, visible de vos seuls appareils. Avec votre propre nom de domaine, partez de `deploy/Caddyfile.example`.
-2. **Ouvrez cette adresse sur le téléphone** et connectez-vous. Si `ALLOWED_HOSTS` est défini, ajoutez-y ce nom.
+2. **Ouvrez cette adresse sur le téléphone** et connectez-vous. Si `ALLOWED_HOSTS` est défini, ajoutez-y ce nom. Sans mot de passe, un nom de domaine à vous doit y être aussi (un nom Tailscale passe tout seul).
 3. **Ajoutez l’icône** : « Installer » sur Android ; sur iPhone, dans Safari, « Partager » puis « Sur l’écran d’accueil ».
 4. **Activez les notifications, depuis le téléphone** : Réglages ⚙️, « Me prévenir », « Prévenir cet appareil », puis autorisez. Ce bouton abonne l’appareil sur lequel vous touchez : le faire sur l’ordinateur ne prévient pas le téléphone. Sur iPhone, ouvrez d’abord le bureau par son icône.
 

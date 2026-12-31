@@ -22,6 +22,30 @@ export const TYPES = {
 const SHRINKS = new Set([".html", ".js", ".css", ".svg", ".glb", ".txt"]);
 const SMALL = 1024; // en dessous, compresser ne change rien
 
+/** Le nom et le logo de l'installation (BRAND_NAME, BRAND_LOGO), protégés selon l'endroit : texte d'une page, ou chaîne entre guillemets droits d'un script. */
+export function rebrand(text, file, { name = "", logo = "" }) {
+  const safe = /\.html$/.test(file) ? (v) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) : (v) => JSON.stringify(v).slice(1, -1);
+  if (name) text = text.replaceAll("Multica 3D", () => safe(name));
+  if (logo) text = text.replaceAll("/brand/logo.svg", () => safe(logo));
+  return text;
+}
+
+/** En-têtes de toute réponse : le type annoncé fait foi, et l'adresse du bureau (qui peut contenir un ticket) ne part nulle part. */
+export const SAFE_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
+/**
+ * En-têtes d'une page : rien ne s'exécute sauf nos fichiers et les scripts écrits dans la page, reconnus à leur empreinte.
+ * Une valeur mal échappée resterait donc sans effet. Les styles en ligne servent partout : ils restent permis.
+ * logo : une image prise sur un autre site (BRAND_LOGO).
+ */
+export function pageHeaders(html, { logo = "" } = {}) {
+  const own = [...String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter(([, attrs]) => !/\bsrc=/.test(attrs))
+    .map(([, , code]) => `'sha256-${createHash("sha256").update(code.replace(/\r\n?/g, "\n")).digest("base64")}'`); // le navigateur lit les fins de ligne ainsi
+  const at = /^(https?:)?\/\//i.exec(logo) && URL.canParse(logo, "http://x") ? new URL(logo, "http://x") : null, from = at ? ` ${/^h/i.test(logo) ? at.origin : at.host}` : ""; // « //site/logo.svg » suit le protocole de la page
+  const policy = { "default-src": "'self'", "script-src": ["'self'", ...own].join(" "), "style-src": "'self' 'unsafe-inline'", "img-src": `'self' data: blob:${from}`, "media-src": "'self' blob:",
+    "connect-src": "'self' blob: data:", "object-src": "'none'", "base-uri": "'none'", "form-action": "'self'", "frame-ancestors": "'none'" };
+  return { "content-security-policy": Object.entries(policy).map((d) => d.join(" ")).join("; "), "x-frame-options": "DENY" };
+}
+
 const gzip = promisify(zlib.gzip), brotli = zlib.brotliCompress && promisify(zlib.brotliCompress), C = zlib.constants;
 const pack = {
   br: (body, quality) => brotli(body, { params: { [C.BROTLI_PARAM_QUALITY]: quality, [C.BROTLI_PARAM_SIZE_HINT]: body.length } }),
@@ -47,8 +71,8 @@ export function fresh(header, tag) {
  * Sert les fichiers de `dir`. shape(contenu, nom) peut les transformer (marque, fuseau) : l'empreinte et la
  * compression portent sur le résultat. Un fichier modifié sur le disque est relu tout seul.
  */
-export function createStatic({ dir, shape = (body) => body, longCache = () => false }) {
-  const kept = new Map(); // nom → { mark, tag, body, packed: Map }
+export function createStatic({ dir, shape = (body) => body, longCache = () => false, page = pageHeaders }) {
+  const kept = new Map(); // nom → { mark, tag, body, more, packed: Map }
 
   async function load(name) {
     const path = join(dir, name), info = await stat(path);
@@ -56,7 +80,7 @@ export function createStatic({ dir, shape = (body) => body, longCache = () => fa
     const mark = `${info.mtimeMs}:${info.size}`, hit = kept.get(name);
     if (hit?.mark === mark) return hit;
     const body = shape(await readFile(path), name);
-    const it = { mark, body, tag: `W/"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`, packed: new Map() };
+    const it = { mark, body, more: extname(name).toLowerCase() === ".html" ? page(body.toString("utf8")) : {}, tag: `W/"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`, packed: new Map() };
     kept.set(name, it);
     return it;
   }
@@ -78,7 +102,7 @@ export function createStatic({ dir, shape = (body) => body, longCache = () => fa
       throw e;
     }
     const shrinks = SHRINKS.has(ext) && it.body.length >= SMALL;
-    const headers = { "content-type": TYPES[ext] ?? "application/octet-stream", etag: it.tag, "cache-control": longCache(rel) ? "private, max-age=604800" : "private, no-cache", ...(shrinks ? { vary: "accept-encoding" } : {}) };
+    const headers = { ...it.more, "content-type": TYPES[ext] ?? "application/octet-stream", etag: it.tag, "cache-control": longCache(rel) ? "private, max-age=604800" : "private, no-cache", ...(shrinks ? { vary: "accept-encoding" } : {}) };
     if (fresh(req.headers["if-none-match"], it.tag)) {
       res.writeHead(304, headers).end();
       return true;

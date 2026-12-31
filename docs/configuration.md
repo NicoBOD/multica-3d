@@ -29,7 +29,11 @@ SESSION_SECRET="$(openssl rand -hex 32)" \
 npm start
 ```
 
-Tout le site demande alors une connexion.
+Tout le site demande alors une connexion. Le mot de passe fait au moins 8 caractères ; gardez les apostrophes simples autour de l’empreinte, car elle contient des signes `$`. Une empreinte abîmée refuse toute connexion, et le journal le dit.
+
+**Fermer les sessions.** « Se déconnecter » ferme la session de cet appareil. Pour fermer toutes les autres (téléphone perdu, mot de passe connu de trop de monde), changez le mot de passe et redémarrez : les anciennes connexions ne valent plus rien. Changer `SESSION_SECRET` a le même effet.
+
+**Trop d’erreurs.** Cinq mots de passe faux bloquent une adresse pendant 15 minutes. Si votre relais HTTPS tourne sur une autre machine que le bureau, donnez son adresse dans `TRUSTED_PROXY` : sinon, tous les visiteurs comptent pour une seule adresse.
 
 ## Suivre, discuter et répondre en direct
 
@@ -56,13 +60,15 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 - Le bureau agit **avec le compte Multica connecté sur la machine**. Toute personne qui a le mot de passe agit donc en votre nom.
 - Sans mot de passe, toute personne qui atteint l’adresse voit les noms des agents, les titres des tickets et des extraits de leur travail.
 - Par défaut, il n’écoute que sur la machine locale (`127.0.0.1`). Pour l’ouvrir plus largement, placez-le derrière HTTPS (exemple dans `deploy/Caddyfile.example`) et ajoutez `COOKIE_SECURE=1`.
+- Sans mot de passe, un bureau local n’accepte que `localhost`, une adresse en chiffres, un nom sans point ou de réseau local (`.local`, `.lan`, `.internal`, `.home.arpa`), un nom inventé comme `multica.3d`, un nom Tailscale (`….ts.net`) et celui de `PUBLIC_URL`. Un site malveillant ne peut donc pas lire le bureau en faisant pointer son nom vers votre machine. Derrière un relais avec votre propre nom de domaine, ajoutez ce nom à `ALLOWED_HOSTS` : la page « Adresse non autorisée » le rappelle.
+- **N’utilisez jamais `OPEN_READ` derrière un relais ou un tunnel.** Le bureau refuse les demandes qui portent l’en-tête d’un relais (`X-Forwarded-For`, `Via`…), mais certains relais n’en ajoutent aucun : leurs visiteurs passent alors pour cet ordinateur, et lisent tout. Pour un accès à distance, mettez un mot de passe.
 
 ## Réglages
 
 | Variable | Par défaut | Rôle |
 | --- | --- | --- |
 | `PORT` / `HOST` | `3050` / `127.0.0.1` | Adresse d’écoute |
-| `ALLOWED_HOSTS` | tous | Seuls noms acceptés dans l’adresse, en plus de `localhost`, séparés par des virgules (ex. `multica.3d`) |
+| `ALLOWED_HOSTS` | tous, sauf bureau local sans mot de passe (voir plus haut) | Seuls noms acceptés dans l’adresse, en plus de `localhost`, séparés par des virgules (ex. `multica.3d`) |
 | `IDLE_EXIT_MINUTES` | jamais | Éteint le serveur après ce nombre de minutes sans onglet ouvert, pour un usage à la demande |
 | `TIMEZONE` | `Europe/Paris` | Fuseau horaire de l’affichage, du compteur du jour et des tâches planifiées |
 | `MULTICA_BIN` | `multica` | Chemin de la CLI |
@@ -73,9 +79,10 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `POLL_SECONDS` / `FAST_SECONDS` | `30` / `2` (serveur : `60` / `10`) | Délai entre deux lectures complètes / deux lectures de l’état |
 | `REST_SECONDS` | `60` | Délai entre deux lectures légères quand aucune page n’est ouverte |
 | `ADMIN_PASSWORD_HASH` | aucun | Empreinte du mot de passe ; active la connexion et les actions |
-| `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement |
+| `OPEN_READ` | aucun | `1` = tout lire sans mot de passe, depuis cet ordinateur uniquement. Jamais derrière un relais ou un tunnel |
 | `SESSION_SECRET` | aléatoire à chaque démarrage | Clé des sessions ; à fixer pour rester connecté après un redémarrage |
-| `SESSION_HOURS` | `168` | Durée d’une session |
+| `SESSION_HOURS` | `168` | Durée d’une session, en heures (un nombre seul) |
+| `TRUSTED_PROXY` | cet ordinateur | Adresse du relais HTTPS s’il tourne sur une autre machine (plusieurs : séparées par des virgules). Sert à compter les erreurs de mot de passe par visiteur |
 | `COOKIE_SECURE` | automatique | `1` impose des cookies réservés à HTTPS |
 | `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture |
 | `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville, si elle n’est pas dans la liste |
@@ -84,14 +91,17 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
 | `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
-| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
+| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : titre de l’onglet, icône du téléphone, enseigne, polo et photos (le titre « Bureau des agents » ne change pas). Logo : adresse d’une image |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
+| `SESSION_FILE` | `data/sessions.json` | Sessions fermées avant l’heure, gardées sur la machine |
 | `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, clés et appareils des notifications, gardés sur la machine |
 | `PHONE_APP` | activé | `0` retire l’application et les notifications de tous les appareils |
 | `PUSH_CONTACT` | adresse du dépôt | Contact donné au service de notification (`mailto:…` ou `https://…`) |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |
 | `DEMO_WRITE` | aucun | `1` = en démonstration, permettre d’écrire dans les tickets (rien n’est enregistré) |
+
+**Protections de la page.** Le bureau n’exécute que ses propres fichiers, et refuse de s’afficher dans le cadre (`iframe`) d’un autre site.
 
 **Deux options seulement appellent un site externe pendant que le bureau tourne**, et elles sont coupées par défaut :
 

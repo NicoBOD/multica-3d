@@ -1,11 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import zlib from "node:zlib";
-import { createStatic, encodingOf, fresh, sendJson } from "../static.mjs";
+import { createStatic, encodingOf, fresh, pageHeaders, rebrand, sendJson } from "../static.mjs";
 
 let dir, server, base, shaped = 0;
 before(async () => {
@@ -85,4 +86,33 @@ test("JSON : gros, il est compressé ; court, non ; jamais gardé", async () => 
   assert.equal(JSON.parse(zlib.brotliDecompressSync(big.body)).texte.length, 8000);
   assert.equal(big.h["cache-control"], "no-store");
   assert.deepEqual([short.status, short.h["content-encoding"], short.h["x-essai"], JSON.parse(short.body).ok], [201, undefined, "1", true]);
+});
+
+const here = (p) => new URL(`../${p}`, import.meta.url);
+test("BRAND_NAME et BRAND_LOGO : guillemets, barres et « $& » ne cassent ni un script ni la page", async () => {
+  for (const name of ["Chez \"Nico\"", "A$&B", "C:\\bureau", "L’atelier d'Ana & Cie <3>"]) {
+    const js = rebrand('export const NOM = "Polo Multica 3D", LOGO = "/brand/logo.svg";', "looks.js", { name, logo: name });
+    const { NOM, LOGO } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
+    assert.deepEqual([NOM, LOGO], [`Polo ${name}`, name]);
+    const html = rebrand('<title>Multica 3D</title><img alt="Multica 3D">', "index.html", { name });
+    assert.doesNotMatch(html, /Multica 3D|<3>|"Nico"/), assert.equal(html.match(/</g).length, 3);
+  }
+  // Partout où le nom est remplacé, il est bien entre guillemets droits.
+  for (const f of (await readdir(here("public/"))).filter((n) => n.endsWith(".js"))) for (const line of (await readFile(here(`public/${f}`), "utf8")).split("\n")) {
+    if (/Multica 3D|\/brand\/logo\.svg/.test(line)) assert.match(line, /"[^"`]*(?:Multica 3D|\/brand\/logo\.svg)[^"`]*"/, f);
+  }
+});
+
+test("chaque page annonce sa politique : ses scripts par leur empreinte, aucun cadre, aucun autre site", async () => {
+  for (const f of ["public/index.html", "login.html"]) {
+    const html = await readFile(here(f), "utf8"), h = pageHeaders(html), policy = h["content-security-policy"], scripts = /script-src ([^;]+)/.exec(policy)[1];
+    const inline = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(inline.length > 0);
+    for (const code of inline) assert.ok(scripts.includes(`'sha256-${createHash("sha256").update(code).digest("base64")}'`), f);
+    assert.doesNotMatch(scripts, /unsafe|\*|https?:/), assert.match(policy, /frame-ancestors 'none'/), assert.equal(h["x-frame-options"], "DENY");
+    assert.doesNotMatch(html, /\son[a-z]+="/, "un gestionnaire en ligne serait refusé");
+    assert.equal(pageHeaders(html.replaceAll("\n", "\r\n"))["content-security-policy"], policy, "un fichier aux fins de ligne Windows garde les mêmes empreintes");
+  }
+  assert.match(pageHeaders("", { logo: "https://exemple.test/a/logo.png" })["content-security-policy"], /img-src 'self' data: blob: https:\/\/exemple\.test;/);
+  assert.match(pageHeaders("", { logo: "//exemple.test/logo.png" })["content-security-policy"], /img-src 'self' data: blob: exemple\.test;/);
 });

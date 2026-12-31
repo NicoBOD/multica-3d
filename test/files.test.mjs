@@ -81,6 +81,12 @@ test("un fichier oublié s'efface, et la réserve est limitée", async () => {
   assert.equal(readdirSync(dir).length, 1);
 });
 
+test("la démonstration en lecture seule refuse un fichier avant de l'écrire", async () => {
+  const dir = box(), f = createFiles({ multica: async () => "", dir, closed: true }), url = new URL("http://x/api/files");
+  await assert.rejects(f.handle(Object.assign(body(PNG), { method: "POST" }), {}, "/api/files", url, { access: { canAct: true } }), { status: 403 });
+  assert.deepEqual(readdirSync(dir), []);
+});
+
 test("lire un fichier joint : identifiant contrôlé, une seule commande, ni lien symbolique ni dossier laissé", async () => {
   const dir = box(), calls = [];
   let trap = false;

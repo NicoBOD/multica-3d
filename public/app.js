@@ -779,7 +779,8 @@ guard($("#filters"), () => panel.auth, { note: false });
 panel.init();
 
 $("#auth").addEventListener("click", async () => {
-  const me = await fetch("/api/me").then((r) => r.json());
+  const me = await api("/api/me").catch((e) => void toast(e.message, false));
+  if (!me) return;
   if (me.auth) {
     if (!confirm("Se déconnecter du panneau ?")) return;
     await panel.logout();
@@ -1495,3 +1496,5 @@ if (view === "home") {
   // Ces modes lisent la scène dès leur ouverture : ils la font venir d'abord.
   for (const [o, names] of [[photo, ["open", "toggle"]], [furnish, ["show", "toggle"]], [replay, ["open"]], [film, ["open"]]]) for (const k of names) o[k] = in3d(o[k].bind(o));
 }
+document.documentElement.dataset.ready = "oui"; // voir le petit script à la fin d'index.html
+if ($("#error").dataset.start) $("#error").hidden = true, delete $("#error").dataset.start;
