@@ -625,6 +625,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     if (live && now - stepsAt > (direct ? 15_000 : 3500)) readSteps({ all: false });
     if (d?.issue && !d.late?.gone && !busy && !(flying && now - flying.since < 60_000) && now - readAt > (direct ? 60_000 : live ? 8000 : 15_000)) load();
   }
+  window.addEventListener("bureau:retour", () => !el.hidden && ref && (d?.error || d?.late) && !d.late?.gone && load());
   let nudge = null;
   window.addEventListener("multica:direct", ({ detail: x = {} }) => {
     if (el.hidden || document.hidden) return;

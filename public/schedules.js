@@ -542,6 +542,8 @@ ${esc(detail.raw.description)}</textarea></label>
     }
   });
 
+  globalThis.addEventListener?.("bureau:retour", () => id && detail?.error && load());
+
   return {
     show(next) {
       if (next && next === id && editing && !el.hidden) return; // déjà ouverte : ce qui est écrit reste
@@ -570,6 +572,7 @@ ${esc(detail.raw.description)}</textarea></label>
       if (id && id !== "new" && (!editing || el.hidden)) keepFocus(el, render);
     },
     authChanged() {
+      if (this.dirty) return; // la session a pu expirer pendant qu'on écrivait : le formulaire reste
       detail = null;
       editing = false;
       if (id && id !== "new") {

@@ -113,6 +113,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       loaded[key] = { items: [], next: 0, ...old, error: e.message };
     }
     reading.delete(key);
+    if (!canSee(getAuth())) return load(); // la session a expiré : l'écran propose de se reconnecter
     render(older ? ".h-list > :last-child .h-row:last-child :is(input, button)" : undefined);
   }
 
@@ -369,5 +370,6 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     if (mine === asked) render();
   });
 
+  addEventListener("bureau:retour", () => !el.hidden && loaded[tab]?.error && load(true));
   return { load, render };
 }

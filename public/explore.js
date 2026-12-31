@@ -8,6 +8,7 @@ import { firstAgent, noAgent } from "./first-agent.js";
 import { finder } from "./find.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
+import { canSee } from "./readonly.js";
 import { LOCALE, TZ } from "./locale.js";
 import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
@@ -127,6 +128,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
 
   // ---------- liste ----------
 
+  const shutOut = () => getAuth()?.enabled && !canSee(getAuth()); // la session a expiré pendant qu'on regardait
   const lockLine = () => (catalog.canAct ? "" : `<p class="x-lock">${icon("lock")}<span>${esc(catalog.reason)}.</span></p>`);
   function closedDoor() {
     const auth = getAuth();
@@ -209,6 +211,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const box = listEl.querySelector(".x-rows");
     if (!box) return;
     if (!catalog.canRead) return void (box.innerHTML = closedDoor());
+    if (list?.error && shutOut()) return void (box.innerHTML = closedDoor());
     if (list?.error) return void (box.innerHTML = `<div class="x-empty"><p class="error">${esc(list.error)}</p><button type="button" data-reload>Réessayer</button></div>`);
     if (!list) return void (box.innerHTML = `<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(6)}</div>`);
     const all = localRows();
@@ -351,6 +354,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (!catalog.canRead) return void (detailEl.innerHTML = section.pages ? closedDoor() : previewActions());
     if (!itemId && !section.pages) return void (detailEl.innerHTML = `<div class="x-empty x-pick">${icon(section.icon)}<p>Choisis un élément dans la liste pour l’ouvrir.</p></div>`);
     if (!detail) return void (detailEl.innerHTML = `${back}<div class="x-wait" role="status"><span class="sr">Chargement…</span>${"<i></i>".repeat(5)}</div>`);
+    if (detail.error && shutOut()) return void (detailEl.innerHTML = `${back}${closedDoor()}`);
     if (detail.error) return void (detailEl.innerHTML = `${back}<div class="x-empty"><p class="error">${esc(detail.error)}</p><button type="button" data-reload-item>Réessayer</button></div>`);
     const d = detail, t = currentTab();
     const first = section.pages ? t : section.tabs?.[0];
@@ -1042,7 +1046,19 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     e.preventDefault();
   });
 
-  let pending = null;
+  let pending = null, wanted; // wanted : l'endroit demandé, tant que les menus n'ont pas pu se lire
+  // Le bureau répond de nouveau : ce qui n'avait pas pu se lire se relit, sans rien toucher d'autre.
+  addEventListener("bureau:retour", async () => {
+    if (!armed || el.hidden) return;
+    if (!catalog || error) {
+      await load();
+      if (!catalog || error) return;
+      section = null;
+      return go(wanted ?? here());
+    }
+    if (list?.error) loadList();
+    if (detail?.error || tabView?.error) loadItem();
+  });
   const load = () => (pending ??= fetchCatalog().finally(() => (pending = null)));
   async function fetchCatalog() {
     try {
@@ -1060,7 +1076,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     /** Affiche la vue, à la rubrique demandée (« tickets/<id>/<onglet> ») ou là où on l'avait laissée. */
     async show(place) {
       if (!armed || !catalog) {
-        armed = true;
+        armed = true, wanted = place;
         if (!catalog) await load();
         if (!catalog) return;
         section = null;

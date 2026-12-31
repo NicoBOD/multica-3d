@@ -45,6 +45,7 @@ import { TIP_MODES, createTips, setTipMode, tipMode } from "./tips.js";
 import { createHealth, status as linkStatus } from "./health.js";
 import { digitOf, muteLetters } from "./keys.js";
 import { later, lazy, only, preload } from "./lazy.js";
+import { noteCut, wasCut } from "./reach.js";
 import { keep } from "./kept.js";
 
 const STATES = {
@@ -462,15 +463,20 @@ function renderMain() {
 }
 
 // ---------- painéis ----------
+function drawAuth(auth) {
+  const b = $("#auth");
+  b.hidden = !auth.enabled;
+  b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} <span class="lbl">${auth.auth ? '<span class="long">Déconnexion</span><span class="short">Quitter</span>' : "Connexion"}</span>`;
+}
 const panel = createAgentPanel($("#detail"), {
   toast,
   getAgent: (id) => data?.agents.find((a) => a.id === id),
   getAgents: () => data?.agents ?? [],
   onClose: () => select(null),
+  onExpired: (auth) => (drawAuth(auth), health.expired(true)),
   onAuthChange: (auth) => {
-    const b = $("#auth");
-    b.hidden = !auth.enabled;
-    b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} <span class="lbl">${auth.auth ? '<span class="long">Déconnexion</span><span class="short">Quitter</span>' : "Connexion"}</span>`;
+    drawAuth(auth);
+    if (auth.auth && health.expired(false)) refresh(true), connectLive();
     sched?.authChanged();
     if (view === "history") historyView?.load();
     explore.authChanged();
@@ -948,19 +954,20 @@ async function refresh(now = false) {
     const json = await res.json();
     if (res.ok) (wait = json.pollSeconds), apply(json);
     else if (json.health) health.update(json.health);
+    else if (res.status === 401) panel.expired(), health.expired(true);
     else {
       $("#error").hidden = false;
-      $("#error").textContent = res.status === 401 ? "Ta connexion a expiré. Recharge la page pour te reconnecter." : `Le bureau a refusé la lecture : ${json.error ?? res.status}`;
+      $("#error").textContent = `Le bureau a refusé la lecture : ${json.error ?? res.status}`;
     }
   } catch {
-    health.lost();
+    noteCut(), health.lost();
   }
   // Com o tempo real ligado, a consulta periódica é só uma rede de segurança.
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(refresh, (live || presence.state === "calm" ? 60 : wait) * 1000);
 }
 // Multica ou le bureau ne répond plus : un bandeau le dit, avec l'heure de la dernière bonne lecture.
-const health = createHealth($("#health"), { retry: () => refresh(true) });
+const health = createHealth($("#health"), { retry: () => refresh(true), login: () => panel.login() });
 const update = createUpdate({ mine: buildOf(import.meta.url), idle: () => presence.state === "idle" && !replay?.active, onNews: () => health.news() });
 addEventListener("online", () => refresh()); // le réseau est revenu : inutile d'attendre le prochain essai
 // Tempo real: o servidor avisa assim que um agente começa ou termina.
@@ -1017,6 +1024,7 @@ function connectLive() {
 function apply(json) {
   const before = liveData;
   liveData = json;
+  if (wasCut()) setTimeout(() => dispatchEvent(new Event("bureau:retour"))); // l'écran affiché relit ce qui avait échoué
   if (replay?.active) return keepLive(json);
   data = json;
   panel.recheck();

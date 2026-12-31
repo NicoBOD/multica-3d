@@ -142,6 +142,7 @@ export function createHome(el, { getData, getAuth, login, onTodo, onRetry, onAge
     if (hm === "history") return onHistory();
   });
   document.addEventListener("visibilitychange", () => !document.hidden && read());
+  addEventListener("bureau:retour", () => dayError && ((readAt = 0), read()));
   addEventListener("multica:direct", (e) => e.detail?.type === "run" && (readAt = Math.min(readAt, Date.now() - 50_000)));
   setInterval(() => (draw(), read()), 60_000);
 
