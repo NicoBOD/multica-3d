@@ -66,6 +66,15 @@ test("à préparer : ce qui existe est reconnu, les statuts absents sont annonc�
   assert.match(offerOf(PACKS.dev, { statuses: null }).at(-1).note, /En cours, En revue, QA/);
 });
 
+test("à préparer : une liste qui n’a pas pu être lue bloque ses lignes, au lieu de proposer des doublons (#84)", async () => {
+  const rows = offerOf(PACKS.dev, { quick: null, schedules: [], flows: [], statuses: null });
+  for (const r of rows) assert.equal(r.unread, r.kind !== "schedules", r.key);
+  assert.ok(offerOf(PACKS.dev, { quick: [], schedules: [], flows: [], statuses: [] }).every((r) => !r.unread));
+  const code = await read("prepare.js");
+  assert.match(code, /r\.done \|\| r\.unread \? " disabled"/);
+  assert.match(code, /data-retry/);
+});
+
 test("à préparer : ce qui part vers Multica", () => {
   const rows = offerOf(PACKS.social, {}), idea = rows.find((r) => r.key === "schedules:idees");
   assert.equal(idea.blank, "tes sujets");
