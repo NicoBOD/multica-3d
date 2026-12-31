@@ -32,7 +32,7 @@ function popup(anchor, cls, { onClose = () => {} } = {}) {
   open?.close();
   const box = document.createElement("div"), back = document.activeElement;
   box.className = `tk-pop ${cls}`;
-  document.body.append(box);
+  (anchor?.closest?.("dialog[open]") ?? document.body).append(box); // derrière une fenêtre ouverte, rien ne se voit
   const outside = (e) => !box.contains(e.target) && close();
   function close({ focus = true } = {}) {
     if (open !== self) return;
@@ -118,13 +118,14 @@ export function pick(anchor, { title, options, value = null, multi = false, plac
 
 /**
  * Une valeur à taper, déjà remplie avec celle d'avant : Entrée enregistre, « Vider » est à part.
- * read(texte) → { value } ou { why } ; `lines` : une valeur par ligne (alors Ctrl + Entrée).
+ * read(texte) → { value } ou { why } ; `lines` : une valeur par ligne (alors Ctrl + Entrée). `verb` et `tone` : le bouton,
+ * quand il fait autre chose qu'enregistrer.
  */
-export function typeIn(anchor, { title, value = "", placeholder = "", lines = false, hint = "", read, onSave, onClear = null }) {
+export function typeIn(anchor, { title, value = "", placeholder = "", lines = false, hint = "", verb = "Enregistrer", tone = "primary", read, onSave, onClear = null }) {
   const { box, close, place } = popup(anchor, "tk-ask tk-type");
   box.setAttribute("role", "dialog"), box.setAttribute("aria-label", title);
   box.innerHTML = `<form><label><b>${esc(title)}</b>${lines ? `<textarea rows="4" maxlength="1000"></textarea>` : `<input type="text" maxlength="1000" autocomplete="off" />`}</label>${hint ? `<small class="muted">${esc(hint)}</small>` : ""}<p class="error" role="alert" hidden></p>
-    <div><button type="submit" class="primary">Enregistrer</button>${onClear ? `<button type="button" data-clear>Vider</button>` : ""}<button type="button" data-quit>Ne rien changer</button></div></form>`;
+    <div><button type="submit" class="${tone}">${esc(verb)}</button>${onClear ? `<button type="button" data-clear>Vider</button>` : ""}<button type="button" data-quit>Ne rien changer</button></div></form>`;
   const form = box.firstChild, field = form.querySelector("input, textarea"), error = form.querySelector(".error");
   (field.value = value), (field.placeholder = placeholder);
   form.addEventListener("submit", (e) => {

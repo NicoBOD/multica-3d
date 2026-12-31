@@ -57,7 +57,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
       <header><h2>Photo et vidéo</h2><button type="button" class="icon-btn" data-ph="close" aria-label="Quitter le mode photo" title="Quitter (C)">${icon("x")}</button></header>
       <div class="segmented" role="group" aria-label="Format">${Object.entries(FORMATS).map(([k, f]) => `<button type="button" data-ph-format="${k}" aria-pressed="${look.format === k}" title="${f.hint}">${icon(f.icon)} ${f.label}</button>`).join("")}</div>
       <label class="set-row"><span>Lieu</span><select data-ph-place><option value="">Cadrage libre</option>${office.places().map((p) => `<option value="${p.id}" ${p.id === office.place ? "selected" : ""}>${p.label}</option>`).join("")}</select></label>
-      <label class="ph-hour"><span>Heure <b>${hour === null ? "du moment" : hourText(hour)}</b></span><input type="range" min="0" max="23.75" step="0.25" value="${hour ?? office.hour}" data-ph-hour /></label>
+      <label class="ph-hour"><span>Heure <b>${hour === null ? "du moment" : hourText(hour)}</b></span><input type="range" min="0" max="23.75" step="0.25" value="${hour ?? office.hour}" aria-valuetext="${hourText(hour ?? office.hour)}" data-ph-hour /></label>
       ${box("hide", "Masquer noms et tickets", "Étiquettes, écrans et tableaux", look.hide)}
       ${isMuslim() ? box("frame", "Cadre en zellige", "", look.frame) : ""}
       ${type ? box("turn", "Tour lent pendant la vidéo", "La caméra tourne autour du bureau", look.turn) : ""}
@@ -200,6 +200,7 @@ export function createPhoto(el, { office, stage, scene, clock, toast, onOpen, on
     if (!("phHour" in e.target.dataset)) return;
     hour = Number(e.target.value), office.setHour(hour);
     el.querySelector(".ph-hour b").textContent = hourText(hour);
+    e.target.setAttribute("aria-valuetext", hourText(hour));
   });
   el.addEventListener("change", (e) => {
     const { phLook, phPlace } = e.target.dataset;

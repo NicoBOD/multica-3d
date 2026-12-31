@@ -7,15 +7,17 @@
 
 import { refusedIn } from "./cli.mjs";
 import { TIMEZONE } from "./config.mjs";
+import { createNotes } from "./store.mjs";
 import { cronOk, splitTz } from "./public/cron.js";
 import { isTool } from "./public/trade.js";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
 const THINKING = new Set(["", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
 const CHAT_TITLE = "💬 Conversation depuis le panneau";
+const TALK_MAX = 60_000, SHOWN = 8000; // Multica accepte 65 536 caractères par commentaire, la mention et la signature comprises
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 
-export function createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart = () => {}, acks, looks }) {
+export function createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart = () => {}, acks, looks, talks = createNotes() }) {
   const changed = () => Promise.resolve(onChange?.()).catch(() => {});
   const ok = (res, body = { ok: true }) => send(res, 200, body);
   const bad = (res, msg) => send(res, 400, { error: msg });
@@ -40,6 +42,8 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         thinkingLevel: a.thinking_level ?? "",
         maxConcurrent: a.max_concurrent_tasks,
         permissionMode: a.permission_mode,
+        // Ouvert à quelques-uns seulement : combien. Absent quand tout l'espace de travail peut l'appeler.
+        guests: a.permission_mode === "public_to" && Array.isArray(a.invocation_targets) && !a.invocation_targets.some((t) => t.target_type === "workspace") ? a.invocation_targets.length : undefined,
         visibility: a.visibility,
         runtimeId: a.runtime_id,
         status: a.status,
@@ -66,7 +70,9 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     };
     str("name", "--name", 120);
     str("description", "--description", 2000);
-    str("instructions", "--instructions", 120_000);
+    // Par un fichier : une ligne de commande a une limite (128 Kio sous Linux, bien moins sous Windows). Vide, l'option directe suffit.
+    const instructions = body.instructions === undefined ? null : whole(body.instructions, "Consignes", 120_000);
+    if (instructions === "") args.push("--instructions", "");
     str("model", "--model", 120);
     if (body.thinkingLevel !== undefined) {
       if (!THINKING.has(body.thinkingLevel)) throw Object.assign(new Error("niveau de raisonnement invalide"), { status: 400 });
@@ -86,34 +92,55 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       else if (body.permission === "private") args.push("--permission-mode", "private");
       else throw Object.assign(new Error("permission invalide"), { status: 400 });
     }
-    if (args.length === 3) throw Object.assign(new Error("rien à enregistrer"), { status: 400 });
-    await multica(args);
+    if (args.length === 3 && !instructions) throw Object.assign(new Error("rien à enregistrer"), { status: 400 });
+    await (instructions ? withTempFile(instructions, (file) => multica([...args, "--instructions-file", file])) : multica(args));
   }
 
   // ---------- conversa pelo painel (issue com comentários) ----------
 
+  const isTalk = (i) => String(i?.title ?? "").startsWith(CHAT_TITLE) && i.status !== "cancelled";
+  const searched = new Set(); // agents sans conversation, même en cherchant : inutile de recommencer à chaque relecture
+  /**
+   * Le ticket de conversation d'un agent, entier, ou null : celui que le bureau a noté, sinon le dernier parmi ses 50
+   * tickets les plus récents, sinon par son titre.
+   */
   async function conversationIssue(agentId) {
+    const known = await talks.get(agentId), issue = known && (await multica(["issue", "get", known]).catch(() => null));
+    if (isTalk(issue)) return issue;
     const res = await multica(["issue", "list", "--assignee-id", agentId, "--limit", "50", "--sort", "created_at", "--direction", "desc",
       "--fields", "id,identifier,title,status"]);
-    return (res.issues ?? []).find((i) => i.title.startsWith(CHAT_TITLE) && i.status !== "cancelled") ?? null;
+    let found = (res.issues ?? []).find(isTalk);
+    if (!found && !searched.has(agentId)) {
+      // Une panne ici ne doit pas faire ouvrir une seconde conversation quand on sait qu'il y en a une.
+      const got = await multica(["issue", "search", "--limit=50", "--include-closed", "--", "Conversation depuis le panneau"]).catch((e) => (known ? Promise.reject(e) : null));
+      found = (got?.issues ?? []).find((i) => isTalk(i) && i.assignee_id === agentId);
+      if (got && !found) searched.add(agentId);
+    }
+    if (!found) return null;
+    await talks.set(agentId, found.id);
+    return multica(["issue", "get", found.id]);
   }
 
   async function conversation(agentId) {
-    const issue = await conversationIssue(agentId);
-    if (!issue) return { issue: null, messages: [] };
-    const [full, comments] = await Promise.all([
-      multica(["issue", "get", issue.id]),
-      multica(["issue", "comment", "list", issue.id, "--recent", "40"]),
+    const full = await conversationIssue(agentId);
+    if (!full) return { issue: null, messages: [] };
+    const [comments, runs] = await Promise.all([
+      multica(["issue", "comment", "list", full.id, "--recent", "40"]),
+      multica(["issue", "runs", full.id, "--active"]).catch(() => []),
     ]);
     const list = Array.isArray(comments) ? comments : (comments.comments ?? []);
     const strip = (t) => String(t ?? "").replace(/\[@[^[\]]*\]\(mention:\/\/[^)[]+\)\s*/g, "").replace(FOOTER, "").replace(/\n\n---\n_(?:Envoyé depuis le panneau|Enviado pelo painel)[^_]*_\.?/g, "");
+    /** Affiché en partie s'il est très long, et la page le dit. */
+    const short = (t) => {
+      const text = clean(strip(t));
+      return { text: text.slice(0, SHOWN), ...(text.length > SHOWN ? { cut: true } : {}) };
+    };
     const messages = [
-      { role: "user", at: full.created_at, text: clean(strip(full.description)).slice(0, 8000) },
+      { id: "debut", role: "user", at: full.created_at, ...short(full.description) },
       ...list
         .filter((c) => c.type !== "system")
-        .map((c) => ({ role: c.author_type === "agent" ? "agent" : "user", at: c.created_at, text: clean(strip(c.content)).slice(0, 8000) })),
+        .map((c) => ({ id: c.id, role: c.author_type === "agent" ? "agent" : "user", at: c.created_at, ...short(c.content) })),
     ].sort((a, b) => String(a.at).localeCompare(String(b.at)));
-    const runs = await multica(["issue", "runs", issue.id, "--active"]).catch(() => []);
     return { issue: issueSummary(full), messages, working: (Array.isArray(runs) ? runs : (runs.runs ?? [])).length > 0 };
   }
 
@@ -125,6 +152,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         multica(["issue", "create", "--title", `${CHAT_TITLE} — ${agentName}`.slice(0, 200), "--description-file", file,
           "--allow-external-file", "--assignee-id", agentId, "--status", "todo"]),
       );
+      if (created?.id) await talks.set(agentId, created.id);
       return issueSummary(created);
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});
@@ -257,7 +285,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (!POST) return ok(res, await conversation(m[1])), true;
       const { text, agentName } = await readJson(req);
       if (!String(text ?? "").trim()) return bad(res, "Écris le message."), true;
-      const issue = await sendMessage(m[1], agentName ?? "agent", String(text).slice(0, 20000));
+      const issue = await sendMessage(m[1], agentName ?? "agent", whole(text, "Message trop long", TALK_MAX));
       if (!issue.refused) onStart(m[1], "💬 Conversation depuis le panneau");
       return ok(res, { issue }), true;
     }

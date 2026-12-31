@@ -1,12 +1,16 @@
-// Abas extras do painel do agente (com login): Conversa, Chats e Configurar.
+// Abas extras do painel do agente (com login): Conversa + Chats, Tenue e Configurar.
 // Cada render devolve uma função de limpeza (timers, etc.).
 
 import { icon } from "./icons.js";
-import { HAIRS, OUTFITS, SKINS, hex } from "./looks.js";
+import { HAIRS, HAIR_NAMES, OUTFITS, SKINS, SKIN_NAMES, hex } from "./looks.js";
 import { TOOLS, guessTool, isTool } from "./trade.js";
 import { LOCALE, TZ } from "./locale.js";
-import { draftOf, dropDraft } from "./drafts.js";
+import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
+import { keepFocus } from "./keep-focus.js";
+import { ask, typeIn } from "./pick.js";
+import { every, put, syncRows } from "./reread.js";
 import { bindDraft, failed } from "./sender.js";
+import { WAITS, isOff } from "./work.js";
 
 /** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
 const RARE = { none: "Aucun", ultra: "Ultra" };
@@ -25,52 +29,75 @@ function md(text) {
     .replace(/\n/g, "<br>");
 }
 
+// ---------- Échanges : le ticket de conversation, puis les discussions sans ticket ----------
+
+export function renderTalks(tb, ctx) {
+  tb.innerHTML = `<div class="section-title">Dans son ticket de conversation</div><div></div>
+    <details class="talks"><summary>Discussions sans ticket</summary><div></div></details>`;
+  const more = tb.querySelector("details"), stop = renderConversation(tb.children[1], ctx);
+  let end = null;
+  // Lues à l'ouverture seulement : chaque lecture est une commande Multica.
+  more.addEventListener("toggle", () => more.open && (end ??= renderChats(more.lastElementChild, ctx)));
+  return () => (stop(), end?.());
+}
+
 // ---------- Conversa pelo painel ----------
 
-export function renderConversation(tb, { agent, api, flash }) {
-  let timer = null;
+const LONG = 60_000; // comme le serveur
+
+export function renderConversation(tb, { agent, api, toast }) {
   let alive = true;
-  tb.innerHTML = `<p class="muted small">Parle à <b>${esc(agent.name)}</b> ici : chaque message devient un commentaire dans le ticket de conversation de l’agent, qui se réveille et répond. Le fil reste enregistré dans Multica.</p>
-    <div class="chat-log"><p class="muted">Chargement…</p></div>
+  tb.innerHTML = `<p class="muted small">Chaque message devient un commentaire dans un ticket réservé à vos échanges : <b>${esc(agent.name)}</b> se réveille et répond. Tout reste enregistré dans Multica.</p>
+    <div class="chat-log" role="log" aria-label="Messages" tabindex="0"><p class="muted">Chargement…</p></div>
     <form class="chat-send">
-      <textarea rows="3" required placeholder="Écris à l’agent… (Ctrl+Entrée envoie)"></textarea>
+      <textarea rows="3" required aria-label="Ton message" placeholder="Écris à l’agent… (Ctrl+Entrée envoie)"></textarea>
+      <p class="error small" role="alert" hidden></p>
       <div class="row"><span class="muted small chat-state"></span><button type="submit" class="primary">Envoyer</button></div>
     </form>`;
   const log = tb.querySelector(".chat-log");
   const state = tb.querySelector(".chat-state");
-  const form = tb.querySelector("form");
+  const form = tb.querySelector("form"), error = form.querySelector(".error");
   const ta = form.querySelector("textarea"), key = `agent:${agent.id}:conversation`;
   bindDraft(ta, key);
+  /** Trop long : on le dit avant l'envoi, sans rien couper. Rend vrai si le texte peut partir. */
+  function fits() {
+    const n = ta.value.trim().length, says = n > LONG ? `Ton message est trop long : ${n.toLocaleString(LOCALE)} caractères, pour ${LONG.toLocaleString(LOCALE)} au plus.` : "";
+    if (error.textContent !== says) (error.textContent = says), (error.hidden = !says);
+    return !says;
+  }
+  ta.addEventListener("input", fits);
+  fits();
 
   async function load() {
     try {
       const c = await api(`/api/agents/${agent.id}/conversation`);
       if (!alive) return;
       const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
-      log.innerHTML = c.messages.length
-        ? c.messages.map((m) => `<div class="msg ${m.role}"><div class="who">${m.role === "agent" ? `${esc(agent.name)}` : "Toi"} · ${when(m.at)}</div><div class="txt">${md(m.text)}</div></div>`).join("")
-        : `<p class="muted">Aucun message pour l’instant. Le premier crée la conversation.</p>`;
-      state.textContent = c.issue ? `${c.issue.identifier}${c.working ? " · agent au travail…" : ""}` : "";
+      syncRows(log, c.messages.length
+        ? c.messages.map((m, k) => ({ key: m.id ?? `n${k}`, html: `<div class="msg ${m.role}"><div class="who">${m.role === "agent" ? `${esc(agent.name)}` : "Toi"} · ${when(m.at)}</div><div class="txt">${md(m.text)}${m.cut ? "<br><i>(suite dans le ticket)</i>" : ""}</div></div>` }))
+        : [{ key: "", html: `<p class="muted">Aucun message pour l’instant. Le premier crée la conversation.</p>` }]);
+      put(state, c.issue ? `<button type="button" class="link" data-wrun="" data-wissue="${esc(c.issue.id)}" title="Ouvrir le ticket">${esc(c.issue.identifier)}</button>${c.working ? " · agent au travail…" : ""}` : "");
       if (atBottom || !log.dataset.seen) log.scrollTop = log.scrollHeight;
       log.dataset.seen = "1";
     } catch (e) {
-      log.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      if (alive && !log.querySelector(".msg")) syncRows(log, [{ key: "", html: `<p class="error">${esc(e.message)}</p>` }]);
     }
   }
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const btn = form.querySelector("button"), text = ta.value;
+    const btn = form.querySelector("[type=submit]"), text = ta.value;
     if (btn.disabled) return; // Ctrl+Entrée pendant un envoi
+    if (!fits()) return ta.focus();
     btn.disabled = true;
     try {
       const { issue } = await api(`/api/agents/${agent.id}/conversation`, { text, agentName: agent.name });
       if (ta.value === text) ta.value = "";
       if (draftOf(key) === text) dropDraft(key);
-      flash(issue?.refused ? "Message envoyé, mais Multica n’a pas voulu réveiller cet agent." : "Message envoyé ; l’agent a été réveillé.", !issue?.refused);
+      toast(issue?.refused ? "Message envoyé, mais Multica n’a pas voulu réveiller cet agent." : isOff(agent) ? `Message envoyé. ${WAITS}` : "Message envoyé ; l’agent a été réveillé.", !issue?.refused);
       await load();
     } catch (err) {
-      flash(failed(err), false);
+      toast(failed(err), false);
     } finally {
       btn.disabled = false;
     }
@@ -78,11 +105,10 @@ export function renderConversation(tb, { agent, api, flash }) {
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
   });
-  load();
-  timer = setInterval(load, 8000);
+  const stop = every(8000, load, { now: true });
   return () => {
     alive = false;
-    clearInterval(timer);
+    stop();
   };
 }
 
@@ -90,7 +116,7 @@ export function renderConversation(tb, { agent, api, flash }) {
 
 export function renderChats(tb, { agent, api }) {
   let alive = true;
-  tb.innerHTML = `<p class="muted small">Discussions ouvertes dans Multica avec cet agent. Ses réponses et ses étapes s’affichent ici. Pour lui parler, utilise le bouton <b>Discuter</b>, en haut de sa fiche.</p><div class="chat-sessions"><p class="muted">Chargement…</p></div>`;
+  tb.innerHTML = `<p class="muted small">Discussions ouvertes dans Multica avec cet agent. Ses réponses et ses étapes s’affichent ici. Pour y écrire, utilise le bouton <b>Discuter</b>, en haut de sa fiche.</p><div class="chat-sessions"><p class="muted">Chargement…</p></div>`;
   const box = tb.querySelector(".chat-sessions");
   api(`/api/agents/${agent.id}/chats`)
     .then(({ sessions }) => {
@@ -139,7 +165,12 @@ export function renderChats(tb, { agent, api }) {
 
 // ---------- Configurar ----------
 
-export function renderConfig(tb, { agent, api, flash, onChanged }) {
+const WHO = [["workspace", "Tout l’espace de travail"], ["private", "Seulement le propriétaire"]];
+/** `guests` : le nombre de personnes choisies, quand l'agent n'est pas ouvert à tout le monde. */
+export const whoCan = (a) => (a.permissionMode === "private" ? "private" : a.guests == null ? "workspace" : "some");
+const someOf = (n) => (n > 1 ? `${n} personnes choisies` : n ? "Une personne choisie" : "Des personnes choisies");
+
+export function renderConfig(tb, { agent, api, toast, onChanged }) {
   let alive = true;
   tb.innerHTML = `<p class="muted">Chargement de la configuration…</p>`;
   api(`/api/agents/${agent.id}/details`)
@@ -162,6 +193,7 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
 ${esc(a.description)}</textarea></label>
         <label>Consignes <small class="muted">(prompt système de l’agent)</small><textarea name="instructions" rows="12" class="mono">
 ${esc(a.instructions)}</textarea></label>
+        <p class="tk-resumed" role="status" hidden></p>
         <div class="section-title">Exécution</div>
         <div class="grid2">
           <label>Runtime / machine<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
@@ -169,9 +201,9 @@ ${esc(a.instructions)}</textarea></label>
           <label>Raisonnement<select name="thinkingLevel">${[...THINKING, ...(THINKING.some(([v]) => v === a.thinkingLevel) ? [] : [[a.thinkingLevel, RARE[a.thinkingLevel] ?? a.thinkingLevel]])].map(([v, l]) => `<option value="${esc(v)}" ${v === a.thinkingLevel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           <label>Exécutions simultanées<input name="maxConcurrent" type="number" min="1" max="50" value="${a.maxConcurrent ?? 1}" /></label>
           <label>Qui peut le lancer<select name="permission">
-            <option value="workspace" ${a.permissionMode !== "private" ? "selected" : ""}>Tout l’espace de travail</option>
-            <option value="private" ${a.permissionMode === "private" ? "selected" : ""}>Seulement le propriétaire</option></select></label>
+            ${WHO.map(([v, l]) => `<option value="${v}" ${v === whoCan(a) ? "selected" : ""}>${l}</option>`).join("")}${whoCan(a) === "some" ? `<option value="some" selected>${esc(someOf(a.guests))}</option>` : ""}</select></label>
         </div>
+        ${whoCan(a) === "some" ? `<p class="muted small guests">Cette liste se choisit dans la page « Agents », bouton « Modifier ». Si tu changes ce réglage ici, elle est perdue.</p>` : ""}
         <button type="submit" class="primary wide">${icon("save")} Enregistrer</button>
       </form>
       <form class="cfg-skills">
@@ -202,55 +234,77 @@ ${esc(a.instructions)}</textarea></label>
       };
     };
     let prev = valuesOf(); // ce que le formulaire montrait : seul ce que la personne a touché part
-    form.addEventListener("submit", async (e) => {
+    // Des consignes longues ne se perdent pas en changeant d'onglet ou de page.
+    const field = form.elements.instructions, note = form.querySelector(".tk-resumed"), key = `agent:${a.id}:consignes`, kept = draftInfo(key);
+    if (kept && kept.text !== prev.instructions) {
+      field.value = kept.text;
+      note.hidden = false;
+      note.innerHTML = `<span>Tes consignes non enregistrées du ${when(kept.at)} sont reprises.${kept.from !== undefined && kept.from !== prev.instructions ? " <b>Elles ont changé dans Multica depuis</b> : compare avant d’enregistrer." : ""}</span><button type="button">Revenir à celles de Multica</button>`;
+      note.querySelector("button").addEventListener("click", () => (dropDraft(key), (field.value = prev.instructions), (note.hidden = true), field.focus()));
+    }
+    field.addEventListener("input", () => (field.value === prev.instructions ? dropDraft(key) : keepDraft(key, field.value, kept?.from ?? prev.instructions)));
+    const submit = form.querySelector("[type=submit]");
+    form.addEventListener("submit", (e) => {
       e.preventDefault();
       const next = valuesOf();
       const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== prev[k]));
-      if (!Object.keys(diff).length) return flash("Rien n’a changé.");
-      if (diff.runtimeId && !confirm("Changer de runtime change la machine où tourne l’agent. Continuer ?")) return;
+      if (!Object.keys(diff).length) return toast("Rien n’a changé.");
+      if (!diff.runtimeId) return save(next, diff);
+      const to = form.elements.runtimeId.selectedOptions[0].textContent;
+      ask(submit, { text: `Faire tourner ${a.name} sur ${to} ?`, hint: "L’agent change de machine : ses fichiers restent sur l’ancienne.", choices: [{ label: "Changer de machine", tone: "primary", run: () => save(next, diff) }] });
+    });
+    async function save(next, diff) {
+      if (submit.disabled) return;
+      submit.disabled = true;
       try {
         await api(`/api/agents/${a.id}/update`, diff);
         prev = next;
-        Object.assign(a, diff, diff.permission ? { permissionMode: diff.permission === "private" ? "private" : "public_to" } : {});
-        flash("Agent mis à jour.");
+        if (draftOf(key) === next.instructions) dropDraft(key), (note.hidden = true);
+        Object.assign(a, diff);
+        if (diff.permission) form.querySelectorAll('.guests, [value="some"]').forEach((x) => x.remove()); // cette liste n'existe plus
+        toast("Agent mis à jour.");
         onChanged();
       } catch (err) {
-        flash(err.message, false);
+        toast(err.message, false);
       }
-    });
+      submit.disabled = false;
+    }
     tb.querySelector("form.cfg-skills")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const ids = [...e.target.querySelectorAll("input:checked")].map((i) => i.value);
       try {
         await api(`/api/agents/${a.id}/skills`, { skillIds: ids });
-        flash("Skills mis à jour.");
+        toast("Skills mis à jour.");
       } catch (err) {
-        flash(err.message, false);
+        toast(err.message, false);
       }
     });
-    tb.querySelector("form.cfg-copy").addEventListener("submit", async (e) => {
+    tb.querySelector("form.cfg-copy").addEventListener("submit", (e) => {
       e.preventDefault();
-      const f = e.target.elements;
-      if (!confirm(`Créer une copie de "${a.name}"?`)) return;
+      ask(e.target.querySelector("[type=submit]"), { text: `Créer une copie de ${a.name} ?`, hint: "Un nouvel agent rejoint l’espace de travail.", choices: [{ label: "Créer la copie", tone: "primary", run: () => copy(e.target.elements) }] });
+    });
+    async function copy(f) {
       try {
         const c = await api(`/api/agents/${a.id}/copy`, { name: f.name.value, runtimeId: f.runtimeId.value === a.runtimeId ? "" : f.runtimeId.value });
-        flash(`Copie créée : ${c.name}`);
+        toast(`Copie créée : ${c.name}`);
         onChanged();
       } catch (err) {
-        flash(err.message, false);
+        toast(err.message, false);
       }
-    });
-    tb.querySelector('[data-act="archive"]').addEventListener("click", async () => {
-      const typed = prompt(`Archiver désactive "${a.name}". Pour confirmer, tape le nom de l’agent :`);
-      if (typed !== a.name) return typed !== null && flash("Le nom ne correspond pas ; rien n’a été archivé.", false);
+    }
+    tb.querySelector('[data-act="archive"]').addEventListener("click", (e) => typeIn(e.currentTarget, {
+      title: `Archiver ${a.name} ?`, hint: "Il ne prend plus de travail et quitte le bureau. Pour confirmer, tape son nom.", verb: "Archiver l’agent", tone: "danger",
+      read: (typed) => (typed === a.name.trim() ? { value: typed } : { why: "Ce n’est pas son nom : rien n’a été archivé." }), onSave: archive,
+    }));
+    async function archive() {
       try {
         await api(`/api/agents/${a.id}/archive`, {});
-        flash("Agent archivé.");
+        toast("Agent archivé.");
         onChanged({ archived: true });
       } catch (err) {
-        flash(err.message, false);
+        toast(err.message, false);
       }
-    });
+    }
   }
   return () => (alive = false);
 }
@@ -265,23 +319,25 @@ const SWATCH = {
   flamengo: "repeating-linear-gradient(#c8102e 0 8px,#111 8px 16px)",
 };
 
-export function renderLook(tb, { agent, api, flash, onChanged }) {
+export function renderLook(tb, { agent, api, toast, onChanged }) {
   const cur = agent.look ?? {};
   let sel = { outfit: cur.outfit ?? "liso", skin: cur.skin, hair: cur.hair, tool: isTool(cur.tool) ? cur.tool : undefined };
   // L'objet deviné d'après le métier passe en premier : c'est celui que l'on voit tant que rien n'est choisi.
   const guess = guessTool(agent), toolButton = (id, label, ic, hint = label) => `<button type="button" class="toolpick ${(sel.tool ?? "") === id ? "on" : ""}" data-tool="${id}" title="${esc(hint)}" aria-pressed="${(sel.tool ?? "") === id}">${icon(ic)}<span>${esc(label)}</span></button>`;
+  const on = (yes) => `aria-pressed="${Boolean(yes)}"`;
+  const dots = (part, names, colors) => `<div class="dots" role="group" aria-label="${part === "skin" ? "Couleur de peau" : "Cheveux"}">${colors.map((c, k) => `<button type="button" class="dotpick ${sel[part] === c ? "on" : ""}" data-${part}="${c}" style="background:${hex(c)}" title="${names[k]}" aria-label="${names[k]}" ${on(sel[part] === c)}></button>`).join("")}<button type="button" class="dotpick auto ${sel[part] == null ? "on" : ""}" data-${part}="" title="Automatique" aria-label="Automatique" ${on(sel[part] == null)}>A</button></div>`;
   const draw = () => {
     tb.innerHTML = `
       <div class="section-title">Tenue</div>
       <div class="looks">${Object.entries(OUTFITS)
-        .map(([k, o]) => `<button type="button" class="look ${sel.outfit === k ? "on" : ""}" data-outfit="${k}" title="${esc(o.label)}"><i style="background:${SWATCH[k]}"></i><span>${esc(o.label)}</span></button>`)
+        .map(([k, o]) => `<button type="button" class="look ${sel.outfit === k ? "on" : ""}" data-outfit="${k}" title="${esc(o.label)}" ${on(sel.outfit === k)}><i style="background:${SWATCH[k]}"></i><span>${esc(o.label)}</span></button>`)
         .join("")}</div>
       <div class="section-title">Objet de son métier</div>
       <div class="tools">${toolButton("", guess === "aucun" ? "Automatique : aucun" : `Automatique : ${TOOLS[guess].label.toLowerCase()}`, guess === "aucun" ? "circle-question-mark" : TOOLS[guess].icon, "Choisi d’après le nom et la description de l’agent")}${toolButton("aucun", "Aucun", "ban")}${Object.entries(TOOLS).map(([id, o]) => toolButton(id, o.label, o.icon)).join("")}</div>
       <div class="section-title">Couleur de peau</div>
-      <div class="dots">${SKINS.map((c) => `<button type="button" class="dotpick ${sel.skin === c ? "on" : ""}" data-skin="${c}" style="background:${hex(c)}" aria-label="Couleur de peau"></button>`).join("")}<button type="button" class="dotpick auto ${sel.skin == null ? "on" : ""}" data-skin="" title="automatique">A</button></div>
+      ${dots("skin", SKIN_NAMES, SKINS)}
       <div class="section-title">Cheveux</div>
-      <div class="dots">${HAIRS.map((c) => `<button type="button" class="dotpick ${sel.hair === c ? "on" : ""}" data-hair="${c}" style="background:${hex(c)}" aria-label="Couleur de cheveux"></button>`).join("")}<button type="button" class="dotpick auto ${sel.hair == null ? "on" : ""}" data-hair="" title="automatique">A</button></div>
+      ${dots("hair", HAIR_NAMES, HAIRS)}
       <div class="row" style="margin-top:12px"><button type="button" data-reset>${icon("rotate-ccw")} Revenir par défaut</button><button type="button" class="primary" data-save>${icon("save")} Enregistrer la tenue</button></div>
       <p class="muted small">La tenue est la même pour tous ceux qui ouvrent le panneau. Le bureau se met à jour en quelques secondes.</p>`;
   };
@@ -295,14 +351,14 @@ export function renderLook(tb, { agent, api, flash, onChanged }) {
     else if ("save" in b.dataset || "reset" in b.dataset) {
       try {
         await api(`/api/agents/${agent.id}/look`, "reset" in b.dataset ? { reset: true } : sel);
-        flash("reset" in b.dataset ? "Tenue par défaut rétablie." : "Tenue enregistrée.");
+        toast("reset" in b.dataset ? "Tenue par défaut rétablie." : "Tenue enregistrée.");
         onChanged();
       } catch (err) {
-        flash(err.message, false);
+        toast(err.message, false);
       }
       return;
     } else return;
-    draw();
+    keepFocus(tb, draw);
   });
   draw();
   return () => {};
