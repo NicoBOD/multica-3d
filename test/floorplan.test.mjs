@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_ROOMS, cleanRooms, lanePath, moveRoom, plan, rowAt } from "../public/floorplan.js";
+import { DEFAULT_ROOMS, cleanRooms, lanePath, moveRoom, patioSlots, plan, rowAt } from "../public/floorplan.js";
 
 /** n agents répartis entre les états, de façon stable. */
 const office = (n, mix = ["working", "idle", "rested", "blocked", "idle", "rested", "offline"]) => ({
@@ -102,4 +102,19 @@ test("une disposition abîmée ou incomplète est réparée", () => {
   assert.equal(c.haut.length + c.bas.length, 8);
   assert.equal(c.haut[0], "salon");
   assert.equal(c.bas[0], "repos");
+});
+
+test("jours de fête : on passe à pied entre le bassin d'ablutions et la table voisine", () => {
+  const BASIN = 3.1, TABLE = 2.3, WALK = { basin: 3.45, table: 2.55 }; // piliers et tapis compris ; détour des agents autour de chacun
+  for (const W of [50, 66, 83, 120]) for (const hide of [() => 0, (x) => (x < W / 2 ? 0 : 5), (x) => (Math.abs(x - W / 2) < 9 ? 5 : 0)]) {
+    const mid = W / 2, free = (x, r) => x > 7 && x < W - 7 && Math.abs(x - (mid + 12)) > r + 1.9;
+    const { slots, basin } = patioSlots(mid, { free, hides: hide, half: 2.9, room: 1.6 }), tables = slots.filter((o) => o !== basin && free(o.x, 2.35));
+    assert.ok(basin && free(basin.x, 3.2) && tables.length > 1, `${W} m`);
+    for (const t of tables) {
+      const gap = Math.abs(t.x - basin.x);
+      assert.ok(gap - WALK.table > BASIN + 0.3 && gap - WALK.basin > TABLE + 0.3, `${W} m : ${gap.toFixed(1)} m entre le bassin et la table`);
+      for (const u of tables) assert.ok(u === t || Math.abs(u.x - t.x) > TABLE * 2, "les tables ne se touchent pas");
+    }
+    assert.ok(Math.abs(basin.x - mid) > BASIN + 2, "ni le bassin et la fontaine");
+  }
 });

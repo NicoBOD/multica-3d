@@ -167,6 +167,23 @@ export function plan(data, { compact = false, dormN = 0, confN = 1, prayer = nul
   return { W, D, rows, rooms: [work], lounge, rest, meeting, sleep, reception, dorm, confs, all: split.flat() };
 }
 
+const SLOT = 5.2; // entre deux emplacements du patio
+/**
+ * Emplacements du patio, de part et d'autre de la fontaine posée en mid : { slots: [{ i, side, x }], basin }.
+ * free(x, r) = rien ne gêne à moins de r ; hides(x) = ce qui cacherait le bassin d'ablutions, long de 2 × half. Le
+ * bassin prend l'emplacement le mieux visible ; room = écart en plus de chaque côté de lui, pour passer à pied
+ * entre lui et une table.
+ */
+export function patioSlots(mid, { free, hides, half, room = 0 }) {
+  const slots = [];
+  for (let i = 1; i < 9; i++) for (const side of [-1, 1]) slots.push({ i, side, x: mid + side * i * SLOT });
+  slots.sort((a, b) => Math.round(hides(a.x) - hides(b.x)) || a.i - b.i); // les tables les mieux visibles se remplissent d'abord
+  const pushed = (o, n) => o.x + o.side * room * n, own = (o) => (o.i > 1 ? 1 : 0); // contre la fontaine, le bassin n'a pas de table de ce côté
+  const basin = slots.find((o) => free(pushed(o, own(o)), half + 0.3)) ?? null;
+  if (basin) for (const o of slots) if (o.side === basin.side && o.i >= basin.i) o.x = pushed(o, own(basin) + (o === basin ? 0 : 1));
+  return { slots, basin };
+}
+
 /** Rangée devant laquelle (ou dans laquelle) se trouve une profondeur z. */
 export function rowAt(p, z) {
   const i = p.rows.findIndex((r) => z >= r.z0);

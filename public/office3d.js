@@ -58,7 +58,7 @@ import { createRites } from "./rites.js";
 import { SOLE, waiting } from "./poses.js";
 import { dayAt } from "./beds.js";
 import { quranCorner, verseWall } from "./quran.js";
-import { BED_DX, BED_DZ, BENCH_DZ, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, plan, rowAt, workedToday } from "./floorplan.js";
+import { BED_DX, BED_DZ, BENCH_DZ, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, patioSlots, plan, rowAt, workedToday } from "./floorplan.js";
 
 const WALL_H = 5.2;
 const WALK_SPEED = 5;
@@ -783,31 +783,27 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     const pass = p.rows[0].cross[1] ?? -99; // on laisse le passage entre les salles de devant
     const free = (x, r) => Math.abs(x - pass) > r + 1.9 && x > 7 && x < p.W - 7;
     const mid = [0, 5, -5, 8, -8].map((dx) => p.W / 2 + dx).find((x) => free(x, 2.2)) ?? p.W / 2;
-    const slots = [];
-    for (let i = 1; i < 9; i++) for (const side of [-1, 1]) slots.push({ i, side, x: mid + side * i * 5.2 });
     p.basin = null;
     p.tables = [];
     p.servers = [];
     p.dishes = [];
+    // Bassin d'ablutions : là où aucun mur ni tableau de la première rangée ne le cache.
+    const wide = BASIN_HALF, hides = (x) => (muslim ? [p.rest, p.rooms[0], p.reception, ...p.confs].filter((r) => r.row === 0).reduce((n, r) => n + Math.max(0, Math.min(x + wide, r.x + r.w) - Math.max(x - wide, r.x)), 0) : 0);
+    const { slots, basin } = patioSlots(mid, { free: muslim ? free : () => false, hides, half: wide, room: table ? 1.6 : 0 });
     if (muslim) {
       const f = at(fountain(), mid, 0.05, 0);
       f.scale.setScalar(1.35);
       fountains.push(f);
       g.add(f);
-      // Bassin d'ablutions : là où aucun mur ni tableau de la première rangée ne le cache.
-      const wide = BASIN_HALF, hides = (x) => [p.rest, p.rooms[0], p.reception, ...p.confs].filter((r) => r.row === 0).reduce((n, r) => n + Math.max(0, Math.min(x + wide, r.x + r.w) - Math.max(x - wide, r.x)), 0);
-      slots.sort((a, b) => Math.round(hides(a.x) - hides(b.x)) || a.i - b.i); // les tables les mieux visibles se remplissent d'abord
-      const slot = slots.find((o) => free(o.x, BASIN_HALF + 0.3));
-      if (slot) {
-        slot.used = true;
-        const b = at(ablutionBasin(), slot.x, 0.05, 0);
+      if (basin) {
+        const b = at(ablutionBasin(), basin.x, 0.05, 0);
         g.add(b);
-        p.basin = { group: b, x: slot.x, seats: seatsAround(b, slot.x, BASIN_HALF + 0.55, row, z0) };
+        p.basin = { group: b, x: basin.x, seats: seatsAround(b, basin.x, BASIN_HALF + 0.55, row, z0) };
       }
     } else g.add(at(pottedTree(1.35), mid, 0.05, 0));
     const nearBasin = (x) => p.basin && Math.abs(x - p.basin.x) < BASIN_HALF + 1.1;
     for (const o of slots) {
-      if (o.used || !free(o.x, 1.2)) continue;
+      if (o === basin || !free(o.x, 1.2)) continue;
       if (table && free(o.x, TABLE_HALF + 0.3)) {
         const t = at(feastTable(["ramadan", "couscous"].includes(table) ? table : "aid"), o.x, 0.05, 0), { serve, dish } = t.userData;
         g.add(t);

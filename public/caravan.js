@@ -15,7 +15,10 @@ const TEAM = [
 ];
 export const TRAIN = 38;
 const BIG = 1.22; // même échelle que le berger et ses moutons
-const DRINK = 2; // nombre de dromadaires qui arrivent jusqu'à l'abreuvoir
+const REACH = 2.9; // de son milieu à son museau, cou tendu : le premier dromadaire s'arrête à cette distance de l'eau
+
+/** Distance entre le point de halte et l'abreuvoir. */
+const gapTo = ({ stop, trough, at }) => { const p = at(stop); return trough ? Math.hypot(p.x - trough[0], p.z - trough[1]) : REACH; };
 
 export const createCaravan = () => finish(caravanSteps());
 /** La même caravane, étape par étape (voir stages.js). */
@@ -44,7 +47,7 @@ export function* caravanSteps() {
     const { d, gait } = march(t, track, TRAIN);
     now = [];
     TEAM.forEach((o) => {
-      // En tête, le meneur s'arrête près du puits et les premiers dromadaires viennent boire.
+      // Le meneur dépasse le puits et se range ; le premier dromadaire vient boire.
       const at = d - o.gap, seen = at > 0 && at < track.length, p = track.at(at);
       const i = o.man ?? (o.camel ? camels.indexOf(o) : horses.indexOf(o));
       if (o.man !== undefined) {
@@ -61,8 +64,10 @@ export function* caravanSteps() {
       now.push({ x: p.x, z: p.z, r: 2.3 });
       // Le pas suit la distance parcourue ; le dromadaire va l'amble et balance son long cou.
       const cycle = at / (herd.stride * k) + n * 0.31, beat = cycle * Math.PI * 2, idle = 1 - gait, sway = Math.sin(beat) * gait;
-      const drink = o.camel && i < DRINK ? idle * (0.8 + 0.2 * Math.sin(t * 0.33 + i)) : 0, graze = o.horse ? Math.max(0, Math.sin(t * 0.21 + n * 2)) * idle : 0, look = idle * Math.sin(t * 0.4 + n * 2) * 0.4 * (1 - drink);
-      place.compose(pos.set(p.x, 0.02, p.z), q.setFromEuler(e.set(0, p.a, 0)), scl.setScalar(k));
+      const first = o.camel && !i, drink = first ? idle * (0.8 + 0.2 * Math.sin(t * 0.33 + i)) : 0, graze = o.horse ? Math.max(0, Math.sin(t * 0.21 + n * 2)) * idle : 0, look = idle * Math.sin(t * 0.4 + n * 2) * 0.4 * (1 - drink);
+      // À l'arrêt, il se tourne vers l'eau.
+      const to = first && track.trough ? Math.atan2(p.x - track.trough[0], p.z - track.trough[1]) - p.a : 0, yaw = p.a + Math.atan2(Math.sin(to), Math.cos(to)) * idle;
+      place.compose(pos.set(p.x, 0.02, p.z), q.setFromEuler(e.set(0, yaw, 0)), scl.setScalar(k));
       herd.draw(i, place, {
         cycle, go: gait, y: -0.03 * gait + Math.cos(beat * 2) * 0.018 * gait + Math.sin(t * 1.1 + n) * 0.006, pitch: Math.sin(beat * 2 + 0.6) * 0.014 * gait - drink * 0.03, roll: sway * (o.camel ? 0.05 : 0.02),
         neck: [(o.camel ? -1.02 * drink : -1.15 * graze) + Math.sin(beat * 2 + 1) * (o.camel ? 0.07 : 0.05) * gait + Math.sin(t * 0.8 + n) * 0.025, look], tail: [Math.sin(t * 0.9 + n) * 0.05, Math.sin(t * 1.9 + n * 2) * (0.1 + 0.14 * idle)],
@@ -73,7 +78,8 @@ export function* caravanSteps() {
   return {
     root,
     tick,
-    setTrack: (next) => (track = next),
+    /** La halte est donnée pour qui boit, pas pour le meneur qui marche devant. */
+    setTrack: (next) => (track = next && { ...next, stop: next.stop + TEAM[1].gap - Math.max(0, REACH - gapTo(next)) }),
     /** La tête du convoi, et la place de chacun ({ x, z, r }) : les moutons s'écartent. */
     lead,
     get beasts() {
