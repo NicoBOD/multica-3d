@@ -40,7 +40,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
   let flight = null;
   let free = false; // l'utilisateur a pris la main : la caméra suit la hauteur du sol
   let walking = false;
-  const eye = { yaw: 0, pitch: 0, goal: null, pace: 0 };
+  const eye = { yaw: 0, pitch: 0, goal: null, route: [], pace: 0 }; // goal = où l'on marche ; route = les points suivants
   // La personne qui se promène : ses yeux, son allure et vers où elle marche. La caméra est à ses yeux, ou derrière elle.
   const body = new THREE.Vector3(), me = { speed: 0, face: 0, back: 0, room: 1 };
   let behind = false;
@@ -134,7 +134,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
     else if (eye.goal) {
       step.set(eye.goal.x - body.x, 0, eye.goal.z - body.z);
       const left = step.length();
-      if (left < 0.15) eye.goal = null;
+      if (left < 0.15) eye.goal = eye.route.shift() ?? null;
       step.setLength(Math.min(left, speed * Math.min(1.6, 0.4 + left * 0.5)));
     }
     const { x, z } = body, at = stand(x + step.x, z + step.z, body.y - EYE);
@@ -221,7 +221,7 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
     e.preventDefault();
     const k = -Math.sign(e.deltaY) * 2.2;
     const from = eye.goal ?? body;
-    eye.goal = { x: from.x - Math.sin(eye.yaw) * k, z: from.z - Math.cos(eye.yaw) * k };
+    eye.goal = { x: from.x - Math.sin(eye.yaw) * k, z: from.z - Math.cos(eye.yaw) * k }, (eye.route = []);
   }, { passive: false });
 
   /** Bouton maintenu ou relâché. */
@@ -259,8 +259,8 @@ export function createNavigation({ dom, camera, controls, floorAt, stand, clear 
       f.subVectors(camera.position, controls.target).applyAxisAngle(up, a);
       camera.position.copy(controls.target).add(f);
     },
-    /** À pied : marcher jusqu'à ce point du sol. */
-    goTo: (p) => (eye.goal = { x: p.x, z: p.z }),
+    /** À pied : marcher en suivant ces points du sol. */
+    goTo: (...way) => (eye.goal = way.shift(), eye.route = way),
     get walking() {
       return walking;
     },

@@ -58,7 +58,7 @@ import { createRites } from "./rites.js";
 import { SOLE, waiting } from "./poses.js";
 import { dayAt } from "./beds.js";
 import { quranCorner, verseWall } from "./quran.js";
-import { BED_DX, BED_DZ, BENCH_DZ, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, patioSlots, plan, rowAt, workedToday } from "./floorplan.js";
+import { BED_DX, BED_DZ, BENCH_DZ, DOOR, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, patioSlots, plan, rowAt, stepOn, wayOn, workedToday } from "./floorplan.js";
 
 const WALL_H = 5.2;
 const WALK_SPEED = 5;
@@ -613,7 +613,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     if (y > ELEV / 2) {
       const s = siteAt(x, z, 2) ?? sites[0];
       if (!s) return null;
-      const w = s.p.W / 2 - 1.2, d = s.p.D / 2 - 1.2;
+      const w = s.p.W / 2 - 1.2, d = s.p.D / 2 - 1.2, x0 = s.ox - s.p.W / 2, z0 = s.oz - s.p.D / 2;
+      [x, z] = stepOn(s.p, [nav.body.x - x0, nav.body.z - z0], [x - x0, z - z0]), (x += x0), (z += z0); // les cloisons arrêtent, pas les meubles
       return { x: THREE.MathUtils.clamp(x, s.ox - w, s.ox + w), z: THREE.MathUtils.clamp(z, s.oz - d, s.oz + d), y: ELEV + 0.1 };
     }
     x = THREE.MathUtils.clamp(x, WORLD.x0, WORLD.x1);
@@ -972,7 +973,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       g.add(slab(r, on ? THEME.work : THEME.workOff));
       if (THEME.lush) g.add(at(plant(1.6), r.w - 0.8, 0.1, r.d - 0.8), at(plant(1.6), 0.8, 0.1, r.d - 0.8));
       g.add(at(plant(1.1), 0.7, 0.1, 0.7), at(plant(1.1), r.w - 0.7, 0.1, 0.7));
-      roomWalls(g, r, 2.2);
+      roomWalls(g, r, DOOR);
       g.add(roomLabel("laptop", `Au travail <b data-zone="working">0</b>`, r, "work"));
       // Tableau mural au fond, face aux tables : objectifs, blocages, tickets en cours.
       if (main) {
@@ -1128,7 +1129,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       cg.position.set(C.x, 0, C.z);
       cg.add(slab(C, THEME.conf, 2));
       cg.add(at(cozy.rug(C.w - 1.2, C.d - 2.4, tones().confRug, tones().confEdge, 1.2), C.w / 2, 0.165, C.d / 2 + 0.4)); // tapete
-      roomWalls(cg, C, 2.2);
+      roomWalls(cg, C, DOOR);
       const tcx = C.w / 2, tcz = C.d / 2 + 0.4;
       cg.add(at(cozy.ovalTable(3.7, 1.25, 1.04 - 0.165, tones().wood), tcx, 0.165, tcz));
       for (const dx of [-1.6, 1.6]) cg.add(at(cozy.cup(tones().mugs[dx < 0 ? 0 : 2]), tcx + dx, 1.04, tcz + dx * 0.2));
@@ -1993,7 +1994,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       const day = bedUnder(e);
       if (day) return onBed(day);
       const p = nav.walking && floorPoint(e); // dehors, à pied : on va où l'on clique
-      return void (p && nav.goTo(p));
+      return void (p && walkTo(p));
     }
     const r = renderer.domElement.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
@@ -2018,8 +2019,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
     if (over) return pick(over);
     const p = floorPoint(e);
-    if (nav.walking && p) nav.goTo(p);
+    if (nav.walking && p) walkTo(p);
   });
+  /** À pied : va jusqu'à ce point du sol, par les portes si une cloison est sur le chemin. */
+  function walkTo(p) {
+    const s = nav.body.y > ELEV / 2 ? siteAt(p.x, p.z) : null;
+    if (!s || siteAt(nav.body.x, nav.body.z) !== s) return nav.goTo(p);
+    const x0 = s.ox - s.p.W / 2, z0 = s.oz - s.p.D / 2;
+    nav.goTo(...wayOn(s.p, [nav.body.x - x0, nav.body.z - z0], [p.x - x0, p.z - z0]).map(([x, z]) => ({ x: x0 + x, z: z0 + z })));
+  }
   /** Jour de la plate-bande du jardin sous la souris, si aucun bâtiment n'est devant. */
   function bedUnder(e) {
     const g = rio.garden;
