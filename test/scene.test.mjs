@@ -21,8 +21,33 @@ const show = (agents) => scene.update({ ...data, agents, meetings: [] });
 /** Agents sans place : on ne peut pas les suivre. */
 const homeless = (agents) => agents.filter((a) => !scene.follow(a.id)).map((a) => a.name);
 
-test("vue Quartier : aucun agent sans place, quel que soit l'ordre des changements", async () => {
-  await settle();
+const camera = () => { const e = scene.ears(); return [e.x, e.y, e.z].map((v) => Math.round(v)); };
+
+test("à l'ouverture, on est au milieu des agents, et l'image a un nom lisible", async () => {
+  await settle(), run(5);
+  assert.deepEqual([scene.place, scene.mode], ["tout", "interior"]);
+  const [canvas, names] = host.children;
+  assert.equal(canvas.getAttribute("role"), "img"), assert.match(canvas.getAttribute("aria-label"), /^Bureau en 3D : 28 agents, \d+ au travail, \d+ bloqués?\./);
+  assert.equal(names.getAttribute("aria-hidden"), "true");
+});
+
+test("dortoir : un lit par tâche qui a une heure de réveil, et le vrai nombre au-delà de douze", () => {
+  const said = () => host.children[1].children.map((e) => e.textContent), plans = (n, more = []) => {
+    const list = [...Array.from({ length: n }, (_, i) => ({ ...data.schedules[0], id: `p${i}`, nextRunAt: new Date(Date.now() + (i + 1) * 36e5).toISOString() })), ...more];
+    scene.update({ ...data, schedules: list }), scene.setSchedules(list), run(3);
+  };
+  const hook = { ...data.schedules[0], id: "webhook", nextRunAt: null };
+  plans(0, [hook]), assert.equal(scene.rooms.has("dortoir"), false, "aucune heure : pas de pièce vide");
+  plans(2, [hook]), assert.ok(said().includes(2) || said().includes("2"));
+  plans(14), assert.ok(said().includes("12 sur 14"), said().join("|"));
+  scene.goTo("tout"), run(90);
+  const before = camera();
+  assert.equal(scene.focusSchedule("webhook"), false), run(5), assert.deepEqual(camera(), before);
+  assert.equal(scene.focusSchedule("p3"), true), run(90), assert.notDeepEqual(camera(), before);
+  scene.update(data), scene.setSchedules(data.schedules);
+});
+
+test("vue Quartier : aucun agent sans place, quel que soit l'ordre des changements", () => {
   for (const [mode, key] of [["bairro", null], ["um", "Studio-Mac"], ["sede", null]]) {
     scene.setCampus({ mode, groupBy: "machine", key });
     for (const state of ["blocked", "offline", "idle", "working"]) for (const n of [4, 5, 9]) {
@@ -89,7 +114,6 @@ test("huit réunions, six salles : chacune peut être regardée", () => {
   assert.equal(scene.film("inconnue"), null), scene.film(null);
 });
 
-const camera = () => { const e = scene.ears(); return [e.x, e.y, e.z].map((v) => Math.round(v)); };
 /** Donne une forme à l'écran, comme le ferait un téléphone que l'on tourne. */
 const shape = (w, h) => ((host.clientWidth = w), (host.clientHeight = h), sized.forEach((f) => f()), run(90));
 

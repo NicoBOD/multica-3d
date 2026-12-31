@@ -520,7 +520,6 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
     },
     shiny,
     cityMats,
-    windowTextures,
     /** Tira árvores e prédios da cidade de dentro dos retângulos {x0,x1,z0,z1} (onde ficam os nossos prédios). */
     setMasks(rects) {
       masks = rects;

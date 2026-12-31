@@ -60,14 +60,6 @@ import { dayAt } from "./beds.js";
 import { quranCorner, verseWall } from "./quran.js";
 import { BED_DX, BED_DZ, BENCH_DZ, DORM_MAX, SEAT_DX, SET, SIDE_N, lanePath, plan, rowAt, workedToday } from "./floorplan.js";
 
-// Logo oficial para os letreiros (carrega junto com os modelos).
-const LOGO = new Image();
-const logoLoaded = new Promise((ok) => {
-  LOGO.onload = ok;
-  LOGO.onerror = ok;
-});
-LOGO.src = "/brand/logo.svg";
-
 const WALL_H = 5.2;
 const WALK_SPEED = 5;
 
@@ -362,40 +354,6 @@ function roomWalls(g, { w, d }, door = 0) {
   if (isMuslim()) g.add(at(doorArch(wallStyle().arch), w / 2, 0.1, d));
 }
 
-function lamp() {
-  const g = new THREE.Group();
-  g.add(at(box(0.15, 4, 0.15, mat(0x37474f)), 0, 2, 0));
-  g.add(at(box(1, 0.12, 0.3, mat(0x37474f)), -0.4, 4, 0));
-  g.add(at(box(0.5, 0.1, 0.3, mat(0xfff3c4, { emissive: 0xfff3c4, emissiveIntensity: 0.6 })), -0.7, 3.92, 0));
-  return g;
-}
-
-function signTexture(lines) {
-  const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 256;
-  const x = c.getContext("2d");
-  const ink = inks();
-  x.fillStyle = ink.bg;
-  x.fillRect(0, 0, 1024, 256);
-  let left = 0;
-  if (LOGO.complete && LOGO.naturalWidth) {
-    x.drawImage(LOGO, 24, 24, 208, 208);
-    left = 232;
-  }
-  const cx = left + (1024 - left) / 2;
-  x.fillStyle = ink.text;
-  x.textAlign = "center";
-  x.font = `bold ${lines[0].length > 14 ? 92 : 116}px system-ui, sans-serif`;
-  x.fillText(lines[0], cx, 135, 1024 - left - 40);
-  x.font = "46px system-ui, sans-serif";
-  x.fillStyle = ink.head;
-  x.fillText(lines[1], cx, 212, 1024 - left - 40);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 // ---------------- Avatares ----------------
 
 const HIT_BOX = new THREE.BoxGeometry(0.95, 1.2, 1.9);
@@ -464,16 +422,15 @@ function todayHint(a) {
 // ---------------- Cena ----------------
 
 const UNIFIED = "Bureau unique";
-const ANNEX_GAP = 26; // distância entre a torre e a Central de Agendamentos
-const POD = 4.6; // espaço de cada quiosque de tarefa agendada
-
 export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedule = () => {}, onSpot = () => {}, onBoard = () => {}, onMural = () => {}, onVerse = () => {}, onBed = () => {}, onConf = () => {}, onPlace = () => {}, onRite = () => {}, onVisit = () => {}, onFollow = () => {}, onCat = () => {}, onSurprise = () => {}, onDoze = () => {}, onLost = () => {} }, { rites: given = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false }) /* la scène est lissée dans sa propre image (voir render.js) */;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // bords adoucis (voir sun.shadow.radius)
   host.appendChild(renderer.domElement);
+  renderer.domElement.setAttribute("role", "img");
   const css = createLabels();
   Object.assign(css.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+  css.domElement.setAttribute("aria-hidden", "true"); // une quarantaine de noms épars : la liste dit la même chose, dans l'ordre
   host.appendChild(css.domElement);
 
   const scene = new THREE.Scene();
@@ -565,16 +522,15 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   }
   let drawBeds = null;
   let dormBeds = []; // camas do dormitório: { bed, blanket, head, clock, el, idx }
+  let dormCount = null; // le nombre écrit sur l'étiquette du dortoir
   let lastDorm = 0;
   let filterSig = null; // filtre en cours, sous forme de texte
   let filterIds = null; // Set de ids visíveis (filtros da barra lateral) ou null = todos
   let unified = false; // true = todos os visíveis num open-space só
   let vis = null; // { agents, machines } que a planta usa
-  let annex = null; // Central de Agendamentos: { group, x0, w, d, pods }
-  let annexKey = "";
   let reframe = false; // o filtro mudou a planta: reenquadra a câmera
   let layout = null;
-  let mode = "facade";
+  let mode = "interior"; // on ouvre au milieu des agents
   const avatars = new Map();
   const seatOf = new Map(); // agente → índice da cadeira na bancada (estável entre atualizações)
   const walls = { exterior: [], roof: [] };
@@ -690,9 +646,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   // Façades et enseignes (voir outside.js) : elles changent sans que l'étage soit rebâti.
   const fronts = createOutside({ lights: rio.cityMats, night: () => rio.palette.city, walls, level: () => view.level, muslim: isMuslim, hide: () => discreet, roofAt: ELEV + WALL_H + 0.5, base: ELEV, redraw: () => (applyMode(), loop.wake()) });
+  /** Tâches planifiées qui ont une heure de réveil (pas celles qu'un webhook lance), la plus proche d'abord. */
+  const asleep = (list) => list.filter((s) => s.status === "active" && s.nextRunAt).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
   /** Le plan de chaque bâtiment, tel qu'il serait bâti pour ces agents. */
   function plansOf(groups) {
-    const dormN = Math.min(DORM_MAX, (data?.schedules ?? []).filter((s) => s.status === "active").length);
+    const dormN = Math.min(DORM_MAX, asleep(data?.schedules ?? []).length);
     return groups.map((g, i) => ({ g, p: plan(g.vis, { compact: g.compact, dormN: i === 0 ? dormN : 0, confN: meetingsOf(g.vis).length, prayer: isMuslim() ? prayerRooms.get(g.key) : null, rooms: interior().rooms }) }));
   }
   /** Ce qui oblige à rebâtir : la taille, la place et la capacité des salles, et le nom affiché du bâtiment. */
@@ -768,12 +726,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         }
       : { x0: -40, x1: 40, z0: -30, z1: 30 };
     if (focusKey && !sites.some((s) => s.key === focusKey)) focusKey = null;
-    annexKey = "";
-    buildAnnex();
-    rio.setMasks([
-      ...sites.map((s) => ({ x0: s.ox - s.p.W / 2 - 12, x1: s.ox + s.p.W / 2 + 12, z0: s.oz - s.p.D / 2 - 6, z1: s.oz + s.p.D / 2 + 16 })),
-      ...(annex ? [{ x0: annex.x0 - 4, x1: annex.x0 + annex.w + 6, z0: -annex.d / 2 - 6, z1: annex.d / 2 + 16 }] : []),
-    ]);
+    rio.setMasks(sites.map((s) => ({ x0: s.ox - s.p.W / 2 - 12, x1: s.ox + s.p.W / 2 + 12, z0: s.oz - s.p.D / 2 - 6, z1: s.oz + s.p.D / 2 + 16 })));
     rio.refresh();
     glowing.setFloors(sites.map((s) => {
       const x0 = s.ox - s.p.W / 2, z0 = s.oz - s.p.D / 2, open = isMuslim() ? { bay: 4.6, gap: 0.55, low: 0.85, high: 4.1 } : { bay: 3.2, gap: 0.12, low: 0.4, high: 4.95 };
@@ -1250,7 +1203,9 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       // luz noturna (abajur azul) e tapete
       dg.add(at(cozy.rug(Dm.w - 1.5, Dm.d - 2.6, isMuslim() ? 0xeadfc4 : 0xe9e0cc, tones().chair.cloth, 1), Dm.w / 2, 0.165, Dm.d / 2 + 0.2));
       p.lamps.push({ x: Dm.x + Dm.w / 2, z: Dm.z + 1.5, r: 5, a: 0.25 });
-      dg.add(roomLabel("bed-double", `Dortoir <b>${Dm.n}</b>`, Dm, "dorm", "Prochaines tâches planifiées : chacun dort jusqu’à son réveil"));
+      const sign = roomLabel("bed-double", `Dortoir <b data-dorm>${Dm.n}</b>`, Dm, "dorm", "Prochaines tâches planifiées : chacun dort jusqu’à son réveil");
+      dormCount = sign.element.querySelector("[data-dorm]") ?? sign.element;
+      dg.add(sign);
       for (let i = 0; i < Dm.n; i++) {
         const bx = Dm.w / 2 - 0.2 + ((i % Dm.cols) - (Dm.cols - 1) / 2) * BED_DX, bz = Dm.d / 2 + (Math.floor(i / Dm.cols) - (Math.ceil(Dm.n / Dm.cols) - 1) / 2) * BED_DZ;
         const bed = new THREE.Group();
@@ -1313,189 +1268,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
   }
 
-  // ---------- Central de Agendamentos (prédio anexo) ----------
-
-  function wrap(x, text, maxW, maxLines) {
-    const words = String(text).split(/\s+/);
-    const lines = [];
-    let cur = "";
-    for (const w of words) {
-      const t = cur ? `${cur} ${w}` : w;
-      if (x.measureText(t).width > maxW && cur) {
-        lines.push(cur);
-        cur = w;
-        if (lines.length === maxLines) break;
-      } else cur = t;
-    }
-    if (lines.length < maxLines && cur) lines.push(cur);
-    if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) lines[maxLines - 1] = `${lines[maxLines - 1].replace(/.{2}$/, "")}…`;
-    return lines;
-  }
-
-  function podColor(s) {
-    if (s.status !== "active") return "#9a9a8c";
-    if (s.lastRun?.status === "failed" && !s.lastRun.acked) return "#c65b3f";
-    return "#6fa57c";
-  }
-
-  function drawPod(pod, s) {
-    const x = pod.canvas.getContext("2d");
-    const { width: w, height: h } = pod.canvas;
-    x.fillStyle = inks().bg;
-    x.fillRect(0, 0, w, h);
-    x.fillStyle = podColor(s);
-    x.fillRect(0, 0, w, 10);
-    const agent = data?.agents.find((a) => a.id === s.agentId);
-    x.fillStyle = "#ffffff";
-    x.font = "bold 30px system-ui, sans-serif";
-    wrap(x, s.title, w - 44, 2).forEach((l, i) => x.fillText(l, 22, 52 + i * 34));
-    x.fillStyle = "#8fb3d1";
-    x.font = "22px system-ui, sans-serif";
-    x.fillText((agent?.name ?? "—").slice(0, 40), 22, 150);
-    const next = s.status === "active" && s.nextRunAt
-      ? new Date(s.nextRunAt).toLocaleString(LOCALE, { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
-      : "en pause";
-    x.fillStyle = podColor(s);
-    x.font = "bold 30px ui-monospace, monospace";
-    x.fillText(s.status === "active" ? next : "en pause", 22, 200);
-    if (s.lastRun) {
-      x.fillStyle = s.lastRun.status === "failed" && !s.lastRun.acked ? "#ff8a80" : "#7ee2a8";
-      x.font = "20px system-ui, sans-serif";
-      x.fillText(`dernière : ${s.lastRun.status === "failed" ? (s.lastRun.acked ? "échouée (archivée)" : "échouée") : s.lastRun.status === "completed" ? "ok" : s.lastRun.status}`, 22, 236);
-    }
-    pod.tex.needsUpdate = true;
-  }
-
-  // Prédio da Central de Agendamentos removido a pedido (2026-10-21): as agendadas
-  // seguem na aba "Agendadas", na Agenda e na TV da recepção.
-  const SHOW_ANNEX = false;
-  function buildAnnex() {
-    if (!layout || !SHOW_ANNEX) return;
-    const list = schedules;
-    const key = JSON.stringify([bounds.x1, list.map((s) => [s.id, s.status, s.nextRunAt, s.lastRun?.status, s.lastRun?.acked, s.agentId, s.title])]);
-    if (key === annexKey) return;
-    const sameShape = annex && annex.x0 === bounds.x1 + ANNEX_GAP && annex.pods.length === list.length && annex.pods.every((p, i) => p.id === list[i].id);
-    annexKey = key;
-    if (sameShape) {
-      annex.pods.forEach((p, i) => {
-        p.sched = list[i];
-        drawPod(p, list[i]);
-        p.ringMat.color.set(podColor(list[i]));
-      });
-      return;
-    }
-    if (annex) {
-      annex.group.traverse((o) => o.userData.isLabel && o.element.remove());
-      scene.remove(annex.group);
-      rio.cityMats.splice(rio.cityMats.indexOf(annex.light), 1);
-      const old = annex.group;
-      annex = null;
-      release([old], scene);
-      walls.exterior = walls.exterior.filter((w) => !w.userData.annex);
-      walls.roof = walls.roof.filter((w) => !w.userData.annex);
-    }
-    const n = Math.max(1, list.length);
-    const cols = Math.ceil(Math.sqrt(n * 1.3));
-    const rows = Math.ceil(n / cols);
-    const w = cols * POD + 6, d = rows * POD + 8;
-    const x0 = bounds.x1 + ANNEX_GAP;
-    const g = new THREE.Group();
-    g.position.set(x0, 0, -d / 2);
-    scene.add(g);
-    const trim = mat(tones().trim);
-    const tex = rio.windowTextures(Math.max(2, Math.round(w / 3.2)), 7, 0.5, 31);
-    const fm = new THREE.MeshStandardMaterial({ map: tex.map, emissiveMap: tex.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 });
-    const light = [fm, 1.1];
-    rio.cityMats.push(light);
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, ELEV - 5, d), [fm, fm, mat(0x8d969e), mat(0x8d969e), fm, fm]);
-    shaft.position.set(w / 2, 5 + (ELEV - 5) / 2, d / 2);
-    shaft.castShadow = shaft.receiveShadow = true;
-    g.add(shaft, forecourt(w, d, isMuslim(), { beds: false }));
-    g.add(at(box(w - 6, 5, d - 6, glass(), { cast: false }), w / 2, 2.5, d / 2));
-    for (let x = 3; x <= w - 3; x += 8) for (const z of [3, d - 3]) g.add(at(box(0.9, 5, 0.9, mat(0xe9e5dc)), x, 2.5, z));
-    // Andar da Central, na mesma altura da cobertura, com passarela de vidro.
-    const floorY = ELEV;
-    g.add(at(box(w + 1, 0.6, d + 1, mat(0x1d2a40), { cast: false }), w / 2, floorY - 0.2, d / 2));
-    const bridge = new THREE.Group();
-    bridge.add(at(box(ANNEX_GAP, 0.4, 5, mat(0xd9d4c8)), 0, 0, 0));
-    bridge.add(at(box(ANNEX_GAP, 3, 0.1, glass(), { cast: false }), 0, 1.6, 2.5), at(box(ANNEX_GAP, 3, 0.1, glass(), { cast: false }), 0, 1.6, -2.5));
-    bridge.add(at(box(ANNEX_GAP, 0.25, 5.2, trim), 0, 3.2, 0));
-    bridge.position.set(-ANNEX_GAP / 2, floorY, d / 2);
-    g.add(bridge);
-    const curtain = glass();
-    curtain.opacity = 0.1;
-    const wallSeg = (x1, z1, x2, z2, facade) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const ws = new THREE.Group();
-      ws.position.set((x1 + x2) / 2, floorY, (z1 + z2) / 2);
-      ws.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-      ws.add(at(box(len, WALL_H, 0.1, curtain, { cast: false }), 0, WALL_H / 2, 0));
-      ws.add(at(box(len + 0.4, 0.45, 0.45, trim), 0, WALL_H, 0));
-      const k = Math.max(1, Math.round(len / 3.2));
-      for (let i = 0; i <= k; i++) ws.add(at(box(0.14, WALL_H, 0.18, mat(0x2b3440), { cast: false }), -len / 2 + (i * len) / k, WALL_H / 2, 0));
-      ws.userData.annex = true;
-      g.add(ws);
-      if (facade) walls.exterior.push(ws);
-    };
-    wallSeg(0, 0, w, 0, false);
-    wallSeg(w, 0, w, d, true);
-    wallSeg(0, d, w, d, true);
-    wallSeg(0, 0, 0, d / 2 - 2.6, false);
-    wallSeg(0, d / 2 + 2.6, 0, d, false);
-    const roof = new THREE.Group();
-    roof.userData.annex = true;
-    roof.add(at(box(w + 1.2, 0.5, d + 1.2, roofing(isMuslim())), w / 2, floorY + WALL_H + 0.25, d / 2));
-    const signTex = signTexture(["Centre", "Tâches planifiées"]);
-    roof.add(at(new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 2, 18), 4, 0.4), [trim, trim, trim, trim,
-      new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.55 }), trim]), w / 2, floorY + WALL_H + 2.8, d - 0.4));
-    g.add(roof);
-    walls.roof.push(roof);
-    g.add(label(`${icon("alarm-clock")}Centre de planification <b>${list.length}</b>`, "zone-label annex", w / 2, floorY + 0.3, d + 0.4));
-
-    // Quiosques: tela com a tarefa, holograma do agente e anel de status.
-    const pods = list.map((s, i) => {
-      const pg = new THREE.Group();
-      pg.userData.schedId = s.id;
-      pg.position.set(3 + (i % cols) * POD + POD / 2, floorY, 4 + Math.floor(i / cols) * POD + POD / 2);
-      pg.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 0.2, 28), mat(0x24324c)), 0, 0.1, 0));
-      const ringMat = new THREE.MeshBasicMaterial({ color: podColor(s), transparent: true, opacity: 0.85 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.08, 8, 40), ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.24;
-      pg.add(ring);
-      pg.add(at(box(0.25, 1.6, 0.25, mat(0x37474f)), 0, 0.95, -0.6));
-      const canvas = document.createElement("canvas");
-      canvas.width = 512;
-      canvas.height = 256;
-      const ptex = new THREE.CanvasTexture(canvas);
-      ptex.colorSpace = THREE.SRGBColorSpace;
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshBasicMaterial({ map: ptex, toneMapped: false, side: THREE.DoubleSide }));
-      screen.position.set(0, 2.4, -0.6);
-      screen.rotation.x = -0.25;
-      pg.add(screen);
-      const agent = data?.agents.find((a) => a.id === s.agentId);
-      const holo = new THREE.MeshStandardMaterial({
-        color: new THREE.Color().setHSL(hueOf(agent?.name ?? s.title), 0.6, 0.6), transparent: true, opacity: 0.55,
-        emissive: new THREE.Color().setHSL(hueOf(agent?.name ?? s.title), 0.7, 0.35), emissiveIntensity: 0.8,
-      });
-      const fig = new THREE.Group();
-      fig.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 4, 10), holo), 0, 0.75, 0));
-      fig.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), holo), 0, 1.3, 0));
-      fig.position.set(0.9, 0.2, 0.5);
-      fig.rotation.y = -0.5;
-      pg.add(fig);
-      g.add(pg);
-      const pod = { id: s.id, sched: s, group: pg, canvas, tex: ptex, ring, ringMat, fig };
-      drawPod(pod, s);
-      return pod;
-    });
-    annex = { group: g, x0, w, d, pods, light };
-    // Sombra cobrindo as duas torres.
-    const right = x0 + w;
-    rio.refresh();
-    applyMode();
-  }
-
   function applyMode() {
     const inside = mode !== "facade";
     for (const w of walls.exterior) w.visible = !inside;
@@ -1507,12 +1279,11 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
 
   function cameraFor(m) {
     const { W, D } = layout;
-    const fit = (s) => (s / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.min(1, camera.aspect);
     const left = bounds.x0;
     const front = bounds.z1;
     if (m === "facade") {
       // Vu de la mer, la ville et les montagnes derrière.
-      const right = annex ? annex.x0 + annex.w : bounds.x1;
+      const right = bounds.x1;
       const cx = (left + right) / 2;
       const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
       const dist = ((right - left) * 0.62) / Math.tan(hfov / 2);
@@ -1525,11 +1296,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
         return frame(fs.ox - fs.p.W / 2, fs.ox + fs.p.W / 2, fs.oz - fs.p.D / 2, fs.oz + fs.p.D / 2, new THREE.Vector3(0, 0.84, 0.62));
       }
       return frame(bounds.x0, bounds.x1, bounds.z0, bounds.z1, new THREE.Vector3(0, 0.7, 0.75));
-    }
-    if (m === "annex" && annex) {
-      const cx = annex.x0 + annex.w / 2;
-      const dist = fit(Math.max(annex.w, annex.d) * 1.15);
-      return { target: new THREE.Vector3(cx, ELEV, 0), cam: new THREE.Vector3(cx, ELEV + dist * 0.62, dist * 0.82) };
     }
     const s0 = sites[0] ?? { ox: 0, oz: 0 };
     return frame(s0.ox - W / 2, s0.ox + W / 2, s0.oz - D / 2, s0.oz + D / 2, new THREE.Vector3(0, 0.84, 0.62));
@@ -1738,7 +1504,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   let pending = null;
   let late = false, rush = false; // des agents restent à créer ; on les veut tous maintenant
   const gather = () => late && ((rush = true), update(data), (rush = false));
-  Promise.all([modelsLoading, logoLoaded]).then(() => {
+  modelsLoading.then(() => {
     modelsOk = true;
     if (pending) update(pending);
   });
@@ -1910,6 +1676,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     }
     for (const l of roomLabels) if (l.text !== l.element.textContent) (l.text = l.element.textContent), remeasure(l.element);
     host.classList.toggle("overview", sites.length > 1 && !focusKey);
+    const n = (state) => vis.agents.filter((a) => a.state === state).length, said = `Bureau en 3D : ${vis.agents.length} agent${vis.agents.length > 1 ? "s" : ""}, ${n("working")} au travail, ${n("blocked")} bloqué${n("blocked") > 1 ? "s" : ""}. La page « Qui fait quoi » donne les mêmes informations en texte.`;
+    if (renderer.domElement.getAttribute("aria-label") !== said) renderer.domElement.setAttribute("aria-label", said);
     applyMode();
   }
 
@@ -1997,10 +1765,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   /** Distribui as próximas tarefas agendadas nas camas e atualiza os balões ("em 23 min"). */
   function updateDorm() {
     if (!dormBeds.length) return;
-    const next = schedules
-      .filter((s) => s.status === "active" && s.nextRunAt)
-      .sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt))
-      .slice(0, dormBeds.length);
+    const all = asleep(schedules), next = all.slice(0, dormBeds.length);
+    dormCount.textContent = all.length > dormBeds.length ? `${dormBeds.length} sur ${all.length}` : all.length;
     const now = Date.now();
     const SKIN = [0xf3c5a6, 0xffd8bc, 0xe2a97a, 0xda9f70, 0xc58558, 0x8c5535];
     for (const b of dormBeds) {
@@ -2237,7 +2003,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     const targets = [...avatars.values()].map((a) => a.g);
     for (const s of sites) targets.push(...reach(s.group));
-    if (annex) targets.push(...reach(annex.group));
     // L'agent annoncé au survol est celui qu'on ouvre, même s'il est penché ou prosterné.
     const over = agentUnder(e.clientX, e.clientY);
     for (const hit of raycaster.intersectObjects(targets, true)) {
@@ -2696,16 +2461,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       skyMap?.dispose();
       skyMap = next;
     }
-    // Quiosques: anel pulsa quando a próxima execução está a menos de 30 min.
-    if (annex) {
-      const now = Date.now();
-      for (const p of annex.pods) {
-        const due = p.sched.status === "active" && p.sched.nextRunAt && new Date(p.sched.nextRunAt) - now < 30 * 60_000;
-        const k = due ? 1 + 0.18 * Math.sin(t * 4) : 1;
-        p.ring.scale.set(k, k, k);
-        p.fig.rotation.y += dt * 0.5;
-      }
-    }
     for (const f of fountains) f.userData.tick(life);
     let seed = 0;
     for (const av of avatars.values()) {
@@ -2991,7 +2746,6 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       schedules = list ?? [];
       drawBoard();
       updateDorm();
-      buildAnnex();
     },
     /** Prédios: { mode: "sede" | "bairro" | "um", key, groupBy: "machine" | "runtime" }. */
     setCampus(next) {
@@ -3122,13 +2876,14 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
       unified = Boolean(single);
       if (data) update(data);
     },
+    /** Va au lit d'une tâche planifiée, si elle est parmi les prochaines à se réveiller. */
     focusSchedule(id) {
-      const pod = annex?.pods.find((p) => p.id === id);
-      if (!pod) return;
-      mode = "annex";
-      applyMode();
-      const p = pod.group.getWorldPosition(new THREE.Vector3());
-      fly(p, p.clone().add(new THREE.Vector3(5, 9, 11)));
+      const b = dormBeds.find((b) => b.bed.visible && b.bed.userData.schedId === id);
+      if (!b) return false;
+      mode = "interior", (place = null), nav.setWalking(false), applyMode();
+      const p = b.bed.getWorldPosition(new THREE.Vector3());
+      fly(p.setY(p.y + 0.6), p.clone().add(new THREE.Vector3(3, 5.6, 6.4))), onPlace();
+      return true;
     },
     /** null = hora real do Rio; número = prévia (ex.: 19 para ver à noite). */
     setHour(h) {
