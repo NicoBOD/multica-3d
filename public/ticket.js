@@ -9,7 +9,7 @@ import { face } from "./faces.js";
 import { icon } from "./icons.js";
 import { ask, closePick, pick, pickOpen } from "./pick.js";
 import { createQuestionCards, plainOf } from "./question-card.js";
-import { READ_ONLY, canSee, guard } from "./readonly.js";
+import { canSee, guard, sayReadOnly } from "./readonly.js";
 import { act, createEditor } from "./ticket-edit.js";
 import { createMore, quickActions, quickKnown } from "./ticket-more.js";
 import { arrivals, lateness, merge } from "./ticket-read.js";
@@ -616,7 +616,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     if (k === "e") return e.preventDefault(), showTab("runs", { focus: true, go: true });
     if (!KEYS[k] || e.repeat) return;
     e.preventDefault();
-    if (!can()) return toast(getAuth()?.enabled ? "Connecte-toi pour agir." : `${READ_ONLY}.`, false);
+    if (!can()) return getAuth()?.enabled ? toast("Connecte-toi pour agir.", false) : sayReadOnly(toast);
     KEYS[k]();
   }, true);
 

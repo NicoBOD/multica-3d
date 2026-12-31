@@ -97,7 +97,7 @@
             <label class="set-row" data-tip="veille"><span>Mise en veille</span><select id="doze-after"></select></label>
             <div class="set-duo"><button type="button" id="furnish-btn" data-tip="amenager"><i data-icon="armchair"></i> Aménager</button><button type="button" id="me-open" data-tip="personnage"><i data-icon="user"></i> Mon personnage</button></div>
             <details class="set-more">
-              <summary>Me prévenir<i data-icon="chevron-down"></i></summary>
+              <summary title="Notifications sur cet ordinateur ou ce téléphone">Me prévenir<i data-icon="chevron-down"></i></summary>
               <label class="set-row switch-row" id="notify-row" data-tip="notifs"><span>Notifications<small id="notify-note"></small></span><input type="checkbox" id="notify" class="switch" role="switch" /></label>
               <label class="set-row switch-row" data-tip="push"><span>Prévenir cet appareil<small id="push-note"></small></span><input type="checkbox" id="push-on" class="switch" role="switch" /></label>
               <label class="set-row switch-row" id="push-detail-row" data-tip="pushdetail" hidden><span>Avec l’agent et le ticket<small>Visibles sur l’écran verrouillé</small></span><input type="checkbox" id="push-detail" class="switch" role="switch" /></label>
@@ -105,7 +105,7 @@
               <label class="set-row switch-row" id="remind-row" data-tip="rappel" hidden><span>Rappel de prière<small id="remind-note"></small></span><input type="checkbox" id="remind" class="switch" role="switch" /></label>
             </details>
             <details class="set-more">
-              <summary>Décor et ambiance<i data-icon="chevron-down"></i></summary>
+              <summary title="L’heure, la saison, la météo, le bâtiment et les personnages">Décor et ambiance<i data-icon="chevron-down"></i></summary>
               <label class="set-row" data-tip="heure"><span>Heure de la scène</span><select id="clock-mode"><option value="live">En direct</option><option value="6.4">Lever du soleil</option><option value="12">Midi</option><option value="17.9">Coucher du soleil</option><option value="21">Nuit</option></select></label>
               <label class="set-row" data-tip="saison"><span>Saison<small id="season-note"></small></span><select id="season"></select></label>
               <label class="set-row" data-tip="meteo"><span>Météo<small id="weather-note" aria-live="polite"></small></span><select id="weather"></select></label>
@@ -118,7 +118,7 @@
               <label class="set-row switch-row" data-tip="maquettef"><span>Effet maquette<small>Flou léger devant et derrière, en Belle et Maximale</small></span><input type="checkbox" id="miniature" class="switch" role="switch" /></label>
             </details>
             <details class="set-more">
-              <summary>Vie du bureau<i data-icon="chevron-down"></i></summary>
+              <summary title="Visites, bavardages, petites scènes et sons">Vie du bureau<i data-icon="chevron-down"></i></summary>
               <label class="set-row" data-tip="visites"><span>Agents qui viennent te voir</span><select id="visits"></select></label>
               <label class="set-row switch-row" data-tip="bavardages"><span>Bavardages<small>Saluts en se croisant, discussions autour du thé</small></span><input type="checkbox" id="chatter" class="switch" role="switch" /></label>
               <label class="set-row switch-row" data-tip="scenes"><span>Petites scènes<small>Émotions, colis livrés, fêtes, chat sur un bureau</small></span><input type="checkbox" id="scenes" class="switch" role="switch" /></label>
@@ -131,6 +131,7 @@
             <h2>Multica</h2>
             <div id="set-multica" class="set-links"></div>
             <p class="set-help" id="multica-link"></p>
+            <p class="set-help"><a href="https://github.com/NicoBOD/multica-3d/blob/main/docs/fonctionnalites.md" target="_blank" rel="noopener noreferrer" title="Chaque écran expliqué, et les réglages du serveur. S’ouvre dans un nouvel onglet.">Guide du bureau</a></p>
             <p class="credits">Immeubles : Kenney (CC0). Robot : Quaternius (CC0). Icônes : Lucide.</p>
           </section>
         </div>

@@ -1,8 +1,13 @@
 // Le bureau comme une application : service worker, icône sur l'écran d'accueil, notifications de l'appareil.
 import { api } from "./agent-panel.js";
+import { guideLink } from "./guide.js";
 import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
+import { lockedNote } from "./readonly.js";
 import { subscribeDevice } from "./subscribe.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const NEEDS_HTTPS = `Il faut une adresse HTTPS. ${guideLink("telephone")}`;
 
 const APP = "painel-appli", HIDE = "painel-installer", MOVED = "/abonnement-deplace";
 const secure = window.isSecureContext && "serviceWorker" in navigator;
@@ -99,16 +104,16 @@ export function createPhone({ app, push, detail, getAuth, toast, onOpen, onChang
   function show() {
     app.input.checked = secure && wanted();
     app.input.disabled = !secure;
-    app.note.textContent = secure ? (ios || touch ? "S’ouvre sans réseau ; sert aux notifications" : "S’ouvre dans sa fenêtre, même sans réseau") : "Il faut une adresse HTTPS (voir docs/telephone.md)";
-    const why = !getAuth()?.auth ? "Connecte-toi pour changer ce réglage"
-      : !secure ? "Il faut une adresse HTTPS (voir docs/telephone.md)"
+    app.note.innerHTML = secure ? (ios || touch ? "S’ouvre sans réseau ; sert aux notifications" : "S’ouvre dans sa fenêtre, même sans réseau") : NEEDS_HTTPS;
+    const why = !getAuth()?.auth ? `${lockedNote(getAuth())}${getAuth()?.enabled ? "" : `. ${guideLink("actions")}`}`
+      : !secure ? NEEDS_HTTPS
       : !able ? (ios && !installed() ? "Ajoute d’abord le bureau à l’écran d’accueil" : "Ce navigateur ne sait pas le faire")
-      : server && !server.available ? server.reason
+      : server && !server.available ? esc(server.reason)
       : Notification.permission === "denied" ? "Bloquées par le navigateur : autorise-les dans ses réglages" : "";
     const others = (server?.count ?? 0) - (server?.on ? 1 : 0);
     push.input.checked = Boolean(server?.on);
     push.input.disabled = busy || (Boolean(why) && !server?.on) || !server;
-    push.note.textContent = why || `Même page fermée, par le service de ton navigateur${others > 0 ? `. ${others} autre${others > 1 ? "s" : ""} appareil${others > 1 ? "s" : ""}` : ""}`;
+    push.note.innerHTML = why || `Même page fermée, par le service de ton navigateur${others > 0 ? `. ${others} autre${others > 1 ? "s" : ""} appareil${others > 1 ? "s" : ""}` : ""}`;
     detail.row.hidden = !server?.on;
     detail.input.checked = Boolean(server?.detail);
     onChange(Boolean(server?.on));

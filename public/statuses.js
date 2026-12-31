@@ -1,7 +1,7 @@
-// Libellés et couleurs des statuts de ticket. Les statuts personnalisés de
-// l'espace de travail s'ajoutent avec le nom choisi dans Multica.
+// Les mots de Multica, en français et une seule fois pour tous les écrans : statuts de ticket, états d'une
+// exécution, réflexion. Les statuts personnalisés s'ajoutent avec le nom choisi dans Multica.
 const BASE = {
-  backlog: ["Backlog", "muted"],
+  backlog: ["En réserve", "muted"],
   todo: ["À faire", "muted"],
   in_progress: ["En cours", "live"],
   in_review: ["En revue", "warn"],
@@ -38,3 +38,17 @@ export const isEnded = (key) => ["done", "cancelled"].includes(familyOf(key));
 export const isOpenStatus = (key) => !["done", "cancelled", "blocked"].includes(BASE[key] ? key : custom.get(key)?.category);
 /** [[clé, libellé], …] pour les listes déroulantes. */
 export const statusOptions = () => [...Object.keys(BASE), ...custom.keys()].map((k) => [k, statusLabel(k)]);
+
+/** Où en est une exécution : [mots, couleur, signe]. Le serveur s'en sert aussi (catalog-reads.mjs). */
+export const RUNS = {
+  completed: ["Terminée", "ok", "circle-check"], failed: ["Échouée", "bad", "circle-x"], cancelled: ["Arrêtée", "muted", "circle-stop"], skipped: ["Ignorée", "muted", "skip-forward"], issue_created: ["Ticket créé", "ok", "file-text"],
+  running: ["En cours", "live", "play"], dispatched: ["Démarrage", "live", "send"], queued: ["En file", "muted", "clock"], waiting_local_directory: ["Attend son dossier", "muted", "clock"], deferred: ["Reportée", "muted", "clock"],
+};
+const SAME = { succeeded: "completed", done: "completed", error: "failed", canceled: "cancelled", pending: "queued" };
+export const runState = (key) => RUNS[Object.hasOwn(SAME, key) ? SAME[key] : key] ?? ["État inconnu", "muted", "circle-question-mark"];
+
+/** Le temps de réflexion d'un agent. Vide : le réglage de sa machine. */
+export const THINKING = [["off", "Désactivée"], ["minimal", "Minimale"], ["low", "Faible"], ["medium", "Moyenne"], ["high", "Élevée"], ["xhigh", "Très élevée"], ["max", "Maximale"]];
+/** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
+const RARE = { none: "Aucune", ultra: "Ultra" };
+export const thinkingLabel = (key) => THINKING.find(([k]) => k === key)?.[1] ?? RARE[key] ?? key;

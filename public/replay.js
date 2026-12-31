@@ -175,7 +175,7 @@ export function createReplay(el, { api, office, getLive, single, muslim, onFrame
     if (!day.runs.length) return "Aucune exécution ce jour-là.";
     const e = day.events.findLast((x) => x.t <= t);
     if (!e) return "La journée commence.";
-    const who = getLive().agents.find((a) => a.id === e.run.agent)?.name ?? "Un agent", what = e.run.issue ? `${e.run.issue.identifier}${e.run.issue.title ? `, ${e.run.issue.title}` : ""}` : "une conversation";
+    const who = getLive().agents.find((a) => a.id === e.run.agent)?.name ?? "Un agent", what = e.run.issue ? `${e.run.issue.identifier}${e.run.issue.title ? `, ${e.run.issue.title}` : ""}` : "une discussion";
     const verb = e.start ? "commence" : e.run.status === "failed" ? "n’a pas réussi" : e.run.status === "cancelled" ? "s’arrête sur" : "termine";
     return `${hm(e.t)} : ${who} ${verb} ${what}`;
   }

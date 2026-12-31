@@ -4,7 +4,8 @@
 import { icon } from "./icons.js";
 import { HAIRS, HAIR_NAMES, OUTFITS, SKINS, SKIN_NAMES, hex } from "./looks.js";
 import { TOOLS, guessTool, isTool } from "./trade.js";
-import { LOCALE, dateAt } from "./locale.js";
+import { LOCALE, dateAt, plural } from "./locale.js";
+import { THINKING, runState, thinkingLabel } from "./statuses.js";
 import { draftInfo, draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { keepFocus } from "./keep-focus.js";
 import { ask, typeIn } from "./pick.js";
@@ -12,13 +13,9 @@ import { every, put, syncRows } from "./reread.js";
 import { bindDraft, failed, keyed } from "./sender.js";
 import { WAITS, cutNote, isOff } from "./work.js";
 
-/** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
-const RARE = { none: "Aucun", ultra: "Ultra" };
-
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const when = (iso) => (iso ? dateAt(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
-const THINKING = [["", "Valeur du runtime"], ["off", "Désactivé"], ["minimal", "Minimal"], ["low", "Faible"], ["medium", "Moyen"], ["high", "Élevé"], ["xhigh", "Très élevé"], ["max", "Maximum"]];
 
 /** Markdown mínimo e seguro: escapa tudo e só então aplica negrito, código e quebras. */
 function md(text) {
@@ -32,8 +29,8 @@ function md(text) {
 // ---------- Échanges : le ticket de conversation, puis les discussions sans ticket ----------
 
 export function renderTalks(tb, ctx) {
-  tb.innerHTML = `<div class="section-title">Dans son ticket de conversation</div><div></div>
-    <details class="talks"><summary>Discussions sans ticket</summary><div></div></details>`;
+  tb.innerHTML = `<div class="section-title">Dans son ticket de discussion</div><div></div>
+    <details class="talks"><summary title="Celles du bouton « Discuter » et de Multica, à relire ici.">Discussions sans ticket</summary><div></div></details>`;
   const more = tb.querySelector("details"), stop = renderConversation(tb.children[1], ctx);
   let end = null;
   // Lues à l'ouverture seulement : chaque lecture est une commande Multica.
@@ -52,7 +49,7 @@ export function renderConversation(tb, { agent, api, toast }) {
     <form class="chat-send">
       <textarea rows="3" required aria-label="Ton message" placeholder="Écris à l’agent… (Ctrl+Entrée envoie)"></textarea>
       <p class="error small" role="alert" hidden></p>
-      <div class="row"><span class="muted small chat-state"></span><button type="submit" class="primary">Envoyer</button></div>
+      <div class="row"><span class="muted small chat-state"></span><button type="submit" class="primary" title="L’agent se met au travail pour te répondre.">Envoyer</button></div>
     </form>`;
   const log = tb.querySelector(".chat-log");
   const state = tb.querySelector(".chat-state");
@@ -75,7 +72,7 @@ export function renderConversation(tb, { agent, api, toast }) {
       const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
       syncRows(log, c.messages.length
         ? c.messages.map((m, k) => ({ key: m.id ?? `n${k}`, html: `<div class="msg ${m.role}"><div class="who">${m.role === "agent" ? `${esc(agent.name)}` : "Toi"} · ${when(m.at)}</div><div class="txt">${md(m.text)}${m.cut ? "<br><i>(suite dans le ticket)</i>" : ""}</div></div>` }))
-        : [{ key: "", html: `<p class="muted">Aucun message pour l’instant. Le premier crée la conversation.</p>` }]);
+        : [{ key: "", html: `<p class="muted">Aucun message pour l’instant. Le premier crée le ticket.</p>` }]);
       put(state, c.issue ? `<button type="button" class="link" data-wrun="" data-wissue="${esc(c.issue.id)}" title="Ouvrir le ticket">${esc(c.issue.identifier)}</button>${c.working ? " · agent au travail…" : ""}` : "");
       if (atBottom || !log.dataset.seen) log.scrollTop = log.scrollHeight;
       log.dataset.seen = "1";
@@ -124,8 +121,8 @@ export function renderChats(tb, { agent, api }) {
       box.innerHTML = sessions.length
         ? sessions
             .map(
-              (s) => `<div class="run"><div class="run-top"><b>${icon("message-circle")} Chat${s.by ? ` avec ${esc(s.by)}` : ""}</b><small class="muted">${s.runs.length} échange(s) · ${when(s.runs[0]?.at)}</small></div>
-                ${s.runs.map((r) => `<div class="chat-turn"><button type="button" data-run="${r.id}">${icon("chevron-down")} ${when(r.at)} · ${esc(r.status)}</button><div class="turn-body" hidden></div></div>`).join("")}</div>`,
+              (s) => `<div class="run"><div class="run-top"><b>${icon("message-circle")} Discussion${s.by ? ` avec ${esc(s.by)}` : ""}</b><small class="muted">${plural(s.runs.length, "échange")} · ${when(s.runs[0]?.at)}</small></div>
+                ${s.runs.map((r) => `<div class="chat-turn"><button type="button" data-run="${r.id}" title="Montre les messages de cet échange.">${icon("chevron-down")} ${when(r.at)} · ${runState(r.status)[0]}</button><div class="turn-body" hidden></div></div>`).join("")}</div>`,
             )
             .join("")
         : `<p class="muted">Aucune discussion récente.</p>`;
@@ -145,7 +142,7 @@ export function renderChats(tb, { agent, api }) {
       const parts = cut ? [`<p class="muted">${cutNote(cut)}</p>`] : [];
       let tools = [];
       const flush = () => {
-        if (tools.length) parts.push(`<details class="tools"><summary>${tools.length} étape(s)</summary>${tools.join("")}</details>`);
+        if (tools.length) parts.push(`<details class="tools"><summary>${plural(tools.length, "étape")}</summary>${tools.join("")}</details>`);
         tools = [];
       };
       for (const m of messages) {
@@ -191,34 +188,34 @@ export function renderConfig(tb, { agent, api, toast, onChanged }) {
         <label>Nom<input name="name" maxlength="120" value="${esc(a.name)}" required /></label>
         <label>Description<textarea name="description" rows="2" maxlength="2000">
 ${esc(a.description)}</textarea></label>
-        <label>Consignes <small class="muted">(prompt système de l’agent)</small><textarea name="instructions" rows="12" class="mono">
+        <label>Consignes <small class="muted">(son rôle, relu à chaque travail)</small><textarea name="instructions" rows="12" class="mono">
 ${esc(a.instructions)}</textarea></label>
         <p class="tk-resumed" role="status" hidden></p>
         <div class="section-title">Exécution</div>
         <div class="grid2">
-          <label>Runtime / machine<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
-          <label>Modèle<input name="model" value="${esc(a.model)}" placeholder="valeur du runtime" /></label>
-          <label>Raisonnement<select name="thinkingLevel">${[...THINKING, ...(THINKING.some(([v]) => v === a.thinkingLevel) ? [] : [[a.thinkingLevel, RARE[a.thinkingLevel] ?? a.thinkingLevel]])].map(([v, l]) => `<option value="${esc(v)}" ${v === a.thinkingLevel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-          <label>Exécutions simultanées<input name="maxConcurrent" type="number" min="1" max="50" value="${a.maxConcurrent ?? 1}" /></label>
-          <label>Qui peut le lancer<select name="permission">
+          <label>Machine<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
+          <label>Modèle<input name="model" value="${esc(a.model)}" placeholder="Vide : celui de la machine" /></label>
+          <label>Réflexion<select name="thinkingLevel">${[["", "Celle de la machine"], ...THINKING, ...(!a.thinkingLevel || THINKING.some(([v]) => v === a.thinkingLevel) ? [] : [[a.thinkingLevel, thinkingLabel(a.thinkingLevel)]])].map(([v, l]) => `<option value="${esc(v)}" ${v === a.thinkingLevel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+          <label>En même temps<input name="maxConcurrent" type="number" min="1" max="50" value="${a.maxConcurrent ?? 1}" /></label>
+          <label>Qui peut l’appeler<select name="permission">
             ${WHO.map(([v, l]) => `<option value="${v}" ${v === whoCan(a) ? "selected" : ""}>${l}</option>`).join("")}${whoCan(a) === "some" ? `<option value="some" selected>${esc(someOf(a.guests))}</option>` : ""}</select></label>
         </div>
         ${whoCan(a) === "some" ? `<p class="muted small guests">Cette liste se choisit dans la page « Agents », bouton « Modifier ». Si tu changes ce réglage ici, elle est perdue.</p>` : ""}
         <button type="submit" class="primary wide">${icon("save")} Enregistrer</button>
       </form>
       <form class="cfg-skills">
-        <div class="section-title">Skills de l’espace de travail (${workspaceSkills.length})</div>
+        <div class="section-title">Compétences de l’espace de travail (${workspaceSkills.length})</div>
         ${workspaceSkills.length
           ? workspaceSkills.map((s) => `<label class="check"><input type="checkbox" value="${s.id}" ${assigned.has(s.id) ? "checked" : ""}/> <b>${esc(s.name)}</b><small class="muted">${esc(s.description)}</small></label>`).join("")
-          : `<p class="muted">Aucun skill dans l’espace de travail.</p>`}
-        ${workspaceSkills.length ? `<button type="submit">Enregistrer les skills</button>` : ""}
+          : `<p class="muted">Aucune compétence dans l’espace de travail. Crée-en une dans Agents, « Compétences ».</p>`}
+        ${workspaceSkills.length ? `<button type="submit" title="L’agent suivra les compétences cochées dès son prochain travail.">Enregistrer les compétences</button>` : ""}
       </form>
-      <div class="section-title">Secrets</div>
-      <p class="muted small">Variables d’environnement : ${a.envKeys} · MCP: ${a.hasMcp ? "configuré" : "aucun"}. Par sécurité, les secrets ne passent pas par le panneau : modifie-les dans Multica.</p>
+      <div class="section-title">Variables secrètes</div>
+      <p class="muted small">Variables : ${a.envKeys} · Outils reliés (MCP) : ${a.hasMcp ? "oui" : "aucun"}. Par sécurité, leurs valeurs ne passent pas par le bureau : modifie-les dans Multica.</p>
       <div class="section-title">Copier l’agent</div>
       <form class="cfg-copy grid2">
         <label>Nom de la copie<input name="name" value="${esc(a.name)} (copie)" maxlength="120" /></label>
-        <label>Sur quel runtime<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
+        <label>Sur quelle machine<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
         <button type="submit">${icon("copy")} Créer la copie</button>
       </form>
       <div class="section-title danger-title">Zone à risque</div>
@@ -275,7 +272,7 @@ ${esc(a.instructions)}</textarea></label>
       const ids = [...e.target.querySelectorAll("input:checked")].map((i) => i.value);
       try {
         await api(`/api/agents/${a.id}/skills`, { skillIds: ids });
-        toast("Skills mis à jour.");
+        toast("Compétences mises à jour.");
       } catch (err) {
         toast(err.message, false);
       }
@@ -339,8 +336,8 @@ export function renderLook(tb, { agent, api, toast, onChanged }) {
       ${dots("skin", SKIN_NAMES, SKINS)}
       <div class="section-title">Cheveux</div>
       ${dots("hair", HAIR_NAMES, HAIRS)}
-      <div class="row" style="margin-top:12px"><button type="button" data-reset>${icon("rotate-ccw")} Revenir par défaut</button><button type="button" class="primary" data-save>${icon("save")} Enregistrer la tenue</button></div>
-      <p class="muted small">La tenue est la même pour tous ceux qui ouvrent le panneau. Le bureau se met à jour en quelques secondes.</p>`;
+      <div class="row" style="margin-top:12px"><button type="button" data-reset title="Oublie tes choix : le bureau l’habille tout seul.">${icon("rotate-ccw")} Revenir à la tenue par défaut</button><button type="button" class="primary" data-save title="Tout le monde verra cette tenue.">${icon("save")} Enregistrer la tenue</button></div>
+      <p class="muted small">La tenue est la même pour tous ceux qui ouvrent le bureau. Elle change en quelques secondes.</p>`;
   };
   tb.addEventListener("click", async (e) => {
     const b = e.target.closest("button");

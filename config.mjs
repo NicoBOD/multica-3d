@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { METHODS, placeNamed } from "./public/prayer.js";
+import { GUIDE } from "./public/guide.js";
 
 /** Un nombre écrit à la main : la virgule vaut le point. NaN si ce n'en est pas un. */
 const numberIn = (value) => (/^[+-]?(\d+[.,]?\d*|[.,]\d+)$/.test(String(value ?? "").trim()) ? Number(String(value).trim().replace(",", ".")) : NaN);
@@ -37,6 +38,16 @@ export function readTimezone(value) {
   }
 }
 export const TIMEZONE = readTimezone(process.env.TIMEZONE);
+
+/** Où est le guide (DOCS_URL) : l'adresse d'un dossier qui contient configuration.md. Vide ou illisible : celui du projet. */
+export function readDocs(value) {
+  const v = String(value ?? "").trim();
+  if (!v) return GUIDE;
+  if (URL.canParse(v) && /^https?:$/.test(new URL(v).protocol) && !/\s/.test(v)) return `${v.replace(/\/+$/, "")}/`;
+  console.error(`DOCS_URL « ${v} » refusé : écris une adresse entière, qui commence par https://. Le guide du projet est utilisé.`);
+  return GUIDE;
+}
+export const DOCS = readDocs(process.env.DOCS_URL);
 
 /**
  * Ville des heures de prière (mode muslim) : PRAYER_CITY seul pour une ville de la liste, ou avec
@@ -114,7 +125,7 @@ export function readOpenRead(value, host, passwordHash) {
   if (!readYes(value, "OPEN_READ")) return false;
   if (passwordHash) return false; // la connexion décide
   if (isLoopback(host)) return true;
-  console.error("OPEN_READ ignoré : le serveur est joignable depuis d'autres ordinateurs (HOST).");
+  console.error("OPEN_READ ignoré : le serveur est joignable depuis d’autres ordinateurs (HOST).");
   return false;
 }
 

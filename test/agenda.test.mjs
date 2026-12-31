@@ -14,6 +14,6 @@ test("l'agenda se lit comme un tableau, avec l'heure de chaque passage (#206)", 
 
 test("une tâche très fréquente dit combien de passages suivent", () => {
   const t = Date.parse("2026-12-31T08:00:00Z");
-  assert.equal(hoursOf([]), "aucun passage");
+  assert.equal(hoursOf([]), "aucun départ");
   assert.match(hoursOf(Array.from({ length: 144 }, (_, k) => t + k * 600_000)), /^09:00, 09:10.* et 132 autres$/);
 });

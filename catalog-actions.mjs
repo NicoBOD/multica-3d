@@ -21,6 +21,7 @@
 
 import { ACTOR, bad, choose, byType, emptied, file, joined, many, mark, markOfOptions, markOfSteps, on, oneLine, opt, paired, split, tail } from "./catalog-fields.mjs";
 import { TIMEZONE } from "./config.mjs";
+import { THINKING } from "./public/statuses.js";
 
 const PRIORITIES = [["none", "Sans priorité"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["urgent", "Urgente"]];
 const PROJECT_STATUS = [["planned", "Prévu"], ["in_progress", "En cours"], ["paused", "En pause"], ["completed", "Terminé"], ["cancelled", "Annulé"]];
@@ -32,6 +33,8 @@ const SKILL_FOR = [["workspace", "Tout l’espace de travail"], ["members", "Des
 const AGENT_FOR = [["private", "Son propriétaire seulement"], ["workspace", "Tout l’espace de travail"], ["members", "Des membres choisis"]];
 const HANDOFF = [["leader", "Par le chef"], ["direct", "Directement entre membres"]];
 const STATUS_ICON = [["dotted", "Cercle pointillé"], ["circle", "Cercle vide"], ["half", "À moitié plein"], ["three_quarters", "Presque plein"], ["check", "Coche"], ["slash", "Barré"], ["cross", "Croix"]];
+/** Des icônes de Lucide, que Multica désigne par leur nom anglais. */
+const PROPERTY_ICON = [["tag", "Étiquette"], ["flag", "Drapeau"], ["star", "Étoile"], ["user", "Personne"], ["users", "Groupe"], ["calendar", "Calendrier"], ["clock", "Horloge"], ["link", "Lien"], ["globe", "Globe"], ["mail", "Enveloppe"], ["phone", "Téléphone"], ["folder", "Dossier"], ["hash", "Dièse"], ["list", "Liste"]];
 const FOLDER_MODE = [["in_place", "Un agent à la fois, dans le dossier"], ["worktree", "Chacun sa copie (dépôt Git)"]];
 const VIEW_MODE = [["board", "Tableau en colonnes"], ["list", "Liste"], ["table", "Table"], ["gantt", "Calendrier de Gantt"], ["swimlane", "Couloirs"]];
 const VIEW_GROUP = [["status", "Le statut"], ["assignee", "Le responsable"], ["project", "Le projet"]];
@@ -39,7 +42,7 @@ const VIEW_SORT = [["position", "Ordre à la main"], ["priority", "Priorité"], 
 const DUE = [["overdue", "En retard"], ["today", "Aujourd’hui"], ["this_week", "Cette semaine"], ["next_7_days", "Dans les 7 jours"], ["none", "Sans échéance"]];
 const RELATION = [["assigned", "Qui me sont attribués"], ["created", "Que j’ai créés"], ["my_agents", "Confiés à mes agents"], ["subscribed", "Auxquels je suis abonné"]];
 export const EVENTS = [
-  ["task.completed", "Une exécution se termine"], ["task.failed", "Une exécution échoue"], ["task.cancelled", "Une exécution est annulée"], ["task.started", "Une exécution démarre"], ["task.queued", "Une exécution entre en file"],
+  ["task.completed", "Une exécution se termine"], ["task.failed", "Une exécution échoue"], ["task.cancelled", "Une exécution est arrêtée"], ["task.started", "Une exécution démarre"], ["task.queued", "Une exécution entre en file"],
   ["task.dispatched", "Une exécution est envoyée à la machine"], ["task.deferred", "Une exécution est reportée"], ["task.waiting_local_directory", "Une exécution attend un dossier occupé"],
   ["comment.created", "Un commentaire arrive"], ["comment.updated", "Un commentaire est modifié"], ["comment.deleted", "Un commentaire est supprimé"], ["comment.resolved", "Une discussion est résolue"], ["comment.unresolved", "Une discussion est rouverte"],
   ["issue.status_changed", "Le statut change"], ["issue.assignee_changed", "Le responsable change"], ["issue.updated", "Le ticket est modifié"], ["issue.parent_changed", "Le ticket parent change"], ["issue.project_changed", "Le projet change"],
@@ -118,11 +121,11 @@ const stage = field("stage", "Étape parmi les sous-tickets (1, 2, 3…)", "int"
 const prAuto = pick("prAuto", "Changer de statut quand la pull request est fusionnée", AUTO, plus);
 
 const AGENT_FIELDS = [
-  field("thinking", "Niveau de réflexion", "slug", { placeholder: "low, medium, high, xhigh…", ...clear, ...plus }),
-  field("max", "Exécutions en même temps", "int", { min: 1, max: 50, ...plus }),
+  pick("thinking", "Réflexion", THINKING, { ...clear, ...plus, empty: "Celle de la machine" }),
+  field("max", "En même temps", "int", { min: 1, max: 50, ...plus }),
   pick("access", "Qui peut l’appeler", AGENT_FOR, plus), ref("people", "Membres autorisés", "members", { list: true, ...must, ...when("access", "members"), ...plus }),
   pick("tier", "Vitesse (Codex)", [["default", "Normale"], ["priority", "Rapide"]], { ...clear, ...plus }),
-  field("starters", "Débuts de conversation (3 au plus)", "starters", { rows: 3, cols: [{ name: "label", label: "Titre", max: 80 }, { name: "prompt", label: "Message", long: true, max: 4000 }], ...clear, ...plus }),
+  field("starters", "Débuts de discussion (3 au plus)", "starters", { rows: 3, cols: [{ name: "label", label: "Titre", max: 80 }, { name: "prompt", label: "Message", long: true, max: 4000 }], ...clear, ...plus }),
   field("extra", "Options de la commande (une par ligne)", "args", { lines: true, placeholder: "--option", ...clear, ...plus }),
   field("config", "Réglages de la machine (JSON)", "config", { code: true, placeholder: "{\"cle\": \"valeur\"}", ...clear, ...plus }),
 ];
@@ -237,7 +240,7 @@ export const ACTIONS = {
   },
   "issues-batch-delete": {
     label: "Supprimer ces tickets", icon: "trash-2", tone: "danger", batch: "delete", done: "Tickets supprimés.",
-    confirm: "Ces tickets, leurs commentaires et leur historique disparaissent pour de bon. Leurs exécutions en cours sont annulées.",
+    confirm: "Ces tickets, leurs commentaires et leur historique disparaissent pour de bon. Leurs exécutions en cours sont arrêtées.",
     typed: { what: "cette phrase", of: "ids", phrase: ["supprimer 1 ticket", "supprimer {n} tickets"] },
     fields: [field("ids", "Tickets", "issue", { list: true, many: 100, ...must, fixed: true })], args: ["issue", "delete", "{ids...}", "--yes"],
   },
@@ -365,7 +368,7 @@ export const ACTIONS = {
     fields: [fixed("id"), ref("agent", "Agent", "agents", must), field("kickoff", "Le laisser se présenter tout de suite (il travaille, donc il consomme)", "bool")],
     args: ["project", "update", "{id}", opt("--lead-agent", "agent"), on("--kickoff", "kickoff")],
   },
-  "project-lead-clear": { label: "Ne plus avoir de chef", icon: "x", done: "Ce projet n’a plus d’agent chef.", confirm: "Sa conversation sera archivée, ce qu’il avait en attente sera annulé et son point régulier s’arrêtera.", fields: [fixed("id")], args: ["project", "update", "{id}", "--clear-lead-agent"] },
+  "project-lead-clear": { label: "Ne plus avoir de chef", icon: "x", done: "Ce projet n’a plus d’agent chef.", confirm: "Sa discussion sera archivée, ce qu’il avait en attente sera annulé et son point régulier s’arrêtera.", fields: [fixed("id")], args: ["project", "update", "{id}", "--clear-lead-agent"] },
   "project-checkin-on": {
     label: "Régler le point régulier", verb: "Mettre en route", icon: "alarm-clock", done: "Point régulier en route.", hint: "L’agent relit le projet à ce rythme et t’écrit seulement si c’est utile. Chaque point consomme, sauf quand rien n’a changé.",
     fields: [fixed("id"), pick("every", "Rythme", [["1d", "Une fois par jour"], ["4h", "Toutes les 4 heures"], ["1h", "Toutes les heures"], ["30m", "Toutes les 30 minutes"]], { ...must, value: "1d" }),
@@ -404,11 +407,11 @@ export const ACTIONS = {
   // ---------- agents ----------
   "agent-create": {
     label: "Nouvel agent", icon: "plus", tone: "primary", done: "Agent créé.",
-    fields: [text("name", "Nom", { ...must, max: 80 }), ref("runtime", "Machine", "runtimes", must), about(500), long("instructions", "Instructions"), text("model", "Modèle", { max: 100, placeholder: "Vide : celui de la machine" }), ...AGENT_FIELDS],
+    fields: [text("name", "Nom", { ...must, max: 80 }), ref("runtime", "Machine", "runtimes", must), about(500), long("instructions", "Consignes"), text("model", "Modèle", { max: 100, placeholder: "Vide : celui de la machine" }), ...AGENT_FIELDS],
     args: ["agent", "create", opt("--name", "name"), opt("--runtime-id", "runtime"), opt("--description", "description"), file("--instructions-file", "instructions"), opt("--model", "model"), ...AGENT_ARGS],
   },
   "agent-edit": {
-    label: "Modifier", icon: "pencil", diff: true, done: "Agent modifié.", hint: "Les instructions et la machine se changent dans la fiche complète, onglet « Configurer ».",
+    label: "Modifier", icon: "pencil", diff: true, done: "Agent modifié.", hint: "Les consignes et la machine se changent dans la fiche complète, onglet « Configurer ».",
     fields: [fixed("id"), text("name", "Nom", { max: 80 }), about(500, clear), text("model", "Modèle", { max: 100, ...clear }), ...AGENT_FIELDS],
     args: ["agent", "update", "{id}", opt("--name", "name"), opt("--description", "description"), opt("--model", "model"), ...AGENT_ARGS],
   },
@@ -466,7 +469,7 @@ export const ACTIONS = {
   },
   "schedule-trigger-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Déclencheur modifié.",
-    fields: [fixed("id"), fixed("trigger"), pick("kind", "Type", [["schedule", "Horaire"], ["webhook", "Webhook"]], { ...must, fixed: true }), field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", when("kind", "schedule")), field("tz", "Fuseau horaire", "zone", when("kind", "schedule")),
+    fields: [fixed("id"), fixed("trigger"), pick("kind", "Type", [["schedule", "Horaire"], ["webhook", "Appel extérieur"]], { ...must, fixed: true }), field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", when("kind", "schedule")), field("tz", "Fuseau horaire", "zone", when("kind", "schedule")),
       text("label", "Nom", { max: 80, ...clear }), field("filters", "Événements acceptés (vide : tous)", "filters", { ...HOOK, ...clear, ...when("kind", "webhook") })],
     args: ["autopilot", "trigger-update", "{id}", "{trigger}", opt("--cron", "cron"), opt("--timezone", "tz"), opt("--label", "label"), file("--event-filters-file", "filters", { clear: "--clear-event-filters" })],
   },
@@ -578,12 +581,12 @@ export const ACTIONS = {
   "label-delete": { label: "Supprimer", icon: "trash-2", tone: "danger", done: "Étiquette supprimée.", confirm: "L’étiquette disparaît de tous les tickets.", typed: typed("le nom de l’étiquette", ["label", "get", "{id}"]), fields: [fixed("id")], args: ["label", "delete", "{id}"] },
   "property-create": {
     label: "Nouvelle propriété", icon: "plus", tone: "primary", done: "Propriété créée.",
-    fields: [text("name", "Nom", { ...must, max: 60 }), pick("type", "Type", PROPERTY_TYPE, must), field("options", "Choix possibles (un par ligne)", "line", { ...lines, placeholder: "Urgent:#b2432d", ...when("type", "select", "multi_select") }), about(300, { rows: 2 }), field("icon", "Icône (nom anglais, par exemple flag ou tag)", "slug", plus)],
+    fields: [text("name", "Nom", { ...must, max: 60 }), pick("type", "Type", PROPERTY_TYPE, must), field("options", "Choix possibles (un par ligne)", "line", { ...lines, placeholder: "Urgent:#b2432d", ...when("type", "select", "multi_select") }), about(300, { rows: 2 }), pick("icon", "Icône", PROPERTY_ICON, plus)],
     args: ["property", "create", opt("--name", "name"), opt("--type", "type"), opt("--description", "description"), many("--option", "options"), opt("--icon", "icon")],
   },
   "property-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Propriété modifiée.",
-    fields: [fixed("id"), seen, pick("kind", "Type", [["choices", "Avec des choix"], ["free", "Libre"]], { fixed: true }), text("name", "Nom", { max: 60 }), about(300, { rows: 2, ...clear }), field("options", "Choix possibles, un par ligne. Un choix retiré ou renommé disparaît aussi des tickets", "line", { ...lines, placeholder: "Urgent:#b2432d", ...when("kind", "choices") }), field("icon", "Icône (nom anglais, par exemple flag ou tag)", "slug", clear)],
+    fields: [fixed("id"), seen, pick("kind", "Type", [["choices", "Avec des choix"], ["free", "Libre"]], { fixed: true }), text("name", "Nom", { max: 60 }), about(300, { rows: 2, ...clear }), field("options", "Choix possibles, un par ligne. Un choix retiré ou renommé disparaît aussi des tickets", "line", { ...lines, placeholder: "Urgent:#b2432d", ...when("kind", "choices") }), pick("icon", "Icône", PROPERTY_ICON, clear)],
     before: keepOptions, args: ["property", "update", "{id}", opt("--name", "name"), opt("--description", "description"), many("--option", "options"), opt("--icon", "icon")],
   },
   "property-archive": { label: "Archiver", icon: "archive", done: "Propriété archivée.", confirm: "Archiver cette propriété ? Tu pourras la désarchiver.", fields: [fixed("id")], args: ["property", "archive", "{id}"] },
@@ -595,7 +598,7 @@ export const ACTIONS = {
     args: ["skill", "create", opt("--name", "name"), opt("--description", "description"), file("--content-file", "content"), opt("--visibility", "visibility"), joined("--visible-to", "visibleTo")],
   },
   "skill-import": {
-    label: "Importer depuis une adresse", icon: "download", done: "Compétence importée.", confirm: "Les agents suivront ces instructions : n’importe que ce que tu as lu et approuvé.",
+    label: "Importer depuis une adresse", icon: "download", done: "Compétence importée.", confirm: "Les agents suivront ces consignes : n’importe que ce que tu as lu et approuvé.",
     fields: [{ name: "url", label: "Adresse (github.com, skills.sh ou clawhub.ai)", type: "url", ...must }, pick("conflict", "Si elle existe déjà", [["fail", "Ne rien faire"], ["rename", "La renommer"], ["overwrite", "La remplacer"]])],
     args: ["skill", "import", opt("--url", "url"), opt("--on-conflict", "conflict")],
   },
@@ -622,7 +625,7 @@ export const ACTIONS = {
     fields: [fixed("repo", "mark"), field("paths", "Dossiers (un par ligne)", "path", { ...lines, ...clear })], before: repoUrl, args: ["repo", "add", opt("--url", "repo"), joined("--sparse-paths", "paths", { clear: "--clear-sparse-paths" })],
   },
   "repo-remove": { label: "Retirer de l’espace de travail", icon: "x", tone: "danger", done: "Dépôt retiré.", confirm: "Les agents ne pourront plus le récupérer. Le dépôt lui-même n’est pas supprimé.", fields: [fixed("repo", "mark")], before: repoUrl, args: ["repo", "remove", opt("--url", "repo")] },
-  "runtime-rename": { label: "Renommer", icon: "pencil", done: "Machine renommée.", fields: [fixed("id"), text("name", "Nom", { ...must, max: 80 }), { name: "machine", label: "Renommer aussi les autres moteurs de cette machine", type: "bool" }], args: ["runtime", "rename", "{id}", on("--machine", "machine"), tail("name")] },
+  "runtime-rename": { label: "Renommer", icon: "pencil", done: "Machine renommée.", fields: [fixed("id"), text("name", "Nom", { ...must, max: 80 }), { name: "machine", label: "Renommer aussi les autres outils d’IA de cette machine", type: "bool" }], args: ["runtime", "rename", "{id}", on("--machine", "machine"), tail("name")] },
   "runtime-limit": { label: "Limiter les exécutions", verb: "Enregistrer", icon: "sliders-horizontal", diff: true, done: "Limite enregistrée.", fields: [fixed("id"), { name: "limit", label: "Exécutions en même temps (vide : sans limite)", type: "limit", placeholder: "Sans limite", ...clear }], args: ["runtime", "concurrency", "{id}", "{limit}"] },
   "runtime-delete": {
     label: "Supprimer la machine", icon: "trash-2", tone: "danger", done: "Machine supprimée.", confirm: "Si des agents l’utilisent encore, Multica refuse, sauf si tu coches la case.",

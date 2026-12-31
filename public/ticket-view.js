@@ -3,17 +3,16 @@ import { filesHtml } from "./attach.js";
 import { icon } from "./icons.js";
 import { markdown } from "./markdown.js";
 import { questionHtml, saidHtml } from "./question-card.js";
-import { familyOf, isEnded, statusClass, statusLabel, statusOptions } from "./statuses.js";
+import { familyOf, isEnded, runState, statusClass, statusLabel, statusOptions } from "./statuses.js";
 import { ago, lasted, plainDay, todayIs, when } from "./when.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const PRIORITY = { urgent: "Urgente", high: "Haute", medium: "Moyenne", low: "Basse", none: "Sans priorité" };
-const RUN = { completed: ["circle-check", "Terminée", "ok"], failed: ["circle-x", "Échouée", "bad"], cancelled: ["circle-stop", "Annulée", "muted"], running: ["play", "En cours", "live"], dispatched: ["send", "Démarrage", "live"], queued: ["clock", "En file", "muted"], pending: ["clock", "En file", "muted"], waiting_local_directory: ["clock", "Attend son dossier", "muted"] };
 const PR = { open: ["Ouverte", "live"], draft: ["Brouillon", "muted"], merged: ["Fusionnée", "ok"], closed: ["Fermée", "bad"] };
 const SAYS = {
   created: "a créé le ticket", status_changed: "a changé le statut", priority_changed: "a changé la priorité", assignee_changed: "a changé le responsable", title_changed: "a changé le titre", description_updated: "a modifié la description", description_changed: "a modifié la description",
   start_date_changed: "a changé la date de début", due_date_changed: "a changé l’échéance", project_changed: "a changé le projet", label_added: "a ajouté une étiquette", label_removed: "a retiré une étiquette", parent_changed: "a changé le ticket parent", stage_changed: "a changé l’étape",
-  blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a annulé une exécution", task_rerun: "a relancé une exécution",
+  blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a arrêté une exécution", task_rerun: "a relancé une exécution",
   task_reassigned: "a confié l’exécution à un autre agent", squad_leader_evaluated: "a évalué le travail de l’équipe", squad_handoff: "a passé le relais", duplicate_marked: "a marqué un doublon", duplicate_unmarked: "a retiré la marque de doublon", duplicate_added: "a reçu un doublon", duplicate_removed: "a perdu un doublon",
 };
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
@@ -41,7 +40,7 @@ export function threadsOf(comments) {
 /** ctx : { nameOf(qui), portrait(qui, classe), can, open:Set, me } */
 export function createView({ nameOf, portrait }) {
   const whoBtn = (w) => (w?.type === "agent" ? `<button type="button" class="tk-who" data-ok data-k="agent" data-id="${esc(w.id)}">${esc(nameOf(w))}</button>` : `<b>${esc(nameOf(w))}</b>`);
-  const ticketLink = (i) => `<button type="button" class="tk-ticket" data-ok data-k="open" data-id="${esc(i.identifier ?? i.id)}"><span class="x-key">${esc(i.identifier ?? "Ticket")}</span> <span>${esc(i.title || "")}</span></button>`;
+  const ticketLink = (i) => `<button type="button" class="tk-ticket" data-ok data-k="open" data-id="${esc(i.identifier ?? i.id)}" title="Ouvre ce ticket"><span class="x-key">${esc(i.identifier ?? "Ticket")}</span> <span>${esc(i.title || "")}</span></button>`;
 
   function bar({ issue, back }) {
     return `${back ? `<button type="button" data-ok data-k="back" title="Revenir à ${esc(back)}">${icon("arrow-left")}<span>${esc(back)}</span></button>` : ""}<span class="tk-id">${esc(issue?.identifier ?? "")}</span><span class="spacer"></span>
@@ -61,7 +60,7 @@ export function createView({ nameOf, portrait }) {
         ${i.who && i.who.type !== "member" ? `<button type="button" data-k="rerun">${icon("repeat-2")}<span>Relancer</span></button>` : ""}
         ${familyOf(i.status) === "cancelled" ? "" : `<button type="button" data-k="cancel">${icon("ban")}<span>Annuler le ticket</span></button>`}
         ${i.who?.type === "agent" ? `<button type="button" data-ok data-k="agent" data-id="${esc(i.who.id)}">${icon("user")}<span>Voir l’agent</span></button>` : ""}
-        <button type="button" data-k="wake" aria-haspopup="dialog">${icon("alarm-clock")}<span>Faire revenir</span></button>
+        <button type="button" data-k="wake" aria-haspopup="dialog">${icon("alarm-clock")}<span>Réveil</span></button>
       </div>
       ${quick ? `<div class="tk-quick" role="group" aria-label="Actions rapides">${quick.slice(0, 3).map((q) => `<button type="button" data-k="quick" data-id="${esc(q.value)}" title="${esc(`${q.who ? `${q.who} : ` : ""}${q.note}`)}">${icon("zap")}<span>${esc(q.label)}</span></button>`).join("")}<button type="button" class="tk-more" data-k="quickall"${quick.length ? ' aria-label="Autres actions rapides"' : ""}>${quick.length ? `<span>Autres</span>${icon("chevron-down")}` : `${icon("zap")}<span>Créer une action rapide</span>`}</button></div>` : ""}`;
   }
@@ -136,8 +135,8 @@ export function createView({ nameOf, portrait }) {
   function talk({ comments, more, full, open, can, commentsError, issue, linked }) {
     const out = threadsOf(comments).map(({ id, list }) => {
       const shut = list[0].resolved && !open.has(id);
-      return { key: id, html: shut ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("check")}<span>Discussion résolue, commencée par ${esc(nameOf(list[0].who))} (${plural(list.length, "message")})</span>${icon("chevron-down")}</button>`
-        : list.map((c, k) => message(c, { reply: k > 0, can, issue, linked, solved: list[0].resolved })).join("") + (list[0].resolved ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}">${icon("chevron-up")}<span>Replier cette discussion résolue</span></button>` : "") };
+      return { key: id, html: shut ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}" title="Montre les messages de cette discussion close">${icon("check")}<span>Discussion résolue, commencée par ${esc(nameOf(list[0].who))} (${plural(list.length, "message")})</span>${icon("chevron-down")}</button>`
+        : list.map((c, k) => message(c, { reply: k > 0, can, issue, linked, solved: list[0].resolved })).join("") + (list[0].resolved ? `<button type="button" class="tk-solved" data-ok data-k="thread" data-id="${esc(id)}" title="Ne garde qu’une ligne">${icon("chevron-up")}<span>Replier cette discussion résolue</span></button>` : "") };
     });
     if (more) out.unshift({ key: "older", html: `<button type="button" class="wide" data-ok data-k="older">Afficher les messages plus anciens</button>` });
     else if (full) out.unshift({ key: "older", html: `<p class="muted">Seules les 500 dernières discussions sont montrées. Les autres restent dans Multica.</p>` });
@@ -151,8 +150,8 @@ export function createView({ nameOf, portrait }) {
     if (s.type === "text") return `<div class="tk-step text">${markdown(s.text)}</div>`;
     if (s.type === "thinking") return `<div class="tk-step think">${esc(s.text)}</div>`;
     if (s.type === "error") return `<div class="tk-step err">${icon("circle-alert")}<span>${esc(s.text)}</span></div>`;
-    if (s.type === "tool") return `<details class="tk-step tool"><summary>${icon("wrench")}<b>${esc(s.tool)}</b> <span>${esc(s.what || s.text.split("\n")[0])}</span>${next?.type === "result" ? "" : `<i class="tk-dots" aria-label="en cours"></i>`}</summary>${s.text ? `<pre>${esc(s.text)}</pre>` : ""}${next?.type === "result" ? `<pre class="out">${esc(next.text) || "Rien en retour."}</pre>` : ""}</details>`;
-    return s.type === "result" && s.text ? `<details class="tk-step tool"><summary>${icon("corner-down-left")}<span>Résultat</span></summary><pre class="out">${esc(s.text)}</pre></details>` : "";
+    if (s.type === "tool") return `<details class="tk-step tool"><summary title="Montre ce que l’agent a fait et ce qu’il a reçu">${icon("wrench")}<b>${esc(s.tool)}</b> <span>${esc(s.what || s.text.split("\n")[0])}</span>${next?.type === "result" ? "" : `<i class="tk-dots" aria-label="en cours"></i>`}</summary>${s.text ? `<pre>${esc(s.text)}</pre>` : ""}${next?.type === "result" ? `<pre class="out">${esc(next.text) || "Rien en retour."}</pre>` : ""}</details>`;
+    return s.type === "result" && s.text ? `<details class="tk-step tool"><summary title="Montre ce que l’agent a fait et ce qu’il a reçu">${icon("corner-down-left")}<span>Résultat</span></summary><pre class="out">${esc(s.text)}</pre></details>` : "";
   };
   /** Un outil et son résultat ne font qu'une ligne. */
   function steps(got, live) {
@@ -168,7 +167,7 @@ export function createView({ nameOf, portrait }) {
     return out;
   }
   const state = (r) => {
-    const [ic, label, tone] = RUN[r.status] ?? ["clock", esc(r.status), "muted"];
+    const [label, tone, ic] = runState(r.status);
     return `<span class="h-st ${tone}">${icon(ic)} ${label}</span>`;
   };
   function run(r, { shown, can }) {

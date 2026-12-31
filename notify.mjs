@@ -100,7 +100,7 @@ export function createNotifier({ enabled = false, file, url = "http://localhost:
       if (path !== "/api/notify" || !["GET", "POST"].includes(req.method)) return false;
       if (req.method === "POST") {
         if (enabled && !this.enabled) (failed = false), await probe(); // réparé depuis ?
-        if (!this.enabled) return reply(res, 409, { error: enabled ? "Cet ordinateur n’affiche pas de notification : notify-send ne répond pas (voir docs/configuration.md)." : "Notifications de l’ordinateur non activées sur ce serveur (DESKTOP_NOTIFY)." }), true;
+        if (!this.enabled) return reply(res, 409, { error: enabled ? "Cet ordinateur n’affiche pas de notification : notify-send ne répond pas. Installe ce programme, ou choisis « Prévenir cet appareil »." : "Les notifications de l’ordinateur ne sont pas activées sur ce serveur (réglage DESKTOP_NOTIFY)." }), true;
         const body = await readJson(req), was = on;
         on = Boolean(body.on);
         const why = on && body.test ? await send({ title: "Les notifications sont activées", body: "Tu seras prévenu quand un agent t’attend." }) : "";

@@ -7,13 +7,15 @@
 // Une valeur affichée est un texte ou { date } { status } { priority } { agent, text }
 // { issue, text } { section, id, text } { tag, tone } { color, text } { url }.
 
+import { DOCS } from "./config.mjs";
 import { cronText } from "./public/cron.js";
+import { guideUrl } from "./public/guide.js";
+import { runState, thinkingLabel } from "./public/statuses.js";
 import { EVENTS } from "./catalog-actions.mjs";
 import { ID, mark, markOfOptions, markOfSteps, on, oneLine, opt, tail } from "./catalog-fields.mjs";
 
 const PRIORITY = { none: "Sans priorité", low: "Basse", medium: "Moyenne", high: "Haute", urgent: "Urgente" };
 const PROJECT_STATUS = { planned: ["Prévu", "muted"], in_progress: ["En cours", "live"], paused: ["En pause", "warn"], completed: ["Terminé", "ok"], cancelled: ["Annulé", "muted"] };
-const RUN = { completed: ["Terminée", "ok"], failed: ["Échouée", "bad"], cancelled: ["Annulée", "muted"], running: ["En cours", "live"], dispatched: ["Démarrage", "live"], queued: ["En file", "muted"], skipped: ["Passée", "muted"], issue_created: ["Ticket créé", "ok"] };
 const CATEGORY = { backlog: "En réserve", unstarted: "À faire", todo: "À faire", started: "En cours", in_progress: "En cours", in_review: "En revue", blocked: "Bloqué", done: "Terminé", closed: "Fermé", cancelled: "Annulé" };
 const PROPERTY_TYPE = { text: "Texte", number: "Nombre", select: "Choix unique", multi_select: "Choix multiples", date: "Date", checkbox: "Case à cocher", url: "Lien", actor: "Personne", multi_actor: "Plusieurs personnes", multi_text: "Plusieurs textes", multi_url: "Plusieurs liens" };
 // Les types de message de Multica 0.17.4, les plus courants d'abord.
@@ -29,7 +31,7 @@ const inboxType = (t) => INBOX[t] ?? INBOX_OLD[t] ?? String(t ?? "message").repl
 const ACTIVITY = {
   created: "a créé le ticket", status_changed: "a changé le statut", priority_changed: "a changé la priorité", assignee_changed: "a changé le responsable", title_changed: "a changé le titre", description_updated: "a modifié la description",
   start_date_changed: "a changé la date de début", due_date_changed: "a changé l’échéance", project_changed: "a changé le projet", label_added: "a ajouté une étiquette", label_removed: "a retiré une étiquette", parent_changed: "a changé le ticket parent", stage_changed: "a changé l’étape",
-  blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a annulé une exécution", task_rerun: "a relancé une exécution", task_reassigned: "a confié l’exécution à un autre agent",
+  blocker_added: "attend un autre ticket", blocker_removed: "n’attend plus un ticket", pr_linked: "a relié une pull request", pr_unlinked: "a détaché une pull request", property_changed: "a changé une propriété", task_cancelled: "a arrêté une exécution", task_rerun: "a relancé une exécution", task_reassigned: "a confié l’exécution à un autre agent",
   squad_leader_evaluated: "a évalué le travail de l’équipe", squad_handoff: "a passé le relais", duplicate_marked: "a marqué un doublon", duplicate_unmarked: "n’est plus un doublon", duplicate_added: "a reçu un doublon", duplicate_removed: "a perdu un doublon",
 };
 const EVENT = Object.fromEntries(EVENTS);
@@ -37,6 +39,7 @@ const DELIVERY = { queued: ["En file", "muted"], dispatched: ["Transmise", "ok"]
 const ICONS = { dotted: "Cercle pointillé", circle: "Cercle vide", half: "À moitié plein", three_quarters: "Presque plein", check: "Coche", slash: "Barré", cross: "Croix" };
 const SHARED = { workspace: "Tout l’espace de travail", private: "Moi seulement", public: "Tout l’espace de travail", members: "Membres choisis" };
 
+const runTag = (key) => (key ? (([label, tone]) => ({ tag: label, tone }))(runState(key)) : null);
 const tag = (map, key) => (map[key] ? { tag: map[key][0], tone: map[key][1] } : key ? { tag: String(key).replaceAll("_", " "), tone: "muted" } : null);
 const date = (d) => (d ? { date: d } : null);
 const day = (d) => (d ? { day: String(d).slice(0, 10) } : null);
@@ -108,8 +111,8 @@ const wakeups = (stopped) => ({
     return {
       id: "avenir", title: "Réveils à venir",
       blocks: [
-        rowsBlock("À une heure prévue", soon.map(row), "Aucun retour prévu à une heure précise."),
-        rowsBlock("Quand quelque chose change", rest.map(row), "Aucun agent n’attend un événement.", { note: [got.items.length ? how : "Un réveil se programme dans la fiche d’un ticket, avec « Faire revenir ».", seen].filter(Boolean).join(" ") }),
+        rowsBlock("À une heure prévue", soon.map(row), "Aucun réveil prévu à une heure précise."),
+        rowsBlock("Quand quelque chose change", rest.map(row), "Aucun agent n’attend un événement.", { note: [got.items.length ? how : "Un réveil se programme dans la fiche d’un ticket, avec « Réveil ».", seen].filter(Boolean).join(" ") }),
         ...(got.chats.length ? [rowsBlock("Dans tes discussions", got.chats.map((w) => ({
           id: w.id, title: { agent: w.agent_id, text: c.who("agent", w.agent_id)?.text }, face: w.agent_id, at: w.fire_at ?? w.next_eval_at ?? null, sub: [c.text(w.title || w.instruction, 200), w.interval_seconds ? `toutes les ${spoken(w.interval_seconds)}` : null].filter(Boolean),
         })), "", { note: "Un agent l’a promis en te répondant. Pour l’arrêter, dis-le-lui dans la discussion." })] : []),
@@ -155,7 +158,7 @@ const runRow = (r, c, issue) => {
   const why = c.text(r.trigger_summary, 200);
   return {
     id: r.id, key: issue?.identifier ?? null, title: issue ? c.text(issue.title, 200) : RUN_FOR[r.kind] ?? "Travail sur un ticket",
-    badge: tag(RUN, r.status),
+    badge: runTag(r.status),
     sub: [why ? `demande : ${why}` : null, r.issue_id ? { section: "tickets", id: r.issue_id, text: "voir le ticket" } : null, r.attribution?.initiator?.name ? `demandé par ${c.text(r.attribution.initiator.name, 60)}` : null, r.error || r.failure_reason ? c.text(typeof r.error === "string" && r.error ? r.error : r.failure_reason, 200) : null].filter(Boolean),
     at: r.created_at,
     open: { run: { id: r.id, agentId: r.agent_id, kind: r.kind, status: r.status, createdAt: r.created_at, startedAt: r.started_at, completedAt: r.completed_at } },
@@ -328,7 +331,7 @@ export const READS = {
     view: ({ u }) => ({
       blocks: [
         facts(["Exécutions", u.task_count ?? 0], ["Terminées", u.terminal_task_count], ["Sans mesure", u.unreported_task_count || null]),
-        { type: "bars", label: "Tokens utilisés", items: [["Lus", u.total_input_tokens], ["Écrits", u.total_output_tokens], ["Relus depuis le cache", u.total_cache_read_tokens], ["Mis en cache", u.total_cache_write_tokens]].map(([label, value]) => ({ label, value: value ?? 0, text: tokens(value ?? 0) })) },
+        { type: "bars", label: "Jetons utilisés", items: [["Lus", u.total_input_tokens], ["Écrits", u.total_output_tokens], ["Relus depuis le cache", u.total_cache_read_tokens], ["Mis en cache", u.total_cache_write_tokens]].map(([label, value]) => ({ label, value: value ?? 0, text: tokens(value ?? 0) })) },
       ],
     }),
   },
@@ -367,7 +370,7 @@ export const READS = {
     calls: { got: ["issue", "wakeup", "runs", "{id}", "{wakeup}"] },
     view: ({ got }, c) => ({
       blocks: [rowsBlock("Réveils passés", c.rows(got, "runs").map((r) => ({
-        id: r.id, title: (r.triggers ?? []).map((t) => EVENT[t] ?? c.text(t, 80)).join(", ") || "Réveil", badge: tag(RUN, r.status), at: r.created_at, sub: [c.text(r.checkin_note, 300) || null, r.commented ? "a laissé un commentaire" : null].filter(Boolean),
+        id: r.id, title: (r.triggers ?? []).map((t) => EVENT[t] ?? c.text(t, 80)).join(", ") || "Réveil", badge: runTag(r.status), at: r.created_at, sub: [c.text(r.checkin_note, 300) || null, r.commented ? "a laissé un commentaire" : null].filter(Boolean),
       })), "Ce réveil n’a pas encore lancé d’exécution.")],
     }),
   },
@@ -419,7 +422,7 @@ export const READS = {
       const w = { id: c.params.id }, say = (text) => ({ blocks: [{ type: "text", text, markdown: true }] });
       if (!("lead_agent_id" in p)) return say("Ton Multica ne connaît pas encore les agents chefs de projet. Ils sont arrivés avec la **version 0.17.2** : mets Multica à jour pour t’en servir.");
       const flags = space?.feature_flags;
-      if (flags && !flags.multica_v1) return say("**Multica essaie encore cette fonction**, et ne l’a pas ouverte à ton espace de travail.\n\nUn agent chef de projet garde l’objectif en tête, relit les tickets de temps en temps et t’écrit seulement si quelque chose mérite ton attention.\n\nSi le serveur de Multica est à toi, tu peux l’ouvrir toi-même : la marche à suivre est dans docs/configuration.md, « Agent chef de projet ».");
+      if (flags && !flags.multica_v1) return say(`**Multica essaie encore cette fonction**, et ne l’a pas ouverte à ton espace de travail.\n\nUn agent chef de projet garde l’objectif en tête, relit les tickets de temps en temps et t’écrit seulement si quelque chose mérite ton attention.\n\nSi le serveur de Multica est à toi, tu peux l’ouvrir toi-même : [la marche à suivre est dans le guide](${guideUrl("chef", DOCS)}).`);
       const act = !p.archived_at;
       if (!p.lead_agent_id) return { ...say("**Aucun agent chef de projet.**\n\nTu peux donner ce projet à un agent : il garde l’objectif en tête, répond à tes questions sur le projet et, si tu le veux, fait un point régulier. Il t’écrit seulement si quelque chose mérite ton attention."), do: act ? [{ action: "project-lead-set", with: w }] : [] };
       const every = EVERY[p.checkin_interval_seconds || 14400], q = p.checkin_quiet_hours, quiet = q?.enabled ? q : null, last = now ?? {};
@@ -432,7 +435,7 @@ export const READS = {
             ["Prochain point", p.checkin_enabled ? date(last.next_at ?? p.checkin_next_at) : null], ["Heures de silence", quiet ? `de ${quiet.start} à ${quiet.end}${quiet.timezone ? ` (${quiet.timezone})` : ""}` : null],
             ["Dernier point", date(last.at ?? p.checkin_last_checked_at)], ["Résultat", last.status === "idle" ? null : tag(POINT, last.status)]),
           { type: "text", label: "Ce qu’il a retenu au dernier point", text: brief, empty: "Rien pour l’instant.", markdown: true },
-          ...(c.canAct && !c.linked ? [{ type: "text", text: "Pour lui parler, ouvre ce projet dans Multica. Pour le faire d’ici, active les discussions : docs/configuration.md, « Suivre, discuter et répondre en direct »." }] : []),
+          ...(c.canAct && !c.linked ? [{ type: "text", text: `Pour lui parler, ouvre ce projet dans Multica. Pour le faire d’ici, [active les discussions](${guideUrl("direct", DOCS)}).`, markdown: true }] : []),
         ],
         values: { every: every?.[0] ?? "4h", silence: "keep", quiet: quiet ? `${quiet.start}-${quiet.end}` : "", tz: quiet?.timezone ?? "" },
         do: !act ? [] : [
@@ -531,11 +534,11 @@ export const READS = {
         id: a.id, face: a.id, title: c.text(a.name, 100), badge: a.archived_at ? { tag: "Archivé", tone: "muted" } : tag({ working: ["Au travail", "live"], idle: ["Disponible", "ok"], offline: ["Hors ligne", "muted"] }, a.status), name: c.text(a.name, 100),
         blocks: [
           { type: "text", text: c.text(a.description, 2000), empty: "Aucune description." },
-          facts(["Machine", c.runtime(a.runtime_id)], ["Modèle", c.text(a.model, 100) || "Celui de la machine"], ["Réflexion", c.text(a.thinking_level, 40)], ["En même temps", a.max_concurrent_tasks ? plural(a.max_concurrent_tasks, "exécution") : null],
+          facts(["Machine", c.runtime(a.runtime_id)], ["Modèle", c.text(a.model, 100) || "Celui de la machine"], ["Réflexion", a.thinking_level ? c.text(thinkingLabel(a.thinking_level), 40) : null], ["En même temps", a.max_concurrent_tasks ? plural(a.max_concurrent_tasks, "exécution") : null],
             ["Peut l’appeler", a.permission_mode === "public_to" ? (everyone ? "Tout l’espace de travail" : { list: guests.map((g) => c.who("member", g)) }) : a.permission_mode === "private" ? "Son propriétaire" : null], ["Vitesse", { default: "Normale", priority: "Rapide" }[a.service_tier] ?? c.text(a.service_tier, 40)],
             ["Options de la commande", extra.length ? plural(extra.length, "option") : null], ["Réglages de la machine", settings ? plural(settings, "réglage") : null], ["Variables secrètes", env ? `${plural(env, "variable")} (valeurs jamais affichées)` : "Aucune"], ["Créé le", date(a.created_at)]),
-          { type: "text", label: "Instructions", text: c.text(a.instructions, 60_000), empty: "Aucune instruction.", markdown: true },
-          ...(a.conversation_starters?.length ? [rowsBlock("Débuts de conversation", a.conversation_starters.map((x, k) => ({ id: String(k), title: c.text(x.label, 80), text: c.text(x.prompt, 4000) })))] : []),
+          { type: "text", label: "Consignes", text: c.text(a.instructions, 60_000), empty: "Aucune consigne.", markdown: true },
+          ...(a.conversation_starters?.length ? [rowsBlock("Débuts de discussion", a.conversation_starters.map((x, k) => ({ id: String(k), title: c.text(x.label, 80), text: c.text(x.prompt, 4000) })))] : []),
         ],
         values: {
           name: c.raw(a.name), description: c.raw(a.description), model: a.model ?? "", max: a.max_concurrent_tasks ?? "", thinking: a.thinking_level ?? "", tier: a.service_tier ?? "", access: a.permission_mode === "public_to" ? (everyone ? "workspace" : "members") : (a.permission_mode ?? ""), people: guests,
@@ -631,7 +634,7 @@ export const READS = {
       return {
         id: a.id, title: c.text(a.title, 200), name: c.text(a.title, 200), badge: a.status === "active" ? { tag: "Active", tone: "ok" } : { tag: "En pause", tone: "muted" },
         blocks: [
-          facts(["Responsable", c.who(a.assignee_type, a.assignee_id)], ["À chaque fois", { create_issue: "Crée un ticket", run_only: "Exécute sans ticket" }[a.execution_mode]], ["Projet", c.project(a.project_id)], ["Prochaine", a.status === "active" ? date(a.next_run_at) : null], ["Dernière", date(a.last_run_at)], ["Dernier résultat", tag(RUN, a.last_run_status)], ["Mise en pause", c.text(a.pause_reason, 200)], ["Titre des tickets", c.text(a.issue_title_template, 200)], ["Membres prévenus", a.subscribers?.length ? { list: a.subscribers.map((x) => c.who("member", x.user_id)) } : null]),
+          facts(["Responsable", c.who(a.assignee_type, a.assignee_id)], ["À chaque fois", { create_issue: "Crée un ticket", run_only: "Exécute sans ticket" }[a.execution_mode]], ["Projet", c.project(a.project_id)], ["Prochaine", a.status === "active" ? date(a.next_run_at) : null], ["Dernière", date(a.last_run_at)], ["Dernier résultat", runTag(a.last_run_status)], ["Mise en pause", c.text(a.pause_reason, 200)], ["Titre des tickets", c.text(a.issue_title_template, 200)], ["Membres prévenus", a.subscribers?.length ? { list: a.subscribers.map((x) => c.who("member", x.user_id)) } : null]),
           { type: "text", label: "Consignes", text: c.text(a.description, 40_000), empty: "Aucune consigne.", markdown: true },
         ],
         values: { title: c.raw(a.title), description: c.raw(a.description), mode: a.execution_mode ?? "", worker: actor(a.assignee_type, a.assignee_id), project: a.project_id ?? "", subscribers: (a.subscribers ?? []).map((x) => x.user_id), template: c.raw(a.issue_title_template) },
@@ -647,7 +650,7 @@ export const READS = {
         const w = { id: c.params.id, trigger: t.id };
         const hook = t.kind === "webhook";
         return {
-          id: t.id, title: c.text(t.label, 80) || (hook ? "Webhook" : cronText(t.cron_expression)), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
+          id: t.id, title: c.text(t.label, 80) || (hook ? "Appel extérieur" : cronText(t.cron_expression)), badge: t.enabled ? { tag: "Actif", tone: "ok" } : { tag: "Arrêté", tone: "muted" }, at: t.enabled ? t.next_run_at : null,
           sub: [hook ? "Déclenché par une adresse secrète, jamais affichée ici" : `${t.label ? `${lower(cronText(t.cron_expression))}, ` : ""}fuseau ${t.timezone ?? "UTC"}`, t.event_filters?.length ? `seulement ${c.text(t.event_filters.map((f) => f.event + (f.actions?.length ? ` (${f.actions.join(", ")})` : "")).join(", "), 300)}` : null, t.last_fired_at ? { prefix: "dernier ", date: t.last_fired_at } : null].filter(Boolean),
           values: { cron: t.cron_expression ?? "", tz: t.timezone ?? "", label: c.raw(t.label), filters: (t.event_filters ?? []).map((f) => ({ event: f.event, actions: (f.actions ?? []).join(", "), ...(f.conditions?.length ? { conditions: f.conditions } : {}) })) },
           do: [{ action: "schedule-trigger-edit", with: { ...w, kind: hook ? "webhook" : "schedule" } }, { action: t.enabled ? "schedule-trigger-off" : "schedule-trigger-on", with: w }, ...(hook ? [{ action: "schedule-trigger-rotate", with: w }] : []), { action: "schedule-trigger-delete", with: w }],
@@ -660,14 +663,14 @@ export const READS = {
     params: [id],
     calls: { got: ["autopilot", "runs", "{id}", "--limit=50"] },
     view: ({ got }, c) => ({
-      blocks: [rowsBlock("Exécutions", c.rows(got, "runs").map((r) => ({ id: r.id, title: { schedule: "À l’heure prévue", manual: "Lancée à la main", webhook: "Par webhook", api: "Par l’API" }[r.source] ?? "Exécution", badge: tag(RUN, r.status), sub: [r.failure_reason ? c.text(r.failure_reason, 300) : null].filter(Boolean), at: r.triggered_at ?? r.created_at, open: r.issue_id ? { section: "tickets", id: r.issue_id } : null })), "N’a pas encore tourné.", { note: "Les 50 dernières." })],
+      blocks: [rowsBlock("Exécutions", c.rows(got, "runs").map((r) => ({ id: r.id, title: { schedule: "À l’heure prévue", manual: "Lancée à la main", webhook: "Sur un appel extérieur", api: "Par un programme" }[r.source] ?? "Exécution", badge: runTag(r.status), sub: [r.failure_reason ? c.text(r.failure_reason, 300) : null].filter(Boolean), at: r.triggered_at ?? r.created_at, open: r.issue_id ? { section: "tickets", id: r.issue_id } : null })), "N’a pas encore tourné.", { note: "Les 50 dernières." })],
     }),
   },
   "schedule-deliveries": {
     params: [id],
     calls: { got: ["autopilot", "deliveries", "{id}", "--limit=50"] },
     view: ({ got }, c) => ({
-      blocks: [rowsBlock("Livraisons de webhook", c.rows(got, "deliveries").map((d) => ({ id: d.id, title: c.text(d.event ?? d.event_type ?? "Appel reçu", 100), badge: tag(DELIVERY, d.status && c.text(d.status, 30)), sub: [c.text(d.error ?? d.reason, 200)].filter(Boolean), at: d.received_at ?? d.created_at })), "Aucun appel de webhook reçu.")],
+      blocks: [rowsBlock("Appels reçus", c.rows(got, "deliveries").map((d) => ({ id: d.id, title: c.text(d.event ?? d.event_type ?? "Appel reçu", 100), badge: tag(DELIVERY, d.status && c.text(d.status, 30)), sub: [c.text(d.error ?? d.reason, 200)].filter(Boolean), at: d.received_at ?? d.created_at })), "Aucun appel extérieur reçu.")],
     }),
   },
 
@@ -964,7 +967,7 @@ export const READS = {
       return {
         id: r.id, title: name, name, badge: r.status === "online" ? { tag: "En ligne", tone: "ok" } : { tag: "Hors ligne", tone: "muted" },
         blocks: [
-          facts(["Moteur", c.text(r.provider, 60)], ["Nom d’origine", r.custom_name ? c.text(r.name, 100) : null], ["Vue pour la dernière fois", date(r.last_seen_at)], ["En même temps", r.max_concurrent_tasks ? plural(r.max_concurrent_tasks, "exécution") : "Sans limite"], ["Version du moteur", c.text(r.metadata?.version, 60)], ["Version de Multica", c.text(r.metadata?.cli_version, 60)]),
+          facts(["Outil d’IA", c.text(r.provider, 60)], ["Nom d’origine", r.custom_name ? c.text(r.name, 100) : null], ["Vue pour la dernière fois", date(r.last_seen_at)], ["En même temps", r.max_concurrent_tasks ? plural(r.max_concurrent_tasks, "exécution") : "Sans limite"], ["Version de l’outil", c.text(r.metadata?.version, 60)], ["Version de Multica", c.text(r.metadata?.cli_version, 60)]),
           rowsBlock("Agents sur cette machine", c.rows(agents, "agents").filter((a) => a.runtime_id === r.id && !a.archived_at).map((a) => ({ id: a.id, face: a.id, title: c.text(a.name, 100), open: { section: "agents", id: a.id } })), "Aucun agent."),
         ],
         values: { name: c.raw(r.custom_name || r.name), limit: r.max_concurrent_tasks ? String(r.max_concurrent_tasks) : "" },
@@ -988,8 +991,8 @@ export const READS = {
       return {
         blocks: list.length
           ? [
-            { type: "bars", label: "Tokens par modèle, 30 derniers jours", items: sum((u) => c.text(u.model, 80) || "modèle inconnu").sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value, text: tokens(value) })) },
-            { type: "bars", label: "Tokens par jour", items: sum((u) => String(u.date).slice(0, 10)).sort((a, b) => b[0].localeCompare(a[0])).map(([d, value]) => ({ label: day(d), value, text: tokens(value) })) },
+            { type: "bars", label: "Jetons par modèle, 30 derniers jours", items: sum((u) => c.text(u.model, 80) || "modèle inconnu").sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value, text: tokens(value) })) },
+            { type: "bars", label: "Jetons par jour", items: sum((u) => String(u.date).slice(0, 10)).sort((a, b) => b[0].localeCompare(a[0])).map(([d, value]) => ({ label: day(d), value, text: tokens(value) })) },
           ]
           : [{ type: "text", label: "Consommation", text: "", empty: "Aucune consommation mesurée sur les 30 derniers jours." }],
       };
@@ -1056,7 +1059,7 @@ export const SECTIONS = [
     filters: [{ name: "status", label: "Statut", ref: "statuses", all }, { name: "project", label: "Projet", ref: "projects", all }, { name: "assignee", label: "Responsable", ref: "assignees", all }, { name: "priority", label: "Priorité", options: [["", "Toutes"], ...Object.entries(PRIORITY)] }, { name: "closed", label: "Annulés", options: [["", "Masqués"], ["true", "Affichés"]] }, { name: "sort", label: "Trier par", options: [["", "Plus récents"], ["priority", "Priorité"], ["due_date", "Échéance"], ["title", "Titre"]] }],
     tabs: [
       { id: "resume", label: "Résumé", read: "issue" }, { id: "sous-tickets", label: "Sous-tickets", read: "issue-children" }, { id: "commentaires", label: "Commentaires", read: "issue-comments" }, { id: "executions", label: "Exécutions", sheet: "runs" }, { id: "chronologie", label: "Chronologie", sheet: "timeline" },
-      { id: "etiquettes", label: "Étiquettes", read: "issue-labels" }, { id: "proprietes", label: "Propriétés", read: "issue-properties" }, { id: "abonnes", label: "Abonnés", read: "issue-subscribers" }, { id: "pull-requests", label: "Pull requests", read: "issue-prs" }, { id: "tokens", label: "Tokens", read: "issue-usage" }, { id: "reveils", label: "Réveils", read: "issue-wakeups" }, { id: "questions", label: "Questions", read: "issue-questions" },
+      { id: "etiquettes", label: "Étiquettes", read: "issue-labels" }, { id: "proprietes", label: "Propriétés", read: "issue-properties" }, { id: "abonnes", label: "Abonnés", read: "issue-subscribers" }, { id: "pull-requests", label: "Pull requests", read: "issue-prs" }, { id: "tokens", label: "Jetons", read: "issue-usage" }, { id: "reveils", label: "Réveils", read: "issue-wakeups" }, { id: "questions", label: "Questions", read: "issue-questions" },
     ],
   },
   {
@@ -1072,8 +1075,8 @@ export const SECTIONS = [
   { group: "Équipe", id: "agents", label: "Agents", icon: "users", what: "Qui ils sont, ce qu’ils savent faire et ce qu’ils ont fait.", list: "agents", create: ["agent-create"], sheet: "agent", filters: [archived], tabs: [{ id: "resume", label: "Résumé", read: "agent" }, { id: "competences", label: "Compétences", read: "agent-skills" }, { id: "executions", label: "Exécutions", read: "agent-runs" }, { id: "mcp", label: "Serveurs MCP", read: "agent-mcp" }] },
   { group: "Équipe", id: "equipes", label: "Équipes", icon: "users-round", what: "Des agents qui se partagent le travail sous un chef.", list: "squads", create: ["squad-create"], tabs: [{ id: "resume", label: "Résumé", read: "squad" }, { id: "membres", label: "Membres", read: "squad-members" }] },
   { group: "Équipe", id: "competences", label: "Compétences", icon: "book-open", what: "Les savoir-faire que tu donnes aux agents.", list: "skills", search: "Chercher une compétence…", create: ["skill-create", "skill-import"], filters: [{ name: "source", label: "Où chercher", options: [["", "Mes compétences"], ["public", "Compétences publiques"]] }], tabs: [{ id: "resume", label: "Contenu", read: "skill" }, { id: "fichiers", label: "Fichiers", read: "skill-files" }, { id: "etiquettes", label: "Étiquettes", read: "skill-labels" }] },
-  { group: "Équipe", id: "machines", label: "Machines", icon: "laptop", what: "Les ordinateurs et les moteurs qui font tourner les agents.", list: "machines", tabs: [{ id: "resume", label: "Résumé", read: "machine" }, { id: "consommation", label: "Consommation", read: "machine-usage" }, { id: "activite", label: "Activité", read: "machine-activity" }] },
-  { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule", "schedule-create"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }], tabs: [{ id: "resume", label: "Résumé", read: "schedule" }, { id: "declencheurs", label: "Déclencheurs", read: "schedule-triggers" }, { id: "executions", label: "Exécutions", read: "schedule-runs" }, { id: "livraisons", label: "Livraisons", read: "schedule-deliveries" }] },
+  { group: "Équipe", id: "machines", label: "Machines", icon: "laptop", what: "Les ordinateurs et les outils d’IA qui font tourner les agents.", list: "machines", tabs: [{ id: "resume", label: "Résumé", read: "machine" }, { id: "consommation", label: "Consommation", read: "machine-usage" }, { id: "activite", label: "Activité", read: "machine-activity" }] },
+  { group: "Automatismes", id: "planifiees", label: "Tâches planifiées", icon: "alarm-clock", what: "Le travail qui se lance seul, à heure fixe ou sur un appel.", list: "schedules", create: ["new-schedule", "schedule-create"], sheet: "schedule", filters: [{ name: "status", label: "État", options: [["", "Toutes"], ["active", "Actives"], ["paused", "En pause"]] }], tabs: [{ id: "resume", label: "Résumé", read: "schedule" }, { id: "declencheurs", label: "Déclencheurs", read: "schedule-triggers" }, { id: "executions", label: "Exécutions", read: "schedule-runs" }, { id: "livraisons", label: "Appels reçus", read: "schedule-deliveries" }] },
   { group: "Automatismes", id: "rapides", label: "Actions rapides", icon: "zap", what: "Des consignes prêtes, à lancer sur un ticket.", list: "quick", create: ["quick-create"], filters: [{ ...archived, options: [["", "Actives"], ["true", "Archivées"]] }], tabs: [{ id: "resume", label: "Résumé", read: "quick-one" }] },
   { group: "Automatismes", id: "flux", label: "Flux de travail", icon: "workflow", what: "Les étapes d’un ticket et qui prend le relais.", list: "workflows", create: ["workflow-create"], tabs: [{ id: "resume", label: "Étapes", read: "workflow" }] },
   {
@@ -1100,7 +1103,7 @@ export const TERMINAL = [
   { label: "Démarrer ou arrêter les agents d’une machine", commands: ["multica daemon start", "multica daemon stop", "multica daemon restart", "multica daemon status", "multica daemon logs", "multica daemon autostart"], why: "Arrêter ce service coupe tous les agents de la machine, et ce bureau ne pourrait plus le relancer." },
   { label: "Place prise sur le disque", commands: ["multica daemon disk-usage", "multica daemon gc", "multica daemon ensure-lark-cli"], why: "Elles parcourent, nettoient ou installent des fichiers sur l’ordinateur où elles sont tapées." },
   { label: "Créer un espace de travail ou en changer", commands: ["multica workspace create", "multica workspace switch"], why: "Ce bureau montre un seul espace de travail. En changer ferait basculer aussi tes autres outils." },
-  { label: "Clés secrètes des agents", commands: ["multica agent env", "multica workspace mcp add", "multica autopilot trigger-add --kind webhook"], why: "Variables, configurations MCP et adresses de webhook contiennent des mots de passe. Elles ne s’affichent ni ne s’écrivent ici." },
+  { label: "Clés secrètes des agents", commands: ["multica agent env", "multica workspace mcp add", "multica autopilot trigger-add --kind webhook"], why: "Variables, configurations MCP et adresses des appels extérieurs contiennent des mots de passe. Elles ne s’affichent ni ne s’écrivent ici." },
   { label: "Brancher Multica dans un autre outil", commands: ["multica mcp"], why: "Cette commande est lancée par Codex, Claude Code ou Cursor, qui lui parlent directement. Elle emploie la clé de ton compte." },
   { label: "Dossiers et profils de la machine", commands: ["multica repo checkout", "multica environment", "multica runtime profile"], why: "Elles agissent sur les fichiers et les programmes de l’ordinateur où elles sont tapées." },
   { label: "Fichiers et portraits", commands: ["multica attachment", "multica agent avatar"], why: "Elles envoient ou reçoivent un fichier de ton disque. La fiche d’un ticket sait déjà joindre et télécharger ; le portrait d’un agent se change dans Multica." },
@@ -1116,6 +1119,6 @@ export const WEB = [
   { label: "Services reliés", what: "Brancher GitHub, Slack, Telegram ou une autre messagerie, et gérer les extensions." },
   { label: "Membres et droits", what: "Changer un rôle, retirer un membre, quitter ou supprimer l’espace de travail." },
   { label: "Abonnement", what: "Offre, sièges et factures." },
-  { label: "Discussions", what: "Ranger ou supprimer tes conversations avec les agents. Pour leur parler d’ici, sans ticket, utilise « Discuter »." },
+  { label: "Discussions", what: "Ranger ou supprimer tes discussions avec les agents. Pour leur parler d’ici, sans ticket, utilise « Discuter »." },
   { label: "Documents", what: "Supprimer un document, ouvrir une discussion sur un passage, la résoudre." },
 ];

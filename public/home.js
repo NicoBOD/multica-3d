@@ -6,7 +6,7 @@ import { firstAgent, noAgent } from "./first-agent.js";
 import { icon } from "./icons.js";
 import { layout } from "./layouts.js";
 import { dateAt, hourAt } from "./locale.js";
-import { canSee } from "./readonly.js";
+import { canSee, notReady, setupHtml } from "./readonly.js";
 import { dropDraft, keepDraft } from "./drafts.js";
 import { bindDraft } from "./sender.js";
 import { KINDS, ago, saysOf, titleOf } from "./todo.js";
@@ -36,7 +36,9 @@ export function createHome(el, { getData, getAuth, login, onTodo, onRetry, onAge
   const failed = (why, again) => `<p class="muted">Lecture impossible : ${esc(why)} <button type="button" class="link" data-hm="${again}">Réessayer</button></p>`;
   function drawTodo() {
     const n = getData()?.todo?.items.length ?? 0, title = (count) => `<h3>${icon("hand")} À toi de jouer${count ? `<span class="count-badge urgent">${count}</span>` : ""}</h3>`;
-    if (!canSee(getAuth())) return put(".hm-todo", `${title(n)}<p class="muted">${n ? `${some(n, "point")} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend."}</p><button type="button" class="primary wide" data-hm="login">${icon("lock")} Connexion</button>`);
+    const waits = n ? `${some(n, "point")} ${n > 1 ? "attendent" : "attend"} ta réponse.` : "Rien ne t’attend.";
+    if (notReady(getAuth())) return put(".hm-todo", `${title(n)}<div class="muted">${setupHtml(`${waits} Ce bureau ne montre pas encore les tickets.`)}</div>`);
+    if (!canSee(getAuth())) return put(".hm-todo", `${title(n)}<p class="muted">${waits}</p><button type="button" class="primary wide" data-hm="login">${icon("lock")} Se connecter</button>`);
     if (!wait.ready) return put(".hm-todo", `${title(n)}${wait.error ? failed(wait.error, "retry") : `<p class="muted">Chargement…</p>`}`);
     const [first, ...next] = wait.items;
     if (!first) return put(".hm-todo", `${title(0)}<p class="hm-calm">${icon("circle-check")}<span>Rien ne t’attend.</span></p>`);
