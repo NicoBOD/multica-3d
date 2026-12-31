@@ -38,6 +38,29 @@ export function hostAllowed(header, hosts) {
   return hosts.has(String(header ?? "").toLowerCase().replace(/:\d+$/, ""));
 }
 export const ALLOWED_HOSTS = readHosts(process.env.ALLOWED_HOSTS);
+/** Une adresse de cet ordinateur seul. */
+export const isLoopback = (host) => /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i.test(String(host ?? ""));
+/**
+ * Sans ALLOWED_HOSTS, un bureau local, réel et sans mot de passe n'accepte que les noms qu'un site malveillant ne peut pas
+ * faire pointer vers lui : cet ordinateur, une adresse IP en chiffres, un nom sans point ou en .local, un nom Tailscale,
+ * et celui de PUBLIC_URL.
+ * Avec un mot de passe, un tel site ne verrait que la page de connexion : tous les noms passent, comme avant.
+ */
+export function guardedHosts({ allowed, host, open, publicUrl }) {
+  if (allowed || !open || !isLoopback(host)) return allowed;
+  const own = URL.canParse(publicUrl ?? "") ? new URL(publicUrl).hostname : null;
+  return { has: (name) => LOOPBACK.includes(name) || name === own || /^\d{1,3}(\.\d{1,3}){3}$|^\[[\da-f:.]+\]$|^[\w-]+$|\.(localhost|local|ts\.net)$/.test(name) };
+}
+/** Demande passée par un relais, d'après ses en-têtes. Leur absence ne prouve rien : un relais peut n'en poser aucun. */
+export const relayed = (req) => ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded", "via", "cf-connecting-ip", "tailscale-user-login"].some((h) => req.headers[h]);
+
+/** Un réglage oui/non. Une valeur inconnue est signalée, et vaut non. */
+export function readYes(value, name) {
+  const v = String(value ?? "").trim().toLowerCase();
+  if (["1", "true", "oui", "yes", "on"].includes(v)) return true;
+  if (!["", "0", "false", "non", "no", "off"].includes(v)) console.error(`${name} « ${value} » n’est pas compris : écris 1 pour oui, 0 pour non. Le réglage est ignoré.`);
+  return false;
+}
 
 /** Mode « à la demande » : minutes sans aucun onglet ouvert avant l'arrêt (IDLE_EXIT_MINUTES). 0 = jamais. */
 export function readIdleMinutes(value) {
@@ -53,7 +76,7 @@ export const IDLE_EXIT_MINUTES = readIdleMinutes(process.env.IDLE_EXIT_MINUTES);
 export function readOpenRead(value, host, passwordHash) {
   if (!["1", "true", "oui"].includes(String(value ?? "").trim().toLowerCase())) return false;
   if (passwordHash) return false; // la connexion décide
-  if (/^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i.test(String(host ?? ""))) return true;
+  if (isLoopback(host)) return true;
   console.error("OPEN_READ ignoré : le serveur est joignable depuis d'autres ordinateurs (HOST).");
   return false;
 }

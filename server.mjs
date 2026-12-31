@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createActions, hashPassword } from "./actions.mjs";
+import { createActions } from "./actions.mjs";
 import { createBoard } from "./board.mjs";
 import { createCli } from "./cli.mjs";
 import { createMeetings } from "./meetings.mjs";
@@ -23,8 +23,9 @@ import { createTicket } from "./ticket.mjs";
 import { createDemoCli, demoFeats, demoGarden, demoMeetings } from "./demo.mjs";
 import { createToday } from "./today.mjs";
 import { summarize } from "./context.mjs";
+import { MIN_PASSWORD, createLogin, hashPassword } from "./login.mjs";
 import { mask } from "./mask.mjs";
-import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, hostAllowed } from "./config.mjs";
+import { ALLOWED_HOSTS, IDLE_EXIT_MINUTES, PRAYER, TIMEZONE, guardedHosts, hostAllowed, isLoopback, relayed } from "./config.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { desktopNotify, readOpenRead, readProfile, rhythmOf } from "./config.mjs";
 import { createAside } from "./aside.mjs";
@@ -52,12 +53,17 @@ import { createDemoChats } from "./demo-chats.mjs";
 
 // `node server.mjs --hash-password 'senha'` imprime o valor de ADMIN_PASSWORD_HASH.
 if (process.argv[2] === "--hash-password") {
-  console.log(hashPassword(process.argv[3] ?? ""));
+  const password = process.argv[3] ?? "";
+  if (password.length < MIN_PASSWORD) {
+    console.error(`Il faut un mot de passe d’au moins ${MIN_PASSWORD} caractères, entre apostrophes : npm run hash -- 'ton mot de passe'`);
+    process.exit(1);
+  }
+  console.log(hashPassword(password));
   process.exit(0);
 }
 
-const PORT = Number(process.env.PORT ?? 3050);
-const HOST = process.env.HOST ?? "127.0.0.1";
+const PORT = Number(process.env.PORT || 3050);
+const HOST = process.env.HOST?.trim() || "127.0.0.1"; // vide, Node écouterait sur tout le réseau
 // Ordinateur de quelqu'un ou serveur sans écran : les valeurs par défaut s'adaptent (voir config.mjs).
 const PROFILE = readProfile(process.env);
 // Leitura leve (só `agent list`) para o status mudar em segundos, não em meio minuto.
@@ -614,7 +620,7 @@ const catNames = createCatNames({ file: dataFile("cats.json", "CAT_FILE"), onCha
 await catNames.load();
 /** Nommer un chat : les personnes connectées ; sans mot de passe, seulement depuis cet ordinateur (jamais à travers un proxy). */
 const mayName = (req) => DEMO || (handleActions.enabled ? handleActions.sessionOk(req)
-  : (/^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])) || "Ici, les chats se nomment seulement depuis l’ordinateur du bureau.");
+  : (/^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress ?? "") && !relayed(req) && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])) || "Ici, les chats se nomment seulement depuis l’ordinateur du bureau.");
 const changedAt = new Map(); // agentId → quando a leitura rápida viu o status mudar
 
 // ---------- tempo real ----------
@@ -624,7 +630,8 @@ let retriedAt = 0;
 /** Envoie un message aux pages. Une page qui ne lit plus rien est coupée : elle se reconnectera. */
 function emit(msg) {
   for (const res of clients) {
-    if (res.writableLength > 16 * 1024 * 1024) res.destroy();
+    if (res.session && !login.live(res.session)) clients.delete(res), res.end(); // déconnexion ou fin de session : plus rien ne part
+    else if (res.writableLength > 16 * 1024 * 1024) res.destroy();
     else res.write(msg);
   }
 }
@@ -817,17 +824,20 @@ const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
 const files = createFiles({ multica });
 const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean(line), onChange: refreshSoon, onStart });
 if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
-const handleActions = createActions({ multica, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const login = createLogin({ port: PORT, file: dataFile("sessions.json", "SESSION_FILE"), onLogout: () => emit(": fin\n\n") });
+await login.load();
+const handleActions = createActions({ multica, login, onChange: refreshNow, onStart, onScheduleStart, acks, looks, meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
 const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
 
+const HOSTS = guardedHosts({ allowed: ALLOWED_HOSTS, host: HOST, open: !DEMO && !login.enabled, publicUrl: process.env.PUBLIC_URL });
 /** Répond à une demande. Ce qu'elle lève est rattrapé par createServer : personne ne doit pouvoir éteindre le bureau. */
 async function answer(req, res) {
-  if (!hostAllowed(req.headers.host, ALLOWED_HOSTS)) {
+  if (!hostAllowed(req.headers.host, HOSTS)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-    return res.end("Adresse non autorisée (voir ALLOWED_HOSTS).");
+    return res.end("Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages (docs/configuration.md), puis redémarre-le.");
   }
   lastVisit = Date.now();
   if (!URL.canParse(req.url, "http://x")) return res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("Adresse illisible.");
@@ -881,6 +891,7 @@ async function answer(req, res) {
     res.write("retry: 3000\n\n");
     if (snapshot) res.write(`data: ${JSON.stringify(officeBody())}\n\n`);
     else res.write(`event: health\ndata: ${JSON.stringify(health.of())}\n\n`);
+    res.session = login.sessionOf(req);
     clients.add(res);
     // calm=1 : la page est cachée depuis longtemps, elle reste prévenue mais n'accélère pas les lectures.
     // idle=1 : elle est affichée, mais personne n'y touche depuis dix minutes.
@@ -920,6 +931,7 @@ createServer((req, res) => answer(req, res).catch((e) => {
   res.end();
 })).listen(PORT, HOST, () => {
   console.log(`Bureau des agents sur http://${HOST}:${PORT} (profil ${PROFILE}, statuts toutes les ${FAST_SECONDS}s, lecture complète toutes les ${POLL_SECONDS}s)${DEMO ? " · MODE DÉMONSTRATION" : ""}`);
+  if (!DEMO && !login.enabled && !isLoopback(HOST)) console.error("Attention : le bureau est ouvert au réseau sans mot de passe. Toute personne qui atteint cette adresse voit les agents et les titres des tickets. Ajoute ADMIN_PASSWORD_HASH, ou écoute sur HOST=127.0.0.1.");
   poll().then(() => fastPoll());
   const look = () => readVersion(multica).then((v) => health.knows(v));
   look();

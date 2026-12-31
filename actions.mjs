@@ -1,64 +1,27 @@
 // Histórico e ações sobre os agentes, só para quem fez login.
 //
-// Login: uma senha de administrador, guardada como hash scrypt em
-// ADMIN_PASSWORD_HASH ("scrypt$<sal hex>$<hash hex>"). Sem essa variável,
-// tudo aqui responde 403 e o painel continua só de leitura.
-// Sessão: cookie HttpOnly + SameSite=Strict assinado com HMAC; toda escrita
-// exige também o cabeçalho X-Painel (barra CSRF de formulários de fora).
+// Login: uma senha de administrador (ver login.mjs). Sem ela, tudo aqui
+// responde 403 e o painel continua só de leitura. Toda escrita exige também
+// o cabeçalho X-Painel (barra CSRF de formulários de fora).
 
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdmin } from "./admin.mjs";
 import { READ_ONLY, createCatalog } from "./catalog.mjs";
-import { hostAllowed, readHosts } from "./config.mjs";
+import { hostAllowed, readHosts, relayed } from "./config.mjs";
+import { createLogin } from "./login.mjs";
 import { mask } from "./mask.mjs";
 import { BASE_STATUSES } from "./statuses.mjs";
 import { sendJson } from "./static.mjs";
 
-const SESSION_HOURS = Number(process.env.SESSION_HOURS ?? 168); // 7 dias
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 
-export function hashPassword(password) {
-  const salt = randomBytes(16);
-  return `scrypt$${salt.toString("hex")}$${scryptSync(password, salt, 32).toString("hex")}`;
-}
+export { hashPassword } from "./login.mjs";
 
-function checkPassword(password, stored) {
-  const [kind, saltHex, hashHex] = String(stored ?? "").split("$");
-  if (kind !== "scrypt" || !saltHex || !hashHex) return false;
-  const want = Buffer.from(hashHex, "hex");
-  const got = scryptSync(String(password ?? ""), Buffer.from(saltHex, "hex"), want.length);
-  return timingSafeEqual(want, got);
-}
-
-export function createActions({ multica, redact: clean = mask, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [] }) {
-  const passwordHash = process.env.ADMIN_PASSWORD_HASH;
-  const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
-  const failures = new Map(); // ip → { count, until }
-
-  const sign = (value) => createHmac("sha256", secret).update(value).digest("hex");
-
-  function sessionOk(req) {
-    const m = /(?:^|;\s*)painel=([^;]+)/.exec(req.headers.cookie ?? "");
-    if (!m) return false;
-    let value = "";
-    try {
-      value = decodeURIComponent(m[1]);
-    } catch {} // un cookie illisible vaut une absence de cookie
-    const [exp, mac] = value.split(".");
-    if (!exp || !mac || Number(exp) < Date.now()) return false;
-    const want = Buffer.from(sign(exp));
-    const got = Buffer.from(mac);
-    return want.length === got.length && timingSafeEqual(want, got);
-  }
-
-  function cookie(req, value, maxAge) {
-    const secure = req.headers["x-forwarded-proto"] === "https" || process.env.COOKIE_SECURE === "1";
-    return `painel=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
-  }
-
+export function createActions({ multica, redact: clean = mask, onChange, onStart = () => {}, onScheduleStart = () => {}, acks, looks, meetings = null, history = null, manage = null, statuses = BASE_STATUSES, demo = false, openRead = false, allowedHosts = null, files = null, link = () => null, more = [], login = createLogin() }) {
+  const passwordHash = login.enabled;
+  const sessionOk = (req) => Boolean(login.sessionOf(req));
   const send = sendJson;
 
   async function readJson(req) {
@@ -160,7 +123,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
    * est relayée par un proxy, vient d'un autre site ou d'un nom de domaine inconnu.
    */
   const openReader = (req) =>
-    openRead && !passwordHash && !req.headers["x-forwarded-for"] && !req.headers.forwarded
+    openRead && !passwordHash && !relayed(req)
     && !["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
     && hostAllowed(req.headers.host, allowedHosts ?? readHosts("localhost"));
   const admin = createAdmin({ multica, clean, readJson, send, withTempFile, issueSummary, onChange, onStart, acks, looks });
@@ -168,7 +131,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
   /** Retorna true se tratou a requisição. */
   // O servidor usa isto para trancar o site inteiro atrás do login.
   handle.sessionOk = sessionOk;
-  handle.enabled = Boolean(passwordHash);
+  handle.enabled = passwordHash;
   return handle;
 
   async function handle(req, res, url) {
@@ -176,30 +139,20 @@ export function createActions({ multica, redact: clean = mask, onChange, onStart
     if (!path.startsWith("/api/") || path === "/api/office") return false;
     try {
       // Demonstração: tudo aberto para ver; a CLI simulada recusa qualquer escrita.
-      if (path === "/api/me") return send(res, 200, demo ? { enabled: true, auth: true, demo: true } : { enabled: Boolean(passwordHash), auth: sessionOk(req), read: openReader(req) }), true;
+      if (path === "/api/me") return send(res, 200, demo ? { enabled: true, auth: true, demo: true } : { enabled: passwordHash, auth: sessionOk(req), read: openReader(req) }), true;
 
       if (path === "/api/login" && req.method === "POST") {
         if (!passwordHash) return send(res, 403, { error: "Connexion non configurée sur le serveur." }), true;
-        const ip = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
-        const f = failures.get(ip);
-        if (f?.until > Date.now()) return send(res, 429, { error: "Trop de tentatives. Réessaie dans quelques minutes." }), true;
-        const { password } = await readJson(req);
-        if (!checkPassword(password, passwordHash)) {
-          const count = (f?.count ?? 0) + 1;
-          failures.set(ip, { count, until: count >= 5 ? Date.now() + 15 * 60_000 : 0 });
-          await new Promise((r) => setTimeout(r, 600));
-          return send(res, 401, { error: "Mot de passe incorrect." }), true;
-        }
-        failures.delete(ip);
-        const exp = String(Date.now() + SESSION_HOURS * 3600_000);
-        return send(res, 200, { auth: true }, { "set-cookie": cookie(req, `${exp}.${sign(exp)}`, SESSION_HOURS * 3600) }), true;
+        const tried = await login.attempt(req, (await readJson(req))?.password);
+        if (!tried.ok) return send(res, tried.status, { error: tried.error }, tried.after ? { "retry-after": tried.after } : {}), true;
+        return send(res, 200, { auth: true }, { "set-cookie": login.open(req) }), true;
       }
 
       if (path === "/api/logout" && req.method === "POST") {
-        return send(res, 200, { auth: false }, { "set-cookie": cookie(req, "", 0) }), true;
+        return send(res, 200, { auth: false }, { "set-cookie": await login.close(req) }), true;
       }
 
-      const session = demo || (Boolean(passwordHash) && sessionOk(req));
+      const session = demo || sessionOk(req);
       const reader = !session && req.method === "GET" && openReader(req);
       const access = { canRead: session || openReader(req), canAct: session, reason: passwordHash ? "Connecte-toi pour agir" : READ_ONLY };
       // Les menus de la vue « Multica » ne contiennent aucune donnée : ils s'affichent toujours.

@@ -28,8 +28,8 @@ test("un cookie illisible vaut une absence de cookie, et le bureau reste ouvert"
   const s = await launch(3128, { ADMIN_PASSWORD_HASH: hashPassword("essai"), SESSION_SECRET: "essai" });
   try {
     for (const cookie of ["%", "%E0%A4%A", "%.%", "."]) {
-      assert.equal(await raw(3128, "/api/office", `Cookie: painel=${cookie}\r\n`), 401, cookie);
-      assert.equal(await raw(3128, "/", `Cookie: painel=${cookie}\r\n`), 200, "la page de connexion s'affiche");
+      assert.equal(await raw(3128, "/api/office", `Cookie: painel_3128=${cookie}\r\n`), 401, cookie);
+      assert.equal(await raw(3128, "/", `Cookie: painel_3128=${cookie}\r\n`), 200, "la page de connexion s'affiche");
     }
     // Une vraie session marche toujours.
     const login = await s.ask("/api/login", { method: "POST", headers: { "content-type": "application/json", "x-painel": "1" }, body: JSON.stringify({ password: "essai" }) });

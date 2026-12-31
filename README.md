@@ -64,7 +64,7 @@ Un réglage transforme le bureau en médina au pied de l’Atlas : salle de pri�
 MULTICA_WORKSPACE_ID=<identifiant-de-votre-espace> npm start
 ```
 
-**Il est en lecture seule par défaut** : vous regardez, rien ne change dans Multica. Les tickets, l’historique et les réunions demandent une connexion. Pour tout lire sans mot de passe sur votre propre ordinateur, ajoutez `OPEN_READ=1`. Ce réglage est ignoré si le serveur est joignable depuis une autre machine (`HOST`), ou dès qu’un mot de passe est défini.
+**Il est en lecture seule par défaut** : vous regardez, rien ne change dans Multica. Les tickets, l’historique et les réunions demandent une connexion. Pour tout lire sans mot de passe sur votre propre ordinateur, ajoutez `OPEN_READ=1`. Ce réglage est ignoré si le serveur écoute le réseau (`HOST`), ou dès qu’un mot de passe est défini. Ne le placez jamais derrière un relais ou un tunnel : le bureau ne peut pas toujours les reconnaître.
 
 Pour créer des tickets, répondre ou relancer un agent, [définissez un mot de passe administrateur](docs/configuration.md#activer-les-actions).
 
