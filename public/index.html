@@ -198,9 +198,21 @@
         <aside id="issue-detail" class="issue-detail" hidden></aside>
         <section id="chat" aria-label="Discuter avec un agent" hidden></section>
         <div id="error" role="status" hidden></div>
+        <noscript><p id="no-js">Le bureau a besoin de JavaScript. Autorise-le pour cette page dans ton navigateur, puis recharge-la.</p></noscript>
         <div id="health" role="status" hidden></div>
       </section>
     </main>
+    <script>
+      // Un fichier manque, ou rien ne démarre : le dire, au lieu de laisser « Chargement… » et des boutons sans effet.
+      (() => {
+        const box = document.getElementById("error"), say = (text) => {
+          if (document.documentElement.dataset.ready) return;
+          box.hidden = false, box.dataset.start = "1", box.textContent = text;
+        };
+        addEventListener("error", (e) => (e.target?.tagName === "SCRIPT" || e.message) && say("Le bureau n’a pas pu démarrer. Vérifie le réseau, puis recharge la page."), true);
+        setTimeout(say, 12_000, "Le bureau est long à démarrer. S’il ne vient pas, vérifie le réseau, puis recharge la page.");
+      })();
+    </script>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

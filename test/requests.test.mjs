@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { connect } from "node:net";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { hashPassword } from "../actions.mjs";
-import { launch } from "./serveur.mjs";
+import { launch, until } from "./serveur.mjs";
 
 /** Une demande écrite telle quelle : un client ordinaire corrigerait l'adresse avant de l'envoyer. */
 const raw = (port, path, headers = "") => new Promise((ok, ko) => {
@@ -37,6 +39,41 @@ test("un cookie illisible vaut une absence de cookie, et le bureau reste ouvert"
     login.resume();
     assert.equal(await raw(3128, "/api/office", `Cookie: ${cookie}\r\n`) === 401, false);
     assert.equal(s.child.exitCode, null);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("démonstration en ligne : un visiteur ne remplit ni les fichiers ni le disque", async () => {
+  const s = await launch(3129, { DEMO: "1" });
+  try {
+    const post = (path, body) => s.text(path, { method: "POST", headers: { "x-painel": "1", "content-type": "application/json" }, body: JSON.stringify(body) });
+    const id = (n) => `abcd0000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    await until(async () => (await s.text("/api/office")).status === 200);
+    const { json } = await s.json("/api/office");
+    assert.equal((await post(`/api/agents/${id(1)}/look`, { outfit: "terno" })).status, 404, "agent inventé");
+    assert.equal((await post(`/api/agents/${json.agents[0].id}/look`, { outfit: "terno" })).status, 200);
+    for (let n = 0; n < 230; n++) await post("/api/acks", { id: id(n) });
+    assert.equal(Object.keys(JSON.parse(readFileSync(join(s.dir, "ACK_FILE.json"), "utf8")).runs).length, 200);
+    assert.equal(Object.keys(JSON.parse(readFileSync(join(s.dir, "LOOK_FILE.json"), "utf8"))).length, 1);
+    const file = await s.text("/api/files", { method: "POST", headers: { "x-painel": "1", "x-file-name": "a.png" }, body: "contenu" });
+    assert.equal(file.status, 403), assert.match(file.body.toString(), /démonstration/);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("toute réponse interdit de deviner le type, et la page refuse les cadres", async () => {
+  const s = await launch(3130, { DEMO: "1", BRAND_NAME: 'Chez "Nico"' });
+  try {
+    for (const path of ["/", "/app.js", "/api/me", "/absent"]) {
+      const { headers } = await s.text(path);
+      assert.deepEqual([headers["x-content-type-options"], headers["referrer-policy"]], ["nosniff", "no-referrer"], path);
+    }
+    const page = await s.text("/");
+    assert.match(page.headers["content-security-policy"], /script-src 'self' 'sha256-/), assert.equal(page.headers["x-frame-options"], "DENY");
+    assert.match(page.body.toString(), /<title>Bureau des agents · Chez &#34;Nico&#34;<\/title>/);
+    assert.match((await s.text("/looks.js")).body.toString(), /"Polo Chez \\"Nico\\""/);
   } finally {
     await s.stop();
   }

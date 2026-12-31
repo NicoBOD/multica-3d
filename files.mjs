@@ -54,7 +54,8 @@ export function headersOf(name, data, { download = false } = {}) {
   };
 }
 
-export function createFiles({ multica, dir = tmpdir(), now = () => Date.now() }) {
+/** closed : la démonstration en lecture seule, où un fichier reçu ne partirait nulle part. */
+export function createFiles({ multica, dir = tmpdir(), now = () => Date.now(), closed = false }) {
   const waiting = new Map(); // jeton → { folder, path, name, size, at, busy }
   let incoming = 0;
 
@@ -163,6 +164,7 @@ export function createFiles({ multica, dir = tmpdir(), now = () => Date.now() })
   async function handle(req, res, path, url, { send, access }) {
     if (path === "/api/files" && req.method === "POST") {
       if (!access?.canAct) throw fail(403, "Connecte-toi pour joindre un fichier.");
+      if (closed) throw fail(403, "La démonstration ne garde aucun fichier.");
       let name = "";
       try {
         name = decodeURIComponent(req.headers["x-file-name"] ?? "");

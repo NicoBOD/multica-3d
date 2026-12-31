@@ -91,7 +91,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
 | `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
-| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom et logo affichés |
+| `BRAND_NAME` / `BRAND_LOGO` | `Multica 3D` / `/brand/logo.svg` | Nom : titre de l’onglet, icône du téléphone, enseigne, polo et photos (le titre « Bureau des agents » ne change pas). Logo : adresse d’une image |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
 | `SESSION_FILE` | `data/sessions.json` | Sessions fermées avant l’heure, gardées sur la machine |
@@ -100,6 +100,8 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `PUSH_CONTACT` | adresse du dépôt | Contact donné au service de notification (`mailto:…` ou `https://…`) |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |
 | `DEMO_WRITE` | aucun | `1` = en démonstration, permettre d’écrire dans les tickets (rien n’est enregistré) |
+
+**Protections de la page.** Le bureau n’exécute que ses propres fichiers, et refuse de s’afficher dans le cadre (`iframe`) d’un autre site.
 
 **Deux options seulement appellent un site externe pendant que le bureau tourne**, et elles sont coupées par défaut :
 

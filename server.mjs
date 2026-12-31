@@ -44,7 +44,7 @@ import { createTranslation } from "./verses.mjs";
 import { addPlace } from "./public/prayer.js";
 import { createPresence, plan } from "./rhythm.mjs";
 import { createHealth, readVersion } from "./health.mjs";
-import { TYPES, createStatic, sendJson } from "./static.mjs";
+import { SAFE_HEADERS, TYPES, createStatic, pageHeaders, rebrand, sendJson } from "./static.mjs";
 import { exposed, openLink } from "./multica-api.mjs";
 import { createDirect, createRelay } from "./direct.mjs";
 import { createAnswers } from "./answers.mjs";
@@ -82,12 +82,9 @@ function brand(body, file) {
   if (file.endsWith("locale.js")) return Buffer.from(body.toString("utf8").replace('"Europe/Paris"', () => JSON.stringify(TIMEZONE)).replace("PRAYER = null", () => `PRAYER = ${JSON.stringify(PRAYER)}`), "utf8");
   if (!BRAND_NAME && !BRAND_LOGO) return body;
   if (file.endsWith(".webmanifest")) return Buffer.from(manifest(body.toString("utf8"), { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8");
-  if (!/\.(html|js)$/.test(file)) return body;
-  let s = body.toString("utf8");
-  if (BRAND_NAME) s = s.replaceAll("Multica 3D", BRAND_NAME).replaceAll("MULTICA 3D", BRAND_NAME.toUpperCase());
-  if (BRAND_LOGO) s = s.replaceAll("/brand/logo.svg", BRAND_LOGO);
-  return Buffer.from(s, "utf8");
+  return /\.(html|js)$/.test(file) ? Buffer.from(rebrand(body.toString("utf8"), file, { name: BRAND_NAME, logo: BRAND_LOGO }), "utf8") : body;
 }
+const page = (html) => pageHeaders(html, { logo: BRAND_LOGO });
 const LOGIN_PAGE = fileURLToPath(new URL("./login.html", import.meta.url));
 const ROBOTS = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 // La démonstration a ses propres fichiers : elle ne touche jamais à ceux du vrai bureau.
@@ -105,6 +102,7 @@ const looks = {
     return this.map[id] ?? null;
   },
   async set(id, look) {
+    if (look && !nameOf(id)) throw Object.assign(new Error("Cet agent n’est pas dans le bureau."), { status: 404 });
     if (look) this.map[id] = look;
     else delete this.map[id];
     await mkdir(dirname(LOOK_FILE), { recursive: true });
@@ -130,6 +128,7 @@ const acks = {
   async set(id, on) {
     if (on) this.ids.set(id, { at: new Date().toISOString() });
     else this.ids.delete(id);
+    if (DEMO && this.ids.size > 200) this.ids.delete(this.ids.keys().next().value); // une démonstration en ligne accepte tout le monde
     await mkdir(dirname(ACK_FILE), { recursive: true });
     await writeFile(ACK_FILE, JSON.stringify({ runs: Object.fromEntries(this.ids) }, null, 1));
   },
@@ -821,7 +820,7 @@ const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange
 await meetings.load();
 const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot });
 const board = createBoard({ multica, clean: mask, onChange: refreshSoon });
-const files = createFiles({ multica });
+const files = createFiles({ multica, closed: DEMO && process.env.DEMO_WRITE !== "1" });
 const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean(line), onChange: refreshSoon, onStart });
 if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
 const login = createLogin({ port: PORT, file: dataFile("sessions.json", "SESSION_FILE"), onLogout: () => emit(": fin\n\n") });
@@ -830,11 +829,12 @@ const handleActions = createActions({ multica, login, onChange: refreshNow, onSt
 await looks.load();
 await acks.load();
 
-const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
+const serve = createStatic({ dir: PUBLIC_DIR, shape: brand, page, longCache: (name) => /^(models|brand|vendor)[\\/]/.test(name) });
 
 const HOSTS = guardedHosts({ allowed: ALLOWED_HOSTS, host: HOST, open: !DEMO && !login.enabled, publicUrl: process.env.PUBLIC_URL });
 /** Répond à une demande. Ce qu'elle lève est rattrapé par createServer : personne ne doit pouvoir éteindre le bureau. */
 async function answer(req, res) {
+  for (const [k, v] of Object.entries(SAFE_HEADERS)) res.setHeader(k, v);
   if (!hostAllowed(req.headers.host, HOSTS)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     return res.end("Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages (docs/configuration.md), puis redémarre-le.");
@@ -863,8 +863,9 @@ async function answer(req, res) {
       return res.end(JSON.stringify({ error: "Connecte-toi." }));
     }
     if (/\.(js|css|png|jpg|svg|json|map|glb)$/.test(url.pathname)) return res.writeHead(401).end();
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    return res.end(brand(await readFile(LOGIN_PAGE), "login.html"));
+    const body = brand(await readFile(LOGIN_PAGE), "login.html");
+    res.writeHead(200, { ...page(body), "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    return res.end(body);
   }
   if (url.pathname === "/login") {
     res.writeHead(302, { location: "/" });

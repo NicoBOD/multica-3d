@@ -9,6 +9,7 @@ import { winsLine } from "./wins.js";
 import { bindDraft, failed } from "./sender.js";
 import { dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
+import { reach, refusal } from "./reach.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -41,14 +42,14 @@ function duration(a, b) {
 }
 
 export async function api(path, body, { keepalive = false } = {}) {
-  const res = await fetch(path, {
+  const res = await reach(path, {
     method: body ? "POST" : "GET",
     credentials: "same-origin",
     headers: body ? { "content-type": "application/json", "x-painel": "1" } : {},
     body: body ? JSON.stringify(body) : undefined, keepalive, // vrai : la demande survit à la fermeture de la page
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error ?? `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
+  if (!res.ok) throw Object.assign(new Error(json.error ?? refusal(res.status)), { status: res.status, gone: json.gone === true });
   return json;
 }
 
