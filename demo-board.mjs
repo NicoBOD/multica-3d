@@ -52,7 +52,8 @@ export function createDemoTickets({ agents, base, catalog, start }) {
     answer(args) {
       if (args[0] !== "issue" || args[1] !== "list" || !args.includes("--offset")) return undefined;
       const wanted = flag(args, "--status")?.split(","), since = flag(args, "--updated-since"), limit = Number(flag(args, "--limit")) || 50, offset = Number(flag(args, "--offset")) || 0;
-      const found = all.filter((i) => (!wanted || wanted.includes(i.status)) && (!since || i.updated_at >= since));
+      // Comme Multica : un ticket annulé ne vient que si on le demande.
+      const found = all.filter((i) => (args.includes("--include-closed") || wanted || i.status !== "cancelled") && (!wanted || wanted.includes(i.status)) && (!since || i.updated_at >= since));
       return { issues: found.slice(offset, offset + limit), total: found.length, limit, offset, has_more: offset + limit < found.length };
     },
   };
