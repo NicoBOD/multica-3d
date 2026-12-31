@@ -8,6 +8,9 @@ import { LOCALE, TZ } from "./locale.js";
 import { draftOf, dropDraft } from "./drafts.js";
 import { bindDraft, failed } from "./sender.js";
 
+/** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */
+const RARE = { none: "Aucun", ultra: "Ultra" };
+
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const when = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
@@ -144,8 +147,9 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
     .catch((e) => (tb.innerHTML = `<p class="error">${esc(e.message)}</p>`));
 
   function draw({ agent: a, runtimes, workspaceSkills }) {
+    // Une valeur absente de la liste y est ajoutée : sinon le navigateur montrerait la première, et l'enregistrerait.
     const rtOpts = (sel) =>
-      runtimes
+      (sel && !runtimes.some((r) => r.id === sel) ? `<option value="${esc(sel)}" selected>Machine actuelle, absente de la liste</option>` : "") + runtimes
         .sort((x, y) => Number(y.online) - Number(x.online) || x.name.localeCompare(y.name))
         .map((r) => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}${r.online ? "" : " (hors ligne)"}</option>`)
         .join("");
@@ -154,13 +158,15 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
       <form class="cfg">
         <div class="section-title">Identité</div>
         <label>Nom<input name="name" maxlength="120" value="${esc(a.name)}" required /></label>
-        <label>Description<textarea name="description" rows="2" maxlength="2000">${esc(a.description)}</textarea></label>
-        <label>Consignes <small class="muted">(prompt système de l’agent)</small><textarea name="instructions" rows="12" class="mono">${esc(a.instructions)}</textarea></label>
+        <label>Description<textarea name="description" rows="2" maxlength="2000">
+${esc(a.description)}</textarea></label>
+        <label>Consignes <small class="muted">(prompt système de l’agent)</small><textarea name="instructions" rows="12" class="mono">
+${esc(a.instructions)}</textarea></label>
         <div class="section-title">Exécution</div>
         <div class="grid2">
           <label>Runtime / machine<select name="runtimeId">${rtOpts(a.runtimeId)}</select></label>
           <label>Modèle<input name="model" value="${esc(a.model)}" placeholder="valeur du runtime" /></label>
-          <label>Raisonnement<select name="thinkingLevel">${THINKING.map(([v, l]) => `<option value="${v}" ${v === a.thinkingLevel ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Raisonnement<select name="thinkingLevel">${[...THINKING, ...(THINKING.some(([v]) => v === a.thinkingLevel) ? [] : [[a.thinkingLevel, RARE[a.thinkingLevel] ?? a.thinkingLevel]])].map(([v, l]) => `<option value="${esc(v)}" ${v === a.thinkingLevel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           <label>Exécutions simultanées<input name="maxConcurrent" type="number" min="1" max="50" value="${a.maxConcurrent ?? 1}" /></label>
           <label>Qui peut le lancer<select name="permission">
             <option value="workspace" ${a.permissionMode !== "private" ? "selected" : ""}>Tout l’espace de travail</option>
@@ -188,22 +194,23 @@ export function renderConfig(tb, { agent, api, flash, onChanged }) {
       <p class="muted small">Créé le ${when(a.createdAt)} · mis à jour le ${when(a.updatedAt)}</p>`;
 
     const form = tb.querySelector("form.cfg");
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    const valuesOf = () => {
       const f = form.elements;
-      const next = {
+      return {
         name: f.name.value, description: f.description.value, instructions: f.instructions.value, model: f.model.value,
         thinkingLevel: f.thinkingLevel.value, maxConcurrent: Number(f.maxConcurrent.value), runtimeId: f.runtimeId.value, permission: f.permission.value,
       };
-      const prev = {
-        name: a.name, description: a.description, instructions: a.instructions, model: a.model, thinkingLevel: a.thinkingLevel,
-        maxConcurrent: a.maxConcurrent, runtimeId: a.runtimeId, permission: a.permissionMode === "private" ? "private" : "workspace",
-      };
+    };
+    let prev = valuesOf(); // ce que le formulaire montrait : seul ce que la personne a touché part
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const next = valuesOf();
       const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== prev[k]));
       if (!Object.keys(diff).length) return flash("Rien n’a changé.");
       if (diff.runtimeId && !confirm("Changer de runtime change la machine où tourne l’agent. Continuer ?")) return;
       try {
         await api(`/api/agents/${a.id}/update`, diff);
+        prev = next;
         Object.assign(a, diff, diff.permission ? { permissionMode: diff.permission === "private" ? "private" : "public_to" } : {});
         flash("Agent mis à jour.");
         onChanged();

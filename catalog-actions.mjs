@@ -8,6 +8,7 @@
 //   check    : règle entre plusieurs champs, vérifiée par le serveur seul
 //   before   : relecture juste avant d'écrire ; rend des valeurs à remplacer, ou { ask } pour poser une question
 //   first    : commande lancée avant, pour vider les champs que la commande principale ne sait pas vider
+//   then     : commande lancée après la création, si son champ « when » est rempli ; `fail` : ce qu'on dit si elle échoue
 //   stale    : message si Multica refuse parce que l'élément a changé entre-temps
 //   batch    : plusieurs tickets d'un coup, avec un résultat par ticket
 //   download : la commande écrit un fichier, renvoyé au navigateur
@@ -18,6 +19,7 @@
 // empty = nom du choix vide.
 
 import { ACTOR, bad, choose, byType, emptied, file, joined, many, mark, markOfOptions, markOfSteps, on, oneLine, opt, paired, split, tail } from "./catalog-fields.mjs";
+import { TIMEZONE } from "./config.mjs";
 
 const PRIORITIES = [["none", "Sans priorité"], ["low", "Basse"], ["medium", "Moyenne"], ["high", "Haute"], ["urgent", "Urgente"]];
 const PROJECT_STATUS = [["planned", "Prévu"], ["in_progress", "En cours"], ["paused", "En pause"], ["completed", "Terminé"], ["cancelled", "Annulé"]];
@@ -144,7 +146,7 @@ const WAKE_FIELDS = [
   ref("agent", "Agent à réveiller", "agents", must),
   field("at", "Le", "moment", { ...must, ...when("kind", "at") }),
   field("every", "Tous les", "delay", { placeholder: "1h, 24h", ...must, ...when("kind", "every") }),
-  field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", { placeholder: "0 9 * * 1-5", ...must, ...when("kind", "cron") }), field("tz", "Fuseau horaire", "zone", { value: "Europe/Paris", ...when("kind", "cron") }),
+  field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", { placeholder: "0 9 * * 1-5", ...must, ...when("kind", "cron") }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE, ...when("kind", "cron") }),
   field("events", "Quand", "event", { options: EVENTS, list: true, ...must, ...when("kind", "event") }), // Multica peut en connaître d'autres
   pick("condition", "Quand", [["status", "Le ticket prend un statut"], ["assignee", "Le ticket change de responsable"], ["label", "Le ticket reçoit une étiquette"], ["property", "Une propriété prend une valeur"], ["children", "Ses sous-tickets sont terminés"], ["pr", "Sa pull request avance"], ["issue", "Un autre ticket avance"]], { ...must, ...when("kind", "until") }),
   field("untilStatus", "Statut attendu", "slug", { ref: "statuses", ...must, ...when("condition", "status") }),
@@ -444,19 +446,21 @@ export const ACTIONS = {
 
   // ---------- tâches planifiées ----------
   "schedule-create": {
-    label: "Nouvelle tâche, toutes les options", icon: "sliders-horizontal", done: "Tâche créée. Ajoute-lui un horaire.", hint: "La tâche est créée sans horaire : ajoute-le ensuite dans l’onglet « Déclencheurs ».",
-    fields: [text("title", "Titre", { ...must, max: 200 }), ...SCHEDULE_FIELDS], args: ["autopilot", "create", opt("--title", "title"), ...SCHEDULE_ARGS],
+    label: "Nouvelle tâche, toutes les options", icon: "sliders-horizontal", done: "Tâche créée.", hint: "Sans horaire, la tâche ne part pas toute seule. « 0 9 * * 1-5 » = du lundi au vendredi à 9 h.",
+    fields: [text("title", "Titre", { ...must, max: 200 }), ...SCHEDULE_FIELDS.slice(0, 3), field("cron", "Horaire (minute, heure, jour, mois, jour de la semaine)", "cron", { placeholder: "0 9 * * 1-5" }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE, ...plus }), ...SCHEDULE_FIELDS.slice(3)],
+    args: ["autopilot", "create", opt("--title", "title"), ...SCHEDULE_ARGS],
+    then: { when: "cron", args: ["autopilot", "trigger-add", "{id}", "--kind=schedule", opt("--cron", "cron"), opt("--timezone", "tz")], fail: "La tâche est créée, mais pas son horaire. Ajoute-le dans l’onglet « Déclencheurs »" },
   },
   "schedule-edit": {
     label: "Modifier", icon: "pencil", diff: true, done: "Tâche modifiée.",
     fields: [fixed("id"), text("title", "Titre", { max: 200 }), ...SCHEDULE_FIELDS.map((f) => ({ ...f, required: undefined, more: undefined }))], args: ["autopilot", "update", "{id}", opt("--title", "title"), ...SCHEDULE_ARGS],
   },
   "schedule-run": { label: "Lancer maintenant", icon: "play", tone: "primary", done: "Tâche lancée.", confirm: "Lancer cette tâche maintenant ?", fields: [fixed("id")], args: ["autopilot", "trigger", "{id}"] },
-  "schedule-pause": { label: "Mettre en pause", icon: "pause", done: "Tâche en pause.", fields: [fixed("id")], args: ["autopilot", "update", "{id}", "--status=paused"] },
+  "schedule-pause": { label: "Mettre en pause", icon: "pause", done: "Tâche en pause.", confirm: "La tâche s’arrête jusqu’à ce que tu la reprennes.", fields: [fixed("id")], args: ["autopilot", "update", "{id}", "--status=paused"] },
   "schedule-resume": { label: "Reprendre", icon: "play", done: "Tâche reprise.", fields: [fixed("id")], args: ["autopilot", "update", "{id}", "--status=active"] },
   "schedule-trigger-add": {
     label: "Ajouter un horaire", icon: "plus", done: "Horaire ajouté.", hint: "Cinq champs : minute, heure, jour du mois, mois, jour de la semaine. « 0 9 * * 1-5 » = du lundi au vendredi à 9 h.",
-    fields: [fixed("id"), field("cron", "Horaire", "cron", { placeholder: "0 9 * * 1-5", ...must }), field("tz", "Fuseau horaire", "zone", { value: "Europe/Paris" }), text("label", "Nom", { max: 80 })],
+    fields: [fixed("id"), field("cron", "Horaire", "cron", { placeholder: "0 9 * * 1-5", ...must }), field("tz", "Fuseau horaire", "zone", { value: TIMEZONE }), text("label", "Nom", { max: 80 })],
     args: ["autopilot", "trigger-add", "{id}", "--kind=schedule", opt("--cron", "cron"), opt("--timezone", "tz"), opt("--label", "label")],
   },
   "schedule-trigger-edit": {

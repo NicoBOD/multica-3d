@@ -220,7 +220,7 @@ async function currentWork(agentId) {
   );
 }
 
-let squadCache = { at: 0, byAgent: new Map() };
+let squadCache = { at: 0, byAgent: new Map(), names: new Map() };
 /** agente → nome do squad (cache de 5 min; squads mudam pouco). */
 async function squadsByAgent() {
   if (Date.now() - squadCache.at < 5 * 60_000) return squadCache.byAgent;
@@ -234,7 +234,7 @@ async function squadsByAgent() {
       }
     }
   }
-  squadCache = { at: Date.now(), byAgent };
+  squadCache = { at: Date.now(), byAgent, names: new Map(squads.map((q) => [q.id, q.name])) };
   return byAgent;
 }
 
@@ -283,6 +283,7 @@ async function buildSchedules() {
         id: a.id,
         title: redact(a.title),
         agentId: a.assignee_type === "agent" ? a.assignee_id : null,
+        ...(a.assignee_type === "squad" ? { squadId: a.assignee_id } : {}),
         status: a.status,
         mode: a.execution_mode,
         nextRunAt: a.next_run_at,
@@ -294,6 +295,9 @@ async function buildSchedules() {
   }
   return out.sort((a, b) => (a.nextRunAt ?? "9").localeCompare(b.nextRunAt ?? "9"));
 }
+
+/** Le nom des équipes responsables, une fois les équipes lues. */
+const withSquads = (list) => list.map((s) => (s.squadId ? { ...s, squad: squadCache.names.get(s.squadId) ?? null } : s));
 
 /** Todas as issues "Em revisão" (até 5 páginas de 100). */
 async function inReviewIssues() {
@@ -315,7 +319,7 @@ async function lightSnapshot() {
     projectNames().catch(() => {}),
   ]);
   const step = settle(list);
-  return step ? { ...snapshot, ...step.next, settled: true, schedules, statuses: statuses.list(), goals: projectCache.goals } : buildSnapshot();
+  return step ? { ...snapshot, ...step.next, settled: true, schedules: withSquads(schedules), statuses: statuses.list(), goals: projectCache.goals } : buildSnapshot();
 }
 
 async function buildSnapshot() {
@@ -377,6 +381,7 @@ async function buildSnapshot() {
       state,
       provider: rt?.provider ?? "?",
       machine: machineOf(rt),
+      ...(online ? {} : { off: true }), // un agent bloqué peut aussi être éteint
       squad: squads.get(a.id)?.name ?? null,
       look: looks.get(a.id),
       leader: squads.get(a.id)?.leader ?? false,
@@ -392,7 +397,7 @@ async function buildSnapshot() {
     fastSeconds: FAST_SECONDS,
     machines: [...machines.values()].filter((m) => out.some((a) => a.machine === m.name)),
     agents: out,
-    schedules,
+    schedules: withSquads(schedules),
     statuses: statuses.list(),
     goals: projectCache.goals,
   };
@@ -687,7 +692,8 @@ function applyStarting(agents) {
 let fastTimer = null;
 let boostUntil = 0;
 function markStarting(agentId, label = "Démarrage…") {
-  if (!agentId) return;
+  // Machine éteinte : le travail attend, l'agent ne commence pas.
+  if (!agentId || snapshot?.agents.find((a) => a.id === agentId)?.off) return;
   starting.set(agentId, { at: Date.now(), until: Date.now() + 90_000, label });
   if (snapshot) {
     snapshot = { ...snapshot, agents: snapshot.agents.map((a) => ({ ...a })) };

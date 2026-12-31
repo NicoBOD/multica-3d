@@ -3,6 +3,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import * as json from "./catalog-json.mjs";
 import { ACTOR, ID, SLUG, bad, block, oneLine } from "./catalog-json.mjs";
+import { cronOk } from "./public/cron.js";
 
 export { ACTOR, ID, bad, oneLine };
 
@@ -46,9 +47,6 @@ export const tail = (field) => ({ tail: field });
 // ---------- contrôle des champs ----------
 
 const ISSUE = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/i;
-// Cinq champs ; les mois et les jours peuvent porter leur nom anglais (JAN, MON-FRI).
-const NUM = "[\\d*?/,-]+";
-const CRON = new RegExp(`^${NUM}\\s+${NUM}\\s+${NUM}\\s+(?:[\\d*?/,-]|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)+\\s+(?:[\\d*?/,-]|SUN|MON|TUE|WED|THU|FRI|SAT)+$`, "i");
 const fits = (re, msg) => (v) => {
   const s = oneLine(v);
   if (!re.test(s)) throw bad(msg);
@@ -75,7 +73,12 @@ const TYPES = {
   color: fits(/^#[0-9a-f]{6}$/i, "couleur invalide"),
   email: fits(/^[a-z0-9][\w.%+-]*@[a-z0-9.-]+\.[a-z]{2,}$/i, "adresse e-mail invalide"),
   delay: fits(/^(?=\d)(\d{1,5}h)?(\d{1,5}m)?(\d{1,5}s)?$/, "durée invalide (exemples : 30m, 2h, 1h30m)"),
-  cron: fits(CRON, "horaire invalide (5 champs, par exemple 0 9 * * 1-5 ou 0 9 * * MON-FRI)"),
+  // Cinq champs dans leurs limites ; les mois et les jours peuvent porter leur nom anglais. Le fuseau a son propre champ.
+  cron: (v) => {
+    const s = oneLine(v);
+    if (/=/.test(s) || !cronOk(s)) throw bad("horaire invalide (5 champs, par exemple 0 9 * * 1-5 ou 0 9 * * MON-FRI)");
+    return s;
+  },
   // La commande reçoit plusieurs dossiers séparés par des virgules : une virgule ou un guillemet les mélangerait.
   path: (v) => {
     const s = String(v).trim();

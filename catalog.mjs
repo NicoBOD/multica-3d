@@ -337,10 +337,19 @@ export function createCatalog({ multica: cli, clean, footer = "", onChange = () 
       const labels = blanks.map((f) => `« ${a.fields.find((x) => x.name === f).label} »`);
       throw Object.assign(new Error(`${labels.join(" et ")} : c’est vidé. Le reste n’a pas été enregistré : ${why}`), { status: e.status ?? 502 });
     }
-    done();
     // Jamais la réponse brute : elle peut contenir une adresse secrète ou un e-mail.
-    const made = out?.id ? out : (out?.issue ?? out?.autopilot ?? null);
-    return { ok: true, id: ID.test(made?.id ?? "") ? made.id : null };
+    const made = out?.id ? out : (out?.issue ?? out?.autopilot ?? null), id = ID.test(made?.id ?? "") ? made.id : null;
+    let note;
+    if (a.then && id && params[a.then.when] !== undefined) {
+      try {
+        await run(a.then.args, { ...params, id });
+      } catch (e) {
+        // La création est faite : une erreur ferait tout recommencer, et créer un double.
+        note = `${a.then.fail} : ${clean(String(e.stderr || e.message)).trim().slice(0, 300)}`;
+      }
+    }
+    done(); // après la suite : relue avant, la tâche resterait affichée sans horaire
+    return { ok: true, id, ...(note ? { note } : {}) };
   }
 
   /** Ce que l'interface doit connaître pour dessiner les menus et les formulaires. */

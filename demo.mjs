@@ -94,7 +94,10 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
   const workingAt = (t) => {
     const slot = Math.floor((t - start) / 60_000);
     const set = new Set();
-    for (let k = 0; k < 6; k++) set.add(agents[(slot * 7 + k * 5) % agents.length].id);
+    for (let k = 0; k < 6; k++) {
+      const ag = agents[(slot * 7 + k * 5) % agents.length];
+      if (MACHINES.find((m) => m.id === ag.runtime_id)?.status === "online") set.add(ag.id); // machine éteinte : personne n'y travaille
+    }
     return set;
   };
   const blockedIds = new Set([agents[3].id, agents[17].id]);
@@ -162,6 +165,7 @@ export function createDemoCli({ start = NOW(), writable = false } = {}) {
   };
 
   const catalog = createDemoCatalog({ agents, issues }); // les données de la vue « Multica »
+  Object.assign(autopilots[8], { assignee_type: "squad", assignee_id: catalog(["squad", "list"])[0].id }); // Multica le permet
   const tickets = createDemoTickets({ agents, base: issues, catalog, start }); // ceux du tableau Kanban
   const sheet = createDemoSheet({ agents, tickets, catalog, base: issues, workingAt, runId, start, writable }); // leur fiche : discussions, images, étapes
 

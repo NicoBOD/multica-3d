@@ -176,6 +176,8 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const q = section.search ? "" : (filters[section.id]?.q ?? "").trim().toLowerCase();
     return (list?.rows ?? []).filter((r) => !q || `${r.key ?? ""} ${typeof r.title === "string" ? r.title : r.title?.text} ${(r.sub ?? []).map((v) => (typeof v === "string" ? v : v?.text ?? "")).join(" ")}`.toLowerCase().includes(q));
   };
+  /** Une tâche planifiée dont le dernier départ a échoué, sans que l'échec soit archivé : le bureau le sait déjà. */
+  const failing = (r) => section.sheet === "schedule" && getData()?.schedules?.some((s) => s.id === r.id && s.lastRun?.status === "failed" && !s.lastRun.acked);
   const renderRows = () => keepFocus(listEl, drawRows);
   function drawRows() {
     const box = listEl.querySelector(".x-rows");
@@ -192,7 +194,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
           <span class="x-main"><span class="x-name">${r.key ? `<span class="x-key">${esc(r.key)}</span> ` : ""}${val(r.title, { link: false })}</span>
           ${subs(r) || r.at ? `<small>${subs(r, { link: false })}${r.at ? `${subs(r, { link: false }) ? " · " : ""}${esc(when(r.at))}` : ""}</small>` : ""}
           ${r.percent === undefined ? "" : `<span class="x-track" aria-label="${r.percent} % terminé"><i style="width:${r.percent}%"></i></span>`}</span>
-          ${r.badge ? val(r.badge) : ""}</button></li>`).join("")}</ul>
+          ${failing(r) ? val({ tag: "Dernier échec", tone: "bad" }) : ""}${r.badge ? val(r.badge) : ""}</button></li>`).join("")}</ul>
          ${all.length > rows.length ? `<button type="button" class="wide" data-show>Afficher la suite (${rows.length} sur ${all.length})</button>` : list.next ? `<button type="button" class="wide" data-more>Afficher la suite${list.total ? ` (${list.rows.length} sur ${list.total})` : ""}</button>` : ""}
          ${list.note ? `<p class="muted small">${esc(list.note)}</p>` : ""}`
       : `<div class="x-empty"><p>${list.note ? esc(list.note) : filtered ? "Rien ne correspond à cette recherche." : "Rien ici pour l’instant."}</p>${filtered ? `<button type="button" data-clear>Effacer les filtres</button>` : ""}</div>`;
@@ -286,7 +288,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const isFirst = d.alone || !section.tabs || t === first;
     const body = isFirst ? d : tabView;
     const acts = d.do ?? [];
-    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${section.sheet === "issue" ? "Fiche du ticket" : "Fiche complète"}</span></button>` : "";
+    const sheet = section.sheet && !d.archived && !d.alone ? `<button type="button" data-sheet>${icon(section.sheet === "agent" ? "user" : "panel-left")}<span>${{ issue: "Fiche du ticket", schedule: "Fiche rapide" }[section.sheet] ?? "Fiche complète"}</span></button>` : "";
     const toBoard = !d.alone && { projets: onBoard, vues: onBoardView }[section.id] ? `<button type="button" data-board>${icon("square-kanban")}<span>Voir en tableau</span></button>` : "";
     detailEl.innerHTML = `${back}
       <header class="x-dhead">
@@ -718,7 +720,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     if (r.ask) return r;
     if (r.file) saveFile(r.file);
     if (a.batch) tellBatch(a, r);
-    else toast(a.done ?? "C’est fait.");
+    else toast(r.note ?? a.done ?? "C’est fait.", !r.note);
     options.clear();
     onChanged();
     // Action demandée par une autre vue : elle décide de la suite.

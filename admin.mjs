@@ -6,10 +6,11 @@
 // fechada; segredos (env, MCP) não são lidos nem escritos por aqui.
 
 import { TIMEZONE } from "./config.mjs";
+import { cronOk, splitTz } from "./public/cron.js";
 import { isTool } from "./public/trade.js";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
-const THINKING = new Set(["", "off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+const THINKING = new Set(["", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
 const CHAT_TITLE = "💬 Conversation depuis le panneau";
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
 
@@ -148,8 +149,26 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
 
   // ---------- tarefas agendadas ----------
 
-  function cronOk(cron) {
-    return /^[\d*/,\-]+(\s+[\d*/,\-]+){4}$/.test(String(cron ?? "").trim());
+  const refuse = (msg) => Object.assign(new Error(msg), { status: 400 });
+  const zoneOk = (tz) => {
+    try {
+      return /^[A-Za-z][\w+/-]*$/.test(tz) && Boolean(new Intl.DateTimeFormat("en", { timeZone: tz }));
+    } catch {
+      return false;
+    }
+  };
+  /** Les options d'un horaire, contrôlées avant toute commande. Un « TZ=… » en tête devient le fuseau de l'horaire. */
+  function timing(cron, tz) {
+    const at = cron === undefined ? null : splitTz(cron), zone = at?.tz ?? tz;
+    if (at && !cronOk(at.cron)) throw refuse("Horaire invalide : cinq champs, chacun dans ses limites, par exemple 0 9 * * 1-5.");
+    if (zone && !zoneOk(zone)) throw refuse("Fuseau horaire inconnu (exemple : Europe/Paris).");
+    return [...(at ? ["--cron", at.cron.split(/\s+/).join(" ")] : []), ...(zone ? ["--timezone", zone] : [])];
+  }
+  /** Un texte trop long est refusé : coupé, il écraserait l'original sans que personne le voie. */
+  function whole(v, name, max) {
+    const s = String(v ?? "");
+    if (s.length > max) throw refuse(`${name} : ${max} caractères au plus, il y en a ${s.length}.`);
+    return s;
   }
 
   async function scheduleTriggers(id) {
@@ -161,20 +180,28 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
     if (!String(b.title ?? "").trim()) throw Object.assign(new Error("Indique le titre."), { status: 400 });
     if (!ID.test(b.agentId ?? "")) throw Object.assign(new Error("Choisis l’agent."), { status: 400 });
     if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("Mode invalide."), { status: 400 });
-    if (b.cron && !cronOk(b.cron)) throw Object.assign(new Error("Cron invalide (5 champs, ex. : 0 9 * * 1-5)."), { status: 400 });
-    const args = ["autopilot", "create", "--title", String(b.title).slice(0, 200), "--agent", b.agentId, "--mode", b.mode,
-      "--description", String(b.description ?? "").slice(0, 20000)];
-    if (b.mode === "create_issue" && b.titleTemplate) args.push("--issue-title-template", String(b.titleTemplate).slice(0, 200));
+    const at = b.cron ? timing(b.cron, b.tz || TIMEZONE) : null;
+    const args = ["autopilot", "create", "--title", whole(b.title, "Titre", 200), "--agent", b.agentId, "--mode", b.mode,
+      "--description", whole(b.description, "Consignes", 60_000)];
+    if (b.mode === "create_issue" && b.titleTemplate) args.push("--issue-title-template", whole(b.titleTemplate, "Titre des tickets", 200));
     const created = await multica(args);
     const ap = created.autopilot ?? created;
-    if (b.cron) await multica(["autopilot", "trigger-add", ap.id, "--kind", "schedule", "--cron", b.cron.trim(), "--timezone", b.tz || TIMEZONE]);
+    if (at) {
+      try {
+        await multica(["autopilot", "trigger-add", ap.id, "--kind", "schedule", ...at]);
+      } catch (e) {
+        // La tâche existe : le dire, plutôt qu'une erreur qui la ferait créer une deuxième fois.
+        const why = clean(String(e.stderr?.trim() || (e.cmd === undefined ? e.message : "") || "commande refusée")).split("\n").filter(Boolean).slice(-2).join(" ");
+        return { id: ap.id, missing: `La tâche est créée, mais pas son horaire : ${why.slice(0, 300)}` };
+      }
+    }
     return { id: ap.id };
   }
 
   async function updateSchedule(id, b) {
     const args = ["autopilot", "update", id];
-    if (b.title !== undefined) args.push("--title", String(b.title).slice(0, 200));
-    if (b.description !== undefined) args.push("--description", String(b.description).slice(0, 20000));
+    if (b.title !== undefined) args.push("--title", whole(b.title, "Titre", 200));
+    if (b.description !== undefined) args.push("--description", whole(b.description, "Consignes", 60_000));
     if (b.agentId !== undefined) {
       if (!ID.test(b.agentId)) throw Object.assign(new Error("agent invalide"), { status: 400 });
       args.push("--agent", b.agentId);
@@ -183,7 +210,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (!["create_issue", "run_only"].includes(b.mode)) throw Object.assign(new Error("mode invalide"), { status: 400 });
       args.push("--mode", b.mode);
     }
-    if (b.titleTemplate !== undefined) args.push("--issue-title-template", String(b.titleTemplate).slice(0, 200));
+    if (b.titleTemplate !== undefined) args.push("--issue-title-template", whole(b.titleTemplate, "Titre des tickets", 200));
     if (args.length > 3) await multica(args);
   }
 
@@ -284,8 +311,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (!ID.test(m[1])) return bad(res, "identifiant invalide"), true;
       if (!POST) return ok(res, { triggers: await scheduleTriggers(m[1]) }), true;
       const { cron, tz } = await readJson(req);
-      if (!cronOk(cron)) return bad(res, "Cron invalide (5 champs, ex. : 0 9 * * 1-5)."), true;
-      await multica(["autopilot", "trigger-add", m[1], "--kind", "schedule", "--cron", cron.trim(), "--timezone", tz || TIMEZONE]);
+      await multica(["autopilot", "trigger-add", m[1], "--kind", "schedule", ...timing(cron ?? "", tz || TIMEZONE)]);
       await changed();
       return ok(res), true;
     }
@@ -294,13 +320,10 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
       if (m[3]) await multica(["autopilot", "trigger-delete", m[1], m[2]], { json: false });
       else {
         const { cron, tz, enabled } = await readJson(req);
-        const args = ["autopilot", "trigger-update", m[1], m[2]];
-        if (cron !== undefined) {
-          if (!cronOk(cron)) return bad(res, "Cron invalide."), true;
-          args.push("--cron", cron.trim());
-        }
-        if (tz) args.push("--timezone", tz);
+        // Seulement ce qui a changé : un fuseau envoyé d'office déplacerait l'heure de départ.
+        const args = ["autopilot", "trigger-update", m[1], m[2], ...timing(cron, tz)];
         if (enabled !== undefined) args.push(`--enabled=${Boolean(enabled)}`);
+        if (args.length === 4) return bad(res, "Rien à enregistrer."), true;
         await multica(args);
       }
       await changed();

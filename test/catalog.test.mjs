@@ -89,7 +89,7 @@ test("menus : chaque lecture et chaque action citée existe", () => {
 
 test("liste autorisée : chaque modèle n'emploie que ses champs, sans texte libre sans protection", () => {
   const templates = [
-    ...Object.entries(ACTIONS).flatMap(([k, a]) => [[k, a.args, a.fields], ...(a.first ? [[`${k} (avant)`, a.first.args, a.fields]] : []), ...(a.typed?.args ? [[`${k} (nom)`, a.typed.args, a.fields]] : [])]),
+    ...Object.entries(ACTIONS).flatMap(([k, a]) => [[k, a.args, a.fields], ...(a.first ? [[`${k} (avant)`, a.first.args, a.fields]] : []), ...(a.then ? [[`${k} (après)`, a.then.args, [...a.fields, { name: "id", type: "id" }]]] : []), ...(a.typed?.args ? [[`${k} (nom)`, a.typed.args, a.fields]] : [])]),
     ...Object.entries(READS).flatMap(([k, r]) => {
       if (r.more) assert.deepEqual(r.more({ issue: { parent_issue_id: "--all" } }), {}); // un identifiant venu de Multica est contrôlé aussi
       const full = Object.fromEntries((r.params ?? []).map((f) => [f.name, valueOf(f, "texte")]));
