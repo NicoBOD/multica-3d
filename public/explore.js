@@ -12,6 +12,7 @@ import { markdown } from "./markdown.js";
 import { statusClass, statusLabel } from "./statuses.js";
 import { nextOf } from "./later.js";
 import { isCut, sameName, toCopy } from "./typed.js";
+import { ASK } from "./tips.js";
 import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 
@@ -726,7 +727,7 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
     const showExtra = !a.diff && extra.some((f) => !isBlank(start[f.name]) && start[f.name] !== f.value);
     dlg.classList.toggle("large", open.some((f) => f.cols?.some((c) => c.long) || f.rows > 10));
     dlg.innerHTML = `<form method="dialog">
-      <header><h2>${esc(title)}</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
+      <header><h2>${esc(title)}</h2>${ASK}<button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>
       ${a.hint ? `<p class="muted">${esc(a.hint)}</p>` : ""}
       ${open.filter((f) => !f.more).map(draw).join("")}
       ${extra.length ? `<details class="x-extra"${showExtra ? " open" : ""}><summary>${icon("sliders-horizontal")}<span>Plus d’options</span>${icon("chevron-down")}</summary><div>${extra.map(draw).join("")}</div></details>` : ""}

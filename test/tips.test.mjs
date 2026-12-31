@@ -72,3 +72,13 @@ test("explications : le focus donné par la page n'ouvre rien, celui de la touch
   assert.equal(asked, 1, "une seule fois par appui, et jamais sur un cadre");
   [globalThis.document, globalThis.addEventListener] = was;
 });
+
+test("explications : la bulle ne prend jamais le clic de ce qu'elle recouvre (#29)", async () => {
+  const css = await read("entries.css");
+  assert.match(css.match(/\n\.tip \{([^}]*)\}/)[1], /pointer-events: none/);
+  assert.match(css, /\.asking \.tip \{ pointer-events: auto; \}/, "sauf pendant « Explique-moi », où elle se lit au doigt");
+});
+
+test("explications : au doigt, les fenêtres à remplir ont leur « Explique-moi » (#155)", async () => {
+  for (const f of ["meetings.js", "explore.js", "prepare.js", "me-panel.js"]) assert.match(await read(f), /\$\{ASK\}<button type="button" class="close"/, f);
+});

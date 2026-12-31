@@ -3,6 +3,7 @@
 import { api } from "./agent-panel.js";
 import { closeOutside } from "./dismiss.js";
 import { icon } from "./icons.js";
+import { ASK } from "./tips.js";
 import { PACKS, offerOf, orderOf } from "./packs.js";
 import { stepsOf } from "./templates.js";
 import { act, choices } from "./ticket-edit.js";
@@ -21,7 +22,7 @@ export function createPrepare({ getData, getAuth, login, toast, onDone, onOpen }
       ${r.done ? `<span class="h-st ok">Déjà là</span>` : ""}<p class="prep-said" role="status" hidden></p>
       ${r.blank ? `<label class="prep-blank" hidden><span>${esc(r.blank[0].toUpperCase() + r.blank.slice(1))}</span><input type="text" maxlength="300" /></label>` : ""}
       ${r.m.text ? `<details><summary>Lire la consigne</summary><p>${esc(r.m.text)}</p></details>` : ""}</li>`;
-  const head = (l) => `<header><h2>Préparer Multica : ${esc(l.label)}</h2><button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>`;
+  const head = (l) => `<header><h2>Préparer Multica : ${esc(l.label)}</h2>${ASK}<button type="button" class="close" data-close aria-label="Fermer">${icon("x")}</button></header>`;
   /** Sans savoir ce qui existe, rien ne se crée : ce serait peut-être un doublon. */
   const lost = `<p class="prep-need" role="alert">${icon("circle-alert")}<span>Multica n’a pas dit ce qui existe déjà ici. Pour ne rien créer en double, ces lignes attendent.</span><button type="button" class="x-small" data-retry>Réessayer</button></p>`;
   function draw(l, pack) {

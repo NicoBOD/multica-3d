@@ -2,6 +2,7 @@
 // criar a reunião e acompanhar/encerrar as que estão abertas.
 
 import { icon } from "./icons.js";
+import { ASK } from "./tips.js";
 import { face } from "./faces.js";
 import { api } from "./agent-panel.js";
 import { canSee, guard } from "./readonly.js";
@@ -111,7 +112,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
   function renderMinutes() {
     keepFocus(dlg, () => (dlg.innerHTML = `<div class="meet-form"><header><h2 id="meet-titre">Compte rendu</h2>
         ${toList()}
-        <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
+        ${ASK}<button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
       ${!minutes ? `<p class="muted">Lecture des messages…</p>` : minutes.error ? `<p class="error">${esc(minutes.error)}</p>` : `<div class="mn-text">${markdown(minutes.text.replace(/^# (Compte rendu : )?/, "## "))}</div>
         <footer class="mn-foot"><button type="button" class="primary" data-x="download">${icon("download")} Télécharger</button><button type="button" data-x="copy">${icon("copy")} Copier</button>
           ${openOnes().some((m) => m.id === minutes.id) ? `<button type="button" data-ask="${minutes.id}" title="Envoie un message dans le ticket de la réunion">${icon("send")} Demander une synthèse au coordinateur</button>` : ""}</footer>`}</div>`), ".close");
@@ -125,7 +126,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       <form method="dialog" class="meet-form">
         <header><h2 id="meet-titre">${opts.pair ? "Conversation entre agents" : "Nouvelle réunion d’agents"}</h2>
           ${toList()}
-          <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
+          ${ASK}<button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         <label>Sujet<input name="title" maxlength="120" required placeholder="Ex. : Campagne d’été" value="${esc(title)}" /></label>
         <label>Ordre du jour / ce que vous devez résoudre ensemble<textarea name="prompt" rows="4" required placeholder="Décris la tâche. Chaque agent apporte sa spécialité et le coordinateur fait la synthèse.">${esc(prompt)}</textarea></label>
         <div class="meet-pick-head">
@@ -191,7 +192,7 @@ export function createMeetings({ getData, getAuth, login, toast, onChanged, onAg
       <div class="meet-form">
         <header><h2 id="meet-titre">Réunions ouvertes</h2>
           <button type="button" class="ghost" data-x="new">${icon("users-round")} Nouvelle réunion</button>
-          <button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
+          ${ASK}<button type="button" class="close" data-x="close" aria-label="Fermer">${icon("x")}</button></header>
         ${list.length ? list.map((m) => `
           <div class="meet-card">
             <div><b>${esc(m.identifier ?? "")}</b> ${esc(m.title)} <small class="muted">· ${esc(statusLabel(m.status))}</small></div>

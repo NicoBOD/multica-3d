@@ -1,5 +1,6 @@
 // Les explications : au survol, au clavier (Tab), ou au doigt avec « Explique-moi ».
 // Une seule bulle pour toute la page et une seule écoute ; les textes (tips-data.js) n'arrivent qu'au premier besoin.
+import { icon } from "./icons.js";
 import { keep, kept } from "./kept.js";
 
 const KEY = "painel-explications";
@@ -9,6 +10,8 @@ export const setTipMode = (v) => keep(KEY, Object.hasOwn(TIP_MODES, v) ? v : "pa
 
 const WAIT = 500, WARM = 700; // une bulle vient de se fermer : la suivante s'ouvre aussitôt
 const ACTS = "button, a, summary, select, input, textarea, label, [role=tab], [role=button], [role=option], [data-tip]";
+
+const STACKS = ".menu, .settings-pop, .x-pop, .q-opts, ul, ol"; // des lignes l'une sous l'autre
 
 /** Le texte d'un élément : le sien, puis celui de ce qui l'entoure. data = { TIPS, WHERE } de tips-data.js. */
 export function tipOf(el, { TIPS, WHERE }, stop = null) {
@@ -27,9 +30,12 @@ export const wordless = (el) => !(el.innerText ?? el.textContent ?? "").trim();
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+/** Au doigt, une fenêtre ouverte cache le bouton « Explique-moi » de la barre : elle a le sien, à côté de sa croix. */
+export const ASK = `<button type="button" class="icon-btn ask-here" data-ask data-tip="explique" aria-label="Explique-moi">${icon("circle-question-mark")}</button>`;
+
 /** here() = la clé de l'écran affiché, pour ce qui n'a pas d'explication à lui. */
 export function createTips({ button, here, load = () => import("./tips-data.js") }) {
-  let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, watch = null, closedAt = 0, asking = false, tabbed = false; // tabbed : la touche Tab vient de servir
+  let data = null, bubble = null, bar = null, shown = null, over = null, timer = null, watch = null, closedAt = 0, asking = false, tabbed = false, byKey = false; // tabbed : la touche Tab vient de servir ; byKey : la bulle vient du clavier
   const ready = () => (data ? Promise.resolve(data) : load().then((m) => (data = m)));
 
   /** Une fenêtre ouverte éteint tout ce qui est dehors : la bulle et le bandeau y entrent avec elle. */
@@ -38,10 +44,7 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     if (!bubble) {
       bubble = Object.assign(document.createElement("div"), { id: "tip", className: "tip" });
       bubble.setAttribute("role", "tooltip");
-      bubble.popover = "manual"; // au-dessus de tout
-      // La bulle reste lisible quand la souris passe dessus.
-      bubble.addEventListener("pointerenter", () => clearTimeout(timer));
-      bubble.addEventListener("pointerleave", () => asking || hide());
+      bubble.popover = "manual"; // au-dessus de tout ; la souris passe au travers (entries.css), sauf pendant « Explique-moi »
     }
     if (bubble.parentElement !== room()) room().append(bubble);
     bubble.innerHTML = `${t.name ? `<b>${esc(t.name)}${t.keys ? `<kbd>${esc(t.keys)}</kbd>` : ""}</b>` : ""}<span>${esc(t.text)}</span>${t.note ? `<em>${esc(t.note)}</em>` : ""}`;
@@ -50,6 +53,12 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     const r = el.getBoundingClientRect(), b = bubble.getBoundingClientRect(), W = innerWidth, H = innerHeight, gap = 8;
     // Un grand cadre (la scène) : la bulle se pose en bas, sans chercher un bord.
     if (r.height > H * 0.5) return (bubble.style.left = `${(W - b.width) / 2}px`), void (bubble.style.top = `${H - b.height - 90}px`);
+    // Dans un menu ou une liste, elle se pose à côté : dessous, elle cacherait la ligne suivante.
+    const side = asking ? null : el.closest(STACKS)?.getBoundingClientRect();
+    if (side) {
+      const x = side.right + gap + b.width <= W - 6 ? side.right + gap : side.left - gap - b.width;
+      if (x >= 6) return (bubble.style.left = `${Math.round(x)}px`), void (bubble.style.top = `${Math.round(Math.min(Math.max(4, r.top), H - b.height - 4))}px`);
+    }
     let under = r.bottom + gap;
     // Elle ne couvre pas « Arrêter ».
     const stop = asking ? bar.getBoundingClientRect() : null;
@@ -76,6 +85,7 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
   }
   function show(t, from = t.el) {
     hide();
+    byKey = false;
     draw(t);
     const loud = hush(from);
     bubble.showPopover?.();
@@ -99,23 +109,24 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     bubble.hidePopover?.();
   }
   /** Montre l'explication d'un élément s'il en a une et si le réglage le permet. */
-  async function offer(el, still) {
+  async function offer(el, still, key = false) {
     const t = tipOf(el, await ready());
     if (!t || !still() || asking || shown?.el === t.el) return;
     const mode = tipMode();
     // « title » d'origine : le navigateur s'en charge déjà quand nos bulles sont coupées.
     if (mode === "jamais" || (mode === "icones" && !wordless(t.el))) return;
     show(t, el);
+    byKey = key;
   }
 
   // ---------- souris et clavier ----------
   document.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch" || asking || tipMode() === "jamais") return;
     const el = e.target.closest?.(ACTS);
-    if (el === over || (bubble && bubble.contains(e.target))) return;
+    if (el === over) return;
     over = el;
     clearTimeout(timer);
-    if (!el || e.buttons) return void (shown && !shown.el.contains(e.target) && (timer = setTimeout(hide, 120))); // le temps d'atteindre la bulle
+    if (!el || e.buttons) return void (shown && !shown.el.contains(e.target) && (timer = setTimeout(hide, 120)));
     timer = setTimeout(() => (shown && !shown.el.contains(el) && hide(), offer(el, () => over === el && el.isConnected)), shown || Date.now() - closedAt < WARM ? 90 : WAIT);
   }, { passive: true });
   document.addEventListener("pointerdown", (e) => ((tabbed = false), asking) || bubble?.contains(e.target) || ((over = e.target.closest?.(ACTS)), hide()), { capture: true, passive: true });
@@ -126,14 +137,14 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     tabbed = false;
     if (!asked || asking || e.target.matches?.('[tabindex="-1"]') || !e.target.matches?.(":focus-visible") || e.target.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=range])")) return;
     hide();
-    offer(e.target, () => document.activeElement === e.target);
+    offer(e.target, () => document.activeElement === e.target, true);
   });
   document.addEventListener("focusout", () => asking || hide());
   addEventListener("scroll", () => asking || hide(), { capture: true, passive: true });
   addEventListener("blur", hide);
 
   // ---------- « Explique-moi » : l'élément touché s'explique au lieu d'agir ----------
-  const free = (e) => bar?.contains(e.target) || button.contains(e.target) || bubble?.contains(e.target);
+  const free = (e) => bar?.contains(e.target) || button.contains(e.target) || e.target.closest?.("[data-ask]") || bubble?.contains(e.target);
   // Un bouton éteint n'envoie pas de clic : c'est pourtant lui qu'on veut comprendre.
   const dimmed = (e) => document.elementsFromPoint?.(e.clientX, e.clientY).find((x) => x.closest?.(":disabled"));
   const block = (e) => free(e) || (e.type !== "pointerdown" && e.preventDefault(), e.stopImmediatePropagation());
@@ -177,9 +188,14 @@ export function createTips({ button, here, load = () => import("./tips-data.js")
     if (on) ready();
   }
   button.addEventListener("click", () => ask());
+  document.addEventListener("click", (e) => e.target.closest?.("[data-ask]") && ask());
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && shown) return hide(); // et Échap garde son effet habituel
     if (e.key === "F1") e.preventDefault(), ask();
   });
+  // Ouverte au clavier, la bulle cache ce qu'on veut lire : un premier Échap ne retire qu'elle, le suivant ferme la fenêtre.
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && shown && byKey && !asking) e.preventDefault(), e.stopImmediatePropagation(), hide();
+  }, true);
   return { ask, hide, get asking() { return asking; } };
 }

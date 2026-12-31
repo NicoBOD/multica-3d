@@ -34,7 +34,8 @@
 #new-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 46; width: 300px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 76px); }
 
 /* Explications */
-.tip { position: fixed; inset: auto; margin: 0; z-index: 90; display: none; max-width: min(300px, calc(100vw - 12px)); padding: 9px 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); line-height: 1.45; box-shadow: var(--shadow); overflow: visible; }
+.tip { position: fixed; inset: auto; margin: 0; z-index: 90; display: none; max-width: min(300px, calc(100vw - 12px)); padding: 9px 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--panel); font-size: var(--sm); line-height: 1.45; box-shadow: var(--shadow); overflow: visible; pointer-events: none; }
+.asking .tip { pointer-events: auto; }
 .tip.on { display: block; animation: tip-in 120ms ease-out; }
 .tip b { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 2px; font-weight: 600; }
 .tip kbd { flex: none; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / 0.18); font-size: 0.6875rem; line-height: 18px; opacity: 1; }
@@ -43,6 +44,7 @@
 @keyframes tip-in { from { opacity: 0; } }
 .ask-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 7px 12px; background: #f0c659; color: #2b2208; font-size: var(--sm); line-height: 1.35; }
 dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: -50% 0; width: max-content; max-width: calc(100vw - 16px); border-radius: var(--radius); box-shadow: var(--shadow); }
+@media (hover: hover) { .ask-here { display: none; } } /* la souris a le survol, le clavier F1 */
 .ask-bar[hidden] { display: none; }
 .ask-bar button { flex: none; border-color: #2b2208; background: transparent; color: inherit; }
 .ask-bar button:hover { background: rgb(43 34 8 / 0.12); }
