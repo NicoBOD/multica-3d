@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { createDemoCli } from "../demo.mjs";
 import { hashPassword } from "../login.mjs";
 import { launch, until } from "./serveur.mjs";
 import { TOKEN, WORKSPACE, fakeMultica } from "./faux-flux.mjs";
@@ -46,6 +47,24 @@ test("une écriture faite pendant une lecture se voit dès la réponse, sans att
     await reading;
     assert.equal((await d.get("/api/office")).schedules.find((x) => x.id === plan.id).title, "Nouveau nom");
     assert.equal(count(d.s.calls().map((c) => c.args), "runtime list"), 3, "une seule lecture de plus");
+  } finally {
+    await d.s.stop();
+  }
+});
+
+test("une fin de travail vue par la lecture complète relit l'agent : l'Historique ne le dit plus « en cours »", async () => {
+  const d = await desk(), list = await createDemoCli()(["agent", "list"]), who = list[0].id, as = (status) => list.map((a) => ({ ...a, status: a.id === who ? status : "idle" }));
+  const run = (status) => [{ id: "aaaa0000-0000-4000-8000-000000000001", agent_id: who, kind: "direct", status, created_at: new Date(Date.now() - 60_000).toISOString(), completed_at: status === "running" ? null : new Date().toISOString() }];
+  try {
+    await d.quiet();
+    d.rule({ rend: { "agent list": as("working"), [`agent tasks ${who}`]: run("running"), "agent tasks": [] } });
+    await d.get("/api/office?now=1");
+    assert.equal((await d.get("/api/history/runs?refresh=1")).day.live, 1);
+    d.rule({ rend: { "agent list": as("idle"), [`agent tasks ${who}`]: run("completed"), "agent tasks": [] } });
+    const from = await d.quiet(3500); // « now » : une lecture au plus toutes les 3 secondes
+    await d.get("/api/office?now=1");
+    await until(async () => (await d.get("/api/history/runs")).day.live === 0, 10_000);
+    assert.equal(count(d.since(from), "agent tasks"), 1, "un seul agent relu");
   } finally {
     await d.s.stop();
   }
