@@ -184,6 +184,8 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     extra.push(r);
     talk(i).push(say(a, (start - t - stay) / MIN, "C’est fait. J’ai tenu compte de ton message ; dis-moi si un détail te gêne.", { parent_id: null }));
   };
+  /** Les autres tickets de la même colonne, dans l'ordre. */
+  const column = (i) => tickets.all.filter((x) => x.status === i.status && x !== i).sort((x, y) => x.position - y.position);
   function write(args) {
     const [, b, c, d] = args, i = tickets.find(["comment", "label", "property"].includes(b) ? d : c);
     const touch = (x) => Object.assign(x, { updated_at: iso(now()), last_activity_at: iso(now()) });
@@ -221,9 +223,14 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     if (b === "batch" && c === "update") {
       const end = args.findIndex((x, k) => k > 2 && x.startsWith("--")), to = flag(args, "--status");
       return { results: args.slice(3, end).map((id) => {
-        const x = tickets.find(id);
+        const x = tickets.find(id), who = flag(args, "--assignee-id"), hush = quiet ? ["--no-start"] : [];
         if (!x) return { issue_id: id, outcome: "skipped", message: "Ticket introuvable." };
-        if (to) write(["issue", "status", id, to, ...(quiet ? ["--no-start"] : [])]);
+        if (to) write(["issue", "status", id, to, ...(who ? ["--no-start"] : hush)]); // un seul départ : celui qu'on choisit
+        if (who || args.includes("--unassign")) write(["issue", "assign", id, ...(who ? ["--to-id", who] : ["--unassign"]), ...hush]);
+        if (args.includes("--clear-labels")) x.labels = [];
+        for (const [name, verb] of [["--remove-label", "remove"], ["--add-label", "add"]]) for (const l of flags(args, name)) write(["issue", "label", verb, id, l]);
+        for (const p of flags(args, "--property")) write(["issue", "property", "set", id, `--name=${p.split("=")[0]}`, `--value=${p.slice(p.indexOf("=") + 1)}`]);
+        for (const p of flags(args, "--unset-property")) write(["issue", "property", "unset", id, `--name=${p}`]);
         write(["issue", "update", id, ...args.slice(end)]);
         return { issue_id: x.id, identifier: x.identifier, outcome: "updated" };
       }) };
@@ -232,18 +239,27 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
     if (b === "status") {
       const from = i.status;
       note(i, "status_changed", from, d), (i.status = d);
+      if (from !== d) i.position = Math.min(0, ...column(i).map((x) => x.position)) - 1; // comme Multica : en haut de sa nouvelle colonne
       if (!quiet && from === "backlog" && i.assignee_type === "agent") wake(i, agents.find((a) => a.id === i.assignee_id));
     } else if (b === "assign") {
       const who = flag(args, "--to-id") ?? null, type = !who ? null : agents.some((a) => a.id === who) ? "agent" : squads.some((s) => s.id === who) ? "squad" : "member";
       Object.assign(i, { assignee_type: type, assignee_id: who }), note(i, "assignee_changed", null, null);
       if (type === "agent" && !quiet) wake(i, agents.find((a) => a.id === who));
+    } else if (b === "reorder") {
+      const near = flag(args, "--before") ?? flag(args, "--after"), list = column(i), k = list.findIndex((x) => x.id === near);
+      if (near && k < 0) return undefined;
+      const at = args.includes("--top") ? 0 : args.includes("--bottom") ? list.length : k + (args.includes("--after") ? 1 : 0), up = list[at - 1]?.position, down = list[at]?.position;
+      i.position = up === undefined ? (down ?? 1) - 1 : down === undefined ? up + 1 : (up + down) / 2;
     } else if (b === "rerun") wake(i, agents.find((a) => a.id === i.assignee_id) ?? design);
-    else if (b === "label") i.labels = c === "add" ? [...i.labels, catalog(["label", "list"]).find((l) => l.id === args[4])] : i.labels.filter((l) => l.id !== args[4]);
-    else if (b === "property") {
+    else if (b === "label" && ["add", "remove"].includes(c)) {
+      const l = catalog(["label", "list"]).find((x) => x.id === args[4]), rest = i.labels.filter((x) => x.id !== args[4]);
+      i.labels = c === "add" && l ? [...rest, l] : rest;
+    } else if (b === "property" && ["set", "unset"].includes(c)) {
       const p = props.find((x) => x.id === flag(args, "--name")), v = flag(args, "--value");
+      if (!p) return undefined;
       i.properties = { ...i.properties };
       if (c === "unset") delete i.properties[p.id];
-      else i.properties[p.id] = p.type === "select" ? p.config.options.find((o) => o.name === v)?.id : v;
+      else i.properties[p.id] = p.type === "select" ? p.config.options.find((o) => o.id === v || o.name === v)?.id : v; // la vraie commande accepte les deux
     } else if (b === "update") {
       for (const [k, name] of [["title", "--title"], ["priority", "--priority"], ["project_id", "--project"], ["due_date", "--due-date"], ["start_date", "--start-date"]]) if (flag(args, name) !== undefined) note(i, `${k.replace(/_(id|date)$/, (_, x) => (x === "date" ? "_date" : ""))}_changed`, i[k], flag(args, name)), (i[k] = flag(args, name) || null);
       if (flag(args, "--description-file")) i.description = readFileSync(flag(args, "--description-file"), "utf8");
@@ -310,6 +326,11 @@ La lecture au clavier compte autant que l’image : \`Tab\` doit suivre l’ordr
       const one = (min, action, who, details = {}) => ({ type: "activity", action, actor_type: who.user_id ? "member" : "agent", actor_id: who.user_id ?? who.id, actor_name: who.name, created_at: ago(min), details });
       const doer = agents.find((x) => x.id === i.assignee_id) ?? design;
       return [one(1600, "created", me), one(1590, "assignee_changed", me), one(1480, "status_changed", doer, { from: "todo", to: "in_progress" }), one(1100, "priority_changed", members[1], { from: "medium", to: i.priority }), one(620, "label_added", doer), one(400, "due_date_changed", me, { to: i.due_date }), ...(i.status !== "in_progress" ? [one(60, "status_changed", doer, { from: "in_progress", to: i.status })] : []), ...(history.get(i.id) ?? [])];
+    }
+    // Relire après avoir écrit : la réponse toute faite de la démonstration ne suit pas les changements.
+    if (writable && ["label", "property"].includes(b) && c === "list") {
+      const i = tickets.find(d), named = (p, v) => p.config?.options?.find((o) => o.id === v)?.name ?? v;
+      return i && (b === "label" ? i.labels ?? [] : props.filter((p) => i.properties?.[p.id] !== undefined).map((p) => ({ property_id: p.id, name: p.name, type: p.type, value: i.properties[p.id], display: named(p, i.properties[p.id]) })));
     }
     return writable ? write(args) : undefined;
   }, { decide });

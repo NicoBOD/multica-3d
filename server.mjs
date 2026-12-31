@@ -830,7 +830,7 @@ const ticket = createTicket({ multica, files, clean: mask, linked: () => Boolean
 if (process.env.DESKTOP_NOTIFY === "1" && !desktopNotify(process.env, PROFILE)) console.log("DESKTOP_NOTIFY ignoré : pas d’écran sur cette machine. Les notifications passent par le navigateur et le téléphone.");
 const login = createLogin({ port: PORT, file: dataFile("sessions.json", "SESSION_FILE"), onLogout: () => emit(": fin\n\n") });
 await login.load();
-const handleActions = createActions({ multica, login, onChange: refreshNow, onStart, onScheduleStart, acks, looks, talks: createNotes(DEMO ? null : dataFile("talks.json", "TALK_FILE")), meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
+const handleActions = createActions({ multica, login, onChange: (args) => (board.heard(args), refreshNow()), onStart, onScheduleStart, acks, looks, talks: createNotes(DEMO ? null : dataFile("talks.json", "TALK_FILE")), meetings, history, manage: createManage({ multica, redact: mask, statuses }), statuses, demo: DEMO, openRead: readOpenRead(process.env.OPEN_READ, HOST, process.env.ADMIN_PASSWORD_HASH), allowedHosts: ALLOWED_HOSTS, files, link: () => line, more: [ticket, files, board, chats, answers, createFind({ multica, clean: mask }), todo, notifier, push, reminder, usage, day, createWeather({ demo: DEMO })] });
 await looks.load();
 await acks.load();
 
