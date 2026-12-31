@@ -1,5 +1,6 @@
 // Images et fichiers : les choisir, les coller ou les glisser ; les envoyer au bureau ; les regarder.
 import { icon } from "./icons.js";
+import { reach } from "./reach.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const MAX_FILES = 5, MAX_SIZE = 10 * 1024 * 1024;
@@ -20,7 +21,7 @@ export function accept(have, more) {
 
 /** Envoie un fichier au bureau et rend son jeton. Le corps est le fichier lui-même : rien n'est chargé en double. */
 export async function upload(file) {
-  const res = await fetch("/api/files", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-painel": "1", "x-file-name": encodeURIComponent(file.name) }, body: file });
+  const res = await reach("/api/files", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-painel": "1", "x-file-name": encodeURIComponent(file.name) }, body: file });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error?.replace(/^Échec : /, "") ?? `« ${file.name} » n’a pas pu être envoyé`);
   return json.id;

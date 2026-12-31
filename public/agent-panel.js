@@ -10,6 +10,7 @@ import { bindDraft, failed } from "./sender.js";
 import { dropDraft } from "./drafts.js";
 import { createTray, uploadAll } from "./attach.js";
 import { WAITS, isOff } from "./work.js";
+import { reach, refusal } from "./reach.js";
 
 // Painel do agente: resumo público e, depois do login, histórico de runs
 // (com os passos de cada uma), issues atribuídas e ações.
@@ -50,14 +51,14 @@ const ticketHtml = (i) => {
 export const plainError = (text) => String(text).replace(/^Échec : (.)/, (_, c) => c.toUpperCase());
 
 export async function api(path, body, { keepalive = false } = {}) {
-  const res = await fetch(path, {
+  const res = await reach(path, {
     method: body ? "POST" : "GET",
     credentials: "same-origin",
     headers: body ? { "content-type": "application/json", "x-painel": "1" } : {},
     body: body ? JSON.stringify(body) : undefined, keepalive, // vrai : la demande survit à la fermeture de la page
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : `HTTP ${res.status}`), { status: res.status, gone: json.gone === true });
+  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : refusal(res.status)), { status: res.status, gone: json.gone === true });
   return json;
 }
 
@@ -297,7 +298,7 @@ export function createAgentPanel(el, { getAgent, getAgents = () => [], onClose, 
                 <div>${ticketHtml(i)}</div>
                 <div class="issue-actions">
                   <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}">
-                    ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${l}</option>`).join("")}
+                    ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${esc(l)}</option>`).join("")}
                   </select>
                   <button type="button" data-act="instruct" data-issue="${i.id}">${icon("message-circle")} Donner une consigne</button>
                   <button type="button" data-act="rerun" data-issue="${i.id}" data-label="${esc(i.identifier)}">${icon("repeat-2")} Relancer</button>

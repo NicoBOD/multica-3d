@@ -10,5 +10,5 @@ test("une erreur du serveur arrive sans « Échec : » : chaque écran met le si
   answer(400, { error: "statut invalide" });
   await assert.rejects(api("/api/x"), { message: "statut invalide", status: 400 });
   answer(502, null);
-  await assert.rejects(api("/api/x"), { message: "HTTP 502" });
+  await assert.rejects(api("/api/x"), { message: /^Le bureau ne répond pas/ });
 });

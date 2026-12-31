@@ -51,3 +51,28 @@ test("frase longa é cortada com reticências", () => {
   assert.equal(s.length, 50);
   assert.ok(s.endsWith("…"));
 });
+
+const tool = (input, name = "Bash") => summarize([{ seq: 1, type: "tool_use", tool: name, input }]).now;
+test("un chemin relatif, une adresse et un nom à tirets bas restent entiers", () => {
+  assert.equal(tool({ command: "cat src/components/App.jsx" }), "🔧 Bash: cat src/components/App.jsx");
+  assert.equal(tool({ file_path: "src/pages/mon_module.py" }, "Read"), "🔧 Read: src/pages/mon_module.py");
+  assert.equal(tool({ file_path: "/home/x/projet/user_service.py" }, "Read"), "🔧 Read: user_service.py");
+  assert.equal(tool({ url: "https://docs.example.com/guide/install" }, "WebFetch"), "🔧 WebFetch: https://docs.example.com/guide/install");
+  assert.equal(tool({ description: "Relire docs/guide/plan.md" }), "🔧 Bash: Relire docs/guide/plan.md");
+  assert.equal(tool({ command: "ls *.js | grep -v '#' > /tmp/sortie/liste.txt" }), "🔧 Bash: ls *.js | grep -v '#' > liste.txt");
+  assert.equal(tool({ command: "node --out=/home/u/app/dist ~/projet/src/a.js" }), "🔧 Bash: node --out=dist a.js");
+  assert.equal(plain("Relis `mon_module.py`, _vite_ et __fort__"), "Relis mon_module.py , vite et fort");
+});
+
+test("la coupe ne laisse jamais un demi-émoji", () => {
+  for (let n = 60; n < 75; n++) assert.ok(tool({ description: `${"a".repeat(n)}🚀👩‍💻🚀🚀🚀🚀🚀🚀🚀` }).isWellFormed?.() ?? true, String(n));
+  assert.equal(firstSentence(`${"a".repeat(8)}🚀bbbbbbb`, 10), "aaaaaaaa…");
+});
+
+test("ce que fait l'agent est masqué avant d'être raccourci", () => {
+  const key = "ghp_abcDEF123456ghiJKL7890";
+  assert.equal(tool({ command: `export GITHUB_TOKEN=${key}` }), "🔧 Bash: export GITHUB_TOKEN=[secret]");
+  assert.equal(tool({ command: `curl -H "Authorization: Bearer ${key}" https://x.test` }), "🔧 Bash: curl -H \"Authorization: Bearer [secret]\" https://x.test");
+  const r = summarize([{ seq: 1, type: "text", content: `Je vais essayer la clé ${key} de jean_paul@exemple.fr, au +212 6 12 34 56 78, tout de suite.` }]);
+  assert.equal(r.about, "Je vais essayer la clé [secret] de j***@exemple.fr, au (téléphone), tout de suite.");
+});
