@@ -83,6 +83,7 @@ export function startAddress(given) {
     foreign = !kept;
     at = kept ? { ...history.state, hash: location.hash } : { n: at.n + 1, from: was, hash: location.hash };
     if (leaving) return (leaving = false), write();
+    instead(); // on suit l'historique : si l'écran ne peut pas s'ouvrir tel quel, l'étape se corrige sans en ajouter ni en sauter une
     const h = parse(location.hash), over = foreign && (h.ticket || h.todo) && !h.view && !h.agent && !h.sched && !h.building;
     during(app.go(h, { all: !over, foreign })); // « #t=ABC-123 » cliqué dans un texte s'ouvre par-dessus l'écran où l'on est
   });
@@ -99,7 +100,7 @@ export const openTicket = () => ticket;
 /** La rubrique ouverte dans la vue « Multica » : tickets/<id>/<onglet>. */
 export function setPlace(next) {
   const item = (p) => p.split("/").slice(0, 2).join("/");
-  if (item(next) !== item(place)) (names.place = ""), app?.onPlace(next); // un autre onglet du même élément n'est pas un départ
+  if (item(next) !== item(place)) (names.place = ""), place && app?.onPlace(next); // un autre onglet du même élément n'est pas un départ, la première rubrique ouverte non plus
   place = next;
   openedPlace(next);
   changed();

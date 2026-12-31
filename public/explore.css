@@ -17,7 +17,7 @@ body[data-view="multica"] #side { display: none; }
 .x-title h2 { flex: 1; margin: 0; font-size: 1.125rem; font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; }
 .x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .x-search { position: relative; display: block; margin-top: 12px; }
-.x-search .i { position: absolute; left: 10px; top: 8px; color: var(--muted); }
+.x-search .i { position: absolute; left: 10px; inset-block: 0; margin-block: auto; color: var(--muted); }
 .x-search input { width: 100%; padding-left: 34px; }
 .x-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .x-filters label span { display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--xs); }
@@ -164,7 +164,7 @@ dialog.x-dlg { width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: 
 .x-confirm { display: flex; gap: 10px; padding: 10px 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); }
 .x-confirm.bad { background: var(--bad-soft); color: var(--bad); }
 .x-confirm .i { flex: none; margin-top: 1px; }
-.x-dlg footer { position: sticky; bottom: -1px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 0 2px; background: var(--panel); }
+.x-dlg footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 -20px -18px; padding: 12px 20px 18px; background: var(--panel); }
 .x-dlg footer p { flex: 1 1 100%; max-height: 7.5em; overflow-y: auto; } /* toujours visible, même quand le formulaire dépasse l'écran */
 .x-dlg [aria-busy="true"], #multica [aria-busy="true"] { opacity: 0.55; cursor: progress; }
 /* Une question de plus avant d'enregistrer ou de fermer, à la place des boutons. */

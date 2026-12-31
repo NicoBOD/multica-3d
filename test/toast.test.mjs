@@ -49,6 +49,15 @@ test("messages : ils entrent dans la fenêtre ouverte, et en sortent quand elle 
   assert.equal(box.parentElement, page.body, "vide aussi, elle quitte la fenêtre fermée : rouverte, celle-ci la couvrirait");
 });
 
+test("messages : ils vont dans la dernière fenêtre ouverte, même créée avant l'autre (Ctrl+K par-dessus une réunion, #147)", (t) => {
+  const { page, toast, box, heard } = setup(t), [palette, meeting] = [0, 0].map(() => Object.assign(node("dialog"), { tagName: "DIALOG", open: true }));
+  page.open = [meeting], heard.toggle({ target: meeting }), toast("Message non envoyé.", false);
+  page.open = [palette, meeting], heard.toggle({ target: palette });
+  assert.equal(box.parentElement, palette);
+  page.open = [meeting], (palette.open = false), heard.close({ target: palette });
+  assert.equal(box.parentElement, meeting);
+});
+
 test("messages : une rafale d'annonces ne chasse ni un échec, ni un « Annuler », ni la réponse à un geste (#148)", (t) => {
   const { toast, texts } = setup(t);
   small = true;

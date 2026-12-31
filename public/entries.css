@@ -71,7 +71,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .keys-cols dd { margin: 0; }
 .keys-cols kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); text-align: center; }
 .keys-dlg.off .one, .keys-dlg.off .one + dd { opacity: 0.45; text-decoration: line-through; }
-.toast kbd { margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--xs); }
+.toast kbd { opacity: 1; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--xs); }
 @media not all and (hover: hover) { .toast kbd { display: none; } }
 
 /* ---------- place qui manque ---------- */
@@ -160,7 +160,7 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
   :root { color-scheme: light !important; --bg: #fff !important; --panel: #fff !important; --panel-2: #f4f4f4 !important; --soft: #eee !important; --text: #000 !important; --muted: #444 !important; --line: #ccc !important; --line-2: #999 !important; --accent: #000 !important; }
   body { display: block; height: auto; padding: 0; overflow: visible; }
   body > :not(main, dialog[open]), #side, #furnish, #stage > :not(.tk, #multica, #history, #home, #agenda, #grid2d, #board),
-  #stage:has(.tk:not([hidden])) > :not(.tk), #multica.open .x-list, .tk :is(.tk-bar button, .tk-foot, .tk-tabs, .tk-tools, .tk-acts, .tk-quick, .tk-under, .tk-more, .tk-offers), #multica :is(.x-actions, .x-back, .x-tabs, .x-menu), #history :is(.h-top, .h-chips, .h-bulk, .h-found, [data-part="more"]) { display: none !important; }
+  #stage:has(.tk:not([hidden])) > :not(.tk), #multica.open .x-list, .tk :is(.tk-bar button, .tk-live button, .tk-foot, .tk-tabs, .tk-tools, .tk-acts, .tk-quick, .tk-under, .tk-more, .tk-offers), #multica :is(.x-actions, .x-back, .x-tabs, .x-menu), #history :is(.h-top, .h-chips, .h-bulk, .h-found, [data-part="more"]) { display: none !important; }
   main, #stage, #multica, #history, .tk, .tk-scroll, .tk-cols, .x-detail, .tk-stick, .tk-steps, .desc-box, .td-text { display: block; position: static; width: auto; margin: 0; max-width: none; height: auto; max-height: none !important; padding: 0; overflow: visible !important; container: none; box-shadow: none; }
   .tk-bar { padding: 0; border: 0; }
   .tk-side { margin: 12px 0; padding: 0; border: 0; }

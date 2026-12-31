@@ -325,9 +325,10 @@ function setView(v, place) {
 /** Une fiche ne suit pas d'une page à l'autre : elle s'y mélangerait. Sauf si la page montre le même élément, ou si l'on y écrit. */
 function leaveSheets(to) {
   to ??= "";
-  if (selectedId && !to.startsWith(`agents/${selectedId}`)) select(null);
-  if (sched.id && !to.startsWith(`planifiees/${sched.id}`) && !sched.dirty) selectSchedule(null);
+  if (selectedId && !to.startsWith(`agents/${selectedId}`)) panel.dirty ? sayKept() : select(null);
+  if (sched.id && !to.startsWith(`planifiees/${sched.id}`)) sched.dirty ? sayKept() : selectSchedule(null);
 }
+const sayKept = () => toast("Cette fiche reste ouverte : tes changements n’y sont pas enregistrés.", false);
 /** « Aller au contenu » : saute les barres et la liste, vers la vue affichée. */
 $("#skip").addEventListener("click", () => {
   const to = view === "3d" ? $("#places button") : $({ "2d": "#grid2d" }[view] ?? `#${view}`);
@@ -561,7 +562,7 @@ const sched = lazy(() => import("./schedules.js"), (m) => m.createScheduleDrawer
   onFull: (id) => (selectSchedule(null), setView("multica", `planifiees/${id}`)),
   toast,
   onChanged: () => refreshNow(),
-}), { id: null, refresh: nop, authChanged: nop, show: only((id) => id) }, { onError });
+}), { id: null, dirty: false, refresh: nop, authChanged: nop, show: only((id) => id) }, { onError });
 
 function createSchedule() {
   if (!panel.auth.auth) return panel.login();
@@ -1498,7 +1499,8 @@ function goTo(h, { all, foreign }) {
   if (foreign && h.building && h.building !== campusValue()) setCampusValue(h.building, false);
   const v = known(h.view) ? h.view : h.building ? "3d" : keep(view) ?? base;
   if (v !== view || (v === "multica" && h.place && h.place !== openPlace())) wait.push(setView(v, h.place));
-  const agent = data.agents.find((a) => a.id === h.agent)?.id ?? keep(selectedId), task = data.schedules.find((s) => s.id === h.sched)?.id ?? keep(schedId);
+  const agent = data.agents.find((a) => a.id === h.agent)?.id ?? (panel.dirty ? selectedId : keep(selectedId)), task = data.schedules.find((s) => s.id === h.sched)?.id ?? (sched.dirty ? schedId : keep(schedId));
+  if (all && ((panel.dirty && !h.agent) || (sched.dirty && !h.sched))) sayKept();
   if (agent !== selectedId) select(agent);
   if (!agent && task !== schedId) selectSchedule(task);
   if (view === "3d" && ((agent && h.agent) || (task && h.sched))) {
@@ -1508,8 +1510,7 @@ function goTo(h, { all, foreign }) {
   if (foreign && h.agent && !data.agents.some((a) => a.id === h.agent)) toast("Ce lien mène à un agent qui n’est plus dans le bureau.", false);
   else if (foreign && h.sched && !data.schedules.some((s) => s.id === h.sched)) toast("Ce lien mène à une tâche planifiée qui n’existe plus.", false);
   if (h.todo) openTodoAt(h.todo);
-  // Un lien suivi depuis une fiche ticket : elle s'en charge, avec sa flèche de retour.
-  if (h.ticket && !(foreign && issueDrawer.isOpen)) h.ticket !== openTicket() && wait.push(issueDrawer.open(h.ticket));
+  if (h.ticket) h.ticket !== openTicket() && wait.push(foreign && issueDrawer.isOpen ? issueDrawer.follow(h.ticket) : issueDrawer.open(h.ticket));
   else if (!h.ticket && all) issueDrawer.close();
   return Promise.all(wait);
 }

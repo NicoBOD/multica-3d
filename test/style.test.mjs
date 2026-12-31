@@ -94,3 +94,9 @@ test("l'impression montre tout : rien ne reste coupé par un cadre qui défile",
 test("un message bref est centré sans « transform », que son animation remplace", () => {
   assert.doesNotMatch(sheets["styles.css"].match(/^\.toast \{[^}]*\}/m)[0], /transform/);
 });
+
+test("une fiche ouverte ne couvre aucun bouton de l'agenda, à toutes les largeurs (#35)", () => {
+  const css = sheets["styles.css"];
+  assert.match(css, /@container stage \(min-width: 700px\) \{ #stage:has\(\.drawer:not\(\[hidden\]\)\) #agenda \{ right: 458px; \} \}/);
+  assert.match(css, /@container stage \(max-width: 699\.98px\) \{\s*#stage:has\(\.drawer:not\(\[hidden\]\)\) #agenda \{ visibility: hidden; \}/);
+});

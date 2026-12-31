@@ -524,6 +524,8 @@ async function poll({ full = false } = {}) {
       // Quem o painel acabou de acionar continua "chegando à mesa" até o Multica confirmar.
       applyStarting(next.agents);
       const firstLoad = !snapshot;
+      // Une fin de travail vue ici la première, et non par la lecture rapide, se compte et se relit aussi.
+      if (!settled) for (const a of next.agents) if (a.state !== "working" && cur.get(a.id)?.state === "working") today.finished(a.id), harvest(a.id);
       snapshot = next;
       // Primeira leitura pronta: aquece o Histórico para abrir sem espera.
       if (firstLoad) {

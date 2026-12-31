@@ -641,9 +641,11 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
     nudge = setTimeout(() => load({ around: x.type === "issue" }), 200);
   });
   document.addEventListener("visibilitychange", () => !document.hidden && !el.hidden && d?.issue && Date.now() - readAt > 3000 && load());
+  /** Un lien vers un autre ticket, suivi depuis cette fiche : sa flèche y ramène. */
+  const follow = (t) => t !== ref && show(t, { from: d?.issue?.identifier });
   window.addEventListener("hashchange", () => {
     const t = new URLSearchParams(location.hash.slice(1)).get("t");
-    if (t && t !== ref) show(t, { from: d?.issue?.identifier }); // un autre ticket, depuis cette fiche (sinon, app.js l'ouvre)
+    if (t) follow(t);
   });
 
   // ---------- ouvrir, fermer ----------
@@ -697,7 +699,7 @@ export function createTicketSheet(el, { getData, getAuth, login = () => {}, toas
   }
 
   return {
-    open: (id, wanted) => show(id, { wanted: TAB_OF[wanted] ?? null }), openRun, close,
+    open: (id, wanted) => show(id, { wanted: TAB_OF[wanted] ?? null }), openRun, follow, close,
     get isOpen() {
       return !el.hidden;
     },

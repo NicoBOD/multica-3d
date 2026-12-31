@@ -11,15 +11,15 @@ const val = (args, name) => args[args.indexOf(name) + 1];
 function office(answers, { agents = [], schedules = [] } = {}) {
   const calls = [];
   const multica = async (args) => (calls.push(args.join(" ")), (answers[args.slice(0, 2).join(" ")] ?? (() => ({})))(args));
-  const today = createToday({ multica });
-  const h = createHistory({ multica, redact, today, getSnapshot: () => ({ agents: agents.map((id) => ({ id })), schedules }) });
+  const today = createToday({ multica }), known = agents.map((id) => ({ id }));
+  const h = createHistory({ multica, redact, today, getSnapshot: () => ({ agents: known, schedules }) });
   const get = async (path) => {
     let out = null;
     const url = new URL(`http://x/api/history/${path}`);
     await h.handle({ method: "GET" }, {}, url.pathname, url, { send: (_r, _code, body) => (out = body) });
     return out;
   };
-  return { calls, get, today };
+  return { calls, get, today, agents: known };
 }
 /** n tickets, du plus récent (rang 0) au plus ancien, un par heure ; triés et découpés comme Multica. */
 function tickets(n, given = {}) {
@@ -128,4 +128,14 @@ test("un petit espace n'a rien à relire de plus", async () => {
   const o = office({ "issue list": tickets(120) });
   const r = await o.get("issues");
   assert.deepEqual([r.issues.length, r.more, r.since, o.calls.length], [120, false, null, 2]);
+});
+
+test("un travail parti depuis la dernière lecture compte « en cours », sans rien relire", async () => {
+  const now = Date.now(), done = { id: "r1", kind: "direct", status: "completed", created_at: iso(now - H), started_at: iso(now - H), completed_at: iso(now - H / 2) };
+  const o = office({ "agent tasks": () => [done, { id: "r2", kind: "direct", status: "queued", created_at: iso(now - 9000) }], "issue list": tickets(2) }, { agents: ["a"] });
+  assert.equal((await o.get("runs")).day.live, 0);
+  o.agents[0].work = [{ id: "r3", kind: "direct", startedAt: iso(now - 1000), by: "Camille", issue: { id: "t1" } }, { id: "r2", kind: "direct", startedAt: iso(now - 9000) }, { id: "r4", kind: "chat", startedAt: iso(now), queued: true }, { kind: "starting", startedAt: iso(now) }];
+  const asked = o.calls.length, r = await o.get("runs");
+  assert.deepEqual([r.day.live, r.runs.map((x) => [x.id, x.status])], [2, [["r3", "running"], ["r2", "running"], ["r1", "completed"]]]);
+  assert.deepEqual([r.runs[0].issue?.identifier, r.runs[0].by, o.calls.length], ["TEST-1", "Camille", asked]);
 });

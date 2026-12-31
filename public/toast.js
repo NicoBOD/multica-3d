@@ -21,12 +21,12 @@ export function createToast(page = document) {
   box.addEventListener("click", (e) => e.stopPropagation()); // la fenêtre qui le porte n'y voit pas un clic à elle
   const quiet = Object.assign(page.createElement("p"), { className: "sr-only" });
   box.append(quiet), page.body.append(box);
-  let shown = [];
+  let shown = [], front = null; // front : la dernière fenêtre ouverte, qui n'est pas forcément la dernière du document (Ctrl+K par-dessus une autre)
 
   /** Une fenêtre ouverte cache et éteint tout ce qui est dehors : les messages y entrent, et la quittent avec elle. */
   function settle(needed = shown.length) {
     if (!needed) return watch.disconnect();
-    const room = [...page.querySelectorAll("dialog[open]")].at(-1) ?? page.body;
+    const open = [...page.querySelectorAll("dialog[open]")], room = open.includes(front) ? front : open.at(-1) ?? page.body;
     if (box.parentElement === room) return;
     room.append(box);
     box.showPopover?.();
@@ -35,7 +35,10 @@ export function createToast(page = document) {
   }
   const watch = new MutationObserver(() => settle());
   // Sans message non plus, elle ne reste pas dans une fenêtre fermée : rouverte, la fenêtre passerait devant.
-  for (const type of ["toggle", "close"]) page.addEventListener(type, () => settle(shown.length || box.parentElement !== page.body), true);
+  for (const type of ["toggle", "close"]) page.addEventListener(type, (e) => {
+    if (e?.target?.tagName === "DIALOG" && e.target.open) front = e.target;
+    settle(shown.length || box.parentElement !== page.body);
+  }, true);
 
   /**
    * action = { label, run, key } ajoute un bouton et sa touche ; ms = durée ; news : une annonce, que personne n'a demandée.

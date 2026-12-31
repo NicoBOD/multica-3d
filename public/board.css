@@ -202,11 +202,12 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .g-bar { position: absolute; top: 9px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: var(--c); box-shadow: var(--rim); }
 .g-bar:hover { filter: brightness(1.12); }
 .g-bar.done { opacity: 0.55; }
+[data-theme="sombre"] .g-bar.done { opacity: 0.8; } /* un vert foncé à moitié effacé ne se verrait plus */
 .g-bar.late { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--bad); }
 .g-bar.point { width: 14px !important; height: 14px; top: 12px; rotate: 45deg; border-radius: 3px; }
 .g-bar.off { display: grid; place-items: center; width: 20px !important; background: var(--panel-2); color: var(--text); }
 .g-bar.off .i { width: 14px; height: 14px; }
-.g-word { position: absolute; top: 0; color: var(--muted); font-size: var(--xs); line-height: 37px; white-space: nowrap; pointer-events: none; }
+.g-word { position: absolute; top: 9px; z-index: 1; margin: 0 -4px; padding: 0 4px; background: var(--panel); color: var(--muted); font-size: var(--xs); line-height: 20px; white-space: nowrap; pointer-events: none; } /* le trait d’aujourd’hui passe derrière le mot */
 .g-word b { color: var(--bad); font-weight: 600; }
 .g-today { position: absolute; top: 0; bottom: 0; z-index: 1; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .g-wrap > .b-more { position: sticky; left: 0; width: auto; padding: 0 14px; }
@@ -230,7 +231,7 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .b-pop header .icon-btn { width: 26px; min-height: max(26px, var(--tap)); margin-left: -8px; padding: 0; border-color: transparent; background: transparent; }
 .b-pop header .segmented button { padding: 2px 8px; min-height: max(26px, var(--tap)); font-size: var(--xs); }
 .b-find { position: relative; flex: none; padding: 2px 8px 6px; }
-.b-find .i { position: absolute; left: 17px; top: 10px; color: var(--muted); }
+.b-find .i { position: absolute; left: 17px; inset-block: 2px 6px; margin-block: auto; color: var(--muted); }
 .b-find input { width: 100%; padding-left: 34px; }
 .b-opts { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 5px 6px; overscroll-behavior: contain; }
 .b-opts h3 { margin: 8px 9px 3px; color: var(--muted); font-size: var(--xs); font-weight: 600; }

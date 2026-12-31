@@ -115,12 +115,15 @@ export function createHistory({ multica, redact, getSnapshot, today, calm = () =
     if (!today.readAt || (fresh && Date.parse(today.readAt) < start)) throw Object.assign(new Error("Multica ne répond pas."), { status: 503 });
     const named = new Map(((await issues().catch(() => null))?.issues ?? []).map((i) => [i.id, i]));
     const since = Date.now() - DAY;
+    // Un travail parti depuis cette lecture : l'écran du bureau le connaît déjà, sans rien redemander à Multica.
+    const doing = new Map(agents.flatMap((a) => (a.work ?? []).filter((w) => w.id && !w.queued).map((w) => [w.id, { id: w.id, agent: a.id, kind: w.kind, status: "running", issue: w.issue?.id ?? null, at: w.startedAt, start: w.startedAt, end: null, error: null, by: w.by ?? null }])));
     let cut = 0;
     const all = [];
     for (const { agent, list, full } of today.known()) {
       if (full && list.every((r) => Date.parse(r.at) > since)) cut++;
-      for (const r of list) all.push({ ...r, agent });
+      for (const r of list) all.push({ ...r, agent, ...(r.status === "queued" && doing.has(r.id) ? { status: "running" } : {}) }), doing.delete(r.id);
     }
+    all.push(...doing.values());
     all.sort((a, b) => String(b.at).localeCompare(String(a.at)));
     return {
       at: Date.parse(today.readAt), cut,

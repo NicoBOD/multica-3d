@@ -26,8 +26,10 @@ export function keepFocus(root, draw, ...instead) {
 export function holdFocus(doc = document, at = doc.activeElement) {
   if (!at || at === doc.body) return () => {};
   const key = at.id ? `#${CSS.escape(at.id)}` : Object.keys(at.dataset ?? {}).length ? keyOf(at) : null;
+  // Le même agent est aussi dans la colonne de gauche, parfois cachée : d'abord la liste d'où l'on vient.
+  const list = key && !at.id && at.closest?.("[id]"), near = list ? `#${CSS.escape(list.id)} ${key}` : null;
   return () => {
-    const to = at.isConnected ? at : key && doc.querySelector(key);
+    const to = at.isConnected ? at : (near && doc.querySelector(near)) || (key && doc.querySelector(key));
     to?.focus({ preventScroll: true });
     if (doc.activeElement !== to) doc.querySelector('#views [aria-current="page"]')?.focus({ preventScroll: true });
   };
