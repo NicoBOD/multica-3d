@@ -111,7 +111,7 @@ Un réglage « oui ou non » accepte `1`, `true`, `oui`, `yes` ou `on`. Un nombr
 | `DOCS_URL` | le guide sur GitHub | Dossier où mènent les liens « Voir comment faire » et « Guide du bureau » : l’adresse qui contient `configuration.md` et `telephone.md`, pour une copie du projet |
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `TALK_FILE` | `data/talks.json` | Ticket de conversation de chaque agent, gardé sur la machine |
-| `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
+| `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, exécutions réussies par jour et traduction française, gardés sur la machine |
 | `SESSION_FILE` | `data/sessions.json` | Sessions fermées avant l’heure, gardées sur la machine |
 | `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `SEEN_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, points déjà annoncés, clés et appareils des notifications, gardés sur la machine |
 | `PHONE_APP` | activé | `0` retire l’application et les notifications de tous les appareils |

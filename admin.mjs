@@ -154,11 +154,11 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
   }
 
   const post = withExtras(multica);
-  const opening = new Map(); // agent → clé de l'envoi qui a voulu ouvrir sa conversation, tant que Multica n'a pas répondu
+  const opening = new Map(); // agent → clé du dernier envoi qui a voulu ouvrir sa conversation
   async function sendMessage(agentId, agentName, text, again) {
     const issue = await conversationIssue(agentId);
-    // « issue create » n'a pas de clé d'envoi : renvoyé après une coupure, le premier message est peut-être déjà le ticket.
-    if (issue && again && opening.get(agentId) === again && String(issue.description ?? "").startsWith(text.trim())) return opening.delete(agentId), issueSummary(issue);
+    // « issue create » n'a pas de clé d'envoi : renvoyé après une coupure (de Multica ou de la page), le premier message est peut-être déjà le ticket.
+    if (issue && again && opening.get(agentId) === again && String(issue.description ?? "").trimStart().startsWith(text.trim())) return issueSummary(issue);
     if (!issue) {
       if (again) opening.set(agentId, again);
       // A primeira mensagem vira a descrição; atribuir ao agente já inicia a run.
@@ -167,7 +167,6 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
           "--allow-external-file", "--assignee-id", agentId, "--status", "todo"]),
       );
       if (created?.id) await talks.set(agentId, created.id), searched.delete(agentId); // il y a maintenant de quoi chercher
-      opening.delete(agentId);
       return issueSummary(created);
     }
     if (issue.status === "done" || issue.status === "in_review") await multica(["issue", "status", issue.id, "in_progress"]).catch(() => {});
@@ -235,7 +234,7 @@ export function createAdmin({ multica, clean, readJson, send, withTempFile, issu
         await multica(["autopilot", "trigger-add", ap.id, "--kind", "schedule", ...at]);
       } catch (e) {
         // La tâche existe : le dire, plutôt qu'une erreur qui la ferait créer une deuxième fois.
-        return { id: ap.id, missing: `La tâche est créée, mais pas son horaire. ${explain(e, { clean }).error.slice(0, 300)}` };
+        return { id: ap.id, missing: `La tâche est créée, mais pas son horaire. ${explain(e, { clean, wrote: true }).error.slice(0, 300)}` };
       }
     }
     return { id: ap.id };

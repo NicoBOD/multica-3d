@@ -43,7 +43,7 @@ export const TIMEZONE = readTimezone(process.env.TIMEZONE);
 export function readDocs(value) {
   const v = String(value ?? "").trim();
   if (!v) return GUIDE;
-  if (URL.canParse(v) && /^https?:$/.test(new URL(v).protocol) && !/\s/.test(v)) return `${v.replace(/\/+$/, "")}/`;
+  if (URL.canParse(v) && /^https?:$/.test(new URL(v).protocol) && !/\s/.test(v)) return `${new URL(v).href.replace(/\/+$/, "")}/`; // href : sans guillemet ni chevron, elle va dans des liens
   console.error(`DOCS_URL « ${v} » refusé : écris une adresse entière, qui commence par https://. Le guide du projet est utilisé.`);
   return GUIDE;
 }

@@ -40,6 +40,7 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     } catch {}
     if (!body || typeof body !== "object") throw Object.assign(new Error("Cette demande est illisible. Recharge la page, puis réessaie."), { status: 400 });
+    req.keyed = sendKey(body.again).length > 0;
     return body;
   }
 
@@ -265,8 +266,8 @@ export function createActions({ multica, redact: clean = mask, onChange, onLocal
       // Jamais la ligne de commande, que Node met dans le message : un réglage secret peut s'y trouver.
       const raw = e.cmd === undefined ? e.message : e.stderr?.trim() || `la commande a échoué (code ${e.code ?? "inconnu"}${e.killed ? ", délai dépassé" : ""})`;
       console.error(`[${new Date().toISOString()}] ${req.method} ${path}: ${clean(raw).slice(0, 500)}`);
-      const { status, error } = explain(e, { clean, wrote: req.method !== "GET" });
-      return send(res, status, { error }), true;
+      const { status, ...told } = explain(e, { clean, wrote: req.method !== "GET", keyed: req.keyed });
+      return send(res, status, told), true;
     }
   };
 }

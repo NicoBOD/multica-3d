@@ -88,6 +88,9 @@ test("premier message : la création arrivée malgré la coupure n'est pas suivi
   assert.equal((await say("Bonjour, peux-tu m’aider ?", again)).status, 500);
   const second = await say("Bonjour, peux-tu m’aider ?", again);
   assert.deepEqual([second.status, second.body.issue.id, d.count("issue", "create"), d.count("issue", "comment", "add")], [200, T, 1, 0]);
+  // La création a réussi, mais c'est la page qui n'a pas reçu la réponse : le même envoi revient, sans double.
+  await say("Bonjour, peux-tu m’aider ?", again);
+  assert.equal(d.count("issue", "comment", "add"), 0);
   await say("Bonjour, peux-tu m’aider ?", "f".repeat(32)); // redit exprès plus tard : c'est un nouveau message
   assert.equal(d.count("issue", "comment", "add"), 1);
 });

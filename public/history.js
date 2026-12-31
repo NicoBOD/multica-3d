@@ -146,7 +146,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     }
     const rate = day.ok + day.bad ? Math.round((day.ok / (day.ok + day.bad)) * 100) : null;
     const credits = items.slice(0, 40).some((r) => /out of credits|sem cr[eé]dito/i.test(r.failure ?? r.error ?? ""));
-    return `${credits ? `<div class="h-alert">${icon("triangle-alert")} Des exécutions récentes ont échoué avec le message « workspace is out of credits » : l’espace de travail Multica n’a plus de crédits. Demande à son propriétaire de recharger ; d’ici là, les tâches ne tournent pas.</div>` : ""}
+    return `${credits ? `<div class="h-alert">${icon("triangle-alert")} Des exécutions récentes ont échoué avec le message « workspace is out of credits » : l’espace de travail Multica n’a plus de crédits. Demande à son propriétaire de recharger ; d’ici là, les agents ne travaillent pas.</div>` : ""}
       <div class="h-cards">${card(day.runs, "exécutions en 24 h")}${card(day.ok, "terminées")}${card(day.bad, "échouées", day.bad ? "bad" : "")}${card(rate == null ? "—" : `${rate} %`, "taux de réussite")}${card(day.live, "en cours")}</div>${about}`;
   }
   const card = (n, label, cls = "") => `<span class="h-card ${cls}"><b>${n}</b> ${label}</span>`;

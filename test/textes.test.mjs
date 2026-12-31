@@ -35,7 +35,7 @@ test("un seul mot par chose, celui du glossaire (#317, #318)", () => {
   const OLD = {
     "compétence": /\bskills?\b(?!\.sh)/i, "machine ou outil d’IA": /\bruntimes?\b|\bmoteurs?\b/i, "consignes": /\binstructions?\b|prompt système/i, "réflexion": /\braisonnement/i, "en même temps": /exécutions? simultanée/i,
     "discussion": /\bconversations?\b|\bChats? avec\b|^Chats$/i, "jetons": /\btokens?\b/i, "jeton d’accès": /\b(le|un|ce) jeton\b(?! d’accès| mesuré)/i, "appel extérieur": /\bwebhooks?\b|\blivraisons? de\b|^Livraisons$/i, "réveil": /\bfaire revenir\b|\bretours prévus/i,
-    "bureau": /\bpanneau\b(?! des heures)/i, "En réserve": /\bbacklog\b/i, "hors ligne": /\boffline\b/i, "Place d’origine": /disposition d’origine/i,
+    "exécution réussie": /tâches? (?:… )?réussie/i, "bureau": /\bpanneau\b(?! des heures)/i, "En réserve": /\bbacklog\b/i, "hors ligne": /\boffline\b/i, "Place d’origine": /disposition d’origine/i,
   };
   // « multica … » : une commande à taper. « SKILL.md » : le nom d'un vrai fichier.
   assert.deepEqual(Object.entries(OLD).flatMap(([good, bad]) => refuse(bad, /^multica |SKILL\.md|« skill »|^Panneau$|^pour avec sans|^resume commentaires/).map((x) => `« ${good} » dans ${x}`)), []);

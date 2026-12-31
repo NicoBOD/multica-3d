@@ -921,7 +921,7 @@ async function answer(req, res) {
   for (const [k, v] of Object.entries(SAFE_HEADERS)) res.setHeader(k, v);
   if (!hostAllowed(req.headers.host, HOSTS)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-    return res.end(`Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages, puis redémarre-le. Voir ${encodeURI(guideUrl("reglages", DOCS))}`);
+    return res.end(`Adresse non autorisée. Si c’est bien celle de ton bureau, ajoute ce nom à ALLOWED_HOSTS dans ses réglages, puis redémarre-le. Voir ${new URL(guideUrl("reglages", DOCS)).href}`);
   }
   lastVisit = Date.now();
   if (!URL.canParse(req.url, "http://x")) return res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("Adresse illisible.");

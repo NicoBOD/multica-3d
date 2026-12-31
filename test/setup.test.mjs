@@ -69,6 +69,7 @@ test("chaque renvoi au guide mène à une vraie section, et une copie du projet 
   assert.match(guideLink("telephone"), /target="_blank" rel="noopener noreferrer"/);
   assert.ok((await readFile(new URL("../public/index.html", import.meta.url), "utf8")).includes(`href="${GUIDE}`), "le lien des réglages suit DOCS_URL");
   assert.equal(readDocs("https://exemple.test/guide"), "https://exemple.test/guide/");
+  assert.equal(readDocs('https://exemple.test/a"><b'), "https://exemple.test/a%22%3E%3Cb/", "elle va telle quelle dans des liens");
   for (const bad of ["", "javascript:alert(1)", "guide", "https://a b"]) assert.equal(readDocs(bad), GUIDE, bad);
   assert.equal(rebrand(`const G = "${GUIDE}";`, "guide.js", { docs: 'https://x.test/"a/' }), 'const G = "https://x.test/\\"a/";');
 });

@@ -56,5 +56,7 @@ export function bindDraft(field, key) {
   return { sent: (text) => draftOf(key) === text && dropDraft(key) };
 }
 
+/** Un échec, avec ce qui n'est pas fait ; sans cette affirmation quand Multica a pu recevoir la demande (`unsure`, voir health.mjs). */
+export const notDone = (what, e) => (e?.unsure ? "" : `${what} : `) + String(e?.message ?? e);
 /** La phrase d'un échec : la raison, puis ce qui rassure. */
 export const failed = (e) => `${String(e?.message ?? e).replace(/[\s.]*$/, "")}. Ton texte est gardé, tu peux réessayer.`;

@@ -46,7 +46,7 @@ Toutes ces images viennent du mode démonstration : les agents et les tâches so
 ![L’accueil, avec l’explication de « Automatismes »](entrees.jpg)
 
 - **« Créer »** (touche N) réunit tout ce qui commence quelque chose : confier un travail, discuter, réunir des agents, programmer une tâche.
-- **Une explication sur chaque élément** : restez une demi-seconde dessus, ou allez-y avec Tab. Elle dit à quoi il sert, puis prévient s’il lance un agent, consomme ou efface pour de bon.
+- **Une explication sur chaque bouton**, et sur les principaux champs : restez une demi-seconde dessus, ou allez-y avec Tab. Elle dit à quoi il sert, puis prévient s’il lance un agent, consomme ou efface pour de bon.
 - **« Explique-moi »** (touche F1) sert surtout au doigt : touchez un élément, son rôle s’affiche au lieu de l’action. Échap ou « Arrêter » pour finir.
 - **Des modèles pour démarrer** : six tâches planifiées (revue de presse, bilan de la semaine, tri des bugs…), trois flux de travail et quatre actions rapides. Ils remplissent le formulaire, sans toucher à ce que vous avez écrit ; rien n’est créé avant votre accord.
 - **Les réglages** séparent « Ce bureau » et « Multica » (statuts, étiquettes, propriétés, espace de travail). « Explications » y choisit partout, seulement sur les icônes, ou jamais.
@@ -250,8 +250,8 @@ Ces choix restent dans le navigateur. Votre image (PNG, JPEG ou WebP, 10 Mo au p
 - **Le ticket livré en main propre** : à chaque nouveau travail, un petit manchot facteur apporte un colis au bureau de l’agent, avec la référence du ticket. Le colis y reste tant que le travail dure.
 - **L’humeur de l’équipe** : une ampoule quand un agent s’y met, une goutte de sueur quand il a beaucoup à faire, un point d’interrogation quand il est bloqué. Tout vient de son vrai état.
 - **Un objet par métier** : loupe pour l’auditeur, palette pour le designer, casque pour l’accueil… Il est deviné d’après le nom et la description de l’agent. Vous pouvez en choisir un autre, ou aucun, dans l’onglet « Tenue » de sa fiche.
-- **Des bureaux qui racontent une histoire** : à 10, 50 puis 250 tâches réussies, chaque agent gagne un souvenir sur son bureau.
-- **Les grandes étapes se fêtent** : toutes les 100 tâches réussies de l’équipe, et à chaque projet terminé.
+- **Des bureaux qui racontent une histoire** : à 10, 50 puis 250 exécutions réussies, chaque agent gagne un souvenir sur son bureau.
+- **Les grandes étapes se fêtent** : toutes les 100 exécutions réussies de l’équipe, et à chaque projet terminé.
 - **La surprise du jour** : une petite scène tirée de la date, la même pour tous. Elle passe une fois par jour, sans bouger la caméra.
 
 | Un chat qu’on vient de caresser | Des colis, des plantes et des casques aux postes |

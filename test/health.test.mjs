@@ -22,6 +22,11 @@ test("une demande ratée se dit en mots simples, avec quoi faire (#287, #320)", 
   // Arrêtée par le délai, une écriture a pu passer : recommencer ferait un double.
   assert.equal(say(failed("", { killed: true, code: null })), "Multica n’a pas répondu à temps. Vérifie si c’est fait avant de recommencer.");
   assert.equal(say(failed("", { killed: true, code: null }), false), "Multica n’a pas répondu à temps. Réessaie.");
+  assert.equal(explain(failed("", { killed: true, code: null }), { wrote: true }).unsure, true, "la page ne dit pas « Rien n’a changé »");
+  assert.equal(explain(failed("", { killed: true, code: null }), { wrote: true, keyed: true }).error, "Multica n’a pas répondu à temps. S’il est déjà arrivé, ton message ne partira pas en double.");
+  assert.match(say(failed("Error: context deadline exceeded")), /Vérifie si/);
+  // Un fichier du bureau (disque plein, dossier interdit) n'accuse ni Multica ni sa commande.
+  for (const code of ["ENOSPC", "EACCES"]) assert.match(say(Object.assign(new Error(`${code}: open 'data/acks.json'`), { code, syscall: "open", path: "data/acks.json" })), /n’a pas pu écrire sur son ordinateur/);
   assert.match(say(new Error("JSON invalide renvoyé par multica issue create : Unexpected token")), /réponse illisible\. Vérifie si/);
   assert.match(say(Object.assign(new Error("spawn multica ENOENT"), { code: "ENOENT", syscall: "spawn multica", cmd: "multica" })), /introuvable sur l’ordinateur du bureau/);
   assert.equal(say(failed("dial tcp: connection refused")), "Le serveur de Multica est injoignable. Réessaie dans un instant.");

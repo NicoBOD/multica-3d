@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { draftOf, keepDraft, useStore } from "../public/drafts.js";
-import { bindDraft, createSender, keyed } from "../public/sender.js";
+import { bindDraft, createSender, keyed, notDone } from "../public/sender.js";
 
 const memory = () => {
   const m = new Map();
@@ -70,4 +70,10 @@ test("une réponse renvoyée après une coupure garde sa clé, d'un écran à l'
   assert.equal(sent[0], sent[1]);
   assert.match(sent[0], /^[0-9a-f]{32}$/);
   assert.equal(new Set(sent).size, 3, "un autre texte, ou le même voulu une seconde fois : un autre message");
+});
+
+test("une demande peut-être arrivée ne se dit pas « pas faite » (#287)", () => {
+  const late = Object.assign(new Error("Multica n’a pas répondu à temps. Vérifie si c’est fait avant de recommencer."), { unsure: true });
+  assert.equal(notDone("Rien n’a changé", late), late.message);
+  assert.equal(notDone("Rien n’a changé", new Error("Multica a refusé : trop long.")), "Rien n’a changé : Multica a refusé : trop long.");
 });

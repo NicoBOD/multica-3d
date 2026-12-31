@@ -57,7 +57,7 @@ export async function api(path, body, { keepalive = false } = {}) {
   // La session est finie : dit une fois pour toute la page (voir expired, plus bas), quel que soit l'écran qui demandait.
   if (res.status === 401 && path !== "/api/login") globalThis.dispatchEvent?.(new CustomEvent("bureau:401", { detail: { act: Boolean(body) } }));
   if ([502, 503, 504].includes(res.status)) noteCut();
-  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : refusal(res.status)), { status: res.status, gone: json.gone === true });
+  if (!res.ok) throw Object.assign(new Error(json.error ? plainError(json.error) : refusal(res.status)), { status: res.status, gone: json.gone === true, unsure: json.unsure === true });
   return json;
 }
 
@@ -467,7 +467,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
         // On a pu changer d'onglet pendant l'envoi : le formulaire affiché n'est plus celui-là.
         const shown = to === agentId ? body.querySelector(".new-task") : null;
         if (shown !== f) toast(`Créé : ${issue.identifier}.`);
-        f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent a déjà reçu la tâche."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
+        f.querySelector(".result").innerHTML = `<p class="ok">${icon("circle-check")} Créé : <b>${esc(issue.identifier)}</b>. ${isOff(getAgent(to)) ? WAITS : "L’agent l’a déjà reçu."} <button type="button" class="link" data-wrun="" data-wissue="${esc(issue.id)}">Ouvrir le ticket</button></p>`;
         // Écrit pendant l'envoi : ce n'est pas ce qui vient de partir, on le garde.
         for (const [n, sent, key] of [["title", title, "titre"], ["prompt", prompt, "tache"]]) {
           for (const x of new Set([f, shown])) if (x?.elements[n].value === sent) x.elements[n].value = "";

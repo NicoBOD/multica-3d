@@ -39,6 +39,7 @@ npm run banc       # compte ce qui est dessiné dans chaque vue
   | en même temps | exécutions simultanées |
   | discussion, discuter | chat (c’est l’animal), conversation |
   | ticket ; tâche planifiée | tâche, pour un ticket |
+  | exécution réussie (jardin, souvenirs, fêtes) | tâche réussie |
   | jetons (la consommation), jeton d’accès (la clé) | tokens |
   | déclencheur (ce qui lance une tâche planifiée), départ (chaque fois) | passage |
   | appel extérieur, appels reçus | webhook, livraison |

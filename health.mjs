@@ -29,20 +29,25 @@ export function reasonOf(err) {
 
 /** Une phrase : une majuscule, un point. */
 export const sentence = (text) => String(text).trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase()).replace(/([^.!?…»])$/, "$1.");
-const SOON = /injoignable|panne|ralentir/, CHECK = " Vérifie si c’est fait avant de recommencer.";
+const SOON = /injoignable|panne|ralentir/, CHECK = " Vérifie si c’est fait avant de recommencer.", TWICE = " S’il est déjà arrivé, ton message ne partira pas en double.";
+const CUT = /connection reset|ECONNRESET|\bEOF\b|time[ -]?d?[ -]?out|deadline exceeded|\b504\b/i; // coupée après l'envoi, peut-être
 /**
  * Ce qu'on dit d'une demande ratée, et le code de la réponse. Une panne connue se dit en mots simples ; sinon ce sont
- * ceux de Multica, qui explique souvent son refus. `wrote` : la demande changeait quelque chose, et a pu passer quand même.
+ * ceux de Multica, qui explique souvent son refus. `wrote` : la demande changeait quelque chose, et a pu passer quand même
+ * (`unsure` le dit à la page) ; `keyed` : elle a une clé d'envoi, la refaire est sans risque.
  */
-export function explain(e, { clean = (s) => s, wrote = false } = {}) {
+export function explain(e, { clean = (s) => s, wrote = false, keyed = false } = {}) {
+  const lost = (says) => ({ status: 500, error: `${says}${!wrote ? " Réessaie." : keyed ? TWICE : CHECK}`, ...(wrote ? { unsure: true } : {}) });
   const said = String(e.stderr ?? "").trim(), broken = /^JSON invalide|réponse illisible\.$/.test(e.message);
   const cli = e.cmd !== undefined || e.killed || said || e.syscall || broken || /^La commande a échoué/.test(e.message);
   if (!cli) return e.status || e.constructor === Error ? { status: e.status ?? 500, error: sentence(clean(e.message)) } : { status: 500, error: "Le bureau n’a pas réussi. Réessaie ; si cela recommence, son journal dit pourquoi." };
-  if (e.killed || /délai dépassé/.test(e.message)) return { status: 500, error: `Multica n’a pas répondu à temps.${wrote ? CHECK : " Réessaie."}` };
-  if (broken && !said) return { status: 500, error: `Multica a donné une réponse illisible.${wrote ? CHECK : " Réessaie."}` };
+  // Un fichier du bureau, et non la commande : disque plein, dossier interdit.
+  if (e.path && e.cmd === undefined && !/^spawn/.test(e.syscall)) return { status: 500, error: "Le bureau n’a pas pu écrire sur son ordinateur. Vérifie qu’il reste de la place, et que son dossier « data » accepte l’écriture." };
+  if (e.killed || /délai dépassé/.test(e.message)) return lost("Multica n’a pas répondu à temps.");
+  if (broken && !said) return lost("Multica a donné une réponse illisible.");
   // « permission denied » et « not a member » viennent ici de Multica, pas de l'ordinateur ; ABC-404 n'est pas un code d'erreur.
-  const known = reasonOf({ code: e.code, stderr: said.replace(/permission denied|not a member|\b[A-Z][A-Z\d]*-\d+\b/gi, "") });
-  if (known !== UNKNOWN) return { status: 500, error: `${known}${/connection reset|ECONNRESET|\bEOF\b/i.test(said) && wrote ? CHECK : SOON.test(known) ? " Réessaie dans un instant." : ""}` };
+  const bare = said.replace(/permission denied|not a member|\b[A-Z][A-Z\d]*-\d+\b/gi, ""), known = reasonOf({ code: e.code, stderr: bare });
+  if (known !== UNKNOWN) return wrote && CUT.test(bare) ? lost(known) : { status: 500, error: `${known}${SOON.test(known) ? " Réessaie dans un instant." : ""}` };
   if (/\bissue\b.{0,80}not found/i.test(said)) return { status: 404, error: "Ce ticket n’existe plus dans Multica. Actualise la page." };
   if (/not found/i.test(said)) return { status: 500, error: "Multica ne trouve plus cet élément. Actualise la page." };
   const why = clean(said).split("\n").filter(Boolean).slice(-2).join(" ").replace(/^Error: /, "");
