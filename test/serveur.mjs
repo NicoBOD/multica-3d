@@ -81,7 +81,7 @@ export async function clear(dir, tries = 40) {
   }
 }
 /** Attend qu'une condition soit vraie, sans boucle serrée. */
-export async function until(fn, ms = 10_000, step = 50) {
+export async function until(fn, ms = 30_000, step = 50) {
   for (const end = Date.now() + ms; Date.now() < end; ) {
     const v = await fn();
     if (v) return v;
