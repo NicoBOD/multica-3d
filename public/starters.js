@@ -2,9 +2,8 @@
 // travail, avec la règle du tableau Kanban (board-data.js), et laisser le choix de ne pas les lancer.
 import { api } from "./agent-panel.js";
 import { contextOf, effectOf, nameOf } from "./board-data.js";
-import { ended } from "./mentions.js";
 import { ask } from "./pick.js";
-import { statusLabel } from "./statuses.js";
+import { isEnded as ended, statusLabel } from "./statuses.js";
 
 /**
  * Les départs que ce statut provoque : { to } par ticket, to = « agent:… », ou null quand on ne sait pas qui.

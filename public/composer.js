@@ -3,7 +3,7 @@
 // une relecture du ticket ne touche ni au texte ni au curseur.
 import { api } from "./agent-panel.js";
 import { createTray, uploadAll } from "./attach.js";
-import { draftOf, keepDraft } from "./drafts.js";
+import { draftOf, dropDraft, keepDraft } from "./drafts.js";
 import { icon } from "./icons.js";
 import { insertName, namesIn, queryAt, suggest, toMarkdown, wakes } from "./mentions.js";
 import { createSender } from "./sender.js";
@@ -17,14 +17,14 @@ const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} et ${l
  */
 export function createComposer(host, { drop, context, nameOf, portrait, toast, onSent, onMode = () => {} }) {
   host.innerHTML = `<div class="tk-to" hidden></div>
-    <div class="tk-write"><textarea rows="1" aria-label="Ton message"></textarea>
-      <ul class="tk-names" role="listbox" aria-label="Personnes à mentionner" hidden></ul>
+    <div class="tk-write"><textarea rows="1" aria-label="Ton message" aria-autocomplete="list" aria-controls="tk-names"></textarea>
+      <ul class="tk-names" id="tk-names" role="listbox" aria-label="Personnes à mentionner" hidden></ul><p class="sr" role="status"></p>
       <div class="tk-tray" hidden></div>
       <div class="tk-tools"><button type="button" class="icon-btn" data-w="file" title="Joindre une image ou un fichier (ou colle-la ici)" aria-label="Joindre un fichier">${icon("paperclip")}</button><button type="button" class="icon-btn" data-w="at" title="Mentionner quelqu’un" aria-label="Mentionner quelqu’un">${icon("at-sign")}</button>
         <p class="tk-wakes" aria-live="polite"></p>
         <button type="button" class="primary" data-w="send">${icon("send")}<span>Envoyer</span></button></div></div>
     <p class="error" role="alert" hidden></p>`;
-  const [to, box, error] = host.children, field = box.querySelector("textarea"), names = box.querySelector(".tk-names"), wakesEl = box.querySelector(".tk-wakes"), button = box.querySelector("[data-w=send]");
+  const [to, box, error] = host.children, field = box.querySelector("textarea"), names = box.querySelector(".tk-names"), count = box.querySelector("[role=status]"), wakesEl = box.querySelector(".tk-wakes"), button = box.querySelector("[data-w=send]");
   let mode = { kind: "new" }; // { kind: "new" } | { kind: "reply", to, thread } | { kind: "guide", run }
   let found = [], at = 0, asked = null; // suggestions affichées
   let quiet = false, steer = false; // « sans réveiller » et « sans l'arrêter », pour ce message seulement
@@ -78,8 +78,12 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
   }
   function drawNames() {
     names.hidden = !found.length;
-    names.innerHTML = found.map((p, k) => `<li role="option" data-n="${k}" class="${k === at ? "at" : ""}" aria-selected="${k === at}">${portrait(p)}<span>${esc(p.name)}<small>${{ agent: "Agent : il se met au travail", squad: "Équipe : son chef se met au travail", member: "Membre : reçoit une notification" }[p.type]}</small></span></li>`).join("");
+    names.innerHTML = found.map((p, k) => `<li role="option" id="tk-name-${k}" data-n="${k}" class="${k === at ? "at" : ""}" aria-selected="${k === at}">${portrait(p)}<span>${esc(p.name)}<small>${{ agent: "Agent : il se met au travail", squad: "Équipe : son chef se met au travail", member: "Membre : reçoit une notification" }[p.type]}</small></span></li>`).join("");
     names.querySelector(".at")?.scrollIntoView({ block: "nearest" });
+    // Le curseur reste dans le texte : le champ dit au lecteur d'écran quel nom est visé, et combien il y en a.
+    found.length ? field.setAttribute("aria-activedescendant", `tk-name-${at}`) : field.removeAttribute("aria-activedescendant");
+    const says = found.length ? `${found.length} ${found.length > 1 ? "noms proposés" : "nom proposé"}. Flèches pour choisir, Entrée pour prendre.` : "";
+    if (count.textContent !== says) count.textContent = says;
   }
   function put(p) {
     if (!p) return;
@@ -118,9 +122,10 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
     if ((!text.trim() && !files.length) || sender.busy) return void field.focus();
     const body = { text: toMarkdown(text, c.people, picked).trim(), parent: was.kind === "reply" ? was.to.id : null, steer: was.kind === "guide" || steer, note: quiet };
     const out = await sender.submit(key, text, { payload: { id: c.id, body }, files }, files.map((f) => `${f.name}:${f.size}`).join("|") + quiet + steer);
+    const here = host.isConnected && keyOf() === key; // on a pu changer de fil, de ticket, ou fermer la fiche
     if (!out) {
       // Échec après un changement de ticket ou de fil : on le dit, et le texte attend là où il a été écrit.
-      if (keyOf() !== key) (error.hidden = true), (button.innerHTML = `${icon("send")}<span>Envoyer</span>`), toast(`Le message pour ${c.identifier} n’est pas parti. Il t’attend dans la fiche.`, false, { ms: 8000 });
+      if (!here) (error.hidden = true), (button.innerHTML = `${icon("send")}<span>Envoyer</span>`), toast(`Le message pour ${c.identifier} n’est pas parti. Il t’attend dans la fiche.`, false, { ms: 8000 });
       return;
     }
     stock.delete(key);
@@ -128,8 +133,8 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
     toast(out.guided?.length ? `Consigne transmise à ${names(out.guided)} : elle sera lue à la fin de l’étape en cours.`
       : body.steer ? "L’agent ne pouvait pas la lire en cours de route : elle sera lue à l’exécution suivante."
       : out.refused?.length ? `Message envoyé, mais ${names(out.refused)} n’a pas pu être appelé.` : "Message envoyé.", !out.refused?.length, { ms: body.steer ? 6000 : 4000 });
-    // On a pu changer de ticket, de fil ou continuer à écrire pendant l'envoi.
-    if (keyOf() === key) (field.value = draftOf(key)), tray.set([]), was.kind === "reply" && !field.value ? setMode({ kind: "new" }, { focus: false }) : ((quiet = steer = false), sync());
+    // On a pu continuer à écrire pendant l'envoi.
+    if (here) (field.value = draftOf(key)), tray.set([]), was.kind === "reply" && !field.value ? setMode({ kind: "new" }, { focus: false }) : ((quiet = steer = false), sync());
     onSent(out, was);
   }
 
@@ -137,17 +142,19 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
   field.addEventListener("click", look);
   field.addEventListener("blur", () => setTimeout(() => document.activeElement !== field && ((found = []), drawNames()), 150));
   field.addEventListener("keydown", (e) => {
+    const sends = e.key === "Enter" && (e.ctrlKey || e.metaKey);
+    if (sends && found.length) (found = []), drawNames();
     if (found.length) {
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step) at = (at + step + found.length) % found.length;
       else if (e.key === "Escape") found = [];
-      else if ((e.key === "Enter" || e.key === "Tab") && !e.ctrlKey && !e.metaKey) return e.preventDefault(), put(found[at]);
+      else if (e.key === "Enter" || e.key === "Tab") return e.preventDefault(), put(found[at]);
       else return;
       e.preventDefault();
       e.stopPropagation();
       return drawNames();
     }
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.preventDefault(), submit();
+    if (sends) e.preventDefault(), submit();
     if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), mode.kind !== "new" && !field.value ? setMode({ kind: "new" }) : field.blur();
   });
   names.addEventListener("pointerdown", (e) => e.preventDefault()); // le curseur reste dans le texte
@@ -170,6 +177,8 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
   return {
     /** Nouvelle fiche : on reprend le brouillon laissé sur ce ticket. */
     start: () => setMode({ kind: "new" }, { focus: false }),
+    /** La fiche passe à autre chose : plus rien ne tombe dans cette zone. */
+    stop: () => tray.stop(),
     write: () => setMode({ kind: "new" }),
     reply: (comment, thread) => setMode({ kind: "reply", to: comment, thread }),
     guide: (run) => setMode({ kind: "guide", run }),
@@ -181,9 +190,11 @@ export function createComposer(host, { drop, context, nameOf, portrait, toast, o
     },
     /** Les noms ou les exécutions ont changé : seule la phrase « qui travaille » se met à jour. */
     refresh() {
-      if (mode.kind !== "guide" || context().runs.some((r) => r.live && r.id === mode.run.id)) return sync();
+      // Une consigne en route garde sa place : déplacée maintenant, elle resterait dans le champ une fois envoyée.
+      if (sender.busy || mode.kind !== "guide" || context().runs.some((r) => r.live && r.id === mode.run.id)) return sync();
       // L'exécution vient de finir : la consigne en cours devient un message ordinaire, sans rien perdre.
       const text = field.value, files = tray.files, focus = document.activeElement === field;
+      dropDraft(keyOf()), stock.delete(keyOf()); // elle change de place : la prochaine consigne part d'un champ vide
       setMode({ kind: "new" }, { focus: false });
       if (text.trim() || files.length) {
         field.value = [field.value, text].filter(Boolean).join("\n\n");

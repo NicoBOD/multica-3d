@@ -88,6 +88,33 @@ test("les étapes n'arrivent qu'une fois : seulement après la dernière lue", a
   assert.deepEqual([next.steps.map((s) => s.seq), calls[1].at(-1)], [[3], "--since=2"]);
 });
 
+test("une exécution sans ticket : son état vient de la liste de son agent", async () => {
+  const { multica, calls } = fake({ "issue run-messages": [], "agent tasks": [{ id: RUN, agent_id: BOT, status: "completed", completed_at: "2026-12-01T10:00:00Z" }] });
+  const t = createTicket({ multica, clean });
+  const r = (await call(t, "GET", `/api/ticket/run/${RUN}?since=4&agent=${BOT}`)).body;
+  assert.deepEqual([r.run.live, r.run.status, r.last], [false, "completed", 4]);
+  assert.equal((await call(t, "GET", `/api/ticket/run/${ID}?agent=${BOT}`)).body.run, null); // sortie de la liste
+  assert.equal("run" in (await call(t, "GET", `/api/ticket/run/${RUN}`)).body, false);
+  assert.equal(calls.filter((c) => c[0] === "agent").length, 2);
+  await assert.rejects(call(t, "GET", `/api/ticket/run/${RUN}?agent=--help`), { status: 400 });
+  const broken = createTicket({ multica: fake({ "issue run-messages": [], "agent tasks": new Error("panne") }).multica, clean });
+  assert.equal((await call(broken, "GET", `/api/ticket/run/${RUN}?agent=${BOT}`)).body.run, undefined); // on ne sait pas : rien de dit
+});
+
+test("ce qui n'a pas pu être lu est dit : messages, exécutions, début de la chronologie", async () => {
+  const { multica } = fake({ "issue get": ISSUE, "issue comment": new Error("panne"), "issue runs": new Error("panne"), "issue timeline": Array.from({ length: 201 }, (_, k) => ({ type: "activity", action: "created", created_at: `${k}` })) });
+  const t = createTicket({ multica, clean }), r = (await call(t, "GET", "/api/ticket/ABC-1")).body, l = (await call(t, "GET", "/api/ticket/ABC-1/timeline")).body;
+  assert.deepEqual([r.commentsError, r.runsError, r.runs, r.comments], [true, true, [], []]);
+  assert.deepEqual([l.timeline.length, l.timeline[0].at, l.cut], [200, "1", true]);
+});
+
+test("statuts permis : ceux du flux du projet, sinon ceux du flux par défaut", async () => {
+  const flow = (...keys) => ({ is_default: true, steps: keys.map((status_key) => ({ status_key })) }), of = async (project_id, answers) => (await call(createTicket({ multica: fake({ "issue get": { id: ID, project_id }, ...answers }).multica, clean }), "GET", "/api/ticket/ABC-1/around")).body.allowed;
+  assert.deepEqual(await of(ID, { "project workflow": { workflow: flow("todo", "done") } }), ["todo", "done"]);
+  assert.deepEqual(await of(null, { "workflow list": [{ steps: [] }, flow("backlog")] }), ["backlog"]);
+  assert.equal(await of(ID, { "project workflow": new Error("panne"), "workflow list": [flow("backlog")] }), null); // flux illisible : rien n'est caché
+});
+
 test("petits outils : signature retirée, liens des fichiers, mentions lues", () => {
   assert.deepEqual(unsigned("Oui"), { text: "Oui", here: false });
   assert.deepEqual(unsigned(`Oui${FOOTER}\n`), { text: "Oui", here: true });
