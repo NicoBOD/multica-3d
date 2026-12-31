@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { draftOf, dropDraft, keepDraft, useStore } from "../public/drafts.js";
+import { draftInfo, draftOf, dropDraft, keepDraft, useStore } from "../public/drafts.js";
 
 const memory = () => {
   const m = new Map();
@@ -36,4 +36,13 @@ test("les plus anciens laissent la place, et un brouillon d'il y a plus d'un moi
   assert.equal(draftOf("vieux"), "");
   for (let i = 0; i < 70; i++) keepDraft(`t:${i}`, `texte ${i}`);
   assert.ok(Object.keys(JSON.parse(s.getItem("painel-brouillons"))).length <= 60);
+});
+
+test("un brouillon se souvient de la version qu'il modifie", () => {
+  const s = memory(), from = { revision: 3, text: "Avant" };
+  useStore(s);
+  keepDraft("ticket:1:description", "Après", from);
+  useStore(s);
+  assert.deepEqual([draftInfo("ticket:1:description").from, draftInfo("ticket:1:description").text], [from, "Après"]);
+  assert.equal(draftInfo("rien"), null);
 });

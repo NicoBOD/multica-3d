@@ -1,9 +1,9 @@
 // Changer un ticket sur place : chaque champ ouvre un choix filtrable, l'effet se voit tout de suite,
 // et « Annuler » reste proposé huit secondes. Un agent ne se lance jamais sans qu'on l'ait dit.
 import { api } from "./agent-panel.js";
-import { ended, starterOf } from "./mentions.js";
-import { ask, pick } from "./pick.js";
-import { statusClass, statusLabel, statusOptions } from "./statuses.js";
+import { starterOf } from "./mentions.js";
+import { ask, pick, typeIn } from "./pick.js";
+import { isEnded, statusClass, statusLabel, statusOptions } from "./statuses.js";
 import { PRIORITY, prio, propText } from "./ticket-view.js";
 import { plainDay, quickDays, readDay, todayIs } from "./when.js";
 
@@ -14,6 +14,28 @@ export function choices(kind, { fresh = false } = {}) {
   const list = api(`/api/catalog/options/${kind}`).then((r) => r.options).catch((e) => (kept.delete(kind), Promise.reject(e)));
   kept.set(kind, { at: Date.now(), list });
   return list;
+}
+/**
+ * Suit un champ de date jusqu'à une seule valeur : `done(date)` à Entrée, en quittant le champ ou après un choix
+ * dans le calendrier ; `done(null)` avec Échap. Au clavier, le navigateur annonce chaque chiffre qui donne
+ * une date valable (l'an 0002, puis 0020…) : ces dates-là ne comptent pas.
+ */
+export function dateOnce(input, done, { wait = 600 } = {}) {
+  const before = input.value;
+  let typed = false, over = false, timer = null;
+  const end = (value) => {
+    if (over) return;
+    over = true, clearTimeout(timer), done(value);
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") return e.preventDefault(), e.stopPropagation(), end(e.key === "Enter" ? input.value : null);
+    typed = true, clearTimeout(timer);
+  });
+  input.addEventListener("change", () => {
+    clearTimeout(timer);
+    if (!typed) timer = setTimeout(() => end(input.value), wait);
+  });
+  input.addEventListener("blur", () => end(input.value === before ? null : input.value)); // parti sans rien choisir
 }
 /** Une action de la liste autorisée du serveur (catalog-actions.mjs). */
 export const act = (name, params) => api(`/api/catalog/do/${name}`, { params, confirmed: true });
@@ -42,30 +64,46 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
   const here = () => get().issue, id = () => here().id, label = () => here().identifier;
 
   // ---------- statut ----------
+  let turn = 0; // le dernier statut demandé : un choix plus récent remplace celui qui attend encore
   async function setStatus(to, anchor) {
-    const i = here(), from = i.status, { runs } = get();
+    const i = here(), from = i.status, mine = ++turn;
     if (to === from) return;
-    const live = runs.filter((r) => r.live), around = await get().aroundReady;
+    const live = get().runs.filter((r) => r.live);
+    let { around } = get();
+    // Juste après l'ouverture, cette lecture est encore en route. On ne l'attend que si un agent peut démarrer.
+    if (!around && !isEnded(to) && (i.projectId || (i.who && i.who.type !== "member"))) {
+      anchor?.setAttribute("aria-busy", "true");
+      around = await get().aroundReady;
+      anchor?.removeAttribute("aria-busy");
+      if (mine !== turn) return;
+    }
     const go = (noStart) => change(i, { status: to }, () => act("issue-status", { id: i.id, status: to, noStart }), {
       say: `${i.identifier} : ${statusLabel(to)}.`, ...(noStart ? { back: () => act("issue-status", { id: i.id, status: from, noStart: true }) } : {}),
     });
     const starter = starterOf({ from, to, owner: i.who, parked: around?.parked, flow: around?.flow, live: live.map((r) => r.agentId) });
     if (starter) {
+      if (get()?.issue?.id !== i.id) return toast(`${i.identifier} n’a pas changé de statut : un agent allait démarrer. Rouvre la fiche pour confirmer.`, false, { ms: 8000 });
       return ask(anchor, { text: `${nameOf(starter)} va se mettre au travail`, hint: `Passer ${i.identifier} à « ${statusLabel(to)} » lance ${starter.type === "squad" ? "le chef de cette équipe" : "cet agent"}.`, choices: [
         { label: "Changer sans lancer", run: () => go(true) }, { label: "Changer et lancer", tone: "primary", run: () => go(false) },
       ] });
     }
-    if (to === "cancelled" && live.length) {
+    if (isEnded(to) && live.length) {
+      const verb = { done: "Terminer", cancelled: "Annuler" }[to] ?? `Passer à « ${statusLabel(to)} »`;
       const stop = async () => {
-        if (await go(true)) await Promise.all(live.map((r) => api(`/api/runs/${encodeURIComponent(r.id)}/cancel`, {}))).then(() => reload.soon(), (e) => toast(`Ticket annulé, mais l’agent n’a pas pu être arrêté : ${e.message}`, false));
+        if (await go(true)) await Promise.all(live.map((r) => api(`/api/runs/${encodeURIComponent(r.id)}/cancel`, {}))).then(() => reload.soon(), (e) => toast(`${i.identifier} : ${statusLabel(to)}, mais l’agent n’a pas pu être arrêté : ${e.message.replace(/^Échec : /, "")}`, false));
       };
       return ask(anchor, { text: live.length > 1 ? "Des agents travaillent encore sur ce ticket" : `${nameOf({ type: "agent", id: live[0].agentId })} travaille encore sur ce ticket`, choices: [
-        { label: "Annuler et laisser finir", run: () => go(true) }, { label: "Annuler et arrêter", tone: "danger", run: stop },
+        { label: `${verb} et laisser finir`, run: () => go(true) }, { label: `${verb} et arrêter`, tone: "danger", run: stop },
       ] });
     }
     go(true); // rien à lancer : on le dit aussi à Multica, pour ne jamais surprendre
   }
-  const status = (anchor) => pick(anchor, { title: "Statut", value: here().status, placeholder: "Filtrer les statuts…", options: statusOptions().map(([value, l]) => ({ value, label: l, html: `<i class="tk-dot ${statusClass(value)}"></i>` })), onPick: (o) => setStatus(o.value, anchor) });
+  /** Les statuts que le flux du projet permet, comme dans le tableau ; tous tant qu'il n'est pas lu. */
+  const possible = () => {
+    const allowed = get().around?.allowed;
+    return statusOptions().filter(([k]) => !allowed || allowed.includes(k) || k === here().status);
+  };
+  const status = (anchor) => pick(anchor, { title: "Statut", value: here().status, placeholder: "Filtrer les statuts…", options: possible().map(([value, l]) => ({ value, label: l, html: `<i class="tk-dot ${statusClass(value)}"></i>` })), onPick: (o) => setStatus(o.value, anchor) });
 
   // ---------- responsable ----------
   function setOwner(to, anchor) {
@@ -74,7 +112,7 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
     const send = (w, noStart) => (w ? act("issue-assign", { id: i.id, to: w.id, ...(w.type === "member" ? {} : { noStart }) }) : act("issue-unassign", { id: i.id }));
     const go = (noStart) => change(i, { who: to }, () => send(to, noStart), { say: to ? `${i.identifier} est à ${nameOf(to)}.` : `${i.identifier} n’a plus de responsable.`, ...(noStart ? { back: () => send(was, true) } : {}) });
     const parked = get().around?.parked ?? ["backlog"];
-    if (!to || to.type === "member" || parked.includes(i.status) || ended(i.status)) return go(true);
+    if (!to || to.type === "member" || parked.includes(i.status) || isEnded(i.status)) return go(true);
     ask(anchor, { text: `${nameOf(to)} va se mettre au travail`, hint: to.type === "squad" ? "Le chef de l’équipe commence dès l’attribution." : "L’agent commence dès l’attribution.", choices: [
       { label: "Attribuer sans lancer", run: () => go(true) }, { label: "Attribuer et lancer", tone: "primary", run: () => go(false) },
     ] });
@@ -125,12 +163,17 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
       free: (q) => (readDay(q, today) ? { value: readDay(q, today), label: plainDay(readDay(q, today)) } : null),
       onPick(o) {
         if (o.value !== "cal") return onPick(o.value || null);
-        const input = Object.assign(document.createElement("input"), { type: "date", value: value ?? today, className: "tk-cal" });
+        const input = Object.assign(document.createElement("input"), { type: "date", value: value ?? today, min: "1900-01-01", max: "2199-12-31", className: "tk-cal" });
         const r = anchor.getBoundingClientRect();
         input.style.left = `${r.left}px`, (input.style.top = `${r.bottom}px`);
         document.body.append(input);
-        input.addEventListener("change", () => input.value && onPick(input.value));
-        input.addEventListener("blur", () => input.remove());
+        dateOnce(input, (d) => {
+          const good = d && input.validity.valid, left = document.activeElement === input;
+          input.remove();
+          if (left && anchor.isConnected) anchor.focus({ preventScroll: true });
+          if (d !== null && !good) toast("Date incomplète : rien n’a changé.", false);
+          else if (d && d !== (value ?? null)) onPick(d);
+        });
         input.focus();
         try {
           input.showPicker();
@@ -168,14 +211,23 @@ export function createEditor({ get, render, nameOf, portrait, people, toast, und
       const on = new Set(v ?? []);
       return pick(anchor, { ...common, multi: true, value: on, options: def.options.map((o) => ({ value: o.id ?? o.name, label: o.name })), onPick: () => {}, onClose: () => JSON.stringify([...on]) !== JSON.stringify(v ?? []) && setProp(def, [...on]) });
     }
-    if (def.type === "actor") return pick(anchor, { ...common, value: v, options: [...people().filter((p) => p.type === "member").map((p) => ({ value: `member:${p.id}`, label: p.name, html: portrait(p) })), ...none], onPick: (o) => setProp(def, o.clear ? null : o.value) });
-    // Texte, nombre, lien : on tape la valeur, Entrée l'enregistre.
-    const now = Array.isArray(v) ? v.join(", ") : v ?? "", many = def.type.startsWith("multi");
-    pick(anchor, { ...common, value: now, placeholder: now ? String(now).slice(0, 60) : { number: "Un nombre…", url: "https://…" }[def.type] ?? "Écris la valeur…", options: none, free: (q) => {
-      if (!q || (def.type === "number" && !/^-?\d+([.,]\d+)?$/.test(q)) || (/url$/.test(def.type) && !/^https?:\/\/\S+$/.test(q))) return null;
-      const value = def.type === "number" ? Number(q.replace(",", ".")) : many ? q.split(",").map((x) => x.trim()).filter(Boolean) : q;
-      return { value, label: `Enregistrer « ${q} »` };
-    }, onPick: (o) => setProp(def, o.clear ? null : o.value) });
+    const idOf = (x) => (typeof x === "object" && x ? `${x.type}:${x.id}` : String(x)), members = people().filter((p) => p.type === "member").map((p) => ({ value: `member:${p.id}`, label: p.name, html: portrait(p) }));
+    if (def.type === "actor") return pick(anchor, { ...common, value: v && idOf(v), options: [...members, ...none], onPick: (o) => setProp(def, o.clear ? null : o.value) });
+    if (def.type === "multi_actor") {
+      const was = (v ?? []).map(idOf), on = new Set(was), gone = was.filter((x) => !members.some((o) => o.value === x)); // parti de l'espace, ou pas un membre
+      return pick(anchor, { ...common, multi: true, value: on, placeholder: "Chercher une personne…", options: [...members, ...gone.map((x) => ({ value: x, label: propText(def, x, nameOf) }))], onPick: () => {}, onClose: () => [...on].join() !== was.join() && setProp(def, [...on]) });
+    }
+    // Texte, nombre, lien : un champ déjà rempli. Plusieurs valeurs : une par ligne.
+    const many = def.type.startsWith("multi"), now = many ? [v ?? []].flat().join("\n") : String(v ?? "").replace(/\s*\n\s*/g, " "), kind = def.type.replace("multi_", "");
+    typeIn(anchor, { title: def.name, value: now, lines: many, placeholder: { number: "Un nombre…", url: "https://…" }[kind] ?? "Écris la valeur…", hint: many ? "Une valeur par ligne." : "",
+      read(text) {
+        const list = many ? text.split("\n").map((x) => x.trim()).filter(Boolean) : [text];
+        if (!text) return none.length ? { why: "Pour effacer la valeur, appuie sur « Vider »." } : { why: "Écris une valeur." };
+        if (kind === "number" && !/^-?\d+([.,]\d+)?$/.test(text)) return { why: "Écris un nombre, par exemple 12 ou 3,5." };
+        if (kind === "url" && !list.every((x) => /^https?:\/\/\S+$/.test(x))) return { why: "Une adresse commence par https:// ou http://, sans espace." };
+        return { value: many ? list : kind === "number" ? Number(text.replace(",", ".")) : text };
+      },
+      onSave: (x) => JSON.stringify(x) !== JSON.stringify(v ?? null) && setProp(def, x), onClear: none.length ? () => setProp(def, null) : null });
   }
   function addProp(anchor) {
     const i = here(), defs = (get().around?.properties ?? []).filter((d) => i.props[d.id] === undefined || i.props[d.id] === null || i.props[d.id] === "");

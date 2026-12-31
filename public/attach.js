@@ -32,12 +32,22 @@ export async function uploadAll(files) {
 }
 
 /**
+ * Ce qu'un collage apporte : des fichiers, ou null pour laisser coller le texte. Un tableur met les deux, le
+ * texte des cellules et leur image ; une capture d'écran n'a pas de texte, un fichier copié n'a que son nom.
+ */
+export function pasted(files, text = "") {
+  const words = text.trim();
+  return files.length && !(words && files.every((f) => /^image\.\w+$/.test(f.name) && f.name !== words)) ? files : null;
+}
+
+/**
  * Une petite réserve de fichiers reliée à une zone : bouton trombone, collage, glisser-déposer.
- * `tray` reçoit les vignettes ; `drop` est la surface où l'on peut lâcher un fichier.
+ * `tray` reçoit les vignettes ; `drop` est la surface où l'on peut lâcher un fichier. Si elle dure plus que la
+ * réserve (la fiche passe d'un ticket à l'autre), appeler `stop()`.
  */
 export function createTray({ tray, field, drop, toast, onChange = () => {} }) {
   let files = [];
-  const urls = new Map();
+  const urls = new Map(), alive = new AbortController();
   const input = Object.assign(document.createElement("input"), { type: "file", multiple: true, hidden: true });
   tray.after(input);
   function draw() {
@@ -61,21 +71,26 @@ export function createTray({ tray, field, drop, toast, onChange = () => {} }) {
   });
   // Une capture collée n'a pas de nom utile : on lui donne la date.
   field?.addEventListener("paste", (e) => {
-    const got = [...(e.clipboardData?.files ?? [])];
-    if (!got.length) return;
+    const got = pasted([...(e.clipboardData?.files ?? [])], e.clipboardData?.getData("text/plain"));
+    if (!got) return;
     e.preventDefault();
     const day = new Date().toLocaleString("sv-SE").replace(/[: ]/g, "-");
     add(got.map((f, k) => (/^image\.\w+$/.test(f.name) ? new File([f], `capture-${day}${k ? `-${k + 1}` : ""}.${f.name.split(".").at(-1)}`, { type: f.type, lastModified: f.lastModified }) : f)));
   });
   if (drop) {
     let depth = 0;
-    const has = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files"), show = (on) => drop.classList.toggle("dropping", on);
-    drop.addEventListener("dragenter", (e) => has(e) && (e.preventDefault(), depth++, show(true)));
-    drop.addEventListener("dragover", (e) => has(e) && e.preventDefault());
-    drop.addEventListener("dragleave", (e) => has(e) && --depth <= 0 && ((depth = 0), show(false)));
-    drop.addEventListener("drop", (e) => {
-      if (!has(e)) return;
-      e.preventDefault();
+    const show = (on) => drop.classList.toggle("dropping", on);
+    // Une zone peut en contenir une autre (la description, dans la fiche) : le fichier va à la plus proche, seule.
+    const on = (type, fn) => drop.addEventListener(type, (e) => {
+      if (![...(e.dataTransfer?.types ?? [])].includes("Files")) return;
+      e.stopPropagation();
+      if (type !== "dragleave") e.preventDefault();
+      fn(e);
+    }, { signal: alive.signal });
+    on("dragenter", () => (depth++, show(true)));
+    on("dragover", () => {});
+    on("dragleave", () => --depth <= 0 && ((depth = 0), show(false)));
+    on("drop", (e) => {
       (depth = 0), show(false);
       add(e.dataTransfer.files);
       field?.focus();
@@ -89,6 +104,11 @@ export function createTray({ tray, field, drop, toast, onChange = () => {} }) {
     set(list) {
       files = list;
       draw();
+    },
+    stop() {
+      alive.abort(), drop?.classList.remove("dropping");
+      for (const u of urls.values()) URL.revokeObjectURL(u);
+      urls.clear();
     },
   };
 }
