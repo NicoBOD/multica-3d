@@ -897,7 +897,7 @@ function onScheduleStart(scheduleId) {
   const s = snapshot?.schedules.find((x) => x.id === scheduleId);
   if (s?.agentId) markStarting(s.agentId, `⏰ ${s.title}`);
 }
-const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: () => (broadcast(), void refreshSoon()), initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key });
+const meetings = createMeetings({ multica, file: MEETING_FILE, onStart, onChange: () => (broadcast(), void refreshSoon()), initial: DEMO ? demoMeetings() : [], nameOf, tz: TIMEZONE, categoryOf: (key) => statuses.list().find((s) => s.key === key)?.category ?? key, busy: () => (snapshot?.agents ?? []).flatMap((a) => a.work.map((w) => w.issue?.id)) });
 await meetings.load();
 const history = createHistory({ multica, redact: mask, getSnapshot: () => snapshot, today, calm: () => !presence.watched });
 const board = createBoard({ multica, clean: mask, onChange: refreshSoon });

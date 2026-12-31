@@ -211,7 +211,7 @@ body.replaying #stage:has(#nav-pad:not([hidden])) { --pad: 164px; }
 .fm-sub p { max-width: 74ch; margin-top: 3px; font-size: 1.0625rem; line-height: 1.5; text-wrap: pretty; }
 .fm-sub .fm-note { color: var(--muted); font-size: var(--sm); }
 .fm-ctl, .fm-keys { display: flex; align-items: center; gap: 8px; }
-.meet-see { display: flex; gap: 6px; margin: 8px 0; }
+.meet-see { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .mn-text { max-height: 58vh; overflow-y: auto; padding-right: 8px; font-size: var(--sm); }
 .mn-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 body.replaying .alarm, body.replaying #updated { visibility: hidden; } /* l’agenda à venir n’a pas de sens dans le passé */

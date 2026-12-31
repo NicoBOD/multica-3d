@@ -10,7 +10,7 @@ const id = (n) => `a0000000-0000-4000-8000-00000000000${n}`, [A, B, C] = [1, 2, 
 const NAMES = { [A]: "Alma", [B]: "Bilal", [C]: "Chloé" };
 
 /** Des réunions rangées dans un dossier d'essai, une commande simulée, et ce qui s'est passé. */
-async function room(t, answers = {}, { initial = [], categoryOf } = {}) {
+async function room(t, answers = {}, { initial = [], categoryOf, busy } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "reunions-")), calls = [], started = [];
   t.after(() => clear(dir));
   t.mock.method(console, "error", () => {});
@@ -18,7 +18,7 @@ async function room(t, answers = {}, { initial = [], categoryOf } = {}) {
     calls.push(args.join(" "));
     return (answers[args.slice(0, 3).join(" ")] ?? answers[args.slice(0, 2).join(" ")] ?? (() => ({ id: M, identifier: "TEST-1" })))(args);
   };
-  const meetings = createMeetings({ multica, file: join(dir, "m.json"), onStart: (a) => started.push(NAMES[a]), nameOf: (a) => NAMES[a] ?? null, initial, ...(categoryOf ? { categoryOf } : {}) });
+  const meetings = createMeetings({ multica, file: join(dir, "m.json"), onStart: (a) => started.push(NAMES[a]), nameOf: (a) => NAMES[a] ?? null, initial, ...(categoryOf ? { categoryOf } : {}), ...(busy ? { busy } : {}) });
   await meetings.load();
   const texts = [];
   const ask = async (method, path, body = {}) => {
@@ -92,6 +92,23 @@ test("ouverte d'après la catégorie du statut, et tant que ça bouge ; finie, e
   const still = await room(t, { "issue get": () => ({ status: "todo", updated_at: old }) }, { initial: [open({ createdAt: old })] });
   await still.meetings.refresh();
   assert.equal(still.meetings.active().length, 0);
+});
+
+test("rangée après deux jours, une réunion que les agents reprennent revient dans les ouvertes (#137)", async (t) => {
+  const old = new Date(Date.now() - 5 * 86400_000).toISOString();
+  let live = [], issue = { status: "in_progress", updated_at: old };
+  const r = await room(t, { "issue get": () => issue }, { initial: [open({ createdAt: old })], busy: () => live });
+  await r.meetings.refresh();
+  assert.equal(r.meetings.active().length, 0);
+  await r.meetings.refresh();
+  assert.equal(r.calls.length, 1, "rangée, elle n'est plus relue");
+  live = [undefined, M];
+  await r.meetings.refresh();
+  assert.equal(r.meetings.active()[0]?.status, "in_progress", "même si le ticket n'a pas encore bougé");
+  await r.ask("POST", `/${M}/end`);
+  issue = { status: "done", updated_at: old };
+  await r.meetings.refresh();
+  assert.equal(r.meetings.active().length, 0, "un agent qui répond dans un ticket terminé ne la rouvre pas");
 });
 
 test("un ticket supprimé dans Multica finit par être rangé ; une panne ne range rien", async (t) => {
