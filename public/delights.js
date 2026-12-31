@@ -81,6 +81,14 @@ export function createDelights(ctx) {
     tell("chat", detail);
     return detail;
   }
+  /** Va voir un chat, de près. Faux s'il n'est pas là. */
+  function visit(id) {
+    const c = cats.get(id);
+    if (!c) return false;
+    const { x, y, z } = c.pos;
+    ctx.look([x, y + 0.3, z], [x + 3, y + 5, z + 5], y < ctx.elev / 2);
+    return true;
+  }
   /** Le chat du bâtiment va dormir au bord du bureau d'un agent au travail. force = tout de suite. */
   function nap(force = false) {
     const s = ctx.sites().find((s) => cats.get(`bureau:${s.key}`)), id = s && `bureau:${s.key}`, c = id && cats.get(id);
@@ -196,6 +204,7 @@ export function createDelights(ctx) {
     courier,
     catUnder,
     pet,
+    visit,
     nap: () => nap(true),
     nameOf,
     /** Chat survolé, ou choisi (sa fiche est ouverte) : son nom s'affiche. */

@@ -100,17 +100,10 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
     timer = setTimeout(() => (shown() ? loadTalk() : next()), wait);
   }
   window.addEventListener("multica:direct", ({ detail: d }) => {
-    if (d.type === "chat" && d.action === "done" && !(shown() && d.sessionId === current)) return announce(d);
     if (el.hidden) return;
     const here = d.sessionId ? d.sessionId === current : d.runId && d.runId === talk?.pending?.runId;
     if (here && ["chat", "run", "steps"].includes(d.type)) clearTimeout(soon), (soon = setTimeout(loadTalk, 250));
   });
-  /** Une réponse est arrivée ailleurs qu'à l'écran. */
-  async function announce(d) {
-    if (!getAuth().auth) return;
-    const id = d.agentId ?? sessions?.find((s) => s.id === d.sessionId)?.agentId ?? (await api("/api/chat").catch(() => null))?.sessions?.find((s) => s.id === d.sessionId)?.agentId, who = agent(id);
-    if (who) toast(`${who.name} t’a répondu.`, true, { action: { label: "Lire", run: () => show(id, d.sessionId) } });
-  }
 
   // ---------- affichage ----------
   const option = (a) => `<option value="${a.id}">${esc(a.name)}${offNote(a)}</option>`;
@@ -305,6 +298,8 @@ export function createChat(el, { api, getData, getAuth, login, toast, onTicket, 
     get open() {
       return !el.hidden;
     },
+    /** Cette discussion est-elle sous les yeux ? */
+    reading: (id) => shown() && id === current,
     /** Connexion ouverte ou fermée : la bulle se relit. */
     authChanged: () => el.hidden || show(agentId, current),
   };

@@ -28,12 +28,13 @@ export function openedPlace(place) {
   const [section, id] = String(place ?? "").split("/");
   if (KIND[section] && id) opened({ kind: KIND[section], id });
 }
-/** Titres lus par le serveur ; ce qu'il n'a pas retrouvé quitte la liste (complete = il a bien tout cherché). */
-export function named({ issues = [], docs = [], projects = [] }, asked = []) {
+/** Titres lus par le serveur ; ce qu'il n'a pas retrouvé quitte la liste, sauf les sortes qu'il n'a pas pu lire (missing). */
+export function named({ issues = [], docs = [], projects = [], missing = [] }, asked = []) {
+  const unread = missing.map((k) => ({ issues: "issue", docs: "doc", projects: "project" })[k]);
   const found = [...issues.map((x) => ({ kind: "issue", ...x })), ...docs.map((x) => ({ kind: "doc", ...x })), ...projects.map((x) => ({ kind: "project", ...x }))];
   write(recents().flatMap((r) => {
     const hit = found.find((x) => same(x, r));
-    return hit ? [{ kind: r.kind, id: hit.id, key: hit.key, title: hit.title }] : asked.some((a) => same(a, r)) ? [] : [r];
+    return hit ? [{ kind: r.kind, id: hit.id, key: hit.key, title: hit.title }] : asked.some((a) => same(a, r)) && !unread.includes(r.kind) ? [] : [r];
   }));
 }
 export const forget = () => write([]);

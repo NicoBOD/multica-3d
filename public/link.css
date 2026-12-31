@@ -1,6 +1,6 @@
 /* La liaison avec Multica : le bandeau « ne répond plus », et la bulle de discussion. */
 #health {
-  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100% - 28px));
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 44; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100% - 28px));
   padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--sm);
 }
 #health[hidden] { display: none; }
@@ -15,7 +15,7 @@
 
 /* ---------- discuter avec un agent ---------- */
 #chat {
-  position: absolute; right: 14px; bottom: 14px; z-index: 45; display: flex; flex-direction: column; width: min(400px, calc(100% - 28px)); height: min(600px, calc(100% - 28px));
+  position: absolute; right: 14px; bottom: 14px; z-index: 43; display: flex; flex-direction: column; width: min(400px, calc(100% - 28px)); height: min(600px, calc(100% - 28px));
   border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); overflow: hidden;
 }
 #chat[hidden] { display: none; }

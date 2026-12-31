@@ -27,7 +27,7 @@ export function money(v) {
 /** Équivalent au tarif public d'un total, ou null quand aucun modèle n'a de tarif connu. */
 export const costOf = (t) => (t?.priced ? money(t.cost) : null);
 
-export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
+export function createUsage({ getData, getAuth, login, onAgent, onChange, say = () => {} }) {
   const dlg = document.createElement("dialog");
   dlg.className = "u-dlg";
   dlg.setAttribute("aria-label", "Consommation des agents");
@@ -37,6 +37,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
   async function load(force = false) {
     if (!canSee(getAuth()) || (!force && Date.now() - at < 5 * 60_000)) return;
     at = Date.now();
+    const first = !data;
     try {
       data = await api("/api/usage");
       error = "";
@@ -46,7 +47,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
     clearTimeout(timer);
     // Première lecture du mois : elle dure quelques minutes, on suit son avancée.
     if (data?.reading) timer = setTimeout(() => load(true), 12_000);
-    if (dlg.open) render();
+    if (dlg.open) render(), first && data && say("Lecture terminée.");
     onChange();
   }
 
@@ -60,8 +61,9 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
       return { d, n: i + 1, t: data.days[d] };
     });
     const max = Math.max(1, ...days.map((x) => x.t?.tokens ?? 0));
+    const some = days.some((x) => x.t?.tokens);
     const top = days.reduce((m, x) => ((x.t?.tokens ?? 0) > (m.t?.tokens ?? 0) ? x : m), days[0]);
-    return `<figure class="u-chart"><figcaption>Jetons par jour <span class="muted">maximum : ${short(max)} le ${top.n}</span></figcaption>
+    return `<figure class="u-chart"><figcaption>Jetons par jour <span class="muted">${some ? `maximum : ${short(max)} le ${top.n}` : "aucun jeton mesuré ce mois-ci"}</span></figcaption>
       <div class="u-bars">${days.map((x) => {
         const tip = `${new Date(`${x.d}T12:00:00Z`).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })} : ${x.t ? `${short(x.t.tokens)} jetons, ${plural(x.t.runs, "exécution")}${costOf(x.t) ? `, environ ${costOf(x.t)}` : ""}` : "rien de mesuré"}`;
         return `<button type="button" data-tip="${esc(tip)}" aria-label="${esc(tip)}"><i style="height:${x.t ? Math.max(2, (x.t.tokens / max) * 100) : 0}%"></i><span>${x.n === 1 || x.n % 5 === 0 || x.n === last ? x.n : ""}</span></button>`;
@@ -73,7 +75,7 @@ export function createUsage({ getData, getAuth, login, onAgent, onChange }) {
   function draw() {
     const head = `<header><h2>Consommation${data ? ` : ${monthName()}` : ""}</h2><button type="button" class="close" data-u="close" aria-label="Fermer">${icon("x")}</button></header>`;
     if (!data) {
-      dlg.innerHTML = `${head}<p class="${error ? "error" : "muted"}">${error ? esc(error) : "Lecture en cours…"}</p>`;
+      dlg.innerHTML = `${head}<p class="${error ? "error" : "muted"}" role="${error ? "alert" : "status"}">${error ? esc(error) : "Lecture en cours…"}</p>`;
       return;
     }
     const { all } = data, m = all.month, agents = new Map((getData()?.agents ?? []).map((a) => [a.id, a]));

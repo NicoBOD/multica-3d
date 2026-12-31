@@ -117,7 +117,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     if (el.querySelector(".h-wrap")) return;
     drawn = {};
     el.innerHTML = `<div class="h-wrap"><div class="h-top"><div class="h-tabs" data-part="tabs"></div><input class="h-search" aria-label="Filtrer l’historique" /><button type="button" data-h="reload" title="Relire depuis Multica">${icon("refresh-cw")} Actualiser</button></div>
-      ${["sum", "chips", "bulk", "found"].map((p) => `<div class="h-part" data-part="${p}"></div>`).join("")}<p class="muted" data-part="note" role="status"></p><div class="h-list" data-part="list"></div><div class="h-part" data-part="more"></div></div>`;
+      ${["sum", "chips", "bulk", "found"].map((p) => `<div class="h-part" data-part="${p}"></div>`).join("")}<p class="muted" data-part="note" role="status"></p><p class="sr-only" data-part="said" role="status"></p><div class="h-list" data-part="list"></div><div class="h-part" data-part="more"></div></div>`;
     el.querySelector(".h-search").value = q;
   }
   function put(part, html) {
@@ -244,6 +244,7 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
       put("bulk", bulk());
       put("found", banner());
       put("note", st?.error ? `<span class="error">Lecture impossible : ${esc(st.error)}</span>` : busy && st ? "Actualisation…" : "");
+      put("said", said(rows.length, st, busy, hunt));
       put("list", list(rows, st, busy, hunt));
       put("more", next(rows.length, st, busy, hunt));
       for (const box of el.querySelectorAll(".h-sel")) (box.checked = selected.has(box.dataset.sel)), box.closest(".h-row").classList.toggle("sel", box.checked);
@@ -255,6 +256,12 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     if (busy && !st?.items.length) return `<p class="muted">Lecture de Multica… (la première lecture des exécutions peut prendre environ 20 s)</p>`;
     if (st?.error && !st.items.length) return "";
     return `<p class="muted">${filter !== "all" || want ? "Aucun résultat avec ce filtre." : hunt ? "Aucun ticket ne correspond à cette recherche." : EMPTY[tab]}</p>`;
+  }
+  /** Ce qu'un lecteur d'écran entend quand la liste change ; « Actualisation… » et les échecs se disent au-dessus. */
+  function said(n, st, busy, hunt) {
+    if (busy && !st) return "Lecture de Multica…";
+    if (busy || hunt?.loading || st?.error) return "";
+    return !hunt && !want && filter === "all" ? "Lecture terminée." : n ? plural(n, "résultat") : "Aucun résultat.";
   }
   /** Le bouton du bas : d'abord les lignes déjà lues, puis ce que Multica a de plus ancien. */
   function next(n, st, busy, hunt) {

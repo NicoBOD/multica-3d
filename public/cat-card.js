@@ -19,7 +19,7 @@ export function createCatCard({ getName, names, muslim, pet, onChoose, mayWrite,
   el.className = "spot-menu cat-card", el.hidden = true;
   el.setAttribute("aria-label", "Fiche du chat");
   document.body.appendChild(el);
-  let id = null;
+  let id = null, back = null; // back : ce qui avait la main, quand la fiche s'ouvre sans la souris
 
   function render() {
     const name = getName(id), may = mayWrite();
@@ -32,6 +32,8 @@ export function createCatCard({ getName, names, muslim, pet, onChoose, mayWrite,
   function close() {
     if (el.hidden) return;
     el.hidden = true, (id = null), onChoose(null);
+    if (back?.isConnected) back.focus({ preventScroll: true });
+    back = null;
   }
   el.addEventListener("click", (e) => {
     const act = e.target.closest("[data-c]")?.dataset.c;
@@ -61,13 +63,14 @@ export function createCatCard({ getName, names, muslim, pet, onChoose, mayWrite,
     get open() {
       return !el.hidden;
     },
-    /** Ouvre la fiche près du clic, sans jamais cacher le chat. */
-    show(cat, x, y, size = 40) {
+    /** Ouvre la fiche près du clic, sans jamais cacher le chat. focus : elle prend la main (ouverte au clavier). */
+    show(cat, x, y, size = 40, focus = false) {
       if (id !== cat || el.hidden) (id = cat), render();
       el.hidden = false, onChoose(cat);
       const r = el.getBoundingClientRect(), gap = Math.min(innerWidth * 0.3, 24 + size * 1.7);
       el.style.left = `${x + gap + r.width > innerWidth - 10 ? Math.max(10, x - r.width - gap) : x + gap}px`;
       el.style.top = `${Math.max(10, Math.min(y - r.height / 2, innerHeight - r.height - 10))}px`;
+      if (focus) (back = document.activeElement), el.querySelector("input, [data-c=pet]").focus();
     },
   };
 }

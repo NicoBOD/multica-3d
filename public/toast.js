@@ -17,12 +17,13 @@ export function createToast(page = document) {
   box.popover = "manual"; // au-dessus de tout, comme les explications (tips.js)
   box.setAttribute("aria-live", "polite");
   box.addEventListener("click", (e) => e.stopPropagation()); // la fenêtre qui le porte n'y voit pas un clic à elle
-  page.body.append(box);
+  const quiet = Object.assign(page.createElement("p"), { className: "sr-only" });
+  box.append(quiet), page.body.append(box);
   let shown = [];
 
   /** Une fenêtre ouverte cache et éteint tout ce qui est dehors : les messages y entrent, et la quittent avec elle. */
-  function settle() {
-    if (!shown.length) return watch.disconnect();
+  function settle(needed = shown.length) {
+    if (!needed) return watch.disconnect();
     const room = [...page.querySelectorAll("dialog[open]")].at(-1) ?? page.body;
     if (box.parentElement === room) return;
     room.append(box);
@@ -30,11 +31,11 @@ export function createToast(page = document) {
     watch.disconnect();
     if (room !== page.body) watch.observe(room, { childList: true }); // une fenêtre qui se redessine les effacerait
   }
-  const watch = new MutationObserver(settle);
+  const watch = new MutationObserver(() => settle());
   for (const type of ["toggle", "close"]) page.addEventListener(type, () => shown.length && settle(), true);
 
   /** action = { label, run } ajoute un bouton ; ms = durée ; news : une annonce, que personne n'a demandée. Rend une fonction qui retire le message. */
-  return function toast(text, ok = true, { action = null, ms = null, news = false } = {}) {
+  function toast(text, ok = true, { action = null, ms = null, news = false } = {}) {
     const el = page.createElement("div"), one = { el, text, ok, action, news };
     one.close = () => (clearTimeout(one.timer), el.remove(), (shown = shown.filter((x) => x !== one)), void settle());
     el.className = `toast ${ok ? "" : "bad"}`;
@@ -53,5 +54,8 @@ export function createToast(page = document) {
     one.timer = setTimeout(one.close, ms ?? Math.max(action ? 8000 : 0, readingTime(text, ok)));
     for (const x of overflow(shown, matchMedia("(max-width: 560px)").matches ? 2 : 4)) x.close();
     return one.close;
-  };
+  }
+  /** Une phrase pour les lecteurs d'écran seulement, dite dans une zone qui existait déjà : posée avec son texte, elle ne serait pas toujours lue. */
+  toast.say = (text) => (settle(true), (quiet.textContent = ""), void setTimeout(() => (quiet.textContent = text), 100));
+  return toast;
 }

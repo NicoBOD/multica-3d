@@ -1030,10 +1030,11 @@ export function createExplore(el, { getData, getAuth, login, toast, onAgent, onS
       error = e.message;
       listEl.innerHTML = `<div class="x-empty"><p class="error">${esc(error)}</p></div>`;
     }
-    return catalog;
+    return error ? null : catalog;
   }
 
   return {
+    /** Lit le menu ; rend null quand la lecture a raté. */
     load,
     /** Affiche la vue, à la rubrique demandée (« tickets/<id>/<onglet> ») ou là où on l'avait laissée. */
     async show(place) {

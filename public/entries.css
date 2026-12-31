@@ -50,9 +50,10 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
 .asking [data-tip]:hover, .tip-lit { outline: 2px solid #c8921f; outline-offset: 1px; }
 
 /* ---------- place qui manque ---------- */
-@media (max-width: 1480px) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
+/* Seuils en rem : une police agrandie dans le navigateur replie la barre plus tôt, au lieu de pousser Réglages hors de l'écran. */
+@media (max-width: 92.5rem) { .brand h1 { display: none; } .brand { margin-right: 8px; } }
 /* Le nom sous l'icône, partout dans la barre. */
-@media (max-width: 1290px) {
+@media (max-width: 80.625rem) {
   .topbar { gap: 2px; height: 58px; }
   [data-world="islam"] .topbar { height: 68px; }
   .topbar > button, .drop > button, .settings > summary, .views button { flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 3px 8px; font-size: 0.6875rem; line-height: 1.25; }
@@ -60,8 +61,10 @@ dialog .ask-bar { position: fixed; left: 50%; top: 6px; z-index: 89; translate: 
   .topbar .count-badge { position: absolute; top: 1px; left: calc(50% + 6px); min-width: 16px; padding: 0 4px; font-size: 0.6875rem; line-height: 16px; }
 }
 .topbar .short { display: none; }
-@media (max-width: 900px) { .topbar .long { display: none; } .topbar .short { display: inline; } }
-@media (max-width: 720px) { .brand { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
+@media (max-width: 56.25rem) { .topbar .long { display: none; } .topbar .short { display: inline; } }
+@media (max-width: 45rem) { .brand { display: none; } .topbar > button, .drop > button, .settings > summary, .views button { padding: 3px 5px; } }
+/* Encore plus serré (petite fenêtre, ou grande police) : les outils gardent leur nom pour les lecteurs d'écran seulement. */
+@media (min-width: 561px) and (max-width: 40rem) { .topbar { gap: 0; padding-inline: 6px; } .topbar :is(.views, .drop) { gap: 0; } :is(.topbar > button, .drop > button, .settings > summary, .views button) { min-width: 36px; padding-inline: 4px !important; } :is(.topbar > button, .drop > button, .settings > summary) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 560px) {
   /* Les outils en haut, les entrées en bas, sous le pouce. */
   .topbar { justify-content: space-between; height: auto; padding: max(4px, env(safe-area-inset-top)) 6px 4px; }

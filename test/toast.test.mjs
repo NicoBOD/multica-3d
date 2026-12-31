@@ -25,8 +25,8 @@ const { createFeed } = await import("../public/extras.js");
 function setup(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const heard = {}, page = { body: node(), open: [], createElement: node, querySelectorAll: () => page.open, addEventListener: (type, f) => (heard[type] = f) };
-  const toast = createToast(page), box = page.body.children[0];
-  return { page, toast, box, heard, texts: () => box.children.map((x) => x.textContent) };
+  const toast = createToast(page), box = page.body.children[0], list = () => box.children.filter((x) => x.className.startsWith("toast"));
+  return { page, toast, box, heard, list, texts: () => list().map((x) => x.textContent) };
 }
 
 test("messages : ils entrent dans la fenêtre ouverte, et en sortent quand elle se ferme (#147)", (t) => {
@@ -58,13 +58,13 @@ test("messages : une rafale d'annonces ne chasse ni un échec, ni un « Annuler 
 });
 
 test("messages : un échec reste le temps d'être lu, un appui le ferme, le même ne s'empile pas (#148)", (t) => {
-  const { toast, box, texts } = setup(t), long = "mot ".repeat(50);
+  const { toast, list, texts } = setup(t), long = "mot ".repeat(50);
   assert.ok(readingTime("Échec.", false) >= 8000 && readingTime(long, false) >= 12_000 && readingTime("Fait.") === 4000);
   toast("Échec.", false), toast("Échec.", false), toast("Fait.");
   assert.deepEqual(texts(), ["Échec.", "Fait."]);
   t.mock.timers.tick(4100);
   assert.deepEqual(texts(), ["Échec."]);
-  box.children[0].click();
+  list()[0].click();
   assert.deepEqual(texts(), []);
 });
 
