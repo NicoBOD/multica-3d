@@ -276,7 +276,7 @@ export function createAgentPanel(el, { getAgent, onClose, onAuthChange, onChange
                 <div><b>${esc(i.identifier)}</b> ${esc(i.title)}</div>
                 <div class="issue-actions">
                   <select data-act="status" data-issue="${i.id}" data-label="${esc(i.identifier)}" aria-label="Statut de ${esc(i.identifier)}">
-                    ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${l}</option>`).join("")}
+                    ${statusOptions().map(([k, l]) => `<option value="${k}" ${k === i.status ? "selected" : ""}>${esc(l)}</option>`).join("")}
                   </select>
                   <button type="button" data-act="instruct" data-issue="${i.id}">${icon("message-circle")} Donner une consigne</button>
                   <button type="button" data-act="rerun" data-issue="${i.id}" data-label="${esc(i.identifier)}">${icon("repeat-2")} Relancer</button>

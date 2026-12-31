@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 import { createStatuses } from "../statuses.mjs";
 import { createManage } from "../manage.mjs";
 import { isOpenStatus, setStatuses, statusClass, statusLabel, statusOptions } from "../public/statuses.js";
@@ -59,4 +60,18 @@ test("libellés : français pour la base, nom de Multica pour les autres", () =>
   assert.equal(isOpenStatus("revue_securite"), true);
   assert.equal(isOpenStatus("ancien"), false);
   assert.ok(statusOptions().some(([k, l]) => k === "revue_securite" && l === "Revue sécurité"));
+});
+
+test("un nom de statut avec une balise n'est jamais posé tel quel dans la page", async () => {
+  setStatuses([{ key: "piege", name: "<img src=x onerror=alert(1)>", category: "todo" }]);
+  assert.equal(statusLabel("piege"), "<img src=x onerror=alert(1)>", "le nom arrive entier : c'est l'affichage qui l'échappe");
+  setStatuses([]);
+  const dir = new URL("../public/", import.meta.url);
+  for (const f of (await readdir(dir)).filter((n) => n.endsWith(".js") && n !== "statuses.js")) {
+    for (const line of (await readFile(new URL(f, dir), "utf8")).split("\n")) {
+      if (!/<(?:option|span|small|div)\b/.test(line)) continue;
+      assert.doesNotMatch(line, /\$\{statusLabel\(/, f);
+      if (line.includes("statusOptions()")) assert.doesNotMatch(line, /\$\{l(?:abel)?\}\s*</, f);
+    }
+  }
 });
