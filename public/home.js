@@ -6,6 +6,8 @@ import { icon } from "./icons.js";
 import { layout } from "./layouts.js";
 import { LOCALE, TZ } from "./locale.js";
 import { canSee } from "./readonly.js";
+import { dropDraft, keepDraft } from "./drafts.js";
+import { bindDraft } from "./sender.js";
 import { KINDS, ago, saysOf, titleOf } from "./todo.js";
 import { FAILED, activeWork, lastDone, workTitle } from "./work.js";
 
@@ -91,15 +93,17 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
     draw();
   }
 
-  // La demande : gardée tant qu'elle n'est pas devenue un ticket.
+  // La demande : gardée sur ce navigateur tant qu'elle n'est pas devenue un ticket.
   const form = $(".hm-ask"), field = form.querySelector("textarea"), go = form.querySelector("button");
   const fit = () => ((go.disabled = !field.value.trim()), (field.style.height = "auto"), (field.style.height = `${Math.min(field.scrollHeight + 2, 220)}px`));
+  bindDraft(field, "accueil:demande");
   field.addEventListener("input", fit);
   field.addEventListener("keydown", (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), form.requestSubmit()));
   /** Une demande prête se pose dans le champ, à compléter. Un texte déjà écrit n'est pas perdu : elle vient à la ligne. */
   function idea(text) {
     const was = field.value.trimEnd(), mine = layout().asks.some((t) => t.trim() === was.trim());
     field.value = was && !mine ? `${was}\n${text}` : text;
+    keepDraft("accueil:demande", field.value);
     fit();
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
@@ -107,7 +111,7 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = field.value.trim();
-    if (text) onAsk(text, () => field.value.trim() === text && ((field.value = ""), fit()));
+    if (text) onAsk(text, () => field.value.trim() === text && ((field.value = ""), dropDraft("accueil:demande"), fit()));
   });
 
   el.addEventListener("click", (e) => {
@@ -134,7 +138,7 @@ export function createHome(el, { getData, getAuth, login, onTodo, onAgent, onIss
   setInterval(() => (draw(), read()), 60_000);
 
   return {
-    show: () => ((shown = true), draw(), read()),
+    show: () => ((shown = true), draw(), fit(), read()),
     hide: () => (shown = false),
     update: () => (draw(), read()),
     /** La liste d'« À toi de jouer », telle que son panneau la montre. */
