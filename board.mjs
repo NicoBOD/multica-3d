@@ -7,6 +7,8 @@
 //   GET  /api/board/view/<id>               → tickets d'une vue enregistrée, triés par Multica
 //   POST /api/board/move { id, set, before, after, place, noStart }
 
+import { within } from "./rhythm.mjs";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f-]{20,30}$/i;
 const KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -201,7 +203,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     readAt = start;
     if (ended) await unblock();
     // Un ticket supprimé ailleurs ne figure dans aucune lecture partielle : seul le compte le trahit.
-    if (over || start - countAt < COUNT) return;
+    if (over || within(countAt, COUNT, start)) return;
     countAt = start;
     const count = async () => Number((await multica(["issue", "list", "--include-closed", "--limit", "1", "--fields", "id"]))?.total);
     const all = await count();
@@ -231,13 +233,13 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
   function refresh(force = false, soon = false) {
     if (!force) {
       if (busy && !soon) return busy;
-      if (fullAt && now() - readAt < (soon ? SOON : FRESH)) return Promise.resolve();
+      if (fullAt && within(readAt, soon ? SOON : FRESH, now())) return Promise.resolve();
     }
     const before = busy;
     const job = (async () => {
       await before?.catch(() => {});
       if (force) metaAt = 0;
-      await (force || !fullAt || now() - fullAt > FULL ? readAll() : readNew());
+      await (force || !fullAt || !within(fullAt, FULL, now()) ? readAll() : readNew());
     })();
     busy = job;
     const free = () => { if (busy === job) busy = null; };
@@ -368,7 +370,7 @@ export function createBoard({ multica, clean = String, onChange = () => {}, now 
     }
     // Statuts, flux et projets seuls : de quoi prévenir qu'un agent va démarrer, sans lire les tickets.
     if (path === "/api/board/meta" && req.method === "GET") {
-      if (!meta || now() - metaAt > META) await readMeta();
+      if (!meta || !within(metaAt, META, now())) await readMeta();
       return send(res, 200, { meta }), true;
     }
     const v = /^\/api\/board\/view\/([^/]+)$/.exec(path);

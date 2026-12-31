@@ -62,11 +62,11 @@ test("accueil : les dernières fins, une fois par ticket, la plus récente d'abo
 });
 
 // ---------- service worker ----------
-async function worker() {
+async function worker(pushManager = {}) {
   const on = {}, store = new Map(), shown = [], w = { net: async () => new Response("") , store, shown };
   const cache = { put: async (k, r) => void store.set(k, r), match: async (k) => store.get(k)?.clone() };
-  const self = { addEventListener: (k, f) => (on[k] = f), skipWaiting() {}, registration: { showNotification: async (...a) => void shown.push(a), pushManager: {} } };
-  vm.runInNewContext(await read("public/sw.js"), { self, caches: { open: async () => cache, keys: async () => [] }, clients: {}, location: { origin: "https://b.test" }, URL, Response, setTimeout: () => 0, fetch: (r) => w.net(r), Promise });
+  const self = { addEventListener: (k, f) => (on[k] = f), skipWaiting() {}, registration: { showNotification: async (...a) => void shown.push(a), pushManager } };
+  vm.runInNewContext(await read("public/sw.js"), { self, caches: { open: async () => cache, keys: async () => [] }, clients: {}, location: { origin: "https://b.test" }, URL, Response, setTimeout: () => 0, fetch: (...a) => w.net(...a), Promise });
   w.get = async (path, { mode = "cors", method = "GET", headers = {}, origin = "https://b.test" } = {}) => {
     let answer = null;
     const waits = [];
@@ -74,6 +74,11 @@ async function worker() {
     const res = answer && (await answer);
     await Promise.all(waits);
     return res && res.text();
+  };
+  w.moved = async (e) => {
+    const waits = [];
+    on.pushsubscriptionchange({ ...e, waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
   };
   w.push = async (data) => {
     const waits = [];
@@ -118,6 +123,12 @@ test("service worker : la page de connexion n'est jamais gardée à la place du 
   assert.equal(await w.get("/", nav), "connexion", "session finie : la connexion s'affiche");
   w.net = async () => page("relais en panne", "text/html", 502);
   assert.equal(await w.get("/", nav), app);
+  // Ses fichiers aussi : sans eux, la page reste vide (#163).
+  w.net = async () => page("console.log(1)", "text/javascript");
+  await w.get("/app.js");
+  w.net = async () => page("relais en panne", "text/html", 503);
+  assert.deepEqual([await w.get("/app.js"), await w.get("/jamais-vu.js")], ["console.log(1)", "relais en panne"]);
+  w.store.delete("/app.js");
   w.net = async () => page("refusé", "text/plain", 401);
   await w.get("/app.js");
   assert.deepEqual([...w.store.keys()], ["/"], "un refus ne se garde pas");
@@ -127,6 +138,22 @@ test("service worker : un message illisible ou une adresse d'ailleurs donnent la
   const w = await worker();
   await w.push("{cassé"), await w.push(JSON.stringify({ title: "T", url: "https://ailleurs.test/" })), await w.push(JSON.stringify({ url: "//ailleurs.test" }));
   assert.deepEqual(w.shown.map(([t, o]) => [t, o.data.url]), [["Un agent attend ta réponse", "/#t=1"], ["T", "/#t=1"], ["Un agent attend ta réponse", "/#t=1"]]);
+});
+
+test("service worker : une nouvelle adresse d'abonnement remplace l'ancienne, et un refus se dit (#280)", async () => {
+  const sub = (endpoint) => ({ endpoint, options: {}, toJSON: () => ({ endpoint }) }), sent = [], fresh = sub("https://p.test/2");
+  const w = await worker({ subscribe: async () => fresh, getSubscription: async () => sub("https://p.test/3") });
+  w.net = async (_url, o) => (sent.push(JSON.parse(o.body)), new Response("{}"));
+  await w.moved({ oldSubscription: sub("https://p.test/1") }), await w.moved({ oldSubscription: null });
+  assert.deepEqual(sent, [{ act: "move", endpoint: "https://p.test/1", sub: { endpoint: "https://p.test/2" } }, { act: "move", endpoint: "", sub: { endpoint: "https://p.test/3" } }]);
+  assert.equal(w.shown.length, 0);
+  // Session finie : la personne l'apprend, et la page saura quelle adresse remplacer.
+  w.net = async () => new Response("{}", { status: 401 });
+  await w.moved({ oldSubscription: sub("https://p.test/1") });
+  assert.deepEqual([w.shown.length, await w.store.get("/abonnement-deplace").text()], [1, "https://p.test/1"]);
+  w.net = async () => new Response("{}", { status: 409 });
+  await w.moved({ oldSubscription: sub("https://p.test/1") });
+  assert.equal(w.shown.length, 1, "coupé exprès : rien à dire");
 });
 
 // ---------- manifeste et routes ----------

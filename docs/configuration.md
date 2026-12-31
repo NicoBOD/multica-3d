@@ -11,7 +11,7 @@ Le même code sert aux deux : au démarrage, le bureau regarde s’il y a un éc
 | | Poste (votre ordinateur) | Serveur (sans écran) |
 | --- | --- | --- |
 | Rythme de lecture par défaut | toutes les 30 s, l’état toutes les 2 s | toutes les 60 s, l’état toutes les 10 s |
-| `DESKTOP_NOTIFY=1` | notifications de l’ordinateur | ignoré : navigateur et téléphone |
+| `DESKTOP_NOTIFY=1` | sous Linux avec `notify-send` : notifications de l’ordinateur ; sinon, navigateur et téléphone | ignoré : navigateur et téléphone |
 | Connexion à Multica | `multica login` suffit | `MULTICA_TOKEN` suffit, sans `multica login` |
 | Accès | `127.0.0.1`, mot de passe au choix | HTTPS et mot de passe |
 
@@ -87,7 +87,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `PRAYER_CITY` | aucune | Ville des heures de prière, choisie d’office à l’ouverture |
 | `PRAYER_LAT` / `PRAYER_LON` / `PRAYER_TZ` | aucun | Coordonnées et fuseau de cette ville, si elle n’est pas dans la liste |
 | `PRAYER_METHOD` | `lmi` | Méthode de calcul : `maroc`, `france`, `lmi` (Ligue islamique mondiale), `mecque` ou `egypte` |
-| `DESKTOP_NOTIFY` | aucun | `1` = notifications du PC avec `notify-send` (Linux) |
+| `DESKTOP_NOTIFY` | aucun | `1` = notifications du PC avec `notify-send` (Linux). Si ce programme manque ou échoue, le journal le dit et le navigateur prend le relais |
 | `PUBLIC_URL` | `http://localhost:PORT` | Adresse ouverte par un clic sur une notification |
 | `WAITING_STATUSES` | déduits de leur nom | Statuts qui attendent une décision humaine, séparés par des virgules (ex. `decision,a_valider`) |
 | `PRICES_FILE` | tarifs inclus | Fichier JSON de tarifs, de même forme que le tableau de `prices.mjs` |
@@ -95,7 +95,7 @@ Sur le service en ligne de Multica, seul Multica peut l’ouvrir.
 | `ACK_FILE` / `LOOK_FILE` / `MEETING_FILE` / `USAGE_FILE` / `NOTIFY_FILE` | `data/*.json` | Échecs archivés, tenues, réunions, consommation déjà lue et notifications envoyées, gardés sur la machine |
 | `REMINDER_FILE` / `GARDEN_FILE` / `TRANSLATION_FILE` | `data/*.json` | Rappel de prière, tâches réussies par jour et traduction française, gardés sur la machine |
 | `SESSION_FILE` | `data/sessions.json` | Sessions fermées avant l’heure, gardées sur la machine |
-| `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, clés et appareils des notifications, gardés sur la machine |
+| `CAT_FILE` / `FEATS_FILE` / `TODO_FILE` / `SEEN_FILE` / `PUSH_FILE` | `data/*.json` | Noms des chats, réussites par agent, points mis de côté, points déjà annoncés, clés et appareils des notifications, gardés sur la machine |
 | `PHONE_APP` | activé | `0` retire l’application et les notifications de tous les appareils |
 | `PUSH_CONTACT` | adresse du dépôt | Contact donné au service de notification (`mailto:…` ou `https://…`) |
 | `DEMO` | aucun | `1` = agents fictifs, sans Multica |

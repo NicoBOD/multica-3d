@@ -3,10 +3,9 @@
 // trabalham no mesmo tópico. O painel guarda quem está em cada reunião
 // (data/meetings.json) para levar os bonecos à sala de reunião.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import { isFinished } from "./board.mjs";
 import { reasonOf, refusedIn } from "./cli.mjs";
+import { readJson as readFileJson, writeJson } from "./store.mjs";
 
 const ID = /^[0-9a-f-]{8,40}$/i;
 const FOOTER = "\n\n---\n_Envoyé depuis le panneau Bureau des agents._";
@@ -57,16 +56,10 @@ export function createMeetings({ multica, file, onStart = () => {}, onChange = (
   const isOpen = (m) => m.status !== "expired" && !isFinished(categoryOf(m.status));
 
   async function load() {
-    try {
-      list = JSON.parse(await readFile(file, "utf8")).meetings ?? [];
-    } catch {
-      list = initial.map((m) => ({ ...m })); // sem arquivo ainda (ex.: demonstração)
-    }
+    const raw = await readFileJson(file);
+    list = raw ? (raw.meetings ?? []) : initial.map((m) => ({ ...m })); // sem arquivo ainda (ex.: demonstração)
   }
-  async function save() {
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify({ meetings: list }, null, 1));
-  }
+  const save = () => writeJson(file, { meetings: list });
 
   const mention = (id, name) => `[@${String(name ?? "agent").replace(/[[\]]/g, "")}](mention://agent/${id})`;
 
