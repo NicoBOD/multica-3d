@@ -114,6 +114,7 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
   scene.add(root);
   const shiny = []; // matières qui reflètent le ciel
   const townWalls = []; // murs clairs de la ville, assombris la nuit
+  const country = []; // matières du pays (mode muslim) et leur couleur de jour, assombries la nuit
   const cityMats = []; // materiais que acendem à noite: [material, intensidade máxima]
 
   // Ciel, mer et montagnes : chacun a son fichier.
@@ -378,6 +379,23 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
 
 
   // ---------- Monde islamique (mode muslim) ----------
+  let nightId = 5e5;
+  const nightly = new Map(); // matière d'origine → la sienne, pour la nuit
+  /**
+   * Ces lieux s'assombrissent la nuit, comme le sol. Leurs matières servent parfois aussi dans le bureau, où il fait
+   * clair : chacune a une jumelle qui en hérite tout, sauf la couleur. Celles qui s'allument le soir sont déjà à eux.
+   */
+  function dusk(o) {
+    o.traverse((x) => {
+      const m = x.material;
+      if (!x.isMesh || !m.isMeshStandardMaterial || country.some(([k]) => k === m)) return;
+      if (!nightly.has(m)) {
+        const own = cityMats.some(([k]) => k === m) ? m : Object.create(m, { id: { value: nightId++ }, uuid: { value: K.generateUUID() }, color: { value: m.color.clone(), writable: true }, _listeners: { value: undefined, writable: true } });
+        nightly.set(m, own), country.push([own, m.color.clone()]);
+      }
+      x.material = nightly.get(m);
+    });
+  }
   function* buildCountry() {
     // Pré, souk, jardin et caravane : montrés ensemble, une fois tous prêts.
     const f = yield* flockSteps();
@@ -398,6 +416,7 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
     [flock, souk, caravan, garden] = [f, k, c, g];
     for (const o of [souk, garden]) o.root.visible = islam;
     root.add(flock.root, souk.root, caravan.root, garden.root, path);
+    for (const o of [flock.root, souk.root, caravan.root, garden.root, path]) dusk(o);
     placeLots();
   }
   function* buildMedina() {
@@ -406,6 +425,7 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
     bake(m.root);
     root.add(m.root), (m.root.visible = islam);
     m.place();
+    dusk(m.root);
     medina = m;
     groves.push({ set: patch(root, palmShape(2), m.palms), world: "islam", free: true });
     placeTrees();
@@ -469,7 +489,7 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
   // Temps qu'il fait : l'état affiché glisse vers celui demandé.
   const air = { sun: 1, grey: 0, clouds: 0.5, haze: 0, rain: 0 };
   let airTo = { ...air };
-  const GREY = new THREE.Color();
+  const GREY = new THREE.Color(), SHADE = new THREE.Color();
   let skyStamp = 0; // change quand le ciel change : les reflets sont alors refaits
   function applyTime(hour) {
     const p = paletteAt(hour);
@@ -499,6 +519,8 @@ export function createRio(scene, { hemi, sun, ambient, shown = true, onReady = (
     mountains?.lights.color.copy(WHITE).lerp(NIGHT, p.city * 0.8);
     for (const m of townWalls) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.5);
     for (const m of [land.material, sea.sand]) m.color.copy(WHITE).lerp(NIGHT, p.city * 0.62);
+    SHADE.copy(WHITE).lerp(NIGHT, p.city * 0.62);
+    for (const [m, day] of country) m.color.copy(day).multiply(SHADE);
     for (const [m, max] of cityMats) m.emissiveIntensity = p.city * max;
     street?.setNight(p.city), vehicles?.setNight(p.city);
     skyStamp = Math.round(hour * 6) + Math.round(air.grey * 8) / 10;

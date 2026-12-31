@@ -1954,7 +1954,7 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
   /** Chaque tableau passe à ses gros chiffres quand sa liste devient trop petite à l'écran. */
   const boardAt = new THREE.Vector3(), LETTER = { mural: 0.2, board: 0.25, conf: 0.19 };
   function watch(b, letter, redraw) {
-    const far = !film && tooSmall(letter, boardAt.setFromMatrixPosition(b.mesh.matrixWorld).distanceTo(camera.position), host.clientHeight, Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), b.far);
+    const far = !film && tooSmall(letter, boardAt.setFromMatrixPosition(b.mesh.matrixWorld).distanceTo(camera.position), host.clientHeight, Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), b.far && place !== "tableau");
     if (far !== Boolean(b.far)) (b.far = far), redraw(b);
   }
   function watchBoards() {
@@ -2126,8 +2126,8 @@ export function createOffice(host, { onWork = () => {}, onSelect, onSelectSchedu
     applyMode();
     const c = mural.mesh.getWorldPosition(new THREE.Vector3());
     // Tout le tableau tient à l'écran, quelle que soit la forme de la fenêtre.
-    const half = Math.tan(THREE.MathUtils.degToRad(nav.walking ? 31 : 20)), dist = Math.max(4.9 / 2 / half, 11 / 2 / (half * camera.aspect)) * 1.12;
-    fly(c, nav.walking ? new THREE.Vector3(c.x, ELEV + 0.1 + nav.eye, c.z + dist) : new THREE.Vector3(c.x, c.y + (isMuslim() ? 7.6 : 0.3), c.z + dist)); // au-dessus de la porte et de son croissant, ou sous la lampe des tables
+    const half = Math.tan(THREE.MathUtils.degToRad(nav.walking ? 31 : 20)), dist = Math.max(4.9 / 2 / half, 11 / 2 / (half * camera.aspect)) * (nav.walking ? 1.12 : 1.2);
+    fly(c, nav.walking ? new THREE.Vector3(c.x, ELEV + 0.1 + nav.eye, c.z + dist) : new THREE.Vector3(c.x, c.y + dist * 0.64, c.z + dist * 0.8)); // de haut : ni les têtes, ni la lampe des tables, ni la porte ne passent devant
   }
   /** S'approche du chat du bâtiment, où qu'il soit. */
   function showCat() {
