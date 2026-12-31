@@ -184,7 +184,8 @@ button.b-cell:is(:hover, :focus-visible) .muted { opacity: 1; }
 .g-scale b { position: absolute; top: 5px; padding-left: 6px; border-left: 1px solid var(--line-2); font-weight: 600; white-space: nowrap; }
 .g-scale span { position: absolute; bottom: 4px; width: var(--day); min-width: 20px; padding-left: 4px; color: var(--muted); }
 .g-scale span.we { opacity: 0.6; }
-.g-rows { position: relative; list-style: none; margin: 0; padding: 0; width: max-content; min-height: calc(100% - 46px); }
+.g-rows { position: relative; width: max-content; min-height: calc(100% - 46px); }
+.g-rows ul { list-style: none; margin: 0; padding: 0; }
 .g-rows li { display: flex; height: 38px; border-bottom: 1px solid var(--line); }
 .g-rows li:hover { background: var(--panel-2); }
 .g-rows li > .b-open { position: sticky; left: 0; z-index: 2; flex: none; width: var(--names); height: 37px; padding: 0 14px; border-radius: 0; background: var(--panel); border-right: 1px solid var(--line-2); font-size: var(--sm); }
