@@ -12,6 +12,6 @@ export const PAGES = {
 };
 export const guideUrl = (page, base = GUIDE) => base + PAGES[page];
 /** Un lien qui s'ouvre à côté : ce qui est écrit dans le bureau reste. */
-export const guideLink = (page, text = "Voir comment faire") => `<a href="${guideUrl(page)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+export const guideLink = (page, text = "Voir comment faire") => `<a class="guide" href="${guideUrl(page)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 /** Le même, en bouton d'un message bref. */
 export const guideButton = (page) => ({ label: "Voir comment", run: () => open(guideUrl(page), "_blank", "noopener,noreferrer") });

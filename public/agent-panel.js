@@ -5,7 +5,7 @@ import { HATS, OUTFITS, choiceOf, setClothes } from "./wardrobe.js";
 import { clockAt } from "./locale.js";
 import { lasted } from "./when.js";
 import { canSee, guard, sayReadOnly, setupHtml } from "./readonly.js";
-import { isEnded, runState, statusLabel, statusOptions } from "./statuses.js";
+import { isEnded, kindLabel, runState, statusLabel, statusOptions } from "./statuses.js";
 import { winsLine } from "./wins.js";
 import { bindDraft, failed, keyed } from "./sender.js";
 import { draftOf, dropDraft } from "./drafts.js";
@@ -149,7 +149,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
       ${canSee(auth) ? `<div class="head-actions">
         <button type="button" data-act="talk" title="Ouvre une discussion entre cet agent et un autre, dans le même ticket">${icon("messages-square")} Le faire discuter avec un autre</button>
         <button type="button" data-act="meet" title="Réunion de plusieurs agents sur un même sujet">${icon("users-round")} Appeler en réunion</button></div>` : ""}
-      ${a.work.length ? `<div class="section-title">Maintenant${a.work.filter((w) => !w.queued).length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} <button type="button" class="bare" data-at="${esc(w.id ?? w.issue?.id ?? "")}">${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}` : esc(w.about || w.label || w.kind)}</button>${w.issue ? `${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : ""} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
+      ${a.work.length ? `<div class="section-title">Maintenant${a.work.filter((w) => !w.queued).length > 1 ? ` · ${a.work.filter((w) => !w.queued).length} en même temps` : ""}</div>${a.work.map((w) => `<div class="item clickable" data-wrun="${esc(w.id ?? "")}" data-wissue="${esc(w.issue?.id ?? "")}" data-wagent="${esc(a.id)}" title="Voir le détail">${w.queued ? icon("clock") : w.kind === "chat" ? icon("message-circle") : w.kind === "autopilot" ? icon("alarm-clock") : icon("clipboard-list")} <button type="button" class="bare" data-at="${esc(w.id ?? w.issue?.id ?? "")}">${w.issue ? `<b>${esc(w.issue.identifier)}</b> ${esc(w.issue.title)}` : esc(w.about || w.label || kindLabel(w.kind))}</button>${w.issue ? `${w.issue.project ? ` <small>· ${icon("folder")} ${esc(w.issue.project)}</small>` : ""}` : ""} <small>· ${w.queued ? "en file" : ago(w.startedAt)}${w.by ? ` · par ${esc(w.by)}` : ""}</small>${w.issue && w.about ? `<div class="sub">${icon("file-text")} ${esc(w.about)}</div>` : ""}${w.now ? `<div class="sub">${icon("pencil")} ${esc(w.now)}</div>` : ""}</div>`).join("")}` : ""}
       ${a.blocked.length ? `<div class="section-title">En attente (${a.blocked.length} bloqué${a.blocked.length > 1 ? "s" : ""})</div>${a.blocked
         .map((b) => `<div class="item pend"><div>${ticketHtml(b)}</div>${canSee(auth) && b.id ? `<div class="run-actions">
             <button type="button" class="primary" data-act="rerun" data-issue="${b.id}" data-label="${esc(b.identifier)}">${icon("repeat-2")} Relancer</button>
@@ -276,7 +276,7 @@ export function createAgentPanel(el, { toast, getAgent, getAgents = () => [], on
     for (const r of runs) {
       const row = list.querySelector(`.run[data-run="${r.id}"]`), steps = row.querySelector(".steps");
       const live = LIVE.includes(r.status), failed = r.status === "failed", open = openRuns.has(r.id);
-      const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Discussion${r.by ? ` avec ${esc(r.by)}` : ""}` : esc(r.kind);
+      const what = r.issue ? ticketHtml(r.issue) : r.kind === "chat" ? `Discussion${r.by ? ` avec ${esc(r.by)}` : ""}` : kindLabel(r.kind);
       const again = r.issue && !live ? `<button type="button"${failed && !r.acked ? ' class="primary"' : ""} data-act="again" data-run="${r.id}" data-label="${esc(r.issue.identifier)}">${icon("repeat-2")} Relancer</button>` : "";
       row.className = `run ${live ? "live" : ""} ${failed ? (r.acked ? "acked" : "failed") : ""}`;
       put(row.querySelector(".run-info"), `<div class="run-top"><span class="pill">${runTag(r.status)}${failed && r.acked ? ` · ${icon("archive")} archivé` : ""}</span><small class="muted">${[ago(r.createdAt), duration(r.startedAt, r.completedAt)].filter(Boolean).join(" · ")}</small></div>

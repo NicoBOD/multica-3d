@@ -47,6 +47,10 @@ export const RUNS = {
 const SAME = { succeeded: "completed", done: "completed", error: "failed", canceled: "cancelled", pending: "queued" };
 export const runState = (key) => RUNS[Object.hasOwn(SAME, key) ? SAME[key] : key] ?? ["État inconnu", "muted", "circle-question-mark"];
 
+/** D'où vient une exécution. */
+const KIND = { direct: "Ticket", chat: "Discussion", autopilot: "Planifiée", schedule: "Planifiée", mention: "Mention", comment: "Commentaire" };
+export const kindLabel = (key) => (Object.hasOwn(KIND, key ?? "") ? KIND[key] : "Exécution");
+
 /** Le temps de réflexion d'un agent. Vide : le réglage de sa machine. */
 export const THINKING = [["off", "Désactivée"], ["minimal", "Minimale"], ["low", "Faible"], ["medium", "Moyenne"], ["high", "Élevée"], ["xhigh", "Très élevée"], ["max", "Maximale"]];
 /** Des niveaux que Multica connaît sans qu'ils se choisissent ici. */

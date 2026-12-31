@@ -12,7 +12,7 @@ import { lasted, shift, todayIs } from "./when.js";
 import { keepFocus } from "./keep-focus.js";
 import { norm } from "./mentions.js";
 import { confirmStatus } from "./starters.js";
-import { isOpenStatus, runState, statusClass, statusLabel, statusOptions } from "./statuses.js";
+import { isOpenStatus, kindLabel, runState, statusClass, statusLabel, statusOptions } from "./statuses.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -25,7 +25,6 @@ function dayLabel(d) {
   return dateAt(d, { weekday: "long", day: "2-digit", month: "long" });
 }
 const dur = (a, b) => (a && b ? lasted(a, b) : "");
-const KIND = { direct: "Ticket", chat: "Discussion", autopilot: "Planifiée", mention: "Mention", comment: "Commentaire" };
 
 const LOT = 200; // lignes dessinées à la fois, et tickets changés d'un coup au plus
 const EMPTY = { runs: "Aucune exécution pour l’instant.", chats: "Aucune discussion pour l’instant.", schedules: "Aucune tâche planifiée n’a encore tourné.", issues: "Aucun ticket pour l’instant." };
@@ -158,11 +157,11 @@ export function createHistory(el, { getData, getAuth, login, onAgent, onSchedule
     at: (r) => r.createdAt,
     html(r) {
       const [label, cls, ic] = runState(r.status);
-      const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : esc(r.kind === "chat" ? `Discussion${r.by ? ` avec ${r.by}` : ""}` : (KIND[r.kind] ?? r.kind));
+      const what = r.issue ? `<b>${esc(r.issue.identifier)}</b> ${esc(r.issue.title)}` : esc(r.kind === "chat" ? `Discussion${r.by ? ` avec ${r.by}` : ""}` : kindLabel(r.kind));
       return `<div class="h-row clickable" role="row" data-st="${cls}" ${r.issueId ? `data-open-issue="${esc(r.issueId)}"` : `data-open-run="${esc(r.id)}"`}>
             <span class="h-time" role="cell">${hm(r.createdAt)}</span>
             <span role="cell"><span class="h-st ${cls}">${icon(ic)} ${label}</span></span>
-            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(r.id)}" title="${r.issueId ? "Ouvre le ticket." : "Montre les étapes de cette exécution."}">${what}</button><small>${esc(KIND[r.kind] ?? r.kind ?? "")}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
+            <span class="h-what" role="cell"><button type="button" class="bare" data-at="${esc(r.id)}" title="${r.issueId ? "Ouvre le ticket." : "Montre les étapes de cette exécution."}">${what}</button><small>${kindLabel(r.kind)}${r.by ? ` · par ${esc(r.by)}` : ""}${r.completedAt ? ` · ${dur(r.startedAt ?? r.createdAt, r.completedAt)}` : ""}</small>
               ${r.error ? `<small class="h-err">${esc(r.error)}</small>` : ""}</span>
             <span class="h-who" role="cell">${who(r.agentId)}</span>
           </div>`;

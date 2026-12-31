@@ -451,7 +451,7 @@ function renderMain() {
 function drawAuth(auth) {
   const b = $("#auth");
   b.hidden = !auth.enabled;
-  b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} <span class="lbl">${auth.auth ? "Déconnexion" : "Connexion"}</span>`;
+  b.innerHTML = `${icon(auth.auth ? "lock-open" : "lock")} <span class="lbl">${auth.auth ? '<span class="long">Déconnexion</span><span class="short">Quitter</span>' : "Connexion"}</span>`;
 }
 const panel = createAgentPanel($("#detail"), {
   toast,
