@@ -1,0 +1,136 @@
+// L'interface entière, dans un petit navigateur (petit-dom.mjs), devant le vrai serveur en démonstration : chaque
+// écran s'ouvre, et les gestes de tous les jours arrivent jusqu'au bout. Une erreur dans app.js arrête tout ici.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import "./three.mjs";
+import { openWindow, press, write } from "./petit-dom.mjs";
+import { launch, until } from "./serveur.mjs";
+
+const wrong = []; // erreurs écrites par la page
+let s, page, net = null; // net : prend la place du réseau, pour une panne
+const $ = (q) => page.querySelector(q), $$ = (q) => page.querySelectorAll(q), flat = (x) => (x?.textContent ?? "").replace(/\s+/g, " ").trim(), text = (q) => flat($(q));
+const json = async (path) => (await s.json(path)).json;
+const cut = (when) => (path, o) => { if (o.method === "POST" && when.test(path)) throw new TypeError("Failed to fetch"); };
+
+before(async () => {
+  s = await launch(0, { DEMO: "1", DEMO_WRITE: "1" });
+  page = openWindow({ html: new URL("../public/index.html", import.meta.url), storage: { "painel-accueil": "accueil" } });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (path, o = {}) => (await net?.(String(path), o)) ?? real(new URL(path, `http://127.0.0.1:${s.port}`), o);
+  console.error = (...a) => /WebGL/.test(a[0]) || wrong.push(a.join(" ")); // pas de carte graphique ici : les portraits restent plats
+  await import("../public/app.js");
+  await until(() => text("#todo-count"));
+});
+after(() => s?.stop());
+
+test("la page démarre : l'accueil, les agents et ce qui attend", async () => {
+  assert.equal(page.documentElement.dataset.ready, "oui");
+  assert.equal(page.body.dataset.view, "home");
+  assert.equal(Number(text("#todo-count")), (await json("/api/todo")).items.length);
+  assert.deepEqual([$("#error").hidden, wrong], [true, []]);
+});
+
+test("chaque page de la barre du haut s'ouvre et montre quelque chose", async () => {
+  const { ENTRIES } = await import("../public/entries.js"), BOX = { home: "#home", history: "#history", agenda: "#agenda", board: "#board", "2d": "#grid2d", multica: "#multica" };
+  for (const e of ENTRIES.filter((x) => !x.aside && x.id !== "bureau")) {
+    $(`[data-entry="${e.id}"]`).click();
+    for (const [name] of e.pages) {
+      $(`[data-page="${name}"]`).click();
+      const [view, place] = name.split("/"), box = BOX[view];
+      assert.deepEqual([page.body.dataset.view, $(box).hidden, $(`[data-page="${name}"]`).getAttribute("aria-current")], [view, false, "page"], name);
+      await until(() => text(box).length > 60 && !$(`${box}[aria-busy="true"]`) && !$(`${box} .x-wait`) && (!place || /Lu à \d/.test(text(box))));
+      assert.doesNotMatch(text(box), /undefined|\[object|NaN|ne s’ouvre pas|Lecture impossible|n’a pas pu être lu/, name);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("tableau : chaque ticket dans sa colonne, la recherche, un statut changé, une carte ouverte", async () => {
+  $('[data-entry="travail"]').click(), $('[data-page="board"]').click();
+  await until(() => $$("#board .b-card").length > 10);
+  const cards = new Map((await json("/api/board")).issues.map((i) => [i.id, i]));
+  for (const c of $$("#board .b-card")) assert.equal(c.closest("[data-zone]").dataset.zone, cards.get(c.dataset.id).status, flat(c));
+  write($("#board input[type=search]"), "accueil du répondeur");
+  await until(() => $$("#board .b-card").length === 1);
+  const { id } = $("#board .b-card").dataset;
+  assert.match(text("#board .b-card"), /Écrire le message d’accueil du répondeur/);
+  $("#board .b-card").focus(), press("m");
+  const choose = async (label) => (await until(() => $$(".b-pop:not([hidden]) .b-opts button").find((b) => flat(b).startsWith(label)))).click();
+  await choose("Déplacer vers"), await choose("En cours");
+  assert.match(text("dialog[open]"), /se mettra au travail/, "un agent partirait : la page demande d'abord");
+  $$("dialog[open] button").find((b) => /sans lancer/.test(flat(b))).click();
+  await until(async () => (await json(`/api/ticket/${id}`)).issue.status === "in_progress");
+  await until(() => $(`#board .b-card[data-id="${id}"]:not(.pending)`)?.closest("[data-zone]").dataset.zone === "in_progress");
+  $("#board .b-card").click();
+  await until(() => /Écrire le message/.test(text("#issue-detail .tk-title")));
+  press("Escape");
+  assert.equal($("#issue-detail").hidden, true);
+});
+
+const goTo = (ref) => ((globalThis.location.hash = `#t=${ref}`), globalThis.dispatchEvent(new Event("hashchange")));
+
+test("fiche d'un ticket : lire, changer la priorité, annuler, écrire ; un envoi raté garde le texte", async () => {
+  const { id } = (await json("/api/board")).issues.find((i) => i.title === "Refaire la page d’accueil"), get = () => json(`/api/ticket/${id}`);
+  goTo(id);
+  await until(() => /Refaire la page/.test(text("#issue-detail .tk-title")));
+  assert.match(text("#issue-detail"), /où nous sommes/), assert.match(text("#issue-detail"), /La mer, à deux pas de vous/);
+  assert.equal((await get()).issue.priority, "high");
+  $("#issue-detail").focus(), press("p");
+  (await until(() => $$(".tk-pop [role=option]").find((x) => /^Basse/.test(flat(x))))).click();
+  await until(async () => (await get()).issue.priority === "low");
+  await until(() => $$("button").some((b) => flat(b) === "Annuler" && b.offsetParent));
+  $("#issue-detail").focus(), press("z");
+  await until(async () => (await get()).issue.priority === "high");
+  const field = () => $("#issue-detail .tk-composer textarea"), send = () => (field().focus(), press("Enter", { ctrlKey: true }));
+  write(field(), "/note Rien ne presse."), (net = cut(/comment/));
+  send();
+  await until(() => /ne répond pas/.test(text("#issue-detail .tk-foot")));
+  assert.equal(field().value, "/note Rien ne presse.", "le texte n'est pas perdu");
+  net = null, send();
+  await until(async () => (await get()).comments.some((c) => /Rien ne presse/.test(c.text)));
+  await until(() => field().value === "");
+  $('#issue-detail [data-k="close"]').click();
+});
+
+test("fiche : un ticket introuvable le dit, sans prendre la place d'un autre", async () => {
+  goTo("ZZZ-999");
+  await until(() => /ne s’ouvre pas : Introuvable/.test(text("#issue-detail")));
+  $('#issue-detail [data-k="close"]').click();
+});
+
+test("à toi de jouer : régler, annuler, répondre ; une réponse qui ne part pas revient avec son texte", async () => {
+  const items = async () => (await json("/api/todo")).items, { key, issue } = (await items()).find((i) => i.kind === "blocked"), said = "L’accès est ouvert, tu peux reprendre.";
+  const row = () => $(`#todo .td-row[data-key="${key}"]`), field = () => $(`#todo .td-now[data-key="${key}"] .td-reply textarea`);
+  $("#todo-btn").click();
+  (await until(row)).click();
+  $("#todo .td-now").focus(), press("e");
+  assert.equal(row(), null, "le point part tout de suite");
+  await until(async () => !(await items()).some((i) => i.key === key));
+  press("z");
+  await until(row), assert.ok((await items()).some((i) => i.key === key));
+  row().click();
+  write(await until(field), said), (net = cut(/\/comment$/));
+  press("Enter", { ctrlKey: true });
+  await until(() => $$("button").some((b) => flat(b) === "Y revenir")), await until(row);
+  net = null, row().click();
+  assert.equal((await until(field)).value, said);
+  $('#todo [data-td="send"]').click();
+  await until(async () => (await json(`/api/ticket/${issue.id}`)).comments.some((c) => c.text.includes(said)));
+  assert.equal(row(), null);
+  $('#todo [data-td="close"]').click();
+  assert.deepEqual([$("#todo").hidden, wrong], [true, []]);
+});
+
+test("créer un ticket : un refus garde ce qui est écrit, puis il part", async () => {
+  $('[data-entry="travail"]').click(), $('[data-page="board"]').click();
+  $('#board [data-b="new"]').click();
+  const title = () => $('dialog[open] [name="title"]'), wanted = "Repeindre la barrière du jardin";
+  write(await until(title), wanted);
+  net = (_path, o) => (o.method === "POST" ? new Response(JSON.stringify({ error: "Échec : Multica ne répond pas" }), { status: 502 }) : null);
+  $("dialog[open] form").requestSubmit();
+  await until(() => /Multica ne répond pas/.test(text("dialog[open]")));
+  assert.equal(title().value, wanted);
+  net = null, $("dialog[open] form").requestSubmit();
+  await until(async () => (await json("/api/board?force=1")).issues.some((i) => i.title === wanted));
+  assert.deepEqual(wrong, []);
+});
